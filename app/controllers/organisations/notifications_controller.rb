@@ -404,7 +404,8 @@ class Organisations::NotificationsController < Organisations::BaseController
                                .includes(:organisation, :scope)
                                .group_by(&:event_type)
 
-    @available_event_types = NotificationPreference.event_types.keys
+    @available_event_types = NotificationPreference.event_types.keys -
+                             Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     @available_channels = NotificationPreference.channels.keys
   end
 

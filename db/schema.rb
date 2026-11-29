@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -21,7 +21,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   # Note that some types may not work with other database engines. Be careful if changing database.
   create_enum "chatpost_role", ["system", "user", "assistant"]
   create_enum "notification_channel", ["in_app", "email"]
-  create_enum "notification_event_type", ["ticket_commented", "ticket_assigned", "ticket_unassigned", "ticket_status_changed", "ticket_blocker", "project_announcement", "document_added", "mention", "system_message", "index_completed", "index_failed", "tickets_bulk_changed", "tickets_bulk_moved", "tickets_bulk_deleted"]
+  create_enum "notification_event_type", ["ticket_commented", "ticket_assigned", "ticket_unassigned", "ticket_status_changed", "ticket_blocker", "project_announcement", "document_added", "mention", "system_message", "index_completed", "index_failed", "tickets_bulk_changed", "tickets_bulk_moved", "tickets_bulk_deleted", "conversation_posted"]
   create_enum "notification_frequency", ["immediate", "daily", "weekly", "never"]
   create_enum "notification_priority", ["low", "normal", "high", "critical"]
   create_enum "notification_state", ["queued", "sent", "delivered", "read", "archived"]
@@ -1129,6 +1129,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.index ["project_id"], name: "index_notifications_on_project_id"
     t.index ["recipient_id", "channel", "dedupe_fingerprint"], name: "idx_unique_dedupe", unique: true
     t.index ["recipient_id", "last_event_at"], name: "index_notifications_on_recipient_and_last_event_at"
+    t.index ["recipient_id", "notifiable_id"], name: "index_notifications_one_unread_conversation_row", unique: true, where: "(((notifiable_type)::text = 'Conversation'::text) AND (channel = 'in_app'::notification_channel) AND (state = ANY (ARRAY['queued'::notification_state, 'sent'::notification_state, 'delivered'::notification_state])))"
     t.index ["recipient_id", "project_id", "state"], name: "index_notifications_on_recipient_project_state"
     t.index ["recipient_id", "state", "created_at"], name: "idx_notifications_recipient_state"
     t.index ["recipient_id"], name: "index_notifications_on_recipient_id"
