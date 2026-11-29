@@ -313,10 +313,10 @@ guard stood before the first reader did.
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
   * **A read goes only as far as what was shown** (`RowEvents.read_up_to!`): with later messages
-    of others on it, the row stays unread and counts those (messages only, never one's own). Whoever
-    posts has read what came before: their own row is read up to their post. Opening a conversation
-    row through its own address (`NotificationsController#open`) leaves it unread: that address
-    shows no message.
+    of others on it, the row stays unread and counts those (messages only, never one's own, only inside
+    the row's own span). Writing reads nothing by itself: a reply reads only up to the message its
+    caller names as shown (`seen_up_to:`). Opening a conversation row through its own address
+    (`NotificationsController#open`, `#show`) leaves it unread: that address shows no message.
   * Every inbox surface names such a row by its event, never by the conversation's title, and links
     to no conversation (a branch on `notifiable_type == 'Conversation'`). The preferences page leaves
     the type out (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
