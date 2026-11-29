@@ -217,6 +217,9 @@ RSpec.describe OutboxEvent, '#process! after a failed run', :ci_guard do
   # delete of the inbox) takes no event: its reader gets a new row, and the run goes through.
   describe 'a row deleted after the fanout loaded it' do
     let(:ticket) { create(:ticket, project: project, creator: actor) }
+    # Both comments at one moment: the group key names a five-minute window, and a second
+    # event past its edge starts new rows instead of folding into the ones loaded.
+    let(:event_time) { Time.current }
     let!(:readers) do
       Prosopite.pause do
         Array.new(2) { account_admin }.each do |reader|
@@ -227,7 +230,7 @@ RSpec.describe OutboxEvent, '#process! after a failed run', :ci_guard do
 
     def comment_event
       post = create(:post, ticket: ticket, user: actor, organisation: organisation)
-      event_on(ticket, action: 'post_added', key: 'ticket.post_added', secondary: post)
+      event_on(ticket, action: 'post_added', key: 'ticket.post_added', secondary: post, created_at: event_time)
     end
 
     def delete_after_prefetch(row, handed_in)
