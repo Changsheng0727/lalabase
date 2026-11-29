@@ -61,6 +61,8 @@ module NotificationReadGuard
       [1, 'uses notified subjects only to HIDE activities from another lane, shows none of them'],
     'app/services/notifications/fanout_service.rb' => [1, 'writes: finds the group a new notification joins'],
     'app/services/notifications/group_key_builder.rb' => [1, 'writes: finds the group a new notification joins'],
+    'app/services/notifications/conversation_notifier.rb' =>
+      [1, 'writes: finds the one row per recipient a post of a conversation folds into, in one query'],
     'app/services/notifications/inbox_query.rb' =>
       [1, 'the raw recipient relation; within_reach puts Notification.readable on it per organisation'],
     'app/services/notifications/mark_ticket_read.rb' => [3, 'writes: marks the rows of an opened ticket read'],

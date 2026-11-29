@@ -48,11 +48,13 @@ module Actors
       @participant.update!(last_read_at: shown.created_at)
     end
 
-    # The row stands for the messages of others. Those after what the person
-    # has read (last_read_at, which never moves back) were not shown.
+    # The person's own row, through the inbox rule. It stands for the messages
+    # of others; those after what the person has read (last_read_at, which
+    # never moves back) were not shown.
     def read_row(shown)
-      row = Notification.find_by(notifiable: @conversation, channel: Notifications::Constants::CHANNEL_IN_APP,
-                                 recipient_id: current_user.id)
+      row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: current_user.id,
+                                                     channel: Notifications::Constants::CHANNEL_IN_APP),
+                                  current_user, @conversation.organisation).first
       return unless row
 
       unseen = readable_posts.where.not(user_id: current_user.id)
