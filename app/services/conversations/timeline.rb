@@ -33,12 +33,14 @@ module Conversations
 
     class InvalidCursor < ArgumentError; end
 
-    # posts: oldest first. older / newer: whether posts stand beyond this page
-    # on that side. An `after` page does not ask what lies before it (older is
-    # nil), the newest page has nothing behind it.
-    Page = Struct.new(:posts, :older, :newer, keyword_init: true) do
-      def first_position = posts.first&.position
-      def last_position = posts.last&.position
+    # items: the posts of the page, oldest first (not named `posts`: that word
+    # belongs to the comments of a ticket and their guard). older / newer:
+    # whether posts stand beyond this page on that side. An `after` page does
+    # not ask what lies before it (older is nil), the newest page has nothing
+    # behind it.
+    Page = Struct.new(:items, :older, :newer, keyword_init: true) do
+      def first_position = items.first&.position
+      def last_position = items.last&.position
       def older? = older.present?
       def newer? = newer.present?
     end
@@ -66,13 +68,13 @@ module Conversations
     # One more than the page holds says whether posts stand beyond it.
     def page_after
       posts = readable.after_position(@after).in_order.limit(@limit + 1).to_a
-      Page.new(posts: posts.first(@limit), older: nil, newer: posts.size > @limit)
+      Page.new(items: posts.first(@limit), older: nil, newer: posts.size > @limit)
     end
 
     def page_before
       scope = @before ? readable.before_position(@before) : readable
       posts = scope.reorder(position: :desc).limit(@limit + 1).to_a
-      Page.new(posts: posts.first(@limit).reverse, older: posts.size > @limit, newer: !@before.nil?)
+      Page.new(items: posts.first(@limit).reverse, older: posts.size > @limit, newer: !@before.nil?)
     end
 
     def readable
