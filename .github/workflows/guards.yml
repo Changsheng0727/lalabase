@@ -399,6 +399,7 @@ jobs:
           spec/system/preferences_page_spec.rb
           spec/system/account_layer_spec.rb
           spec/system/browser_window_reset_spec.rb
+          spec/system/browser_storage_reset_spec.rb
           spec/system/note_edit_delete_spec.rb
           spec/system/saved_view_page_size_select_spec.rb
           spec/requests/account_layer_spec.rb

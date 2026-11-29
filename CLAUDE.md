@@ -901,6 +901,17 @@ back after every system example (guard: `spec/system/browser_window_reset_spec.r
 2026-11-13 an example saw the size the file before it had left: green alone, red in the full
 run. A spec that needs another size still resizes for itself; it no longer has to undo it.
 
+* ⚠️ **Chrome 158 refuses Capybara's storage reset.** Capybara 3.40.0 clears cookies and local
+  storage with `Storage.clearDataForOrigin` for the origin `*`, and Chrome 158 answers
+  `invalid argument: * is not a valid URL` in the after hook of every system example (284
+  failures in one CI run, 2026-11-29). `ChromeStorageReset` (`spec/support/capybara.rb`) sends
+  the same clear as two calls: every cookie, and the local storage of the Capybara server's
+  origin. A spec that sets an `app_host` adds its origin there. Guard:
+  `spec/system/browser_storage_reset_spec.rb`.
+  Older Chrome keeps its original wildcard reset, which also clears session storage;
+  its origin-specific clear leaves session storage behind. The guard checks cookies,
+  local storage and session storage.
+
 * ⚠️ A width or a position read once is a frame of whatever is still moving. A lane slides
   open in 0.25 s, a ranked column eases to zero in 0.25 s: wait for the cause
   (`wait_until_still` in `spec/support/motion_helpers.rb`, `ranked_columns_at_rest` in
