@@ -347,3 +347,9 @@ Important:
    Anthropic raise `Provider::RequestRefusedError`; `BaseLlmService` reports `request_refused`
    or, for own access, `request_refused_own_access`, never “try again later”. ⚠️ The assistant
    (`Tools::Runner`) and participant detection do not yet evaluate `'length'`.
+8. **Tools go to a GPT-6 model with `reasoning_effort: none`** (2026-11-29). On Chat Completions
+   a GPT-6 model refuses function tools at any other effort (400), so `OpenAiProvider#chat` sets
+   it whenever tools are sent (`TOOLS_WITHOUT_REASONING_PATTERN`; an effort the caller names in
+   `provider_options` wins). The assistant therefore runs on GPT-6 without reasoning.
+   ⚠️ `gpt-6.1-sol` refuses `none` as well: it takes no tools on this endpoint, and the assistant
+   on it answers `RequestRefusedError` until the provider speaks the Responses API.
