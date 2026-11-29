@@ -67,7 +67,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     authorize @notification
 
     # Mark as read when viewed
-    @notification.mark_as_read! if @notification.unread?
+    @notification.mark_as_read! if @notification.unread? && !conversation_row?(@notification)
 
     # Redirect to the actual content if applicable
     if @notification.action_url.present?
@@ -85,7 +85,9 @@ class Organisations::NotificationsController < Organisations::BaseController
     # same notifiable, ensuring that clicking an email link also marks the
     # corresponding in-app notification as read. Each marked notification gets
     # a BroadcastService update so the UI reflects the new state.
-    mark_notifications_for_notifiable(@notification, all_channels: true)
+    # Not a row about a conversation: it is read only as far as its reader was
+    # shown (Actors::MarkConversationRead), and this address shows no message.
+    mark_notifications_for_notifiable(@notification, all_channels: true) unless conversation_row?(@notification)
 
     target_path = notification_redirect_target_with_params(@notification)
 
@@ -404,7 +406,8 @@ class Organisations::NotificationsController < Organisations::BaseController
                                .includes(:organisation, :scope)
                                .group_by(&:event_type)
 
-    @available_event_types = NotificationPreference.event_types.keys
+    @available_event_types = NotificationPreference.event_types.keys -
+                             Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     @available_channels = NotificationPreference.channels.keys
   end
 
@@ -483,6 +486,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   def extract_submitted_scope_from_params
     # Extract scope hints from hidden form fields if provided
     submitted_events = params[:submitted_event_types]&.compact_blank
+    submitted_events -= Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES if submitted_events
     submitted_channels = params[:submitted_channels]&.compact_blank
 
     return nil unless submitted_events || submitted_channels
@@ -620,6 +624,10 @@ class Organisations::NotificationsController < Organisations::BaseController
                     .find(params[:id])
   end
 
+  def conversation_row?(notification)
+    notification.notifiable_type == 'Conversation'
+  end
+
   def set_notification_for_open
     # For the open action, we need to find notifications from ANY channel
     # because email notifications need to be openable too
@@ -747,7 +755,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   def preference_update_params
     return {} unless params[:preferences]
 
-    allowed_events = NotificationPreference.event_types.keys
+    allowed_events = NotificationPreference.event_types.keys - Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     allowed_channels = NotificationPreference.channels.keys
 
     sanitized = {}

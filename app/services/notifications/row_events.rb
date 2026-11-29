@@ -35,7 +35,17 @@
 # folds in late adds its actor and its lists (post_ids) and leaves the line to
 # the later one, so a row never shows one event's actor beside another's time.
 #
-# Entry point: fold!, arrival, acknowledged_on_arrival!
+# A conversation keeps ONE in-app row per recipient (Notifications::
+# ConversationNotifier), and two more writes of these fields serve it:
+#
+# * reopen! brings a read or archived row back with a new event, as if it were
+#   new: unread, the count at one, its times and its line those of the event.
+#   fold! refuses such a row; a conversation does not start a second one.
+# * read_up_to! is the read of a row up to the event its reader was shown. The
+#   row is read only when no later event stands on it. Otherwise it stays
+#   unread and counts the events after the shown one, from the first of them.
+#
+# Entry point: fold!, reopen!, read_up_to!, arrival, acknowledged_on_arrival!
 module Notifications
   module RowEvents
     class << self
@@ -92,7 +102,72 @@ module Notifications
         end
       end
 
+      # true: the read or archived row is unread again and carries only this
+      # event. false: nothing was written, because the row is gone or still
+      # unread (an unread row takes the event through fold!).
+      #
+      # The row starts again: state queued (the state a new in-app row has), no
+      # read_at and no archived_at, group_count 1, first_event_at and
+      # happened_at the event's own time, last_event_at its arrival (never
+      # before the row's own value), the event's actor, and the payload handed
+      # in, which replaces the old one.
+      def reopen!(notification:, at:, actor_id:, payload:)
+        notification.transaction do
+          next false unless lock_row(notification)
+          next false unless notification.state_read? || notification.state_archived?
+
+          notification.state = :queued
+          notification.read_at = nil
+          notification.archived_at = nil
+          notification.group_count = 1
+          notification.first_event_at = at
+          notification.happened_at = at
+          notification.last_event_at = [notification.last_event_at, arrival(at: at)].compact.max
+          notification.actor_id = actor_id
+          notification.payload = payload.to_h.deep_stringify_keys
+          notification.save!
+          true
+        end
+      end
+
+      # true: the read is booked (or there was nothing to book). false: the row
+      # is gone.
+      #
+      # seen_last_post_id is the post the reader was shown last; unseen are the
+      # posts the row stands for that came after it, oldest first, counted by the
+      # caller under the lock of their conversation (objects with id and
+      # created_at). When the row's last post is the shown one, or nothing came
+      # after it, the row is read, as Notification#mark_as_read! writes it.
+      # Otherwise it stays unread and stands for the unseen posts only: their
+      # number, the time and the id of the first of them, and their authors
+      # (user_id; the row's actor, the author of its last post, last). A row that
+      # is read or archived already stays as it is.
+      def read_up_to!(notification:, seen_last_post_id:, unseen:)
+        notification.transaction do
+          next false unless lock_row(notification)
+          next true if notification.state_read? || notification.state_archived?
+
+          if unseen.empty? || notification.payload['last_post_id'] == seen_last_post_id
+            notification.state = :read
+            notification.read_at = Time.current
+          else
+            notification.group_count = unseen.size
+            notification.first_event_at = unseen.first.created_at
+            notification.payload = notification.payload.merge('first_post_id' => unseen.first.id,
+                                                              'actor_ids' => unseen_authors(notification, unseen))
+          end
+          notification.save!
+          true
+        end
+      end
+
       private
+
+      def unseen_authors(notification, unseen)
+        authors = unseen.map(&:user_id).uniq
+        lead = notification.actor_id
+        authors.include?(lead) ? (authors - [lead]) + [lead] : authors
+      end
 
       # The lock's re-read: with_lock in its two steps, so that only this step's
       # RecordNotFound reads as "the row is gone" (deleted after the caller loaded

@@ -134,4 +134,31 @@ RSpec.describe Inbox::ActivityLine, :ci_guard do
       expect(bare.event_words).to eq(bare.label)
     end
   end
+
+  # A row about a conversation is worded by its event alone: the line reads no
+  # parameter from it and never names the conversation's title.
+  describe 'a row about a conversation' do
+    it 'words the event and names neither the conversation title nor the conversation' do
+      organisation = create(:organisation)
+      recipient = create(:user, organisation: organisation)
+      author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: recipient,
+                                                        author: author, at: 5.minutes.ago)
+
+      expect(row).to be_persisted
+      expect(row.notifiable).to eq(conversation)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+
+      line = described_class.new(row)
+      label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
+
+      expect(line.label).to eq(label)
+      expect(line.event_words).to eq(label)
+      expect(line.who_did_what).to eq("Nina Beispiel #{label}")
+      expect(line.object_title).to be_nil
+      expect(line.object_name).to be_nil
+      expect(line.icon).to eq('chat-dots')
+      expect_no_trace_of_conversation([line.label, line.who_did_what, line.time_ago].join(' '), conversation)
+    end
+  end
 end

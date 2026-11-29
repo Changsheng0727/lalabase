@@ -245,6 +245,7 @@ guard stood before the first reader did.
 | a question about one conversation | `ConversationPolicy`: every question first asks `conversation.visible_to?(user)`, which asks the scope |
 | who is told about a post | `conversation.visible_participants`, the same rule from the other end, as users |
 | something that starts from posts | `ConversationPost.visible_to(user)`, which merges the scope |
+| a write: start one, post to one, read one up to a message | `Actors::StartConversation`, `Actors::PostToConversation`, `Actors::MarkConversationRead`; each locks the conversation row first and asks `ConversationPolicy` itself |
 
 * **No project term and no admin term.** The project on a conversation is a label: a member with
   every right on it who does not take part reads nothing. An account admin who does not take
@@ -300,8 +301,28 @@ guard stood before the first reader did.
   variable `LALABASE_CONVERSATIONS`, read at every call, on for the value `1` only, for the whole
   instance. Nothing asks it yet. The models, the policy and the export never ask it: who reads
   is a rule of the data and does not hang on the environment.
-* **Nothing reads or writes the three tables yet**: no route, no controller, no notification, no
-  mail. The first writer and the first reader each start as a line in the table above.
+* **The writers exist, nothing calls them yet**: no route, no controller, no page, no mail.
+  * **Lock order** in every write of a conversation: the conversation row
+    (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
+    `spec/services/actors/conversation_post_concurrency_spec.rb` and
+    `conversation_read_concurrency_spec.rb` (two connections, `:ci_guard`).
+  * **A post notifies through `Notifications::ConversationNotifier`**, inside the post's
+    transaction: ONE in-app row per recipient and conversation (`conversation_posted`, recipients
+    `visible_participants` without the author), folded while unread (`RowEvents.fold!`), brought
+    back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
+    right) and holds no text: post ids and actor ids only. The partial unique index
+    `index_notifications_one_unread_conversation_row` states the rule in the schema.
+  * **A read goes only as far as what was shown** (`RowEvents.read_up_to!`): with later messages
+    of others on it, the row stays unread and counts those (messages only, never one's own, only inside
+    the row's own span). Writing reads nothing by itself: a reply reads only up to the message its
+    caller names as shown (`seen_up_to:`). Opening a conversation row through its own address
+    (`NotificationsController#open`, `#show`) leaves it unread: that address shows no message.
+  * Every inbox surface names such a row by its event, never by the conversation's title, and links
+    to no conversation (a branch on `notifiable_type == 'Conversation'`). The preferences page leaves
+    the type out (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
+  * ⚠️ **Before anything calls the actors:** `Notification.readable` still lets a row without a
+    project pass, so the row of somebody who left would stay readable, and the token inbox (REST and
+    MCP, `Notifications::Serializer`) does not know the type and would name the conversation's title.
 
 ### A meeting write locks through `Meeting#lock_in_project!`
 

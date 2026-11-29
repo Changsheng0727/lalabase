@@ -39,4 +39,22 @@ RSpec.describe NeoNotificationDropdownComponent, type: :component do
     folded_time = page.find("[data-notification-id='#{folded.id}'] .notification-time", visible: :all)
     expect(folded_time.text(:all)).to include('5 Minuten')
   end
+
+  # A row about a conversation has no project and stands in the menu like any
+  # other row, with its message and without the conversation's title or a link
+  # to the conversation.
+  it 'lists a row about a conversation without its title and without a link to it' do
+    author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+
+    expect(row).to be_persisted
+    expect(row.notifiable).to eq(conversation)
+    expect(conversation.title).to eq('Budget Nord GmbH')
+
+    html = render_inline(described_class.new(user: user, organisation: organisation, limit: 10)).to_html
+
+    expect(page).to have_css("[data-notification-id='#{row.id}']", visible: :all)
+    expect(html).to include(I18n.t('notifications.messages.conversation_posted', actor: 'Nina Beispiel'))
+    expect_no_trace_of_conversation(html, conversation)
+  end
 end

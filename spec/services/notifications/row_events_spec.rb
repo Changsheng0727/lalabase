@@ -639,6 +639,247 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
     end
   end
 
+  # A row that takes events of one conversation: what a reader saw last and what
+  # came after it. The times are the row's own, the clock stands after them.
+  shared_context 'with a conversation-like row' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:first_time) { Time.zone.local(2026, 11, 24, 14, 1, 0) }
+    let(:second_time) { Time.zone.local(2026, 11, 24, 14, 2, 0) }
+    let(:third_time) { Time.zone.local(2026, 11, 24, 14, 3, 0) }
+    let(:read_time) { Time.zone.local(2026, 11, 24, 14, 4, 0) }
+    let(:written_time) { Time.zone.local(2026, 11, 24, 14, 5, 0) }
+    let(:post_time) { Time.zone.local(2026, 11, 24, 14, 8, 0) }
+    let(:now) { Time.zone.local(2026, 11, 24, 14, 10, 0) }
+    let(:post_of) { Struct.new(:id, :created_at, :user_id) }
+    let(:first_post) { post_of.new(SecureRandom.uuid, first_time, actor.id) }
+    let(:second_post) { post_of.new(SecureRandom.uuid, second_time, other_actor.id) }
+    let(:third_post) { post_of.new(SecureRandom.uuid, third_time, actor.id) }
+    let(:columns) do
+      %w[state read_at archived_at group_count first_event_at happened_at last_event_at actor_id payload updated_at]
+    end
+
+    before { travel_to(now) }
+    after { travel_back }
+
+    def create_row(**attributes)
+      defaults = {
+        recipient: recipient, organisation: organisation, notifiable: ticket, project: nil,
+        group_key: 'row:conversation-like', group_count: 3, event_type: 'ticket_commented',
+        channel: 'in_app', state: 'queued', priority: 'normal', actor: actor,
+        payload: { 'first_post_id' => first_post.id, 'last_post_id' => third_post.id,
+                   'actor_ids' => [other_actor.id, actor.id] },
+        created_at: first_time, updated_at: written_time,
+        first_event_at: first_time, happened_at: third_time, last_event_at: written_time
+      }
+      create(:notification, **defaults.merge(attributes))
+    end
+
+    def row_values(row)
+      Notification.find(row.id).attributes.slice(*columns)
+    end
+  end
+
+  describe '.reopen!' do
+    include_context 'with a conversation-like row'
+
+    let(:new_payload) do
+      { 'first_post_id' => 'new-post', 'last_post_id' => 'new-post', 'actor_ids' => [other_actor.id] }
+    end
+
+    it 'brings a read row back unread with only the new event' do
+      row = create_row(state: 'read', read_at: read_time)
+      expect(row_values(row)).to include('state' => 'read', 'read_at' => read_time, 'group_count' => 3,
+                                         'actor_id' => actor.id)
+
+      answer = described_class.reopen!(notification: row, at: post_time, actor_id: other_actor.id,
+                                       payload: new_payload)
+
+      expect(answer).to be(true)
+      expect(row_values(row)).to eq(
+        'state' => 'queued', 'read_at' => nil, 'archived_at' => nil, 'group_count' => 1,
+        'first_event_at' => post_time, 'happened_at' => post_time, 'last_event_at' => now,
+        'actor_id' => other_actor.id, 'payload' => new_payload, 'updated_at' => now
+      )
+    end
+
+    it 'brings an archived row back unread' do
+      row = create_row(state: 'archived', read_at: read_time, archived_at: read_time)
+      expect(row_values(row)).to include('state' => 'archived', 'archived_at' => read_time)
+
+      answer = described_class.reopen!(notification: row, at: post_time, actor_id: other_actor.id,
+                                       payload: new_payload)
+
+      expect(answer).to be(true)
+      expect(row_values(row)).to include('state' => 'queued', 'read_at' => nil, 'archived_at' => nil,
+                                         'group_count' => 1, 'payload' => new_payload)
+    end
+
+    it 'replaces the payload and keeps none of its old keys' do
+      old_payload = { 'first_post_id' => first_post.id, 'last_post_id' => third_post.id,
+                      'actor_ids' => [actor.id], 'post_ids' => [first_post.id] }
+      row = create_row(state: 'read', read_at: read_time, payload: old_payload)
+      expect(row_values(row)['payload']).to eq(old_payload)
+
+      described_class.reopen!(notification: row, at: post_time, actor_id: other_actor.id, payload: new_payload)
+
+      expect(row_values(row)['payload']).to eq(new_payload)
+    end
+
+    it 'never moves last_event_at back' do
+      ahead = now + 5.minutes
+      row = create_row(state: 'read', read_at: read_time, last_event_at: ahead)
+      expect(row_values(row)).to include('last_event_at' => ahead)
+
+      described_class.reopen!(notification: row, at: post_time, actor_id: other_actor.id, payload: new_payload)
+
+      expect(row_values(row)).to include('last_event_at' => ahead, 'first_event_at' => post_time)
+    end
+
+    it 'refuses an unread row and writes nothing' do
+      row = create_row
+      before_call = row_values(row)
+      expect(before_call).to include('state' => 'queued', 'group_count' => 3)
+
+      answer = described_class.reopen!(notification: row, at: post_time, actor_id: other_actor.id,
+                                       payload: new_payload)
+
+      expect(answer).to be(false)
+      expect(row_values(row)).to eq(before_call)
+    end
+
+    it 'answers false for a row deleted after it was loaded and writes nothing' do
+      row = create_row(state: 'read', read_at: read_time)
+      loaded = Notification.find(row.id)
+      Notification.where(id: row.id).delete_all
+      expect(Notification.where(id: row.id)).not_to exist
+
+      answer = nil
+      expect do
+        answer = described_class.reopen!(notification: loaded, at: post_time, actor_id: other_actor.id,
+                                         payload: new_payload)
+      end.not_to change(Notification, :count)
+
+      expect(answer).to be(false)
+    end
+
+    it 'decides on the row as the database holds it: a row read after it was loaded comes back' do
+      row = create_row
+      loaded = Notification.find(row.id)
+      Notification.where(id: row.id).update_all(state: 'read', read_at: read_time)
+      expect(loaded).to have_attributes(state: 'queued')
+
+      answer = described_class.reopen!(notification: loaded, at: post_time, actor_id: other_actor.id,
+                                       payload: new_payload)
+
+      expect(answer).to be(true)
+      expect(row_values(row)).to include('state' => 'queued', 'read_at' => nil, 'group_count' => 1)
+    end
+  end
+
+  describe '.read_up_to!' do
+    include_context 'with a conversation-like row'
+
+    it 'reads the row when the shown post is its last one' do
+      row = create_row
+      expect(row_values(row)).to include('state' => 'queued', 'read_at' => nil)
+
+      answer = described_class.read_up_to!(notification: row, seen_last_post_id: third_post.id, unseen: [])
+
+      expect(answer).to be(true)
+      expect(row_values(row)).to include('state' => 'read', 'read_at' => now, 'group_count' => 3,
+                                         'first_event_at' => first_time, 'happened_at' => third_time,
+                                         'last_event_at' => written_time)
+    end
+
+    it 'reads the row when nothing came after the shown post, whatever its last post' do
+      row = create_row
+      expect(row_values(row)['payload']).to include('last_post_id' => third_post.id)
+
+      described_class.read_up_to!(notification: row, seen_last_post_id: 'a-later-own-post', unseen: [])
+
+      expect(row_values(row)).to include('state' => 'read', 'read_at' => now)
+    end
+
+    it 'leaves the row unread from the first post that was not shown' do
+      row = create_row
+      before_call = row_values(row)
+      expect(before_call).to include('state' => 'queued', 'group_count' => 3, 'first_event_at' => first_time)
+
+      answer = described_class.read_up_to!(notification: row, seen_last_post_id: first_post.id,
+                                           unseen: [second_post, third_post])
+
+      expect(answer).to be(true)
+      expect(row_values(row)).to eq(
+        before_call.merge(
+          'group_count' => 2, 'first_event_at' => second_time, 'updated_at' => now,
+          'payload' => before_call['payload'].merge('first_post_id' => second_post.id)
+        )
+      )
+    end
+
+    it 'counts one unseen post' do
+      row = create_row
+      expect(row_values(row)).to include('group_count' => 3)
+
+      described_class.read_up_to!(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
+
+      expect(row_values(row)).to include('state' => 'queued', 'read_at' => nil, 'group_count' => 1,
+                                         'first_event_at' => third_time)
+      expect(row_values(row)['payload']).to include('first_post_id' => third_post.id,
+                                                    'last_post_id' => third_post.id)
+    end
+
+    it 'reads the row when its last post is the shown one, whatever the caller counted after it' do
+      row = create_row
+      expect(row_values(row)['payload']).to include('last_post_id' => third_post.id)
+
+      described_class.read_up_to!(notification: row, seen_last_post_id: third_post.id, unseen: [second_post])
+
+      expect(row_values(row)).to include('state' => 'read', 'read_at' => now, 'group_count' => 3)
+    end
+
+    it 'keeps the authors of the unseen posts only, the row\'s actor last' do
+      row = create_row
+      expect(row_values(row)['payload']['actor_ids']).to eq([other_actor.id, actor.id])
+
+      described_class.read_up_to!(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
+
+      expect(row_values(row)['payload']).to include('actor_ids' => [actor.id])
+    end
+
+    it 'leaves a read or an archived row as it is' do
+      read_row = create_row(state: 'read', read_at: read_time)
+      archived_row = create_row(state: 'archived', read_at: read_time, archived_at: read_time,
+                                group_key: 'row:other')
+      before_read = row_values(read_row)
+      before_archived = row_values(archived_row)
+      expect([before_read['state'], before_archived['state']]).to eq(%w[read archived])
+
+      expect(described_class.read_up_to!(notification: read_row, seen_last_post_id: first_post.id,
+                                         unseen: [second_post])).to be(true)
+      expect(described_class.read_up_to!(notification: archived_row, seen_last_post_id: third_post.id,
+                                         unseen: [])).to be(true)
+
+      expect(row_values(read_row)).to eq(before_read)
+      expect(row_values(archived_row)).to eq(before_archived)
+    end
+
+    it 'answers false for a row deleted after it was loaded and writes nothing' do
+      row = create_row
+      loaded = Notification.find(row.id)
+      Notification.where(id: row.id).delete_all
+      expect(Notification.where(id: row.id)).not_to exist
+
+      answer = nil
+      expect do
+        answer = described_class.read_up_to!(notification: loaded, seen_last_post_id: third_post.id, unseen: [])
+      end.not_to change(Notification, :count)
+
+      expect(answer).to be(false)
+    end
+  end
+
   # The two merges a fold makes, one by one. Moved here with the methods from
   # the builder's spec, inputs and expectations unchanged.
   describe 'private helpers' do

@@ -64,4 +64,21 @@ RSpec.describe Overview::MyMentionsComponent, type: :component do
       expect(rows.first.text).to include('5 Minuten')
     end
   end
+
+  # A row about a conversation is no mention: the widget leaves it out and so
+  # never shows the conversation's title or a link to the conversation.
+  it 'leaves out a row about a conversation' do
+    create(:membership, user: user, organisation: organisation, active: true)
+    author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+
+    expect(row).to be_persisted
+    expect(row.notifiable).to eq(conversation)
+    expect(conversation.title).to eq('Budget Nord GmbH')
+
+    html = render_inline(component).to_html
+
+    expect(page).to have_text(I18n.t('overview.mentions.empty'))
+    expect_no_trace_of_conversation(html, conversation)
+  end
 end

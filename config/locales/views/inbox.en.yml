@@ -94,6 +94,7 @@ en:
           document_added: added a document
           mention: mentioned you
           system_message: System message
+          conversation_posted: wrote to you
         actions:
           mark_read: Mark read
           mark_unread: Mark unread

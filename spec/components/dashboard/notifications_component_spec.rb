@@ -39,4 +39,21 @@ RSpec.describe Dashboard::NotificationsComponent, type: :component do
     expect(rows.map { |node| node.find('p.font-medium').text.strip }).to eq(['Folded row', 'Fresh row'])
     expect(rows.first.text).to include('5 Minuten')
   end
+
+  # A row about a conversation has no project, so the card of a project never
+  # lists it: no title of the conversation and no link to it stand on the card.
+  it 'leaves out a row about a conversation, which belongs to no project' do
+    author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+
+    expect(row).to be_persisted
+    expect(row.notifiable).to eq(conversation)
+    expect(conversation.title).to eq('Budget Nord GmbH')
+    expect(Notification.inbox_unread(user, organisation)).to include(row)
+
+    html = render_inline(described_class.new(project: project, user: user, limit: 5)).to_html
+
+    expect(page).to have_text(I18n.t('dashboard.notifications.no_notifications'))
+    expect_no_trace_of_conversation(html, conversation)
+  end
 end

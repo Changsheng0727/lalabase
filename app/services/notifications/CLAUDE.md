@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-11-27)
+# Map: app/services/notifications (as of 2026-11-29)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -24,6 +24,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `save!` (callbacks, signal). Returns true or false; if false, the builder creates a new row.
   ⚠️ `last_event_at` is when the latest event **reached** the row (`RowEvents.arrival`), not when
   it happened (`happened_at`); the file's header has the rule.
+  Two more writes serve the one row of a conversation: `RowEvents.reopen!` brings a read or
+  archived row back with a new event (count one, the event's times, actor and payload), and
+  `RowEvents.read_up_to!` reads a row up to a shown post or leaves it unread with the posts after it.
 * `broadcast_service.rb` — in-app delivery via Turbo Streams. The “New notifications” banner
   (`notifications/_new_notifications_banner`, shared with the combined inbox) REPLACES the empty
   placeholder, in the recipient's language; until 13 November 2026, the text ended up inside the hidden
@@ -239,6 +242,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   per area (`Current.notification_source_projects`); a spec that changes access midway through an
   example and counts again simulates the second request with `Current.reset`.
 * `update_preferences_service.rb`, `index_outcome_notifier.rb`
+* `conversation_notifier.rb` — writes its rows itself, like `index_outcome_notifier.rb` (no activity,
+  no outbox event, no fanout): one in-app row per recipient and conversation, inside the post's
+  transaction and under the conversation lock; hands back the created and reopened rows, which the
+  actor broadcasts after the commit (`broadcast_creation` only).
 
 Important:
 1. Event types/mappings live in `app/models/concerns/notifications/constants.rb` — always
@@ -252,9 +259,10 @@ Important:
    bare `update_all(state: …)`: `update_all` skips `after_commit`, leaving the dot on
    the organisation switcher incorrect until reload. Guard:
    `spec/models/notification_bulk_transition_guard_spec.rb`.
-6. **Only `RowEvents.fold!` writes the event fields of an existing row.** A new writer
+6. **Only `RowEvents` (`fold!`, `reopen!`, `read_up_to!`) writes the event fields of an existing row.** A new writer
    calls it instead of setting `group_count`, `first_event_at`, `last_event_at` or `happened_at`
-   itself; the rule for the span (only widen it, since #274) is defined there once. On creation, the
+   itself; the rule for the span (only widen it, since #274) is defined there once. The one exception:
+   `read_up_to!` narrows a conversation row to the posts its reader was not shown. On creation, the
    fields are set by `create_new_group` (which asks `RowEvents.arrival` for `last_event_at`, as a new
    writer of a row with an event does) and `Notification#set_timestamps`. Guard:
    `spec/architecture/notification_row_events_guard_spec.rb` (reads `app/` and `lib/` with Prism; its

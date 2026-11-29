@@ -68,7 +68,7 @@
         <%= notification_message %>
       </div>
 
-      <% if notifiable_title != 'System' %>
+      <% if notifiable_title && notifiable_title != 'System' %>
         <div class="notification-target">
           <i class="bi bi-<%= @notification.notifiable_type.downcase %>"></i>
           <span class="text-sm font-medium"><%= notifiable_title %></span>

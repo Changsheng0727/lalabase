@@ -23,6 +23,9 @@ module Notifications
     # A bulk move and a bulk delete say what happened (slice 7)
     EVENT_TYPE_TICKETS_BULK_MOVED = 'tickets_bulk_moved'
     EVENT_TYPE_TICKETS_BULK_DELETED = 'tickets_bulk_deleted'
+    # A post in a conversation: one in-app row per recipient and conversation,
+    # written by Notifications::ConversationNotifier, never by the fanout.
+    EVENT_TYPE_CONVERSATION_POSTED = 'conversation_posted'
 
     # Valid event types, which must match the database enum.
     VALID_EVENT_TYPES = [
@@ -39,7 +42,15 @@ module Notifications
       EVENT_TYPE_INDEX_FAILED,
       EVENT_TYPE_TICKETS_BULK_CHANGED,
       EVENT_TYPE_TICKETS_BULK_MOVED,
-      EVENT_TYPE_TICKETS_BULK_DELETED
+      EVENT_TYPE_TICKETS_BULK_DELETED,
+      EVENT_TYPE_CONVERSATION_POSTED
+    ].freeze
+
+    # Event types the notification preferences page does not offer. The page
+    # lists the keys of the shared PG enum; a conversation has no setting of
+    # its own yet, so a row there would switch nothing.
+    PREFERENCE_HIDDEN_EVENT_TYPES = [
+      EVENT_TYPE_CONVERSATION_POSTED
     ].freeze
 
     # Defines which events should be delivered immediately by default
@@ -112,7 +123,8 @@ module Notifications
       EVENT_TYPE_TICKETS_BULK_MOVED => 'arrow-right-square',
       EVENT_TYPE_TICKETS_BULK_DELETED => 'trash',
       EVENT_TYPE_INDEX_COMPLETED => 'check-circle',
-      EVENT_TYPE_INDEX_FAILED => 'exclamation-octagon'
+      EVENT_TYPE_INDEX_FAILED => 'exclamation-octagon',
+      EVENT_TYPE_CONVERSATION_POSTED => 'chat-dots'
     }.freeze
 
     DEFAULT_ICON = 'bell'
@@ -181,7 +193,8 @@ module Notifications
       EVENT_TYPE_INDEX_FAILED => 'danger',
       EVENT_TYPE_TICKETS_BULK_CHANGED => 'success',
       EVENT_TYPE_TICKETS_BULK_MOVED => 'info',
-      EVENT_TYPE_TICKETS_BULK_DELETED => 'danger'
+      EVENT_TYPE_TICKETS_BULK_DELETED => 'danger',
+      EVENT_TYPE_CONVERSATION_POSTED => 'primary'
     }.freeze
 
     DEFAULT_EVENT_COLOR = 'secondary'

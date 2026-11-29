@@ -114,6 +114,10 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
   end
 
   def subject_title
+    # A conversation's title is for the people in it: the row is titled by its
+    # event instead.
+    return if notification.notifiable_type == 'Conversation'
+
     notifiable = notification.notifiable
     return nil unless notifiable
 
