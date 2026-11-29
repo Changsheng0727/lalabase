@@ -515,6 +515,21 @@ class Notification < ApplicationRecord
     super || last_event_at
   end
 
+  # The project a surface names beside this row, or nil: the row's own project.
+  # .readable measured the row by it, so whoever gets the row reads it. Never a
+  # project reached through the subject (`notifiable.project`): nothing asked
+  # whether this reader may see that one. A row about a conversation names none
+  # at all: the project of a conversation is a label its creator put on it, and
+  # a participant may have no right on it. Until 2026-11-30 the broadcast card,
+  # the classic list item and the mail head fell back to the subject's project.
+  # Every label goes through here (the card, the list item, the inbox row, the
+  # mail head, the token inbox).
+  def label_project
+    return nil if notifiable_type == CONVERSATION_TYPE
+
+    project
+  end
+
   def high_priority?
     priority_high? || priority_critical?
   end

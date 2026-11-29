@@ -70,6 +70,14 @@ class NeoNotificationCardComponent < ViewComponent::Base
     end
   end
 
+  # The project the card names, or nil: the row's own (Notification#label_project),
+  # never one reached through the subject, and none for a conversation.
+  def project_label
+    return nil unless @show_project
+
+    @notification.label_project&.name
+  end
+
   def notification_url
     url = helpers.notification_deeplink_path(@notification, source: 'notification_center')
     return url unless url == '#'

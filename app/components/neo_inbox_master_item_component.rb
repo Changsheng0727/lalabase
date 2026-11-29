@@ -132,8 +132,9 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
     group_count.to_i <= 1 && notification.group_count.to_i <= 1
   end
 
+  # The row's own project (Notification#label_project), none for a conversation.
   def project_name
-    notification.project&.name
+    notification.label_project&.name
   end
 
   # What the lane shows for this row (Inbox::LaneKind), or nil: asked once, and

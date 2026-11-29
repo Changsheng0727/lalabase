@@ -120,9 +120,10 @@
                       notification.notifiable.try(:name) ||
                       notification.notifiable.class.name %>
                 </div>
-                <% if notification.notifiable.respond_to?(:project) && notification.notifiable.project %>
+                <%# The row's own project (Notification#label_project), never the subject's. %>
+                <% if notification.label_project %>
                   <div class="target-context">
-                    <%= t('notifications.item.in_project', project: notification.notifiable.project.name) %>
+                    <%= t('notifications.item.in_project', project: notification.label_project.name) %>
                   </div>
                 <% end %>
               </div>

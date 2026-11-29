@@ -71,6 +71,31 @@ RSpec.describe NeoNotificationCardComponent, type: :component do
     end
   end
 
+  # The label of a row is the row's own project, the one Notification.readable
+  # measured the row by. A project reached through the subject is another
+  # question (may this reader see THAT project?) and is never asked here.
+  describe 'the project a card is labelled with' do
+    it "is the row's own project, also where the subject stands in another one" do
+      elsewhere = create(:project, organisation: organisation, name: 'Anderswo-Okapi')
+      notification.notifiable.update_columns(project_id: elsewhere.id)
+      expect(notification.reload.project).to eq(project)
+
+      html = render_inline(described_class.new(notification: notification, show_project: true)).to_html
+
+      expect(html).to include('Test Project')
+      expect(html).not_to include('Anderswo-Okapi')
+    end
+
+    it "names no project for a row without one, whatever its subject's project is" do
+      notification.update_columns(project_id: nil)
+      expect(notification.reload.notifiable.project.name).to eq('Test Project')
+
+      html = render_inline(described_class.new(notification: notification, show_project: true)).to_html
+
+      expect(html).not_to include('Test Project')
+    end
+  end
+
   describe 'with show_project: false' do
     subject { render_inline(described_class.new(notification: notification, show_project: false)) }
 
@@ -420,6 +445,25 @@ RSpec.describe NeoNotificationCardComponent, type: :component do
 
       expect(html).to include(I18n.t('notifications.titles.conversation_posted'))
       expect(html).to include(I18n.t('notifications.messages.conversation_posted', actor: 'John Doe'))
+      expect_no_trace_of_conversation(html, conversation)
+    end
+
+    # The card is what a new row is broadcast as (notifications/_notification_card,
+    # show_project: true). The project of a conversation is a label its creator
+    # put on it; the reader of the row may have no right on that project, and the
+    # row itself names none. Until 2026-11-30 the card reached it through the
+    # subject (`notifiable.project`).
+    it 'does not name the project the conversation is labelled with, in any of its layouts' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: actor)
+      labelled = create(:project, organisation: organisation, name: 'Relaunch-Zebra')
+      conversation.update!(project: labelled)
+      expect(row.reload.project_id).to be_nil
+      expect(row.notifiable.project.name).to eq('Relaunch-Zebra')
+
+      html = render_inline(described_class.new(notification: row, show_project: true)).to_html
+
+      expect(html).to include(I18n.t('notifications.titles.conversation_posted'))
+      expect(html).not_to include('Relaunch-Zebra')
       expect_no_trace_of_conversation(html, conversation)
     end
 
