@@ -4,8 +4,8 @@ require 'rails_helper'
 
 # What: writing one message into a conversation. The person must read it, the
 #   conversation must be open and have somebody else in it; the text is plain text;
-#   the conversation's clock and the author's own read mark move to the post; the
-#   other participants get their row.
+#   the conversation's clock moves to the post, and the author's read mark moves
+#   only to an explicitly shown message (seen_up_to); the others get their row.
 # Why: a write that skipped a controller's check must still not land, and a post is
 #   the one thing that notifies the people of a conversation.
 # How the examples are built: every refusal stands next to the same person or the same
@@ -101,8 +101,11 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
   it 'sends the new row after the commit, and only the creation' do
     sent = []
     allow(Notifications::BroadcastService).to receive(:new).and_wrap_original do |original, row, **options|
-      sent << row.recipient_id
       original.call(row, **options).tap do |service|
+        allow(service).to receive(:broadcast_creation).and_wrap_original do |broadcast|
+          sent << row.recipient_id
+          broadcast.call
+        end
         allow(service).to receive(:broadcast_update).and_raise('no update expected')
       end
     end
@@ -182,8 +185,12 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     loaded = Conversation.find(conversation.id)
     sent = []
     allow(Notifications::BroadcastService).to receive(:new).and_wrap_original do |original, row, **options|
-      sent << [row.recipient_id, ActsAsTenant.current_tenant&.id]
-      original.call(row, **options)
+      original.call(row, **options).tap do |service|
+        allow(service).to receive(:broadcast_creation).and_wrap_original do |broadcast|
+          sent << [row.recipient_id, ActsAsTenant.current_tenant&.id]
+          broadcast.call
+        end
+      end
     end
     ActsAsTenant.current_tenant = nil
     travel_to(start + 1.minute)
@@ -261,5 +268,65 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
   it 'takes a text of one word' do
     expect(post(body: 'Hallo')).to be_success
     expect(posts.size).to eq(1)
+  end
+
+  context 'with a real outer transaction', :real_transactions do
+    before do
+      @broadcasts = []
+      allow(Notifications::BroadcastService).to receive(:new).and_wrap_original do |original, row, **options|
+        original.call(row, **options).tap do |service|
+          allow(service).to receive(:broadcast_creation).and_wrap_original do |broadcast|
+            @broadcasts << [row.id, ActsAsTenant.current_tenant&.id]
+            broadcast.call
+          end
+        end
+      end
+    end
+
+    it 'broadcasts a new row only after the outer commit, under its tenant' do
+      row_id = nil
+      ActiveRecord::Base.transaction do
+        expect(post).to be_success
+        row_id = rows.sole.id
+        expect(@broadcasts).to be_empty
+        ActsAsTenant.current_tenant = nil
+      end
+
+      expect(@broadcasts).to eq([[row_id, organisation.id]])
+      expect(ActsAsTenant.current_tenant).to be_nil
+    end
+
+    it 'broadcasts nothing when the outer transaction rolls back' do
+      ActiveRecord::Base.transaction do
+        expect(post).to be_success
+        expect(@broadcasts).to be_empty
+        raise ActiveRecord::Rollback
+      end
+
+      expect(@broadcasts).to be_empty
+      expect(posts).to be_empty
+      expect(rows).to be_empty
+    end
+
+    it 'broadcasts a reopened row after commit and sends nothing for a fold' do
+      expect(post).to be_success
+      row = rows.sole
+      row.mark_as_read!
+      @broadcasts.clear
+
+      ActiveRecord::Base.transaction do
+        expect(post(at: start + 2.minutes)).to be_success
+        expect(@broadcasts).to be_empty
+      end
+      expect(@broadcasts).to eq([[row.id, organisation.id]])
+      @broadcasts.clear
+
+      ActiveRecord::Base.transaction do
+        expect(post(at: start + 3.minutes)).to be_success
+        expect(@broadcasts).to be_empty
+      end
+      expect(@broadcasts).to be_empty
+      expect(row.reload.group_count).to eq(2)
+    end
   end
 end
