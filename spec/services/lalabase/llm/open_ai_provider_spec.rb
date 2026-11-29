@@ -647,6 +647,56 @@ RSpec.describe Lalabase::Llm::OpenAiProvider do
       end
     end
 
+    # On Chat Completions a GPT-6 model takes function tools only without reasoning.
+    # Measured on 2026-11-29: gpt-6-luna, gpt-6.1-terra and gpt-6.1-sol answer tools at
+    # their own effort with a 400 that names the remedy, reasoning_effort 'none'. The
+    # assistant sends tools with every turn but its last, so without this it runs on no
+    # GPT-6 model. A GPT-5 model takes tools at any effort and keeps its own.
+    #
+    # gpt-6.1-sol gets the same parameter and refuses it too: it takes no tools on this
+    # endpoint, whatever is sent. The rule goes by the generation, not by the model.
+    describe 'the reasoning effort of a call with tools' do
+      before { allow(fake_client).to receive(:chat).and_return(text_only_response) }
+
+      %w[gpt-6-luna gpt-6.1-terra gpt-6.1-sol].each do |model|
+        it "is none for #{model}" do
+          provider.chat(messages: messages, tools: tools, model: model)
+
+          expect(fake_client).to have_received(:chat).with(parameters: hash_including(reasoning_effort: 'none'))
+        end
+      end
+
+      %w[gpt-5-mini gpt-5 o3 gpt-4o-mini].each do |model|
+        it "stays the model's own for #{model}" do
+          provider.chat(messages: messages, tools: tools, model: model)
+
+          expect(fake_client).to have_received(:chat).with(parameters: hash_excluding(:reasoning_effort))
+        end
+      end
+
+      it "stays the model's own for a GPT-6 model that gets no tools" do
+        provider.chat(messages: messages, tools: nil, model: 'gpt-6-luna')
+        provider.chat(messages: messages, tools: [], model: 'gpt-6-luna')
+
+        expect(fake_client).to have_received(:chat).with(parameters: hash_excluding(:reasoning_effort)).twice
+      end
+
+      it 'is what the caller names in provider_options, when it names one' do
+        provider.chat(messages: messages, tools: tools, model: 'gpt-6-luna',
+                      provider_options: { 'reasoning_effort' => 'low' })
+
+        expect(fake_client).to have_received(:chat).with(parameters: hash_including(reasoning_effort: 'low'))
+      end
+
+      it 'keeps the other provider_options of the caller' do
+        provider.chat(messages: messages, tools: tools, model: 'gpt-6-luna',
+                      provider_options: { presence_penalty: 0.6 })
+
+        expect(fake_client).to have_received(:chat)
+          .with(parameters: hash_including(reasoning_effort: 'none', presence_penalty: 0.6))
+      end
+    end
+
     it 'returns tool_calls: nil for text-only responses' do
       allow(fake_client).to receive(:chat).and_return(text_only_response)
       result = provider.chat(messages: messages, tools: tools)

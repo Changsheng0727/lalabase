@@ -53,6 +53,23 @@ module Lalabase
       # inherits this, and a Mistral or IONOS model must keep `max_tokens`.
       REASONING_MODEL_PATTERN = /\A(?:gpt-(?:[5-9]|[1-9]\d)|o[1-9])/i
 
+      # On Chat Completions a GPT-6 model takes function tools only without reasoning.
+      # At its own effort it answers with a 400: "Function tools with reasoning_effort
+      # are not supported for gpt-6-luna in /v1/chat/completions. To use function tools,
+      # use /v1/responses or set reasoning_effort to 'none'." Measured on 2026-11-29
+      # against gpt-6-luna, gpt-6.1-terra and gpt-6.1-sol; gpt-5-mini takes tools at any
+      # effort. #chat therefore sends 'none' with tools, unless the caller names an
+      # effort. Tools::Runner sends tools with every turn but its last, so this is what
+      # lets the assistant run on GPT-6, and it runs there without reasoning.
+      #
+      # ⚠️ gpt-6.1-sol refuses 'none' as well ("Supported values are: 'low', 'medium',
+      # 'high', and 'xhigh'"). It takes no tools on this endpoint at all: a call with
+      # tools raises RequestRefusedError until this provider speaks the Responses API.
+      #
+      # Only the generation that was measured. What a later one wants is not known.
+      TOOLS_WITHOUT_REASONING_PATTERN = /\Agpt-6/i
+      TOOL_CALL_REASONING_EFFORT = 'none'
+
       # max_tokens is the budget of the ANSWER (Provider#chat contract). A
       # reasoning model spends its reasoning tokens out of max_completion_tokens
       # as well, so with the bare limit the reasoning can use it all and leave an
@@ -98,7 +115,7 @@ module Lalabase
         model ||= default_chat_model
         params = chat_parameters(messages: translate_messages(messages), model:, max_tokens:, temperature:,
                                  provider_options:)
-        params[:tools] = tools.map { |t| openai_tool_schema(t) } if tools.present?
+        add_tools(params, tools, model) if tools.present?
 
         response = client.chat(parameters: params)
         msg = response.dig('choices', 0, 'message') || {}
@@ -307,6 +324,15 @@ module Lalabase
         # provider_options (e.g. presence_penalty, reasoning_effort) merged last so a
         # caller can pass model-specific knobs the seam doesn't model explicitly.
         params.merge(provider_options.to_h.symbolize_keys)
+      end
+
+      # The caller's own reasoning_effort is in params already (provider_options are
+      # merged last in #chat_parameters) and stays.
+      def add_tools(params, tools, model)
+        params[:tools] = tools.map { |t| openai_tool_schema(t) }
+        return unless TOOLS_WITHOUT_REASONING_PATTERN.match?(model.to_s)
+
+        params[:reasoning_effort] ||= TOOL_CALL_REASONING_EFFORT
       end
 
       def reasoning_model?(model)
