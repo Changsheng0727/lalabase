@@ -106,10 +106,11 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       described_class.call(post: post)
 
       payload = Notification.find(row_of(first_reader).id).payload
-      expect(payload).to eq('first_post_id' => post.id, 'last_post_id' => post.id, 'actor_ids' => [author.id])
+      expect(payload).to eq('first_post_id' => post.id, 'last_post_id' => post.id,
+                            'post_ids' => [post.id], 'actor_ids' => [author.id])
       uuid = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
       rows.pluck(:payload).each do |each_payload|
-        expect(each_payload.keys).to contain_exactly('first_post_id', 'last_post_id', 'actor_ids')
+        expect(each_payload.keys).to contain_exactly('first_post_id', 'last_post_id', 'post_ids', 'actor_ids')
         expect(each_payload.values.flatten).to all(match(uuid))
       end
       expect(rows.pluck(:payload).to_json).not_to include('Budget', 'Angebot')
@@ -157,6 +158,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(row).to have_attributes(group_count: 2, state: 'queued', actor_id: second_reader.id,
                                      first_event_at: first.created_at, happened_at: reply.created_at)
       expect(row.payload).to eq('first_post_id' => first.id, 'last_post_id' => reply.id,
+                                'post_ids' => [first.id, reply.id],
                                 'actor_ids' => [author.id, second_reader.id])
       expect(rows.where(recipient_id: first_reader.id).count).to eq(1)
       expect(returned.map(&:recipient_id)).to eq([author.id])
@@ -188,6 +190,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(reopened).to have_attributes(state: 'queued', read_at: nil, group_count: 1,
                                           first_event_at: later.created_at, happened_at: later.created_at)
       expect(reopened.payload).to eq('first_post_id' => later.id, 'last_post_id' => later.id,
+                                     'post_ids' => [later.id],
                                      'actor_ids' => [author.id])
       expect(rows.where(recipient_id: first_reader.id).count).to eq(1)
       expect(returned.map(&:id)).to include(row.id)
@@ -217,7 +220,8 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
 
       row = row_of(first_reader)
       expect(row.id).not_to eq(old_id)
-      expect(row.payload).to eq('first_post_id' => later.id, 'last_post_id' => later.id, 'actor_ids' => [author.id])
+      expect(row.payload).to eq('first_post_id' => later.id, 'last_post_id' => later.id,
+                                'post_ids' => [later.id], 'actor_ids' => [author.id])
     end
 
     it 'writes a new row when the row goes between the lookup and its lock' do

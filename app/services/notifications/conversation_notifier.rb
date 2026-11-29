@@ -9,7 +9,7 @@
 #
 # * an unread row takes the post (RowEvents.fold!): one more in the count, the
 #   post as its last one. Its first post stays the first one the reader has
-#   not seen, so the fold hands in the last post only;
+#   not seen; post_ids records exactly which posts notified this recipient;
 # * a read or archived row comes back with this post alone (RowEvents.reopen!);
 # * without a row, or when the row is gone, a new row is written.
 #
@@ -62,7 +62,7 @@ module Notifications
     def fold_or_open_row(recipient, row)
       return create_row(recipient) unless row
       return if RowEvents.fold!(notification: row, at: event_time, actor_id: @post.user_id,
-                                payload: { 'last_post_id' => @post.id })
+                                payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
       return row if RowEvents.reopen!(notification: row, at: event_time, actor_id: @post.user_id,
                                       payload: first_payload)
 
@@ -92,7 +92,8 @@ module Notifications
 
     # A row that starts with this post: it is the first and the last one.
     def first_payload
-      { 'first_post_id' => @post.id, 'last_post_id' => @post.id, 'actor_ids' => [@post.user_id] }
+      { 'first_post_id' => @post.id, 'last_post_id' => @post.id, 'post_ids' => [@post.id],
+        'actor_ids' => [@post.user_id] }
     end
 
     def event_time

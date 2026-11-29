@@ -668,6 +668,7 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
         group_key: 'row:conversation-like', group_count: 3, event_type: 'ticket_commented',
         channel: 'in_app', state: 'queued', priority: 'normal', actor: actor,
         payload: { 'first_post_id' => first_post.id, 'last_post_id' => third_post.id,
+                   'post_ids' => [first_post.id, second_post.id, third_post.id],
                    'actor_ids' => [other_actor.id, actor.id] },
         created_at: first_time, updated_at: written_time,
         first_event_at: first_time, happened_at: third_time, last_event_at: written_time
@@ -780,11 +781,18 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
   describe '.read_up_to!' do
     include_context 'with a conversation-like row'
 
+    def read_up_to(notification:, seen_last_post_id:, unseen:)
+      described_class.read_up_to!(notification: notification, seen_last_post_id: seen_last_post_id) do
+        { post_ids: unseen.map(&:id), first_event_at: unseen.first&.created_at,
+          actor_ids: unseen.map(&:user_id).uniq }
+      end
+    end
+
     it 'reads the row when the shown post is its last one' do
       row = create_row
       expect(row_values(row)).to include('state' => 'queued', 'read_at' => nil)
 
-      answer = described_class.read_up_to!(notification: row, seen_last_post_id: third_post.id, unseen: [])
+      answer = read_up_to(notification: row, seen_last_post_id: third_post.id, unseen: [])
 
       expect(answer).to be(true)
       expect(row_values(row)).to include('state' => 'read', 'read_at' => now, 'group_count' => 3,
@@ -796,7 +804,7 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
       row = create_row
       expect(row_values(row)['payload']).to include('last_post_id' => third_post.id)
 
-      described_class.read_up_to!(notification: row, seen_last_post_id: 'a-later-own-post', unseen: [])
+      read_up_to(notification: row, seen_last_post_id: 'a-later-own-post', unseen: [])
 
       expect(row_values(row)).to include('state' => 'read', 'read_at' => now)
     end
@@ -806,14 +814,15 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
       before_call = row_values(row)
       expect(before_call).to include('state' => 'queued', 'group_count' => 3, 'first_event_at' => first_time)
 
-      answer = described_class.read_up_to!(notification: row, seen_last_post_id: first_post.id,
-                                           unseen: [second_post, third_post])
+      answer = read_up_to(notification: row, seen_last_post_id: first_post.id,
+                          unseen: [second_post, third_post])
 
       expect(answer).to be(true)
       expect(row_values(row)).to eq(
         before_call.merge(
           'group_count' => 2, 'first_event_at' => second_time, 'updated_at' => now,
-          'payload' => before_call['payload'].merge('first_post_id' => second_post.id)
+          'payload' => before_call['payload'].merge('first_post_id' => second_post.id,
+                                                    'post_ids' => [second_post.id, third_post.id])
         )
       )
     end
@@ -822,7 +831,7 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
       row = create_row
       expect(row_values(row)).to include('group_count' => 3)
 
-      described_class.read_up_to!(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
+      read_up_to(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
 
       expect(row_values(row)).to include('state' => 'queued', 'read_at' => nil, 'group_count' => 1,
                                          'first_event_at' => third_time)
@@ -830,11 +839,13 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
                                                     'last_post_id' => third_post.id)
     end
 
-    it 'reads the row when its last post is the shown one, whatever the caller counted after it' do
+    it 'reads the row without querying unseen metadata when its last post is the shown one' do
       row = create_row
       expect(row_values(row)['payload']).to include('last_post_id' => third_post.id)
 
-      described_class.read_up_to!(notification: row, seen_last_post_id: third_post.id, unseen: [second_post])
+      described_class.read_up_to!(notification: row, seen_last_post_id: third_post.id) do
+        raise 'no metadata query expected'
+      end
 
       expect(row_values(row)).to include('state' => 'read', 'read_at' => now, 'group_count' => 3)
     end
@@ -843,26 +854,23 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
       row = create_row
       expect(row_values(row)['payload']['actor_ids']).to eq([other_actor.id, actor.id])
 
-      described_class.read_up_to!(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
+      read_up_to(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
 
       expect(row_values(row)['payload']).to include('actor_ids' => [actor.id])
     end
 
-    it 'leaves a read or an archived row as it is' do
-      read_row = create_row(state: 'read', read_at: read_time)
-      archived_row = create_row(state: 'archived', read_at: read_time, archived_at: read_time,
-                                group_key: 'row:other')
-      before_read = row_values(read_row)
-      before_archived = row_values(archived_row)
-      expect([before_read['state'], before_archived['state']]).to eq(%w[read archived])
+    %w[read archived].each do |state|
+      it "leaves an already #{state} row unchanged without querying metadata" do
+        row = create_row(state: state, read_at: read_time, archived_at: state == 'archived' ? read_time : nil)
+        before_call = row_values(row)
 
-      expect(described_class.read_up_to!(notification: read_row, seen_last_post_id: first_post.id,
-                                         unseen: [second_post])).to be(true)
-      expect(described_class.read_up_to!(notification: archived_row, seen_last_post_id: third_post.id,
-                                         unseen: [])).to be(true)
+        answer = described_class.read_up_to!(notification: row, seen_last_post_id: first_post.id) do
+          raise 'no metadata query expected'
+        end
 
-      expect(row_values(read_row)).to eq(before_read)
-      expect(row_values(archived_row)).to eq(before_archived)
+        expect(answer).to be(true)
+        expect(row_values(row)).to eq(before_call)
+      end
     end
 
     it 'answers false for a row deleted after it was loaded and writes nothing' do
@@ -873,10 +881,25 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
 
       answer = nil
       expect do
-        answer = described_class.read_up_to!(notification: loaded, seen_last_post_id: third_post.id, unseen: [])
+        answer = described_class.read_up_to!(notification: loaded, seen_last_post_id: third_post.id) do
+          raise 'no metadata query expected'
+        end
       end.not_to change(Notification, :count)
 
       expect(answer).to be(false)
+    end
+
+    it 'computes metadata from the current locked payload after another partial read' do
+      row = create_row
+      loaded = Notification.find(row.id)
+      read_up_to(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
+
+      described_class.read_up_to!(notification: loaded, seen_last_post_id: first_post.id) do |locked_row|
+        expect(locked_row.payload['post_ids']).to eq([third_post.id])
+        { post_ids: [third_post.id], first_event_at: third_time, actor_ids: [actor.id] }
+      end
+
+      expect(row_values(row)).to include('group_count' => 1, 'first_event_at' => third_time)
     end
   end
 

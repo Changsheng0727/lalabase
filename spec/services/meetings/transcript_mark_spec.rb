@@ -305,9 +305,9 @@ RSpec.describe Meetings::TranscriptMark do
     shown = visible(line)
     start = shown.rindex('Lalabeis')
     mark = { text: 'Lalabeis', before: shown[start - 40, 40], after: shown[start + 8, 40].to_s, offset: 3 }
-    result = nil
-
-    elapsed = Benchmark.realtime { result = resolve(line, **mark) }
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    result = resolve(line, **mark)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 
     expect(elapsed).to be < 2
     expect(result.place.to_h).to eq(line_index: 0, char_offset: line.rindex('Lalabeis'), length: 8)

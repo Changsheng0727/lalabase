@@ -198,9 +198,9 @@ RSpec.describe Meetings::TermReplacement do
     it 'counts and replaces many matches in one long line in one pass' do
       line = (['Grüße an Lalabeis'] * 20_000).join(' und ')
       subject = replacement(line, 'Lalabeis')
-      result = nil
-
-      elapsed = Benchmark.realtime { result = subject.replace(with: 'Lalabase') }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      result = subject.replace(with: 'Lalabase')
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 
       expect(elapsed).to be < 2
       expect(result.count).to eq(20_000)

@@ -2,6 +2,13 @@
 <%# A conversation's title is for the people in it: a row about one shows no
     subject and links to none. %>
 <% subject = notification.notifiable unless notification.notifiable_type == 'Conversation' %>
+<% accessible_name = if notification.notifiable_type == 'Conversation'
+                       NotificationPresenter.new(notification).message
+                     elsif subject
+                       t('notifications.item.view', title: (subject.try(:title) || notification.event_type.humanize))
+                     else
+                       notification.event_type.humanize
+                     end %>
 <div id="<%= dom_id(notification) %>"
      class="notification-item <%= 'notification-item--unread' unless notification.state_read? %> <%= 'notification-item--grouped' if notification.group_count > 1 %>"
      data-controller="neo-notification"
@@ -13,7 +20,7 @@
      data-notification-id="<%= notification.id %>"
      tabindex="<%= notification.notifiable ? '0' : '-1' %>"
      role="<%= notification.notifiable ? 'button' : 'article' %>"
-     aria-label="<%= subject ? t('notifications.item.view', title: (subject.try(:title) || notification.event_type.humanize)) : notification.event_type.humanize %>">
+     aria-label="<%= accessible_name %>">
 
   <div class="notification-content">
     <div class="notification-header">

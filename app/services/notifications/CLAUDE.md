@@ -27,6 +27,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   Two more writes serve the one row of a conversation: `RowEvents.reopen!` brings a read or
   archived row back with a new event (count one, the event's times, actor and payload), and
   `RowEvents.read_up_to!` reads a row up to a shown post or leaves it unread with the posts after it.
+  Its block queries metadata under the row lock, only for an unread row. Conversation payload
+  `post_ids` records the posts that actually notified this recipient and shrinks on partial reads;
+  a timestamp span cannot represent posts skipped during inactive membership.
 * `broadcast_service.rb` — in-app delivery via Turbo Streams. The “New notifications” banner
   (`notifications/_new_notifications_banner`, shared with the combined inbox) REPLACES the empty
   placeholder, in the recipient's language; until 13 November 2026, the text ended up inside the hidden
