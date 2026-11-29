@@ -130,6 +130,54 @@ RSpec.describe Actors::PostToConversation, 'two posts at once', :ci_guard do
       .to eq(reader.id => 1, second_author.id => 1, first_author.id => 1)
     expect(Conversation.find(conversation.id).last_post_at)
       .to eq(ConversationPost.visible_to(reader).find(second_id).created_at)
+    # The order of the conversation is the order the two committed in.
+    expect(ConversationPost.visible_to(reader).in_order.pluck(:id, :position)).to eq([[first_id, 1], [second_id, 2]])
+    expect(Conversation.find(conversation.id).last_post_position).to eq(2)
+  ensure
+    cancel_lock_waits
+    release&.<< true
+    [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+  end
+
+  # The position does not hang on the actor's lock: taking one updates the
+  # conversation row, which holds its lock until the transaction ends. Two bare
+  # creates, no actor and no lock!, still get their positions in the order they
+  # commit: the second waits for the first.
+  it 'hands out positions in commit order to writers that never took the lock' do
+    conversation
+    ready = Queue.new
+    release = Queue.new
+    bare_post = lambda do |author, name|
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          ActsAsTenant.with_tenant(organisation) do
+            ConversationPost.transaction do
+              post = ConversationPost.create!(conversation_id: conversation.id, organisation: organisation, user: author,
+                                              content: 'Ohne Sperre.')
+              if name == :a
+                ready << true
+                release.pop
+              end
+              post.id
+            end
+          end
+        end
+      end
+    end
+
+    first = bare_post.call(first_author, :a)
+    Timeout.timeout(10) { ready.pop }
+    second = bare_post.call(second_author, :b)
+
+    expect(waiting_query).to match(/UPDATE "conversations" SET last_post_position/)
+    expect(ConversationPost.where(conversation_id: conversation.id)).not_to exist
+
+    release << true
+    [first, second].each { |thread| raise 'a post did not end' unless thread.join(20) }
+
+    expect(ConversationPost.where(conversation_id: conversation.id).in_order.pluck(:id, :position))
+      .to eq([[first.value, 1], [second.value, 2]])
+    expect(Conversation.find(conversation.id).last_post_position).to eq(2)
   ensure
     cancel_lock_waits
     release&.<< true
