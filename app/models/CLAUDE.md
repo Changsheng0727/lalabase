@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-11-25)
+# Map: app/models (as of 2026-11-29)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -252,8 +252,9 @@ inferred from the directory layout — this map groups them:
   self-mention has no reference and is left untouched. Specs:
   `spec/models/action_text/rich_text_embed_key_rotation_spec.rb`,
   `spec/services/rich_text_sgid_resign_spec.rb`.
-* **Conversations** (as of 25 November 2026: tables, models and the read rule; no route,
-  page or writer yet): `conversation`, `conversation_participant`, `conversation_post`.
+* **Conversations** (as of 29 November 2026: tables, models, the read rule and the writers in
+  `app/services/actors/`; no route, page or caller yet): `conversation`, `conversation_participant`,
+  `conversation_post`.
   Messages between members of ONE organisation, for example an agency and its client.
   * ⚠️ **ONE rule decides who reads a conversation: `Conversation.visible_to(user)`.**
     Both a participant row AND active membership in the conversation's organisation

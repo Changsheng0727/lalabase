@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-11-19)
+# Map: app/services (as of 2026-11-29)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -148,7 +148,9 @@ Directory overview (selection):
   `regenerate_chatpost`, `set_chat_style`; `save_assistant_analysis` copies a completed
   answer owned by the user, under a row lock, into a private meeting analysis without search visibility,
   with a source snapshot and unique answer key to prevent duplicate saves; no new
-  AI generation. Price versions (`publish_price_list` here, `withdraw_price_list` in the
+  AI generation. Conversations: `start_conversation`, `post_to_conversation`,
+  `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
+  `CLAUDE.md`, conversation section). Price versions (`publish_price_list` here, `withdraw_price_list` in the
   `gboyke/lalabase-operator` engine since S3.2; `publish_price_list` remains because the core owns the rule and
   the console calls it) —
   **both WITHOUT `current_user`**, because the admin operator is a `Beuser` and `Current.user`
