@@ -609,4 +609,21 @@ RSpec.describe NeoNotificationComponent, type: :component do
       end
     end
   end
+
+  # A row about a conversation: the conversation's title is for the people in it
+  # and never stands in a row, and the row links to no conversation.
+  describe 'with a row about a conversation' do
+    it 'renders the message and neither the title nor a link to the conversation' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: actor)
+
+      expect(row).to be_persisted
+      expect(row.notifiable).to eq(conversation)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+
+      html = render_inline(described_class.new(notification: row)).to_html
+
+      expect(html).to include(I18n.t('notifications.messages.conversation_posted', actor: 'Jane Smith'))
+      expect_no_trace_of_conversation(html, conversation)
+    end
+  end
 end

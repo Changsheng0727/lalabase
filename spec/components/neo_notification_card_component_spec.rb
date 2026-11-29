@@ -405,4 +405,22 @@ RSpec.describe NeoNotificationCardComponent, type: :component do
       end
     end
   end
+
+  # A row about a conversation: the conversation's title is for the people in it
+  # and never stands in a card, and the card links to no conversation.
+  describe 'with a row about a conversation' do
+    it 'renders the title and message of the event and neither the conversation title nor a link to it' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: actor)
+
+      expect(row).to be_persisted
+      expect(row.notifiable).to eq(conversation)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+
+      html = render_inline(described_class.new(notification: row)).to_html
+
+      expect(html).to include(I18n.t('notifications.titles.conversation_posted'))
+      expect(html).to include(I18n.t('notifications.messages.conversation_posted', actor: 'John Doe'))
+      expect_no_trace_of_conversation(html, conversation)
+    end
+  end
 end

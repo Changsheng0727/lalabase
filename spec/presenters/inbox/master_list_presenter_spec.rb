@@ -435,4 +435,29 @@ RSpec.describe Inbox::MasterListPresenter do
       expect(unread?(other_subject)).to be(false)
     end
   end
+
+  # A row about a conversation has no project. The list shows it as a row of
+  # its own, and its search finds it by who wrote, never by the conversation's
+  # title: that title is for the people in the conversation.
+  describe 'a row about a conversation' do
+    it 'stands in both views as one row and is not found by the conversation title' do
+      author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+
+      expect(row).to be_persisted
+      expect(row.notifiable).to eq(conversation)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+
+      grouped = build.load!
+      chronological = build(view_mode: 'chronological').load!
+
+      expect(grouped.notifications.map(&:id)).to eq([row.id])
+      expect(grouped.group_total(row)).to eq(1)
+      expect(grouped.group_unread(row)).to eq(1)
+      expect(chronological.notifications.map(&:id)).to eq([row.id])
+      search = ->(term) { described_class.narrow(scope, { 'search' => term }.with_indifferent_access, time_zone: Time.zone) }
+      expect(search.call('Budget Nord')).to be_empty
+      expect(search.call('Nina Beispiel').map(&:id)).to eq([row.id])
+    end
+  end
 end

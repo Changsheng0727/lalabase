@@ -142,6 +142,10 @@ class NeoNotificationComponent < ViewComponent::Base
   end
 
   def notifiable_title
+    # A conversation's title is for the people in it: a row about one names no
+    # subject.
+    return if @notification.notifiable_type == 'Conversation'
+
     case @notification.notifiable
     when nil
       'System'

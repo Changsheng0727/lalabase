@@ -1,0 +1,36 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# The classic notification item (notifications/_notification with its message,
+# type badge and target icon), drawn by the list of the notification center. A
+# row about a conversation names neither the conversation's title (that is for
+# the people in it) nor links to the conversation.
+RSpec.describe 'notifications/_notification', type: :view do
+  let(:organisation) { create(:organisation) }
+  let(:recipient) { create(:user, organisation: organisation) }
+  let(:author) { create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel') }
+
+  before do
+    ActsAsTenant.current_tenant = organisation
+    without_partial_double_verification do
+      allow(view).to receive_messages(current_organisation: organisation, current_user: recipient)
+    end
+  end
+
+  after { ActsAsTenant.current_tenant = nil }
+
+  it 'draws a row about a conversation without its title and without a link to it' do
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: recipient, author: author)
+
+    expect(row).to be_persisted
+    expect(row.notifiable).to eq(conversation)
+    expect(conversation.title).to eq('Budget Nord GmbH')
+
+    render partial: 'notifications/notification', locals: { notification: row }
+
+    expect(rendered).to include("id=\"notification_#{row.id}\"")
+    expect(rendered).to include('Nina Beispiel')
+    expect_no_trace_of_conversation(rendered, conversation)
+  end
+end

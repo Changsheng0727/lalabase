@@ -64,6 +64,10 @@ class NotificationPresenter
   end
 
   def notifiable_display_name
+    # A conversation's title is for the people in it: a row about one is named
+    # by its event.
+    return title if notification.notifiable_type == 'Conversation'
+
     case notifiable
     when Ticket
       "##{notifiable.number} #{notifiable.title}"

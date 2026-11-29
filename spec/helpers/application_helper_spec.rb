@@ -126,4 +126,26 @@ RSpec.describe ApplicationHelper, type: :helper do
       with_legal_identity { expect(helper.legal_operator_credit).to eq('powered by Lalabase') }
     end
   end
+
+  # The address a notification row leads to. A row about a conversation leads to
+  # the inbox, never to the conversation. Asked of this module's method by name:
+  # NotificationsHelper defines one of the same name, which wins in a view.
+  describe '#notification_target_path' do
+    it 'leads a row about a conversation to the inbox, not to the conversation' do
+      organisation = create(:organisation)
+      recipient = create(:user, organisation: organisation)
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: recipient, author: viewer)
+
+      expect(row).to be_persisted
+      expect(row.notifiable).to eq(conversation)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+
+      path = ActsAsTenant.with_tenant(organisation) do
+        described_class.instance_method(:notification_target_path).bind_call(helper, row)
+      end
+
+      expect(path).to eq(organisation_notifications_path(organisation.id))
+      expect_no_trace_of_conversation(path, conversation)
+    end
+  end
 end

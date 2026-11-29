@@ -177,4 +177,23 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       expect(page).to have_css('.inbox-row__title', text: ticket.title, exact_text: true)
     end
   end
+
+  # A row about a conversation is titled by its event, never by the
+  # conversation's title (that is for the people in it), and it leaves for the
+  # notification's own address, not for a conversation.
+  it 'titles a row about a conversation by its event and links to no conversation' do
+    author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+
+    expect(row).to be_persisted
+    expect(row.notifiable).to eq(conversation)
+    expect(conversation.title).to eq('Budget Nord GmbH')
+
+    html = render_inline(described_class.new(notification: row)).to_html
+
+    label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
+    expect(page).to have_css('.inbox-row__title', text: label, exact_text: true)
+    expect(page).to have_css('.inbox-row__meta-text', text: "Nina Beispiel #{label}", exact_text: true)
+    expect_no_trace_of_conversation(html, conversation)
+  end
 end

@@ -340,6 +340,34 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
     end
   end
 
+  # A row about a conversation: the lane does not know the subject and answers
+  # the notice, and neither the list nor the lane names the conversation's title
+  # (that is for the people in it) or links to the conversation.
+  describe 'a row about a conversation' do
+    it 'answers the notice and draws the list without the title and without a link to the conversation' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      expect(row).to be_persisted
+      expect(row.notifiable).to eq(conversation)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+
+      pane = lane(row).at_css('turbo-frame#ticket_pane')
+
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:non_ticket)
+      expect(pane.at_css('.inbox-lane-notice__title').text).to eq(I18n.t('views.organisations.notifications.pane.non_ticket_title'))
+      expect(pane.at_css('a.inbox-lane-notice__link')['href']).to start_with(open_organisation_notification_path(organisation, row))
+      expect_no_trace_of_conversation(pane.to_html, conversation)
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], notification: row.id)
+      expect(response).to have_http_status(:ok)
+      page = Nokogiri::HTML(response.body)
+      label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
+
+      expect(page.at_css("[data-notification-id='#{row.id}'] .inbox-row__title").text.strip).to eq(label)
+      expect_no_trace_of_conversation(response.body, conversation)
+    end
+  end
+
   # Every entry of the registry that promises a display has the road for it: the object's own
   # controller answers its frame address with the frame the lane holds. The example walks the
   # registry, so an entry without that road is red.

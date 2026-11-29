@@ -1,4 +1,7 @@
 <%# Individual notification item with Turbo & Stimulus integration %>
+<%# A conversation's title is for the people in it: a row about one shows no
+    subject and links to none. %>
+<% subject = notification.notifiable unless notification.notifiable_type == 'Conversation' %>
 <div id="<%= dom_id(notification) %>"
      class="notification-item <%= 'notification-item--unread' unless notification.state_read? %> <%= 'notification-item--grouped' if notification.group_count > 1 %>"
      data-controller="neo-notification"
@@ -10,7 +13,7 @@
      data-notification-id="<%= notification.id %>"
      tabindex="<%= notification.notifiable ? '0' : '-1' %>"
      role="<%= notification.notifiable ? 'button' : 'article' %>"
-     aria-label="<%= notification.notifiable ? t('notifications.item.view', title: (notification.notifiable.try(:title) || notification.event_type.humanize)) : notification.event_type.humanize %>">
+     aria-label="<%= subject ? t('notifications.item.view', title: (subject.try(:title) || notification.event_type.humanize)) : notification.event_type.humanize %>">
 
   <div class="notification-content">
     <div class="notification-header">
@@ -96,7 +99,7 @@
         <%= render 'notifications/message', notification: notification %>
       </div>
 
-      <% if notification.notifiable %>
+      <% if subject %>
         <div class="notification-target">
           <%= link_to notification_target_path(notification),
                       class: "notification-link" do %>
