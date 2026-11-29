@@ -115,6 +115,65 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     expect(row.state).to eq('read')
   end
 
+  it 'keeps a gap without membership out of the row after another notified post' do
+    other_author = member_of(organisation)
+    create(:conversation_participant, conversation: conversation, user: other_author)
+    shown = write(at: start + 1.minute)
+    membership = Membership.find_by!(user_id: reader.id, organisation_id: organisation.id)
+    membership.update!(active: false)
+    write(at: start + 2.minutes, as: other_author)
+    write(at: start + 3.minutes, as: other_author)
+    membership.update!(active: true)
+    later = write(at: start + 4.minutes)
+    expect(row).to have_attributes(group_count: 2, actor_id: author.id)
+
+    read(shown.id)
+
+    expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
+    expect(row.payload).to include('first_post_id' => later.id, 'last_post_id' => later.id,
+                                   'post_ids' => [later.id], 'actor_ids' => [author.id])
+    # A stale acknowledgement must not bring the already acknowledged post back.
+    read(shown.id)
+    expect(row.group_count).to eq(1)
+    expect(row.payload['post_ids']).to eq([later.id])
+  end
+
+  it 'reads a backlog using metadata without loading any message bodies or post models' do
+    shown = write(at: start + 1.minute)
+    # Each write is a separate operation, not a query loop of the read below.
+    later = Prosopite.pause { 4.times.map { |i| write(at: start + (i + 2).minutes) } }
+    # Observe the SQL fields and model instantiation, not timing or memory limits.
+    # Even the shown post needs only its id and time to acknowledge it.
+    queries = []
+    instances = []
+    sql = ->(event) { queries << event.payload[:sql] if event.payload[:sql].match?(/SELECT.*FROM "conversation_posts"/m) }
+    instantiated = ->(event) { instances << event.payload if event.payload[:class_name] == 'ConversationPost' }
+
+    ActiveSupport::Notifications.subscribed(sql, 'sql.active_record') do
+      ActiveSupport::Notifications.subscribed(instantiated, 'instantiation.active_record') { read(shown.id) }
+    end
+
+    expect(row.group_count).to eq(later.size)
+    expect(queries).not_to be_empty
+    expect(queries.join("\n")).not_to match(/"conversation_posts"\.\*|plain_text_version/)
+    expect(instances).to be_empty
+  end
+
+  %w[read archived].each do |state|
+    it "does not query the remaining posts of an already #{state} row" do
+      shown = write(at: start + 1.minute)
+      write(at: start + 2.minutes)
+      row.update!(state: state)
+      queries = []
+      sql = ->(event) { queries << event.payload[:sql] if event.payload[:sql].match?(/SELECT.*FROM "conversation_posts"/m) }
+
+      ActiveSupport::Notifications.subscribed(sql, 'sql.active_record') { read(shown.id) }
+
+      expect(row.state).to eq(state)
+      expect(queries.size).to eq(1) # Only validate the explicitly shown post.
+    end
+  end
+
   it "counts no entry of the reader's own as unseen, also one that did not move the read mark" do
     shown = write(at: start + 1.minute)
     travel_to(start + 2.minutes)

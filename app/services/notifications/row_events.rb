@@ -133,28 +133,30 @@ module Notifications
       # true: the read is booked (or there was nothing to book). false: the row
       # is gone.
       #
-      # seen_last_post_id is the post the reader was shown last; unseen are the
-      # posts the row stands for that came after it, oldest first, counted by the
-      # caller under the lock of their conversation (objects with id and
-      # created_at). When the row's last post is the shown one, or nothing came
-      # after it, the row is read, as Notification#mark_as_read! writes it.
+      # seen_last_post_id is the post the reader was shown last. The block gets
+      # the locked row and returns metadata for its unseen posts: post_ids oldest
+      # first, first_event_at and distinct actor_ids. It runs only for an unread
+      # row whose last post was not shown. When nothing remains after the shown
+      # post, the row is read, as Notification#mark_as_read! writes it.
       # Otherwise it stays unread and stands for the unseen posts only: their
       # number, the time and the id of the first of them, and their authors
-      # (user_id; the row's actor, the author of its last post, last). A row that
+      # (the row's actor, the author of its last post, last). A row that
       # is read or archived already stays as it is.
-      def read_up_to!(notification:, seen_last_post_id:, unseen:)
+      def read_up_to!(notification:, seen_last_post_id:)
         notification.transaction do
           next false unless lock_row(notification)
           next true if notification.state_read? || notification.state_archived?
 
-          if unseen.empty? || notification.payload['last_post_id'] == seen_last_post_id
+          unseen = yield(notification) unless notification.payload['last_post_id'] == seen_last_post_id
+          if unseen.nil? || unseen.fetch(:post_ids).empty?
             notification.state = :read
             notification.read_at = Time.current
           else
-            notification.group_count = unseen.size
-            notification.first_event_at = unseen.first.created_at
-            notification.payload = notification.payload.merge('first_post_id' => unseen.first.id,
-                                                              'actor_ids' => unseen_authors(notification, unseen))
+            notification.group_count = unseen.fetch(:post_ids).size
+            notification.first_event_at = unseen.fetch(:first_event_at)
+            notification.payload = notification.payload.merge('post_ids' => unseen.fetch(:post_ids),
+                                                              'first_post_id' => unseen.fetch(:post_ids).first,
+                                                              'actor_ids' => unseen_authors(notification, unseen.fetch(:actor_ids)))
           end
           notification.save!
           true
@@ -163,8 +165,8 @@ module Notifications
 
       private
 
-      def unseen_authors(notification, unseen)
-        authors = unseen.map(&:user_id).uniq
+      def unseen_authors(notification, authors)
+        authors = authors.uniq
         lead = notification.actor_id
         authors.include?(lead) ? (authors - [lead]) + [lead] : authors
       end

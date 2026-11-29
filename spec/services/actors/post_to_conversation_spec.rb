@@ -94,6 +94,7 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(result).to be_success
     expect(rows.map(&:recipient_id)).to eq([reader.id])
     expect(rows.first.payload).to eq('first_post_id' => result.resource.id, 'last_post_id' => result.resource.id,
+                                     'post_ids' => [result.resource.id],
                                      'actor_ids' => [author.id])
   end
 

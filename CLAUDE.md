@@ -313,8 +313,10 @@ guard stood before the first reader did.
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
   * **A read goes only as far as what was shown** (`RowEvents.read_up_to!`): with later messages
-    of others on it, the row stays unread and counts those (messages only, never one's own, only inside
-    the row's own span). Writing reads nothing by itself: a reply reads only up to the message its
+    of others on it, the row stays unread and counts those (messages only, never one's own, only the
+    `post_ids` that actually notified this recipient, excluding membership gaps). Partial reads keep
+    only the remaining IDs and query their metadata without loading post bodies or models.
+    Writing reads nothing by itself: a reply reads only up to the message its
     caller names as shown (`seen_up_to:`). Opening a conversation row through its own address
     (`NotificationsController#open`, `#show`) leaves it unread: that address shows no message.
   * Every inbox surface names such a row by its event, never by the conversation's title, and links

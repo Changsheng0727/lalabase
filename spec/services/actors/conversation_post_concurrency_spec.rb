@@ -124,6 +124,7 @@ RSpec.describe Actors::PostToConversation, 'two posts at once', :ci_guard do
     expect(reader_rows.size).to eq(1)
     expect(reader_rows.first).to have_attributes(group_count: 2, state: 'queued', actor_id: second_author.id)
     expect(reader_rows.first.payload).to eq('first_post_id' => first_id, 'last_post_id' => second_id,
+                                            'post_ids' => [first_id, second_id],
                                             'actor_ids' => [first_author.id, second_author.id])
     expect(Notification.where(notifiable: conversation).group(:recipient_id).count)
       .to eq(reader.id => 1, second_author.id => 1, first_author.id => 1)

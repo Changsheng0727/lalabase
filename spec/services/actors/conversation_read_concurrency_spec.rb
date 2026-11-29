@@ -89,8 +89,8 @@ RSpec.describe Actors::MarkConversationRead, 'against a post', :ci_guard do
   # Holds the run named `name` after `method` of `target` returned, inside its
   # transaction, until `release` is fed.
   def hold(target, method, name, ready, release)
-    allow(target).to receive(method).and_wrap_original do |original, **arguments|
-      answer = original.call(**arguments)
+    allow(target).to receive(method).and_wrap_original do |original, **arguments, &block|
+      answer = original.call(**arguments, &block)
       if Thread.current[:conversation_run] == name
         ready << true
         release.pop
@@ -176,6 +176,7 @@ RSpec.describe Actors::MarkConversationRead, 'against a post', :ci_guard do
     row = reader_row
     expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1, actor_id: author.id)
     expect(row.payload).to eq('first_post_id' => new_post_id, 'last_post_id' => new_post_id,
+                              'post_ids' => [new_post_id],
                               'actor_ids' => [author.id])
   ensure
     cancel_lock_waits
