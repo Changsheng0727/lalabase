@@ -26,6 +26,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   restarts, an old worker fails its notification fanouts and retries them later; one that
   runs beside a new worker can leave a notification showing the time of an earlier event.
   With Docker, `docker compose up -d` does this by itself (#278).
+- OpenAI shuts down `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3` and `o3-pro` on
+  11 December 2026. If an OpenAI credential in the admin area, or an organisation's own AI
+  access, names one of them, change the model before that day, after this update: to
+  `gpt-6.1-terra` or `gpt-6-luna`. An earlier release cannot use a GPT-6 model at all. Do not
+  take `gpt-6.1-sol` yet: it accepts no tools the way Lalabase sends them, so the assistant
+  fails on it. On the other two the assistant runs without the model's reasoning (#288), (#289).
 
 ## [2026.11.1] - 2026-11-19
 
