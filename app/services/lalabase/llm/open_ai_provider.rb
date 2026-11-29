@@ -40,7 +40,7 @@ module Lalabase
       # different wire dialect than the chat-completions models: they require
       # `max_completion_tokens` (NOT `max_tokens`) and reject any `temperature` other
       # than the default. chat_parameters branches on this so the ONE seam can drive
-      # both families (e.g. the customer description generator's gpt-5-nano, migrated
+      # both families (e.g. the customer description generator's reasoning model, migrated
       # onto this seam in S2).
       #
       # "GPT-5 and later" is read from the generation number, so the next family needs

@@ -162,7 +162,7 @@ module Lalabase
         # provider_pin_guard_spec's door-1 allowlist is empty.
         build_feature(key: :customer_description, lanes: %i[chat],
                       pin: ::AiCredential::PROVIDER_OPENAI,
-                      pin_reason: 'gpt-5-nano is a reasoning model: reasoning_effort travels via ' \
+                      pin_reason: 'gpt-6-luna is a reasoning model: reasoning_effort travels via ' \
                                   'provider_options and OpenAiProvider::REASONING_MODEL_PATTERN switches ' \
                                   'the request to the max_completion_tokens dialect (no temperature). ' \
                                   'Sending that to Anthropic or Gemini does not degrade — it breaks.',

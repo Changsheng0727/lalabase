@@ -4,7 +4,7 @@
 # CUSTOMER DESCRIPTION GENERATOR
 # ================================
 # This service generates customer-friendly descriptions for TimeSessions
-# using OpenAI's GPT-4o model. It analyzes ticket context, posts, and
+# using OpenAI's gpt-6-luna model. It analyzes ticket context, posts, and
 # user descriptions to create concise, professional summaries suitable
 # for client-facing reports and invoices.
 #
@@ -32,7 +32,13 @@ class CustomerDescriptionGenerator
   MIN_LENGTH_FOR_LONG_SESSIONS = 500 # For sessions > 2 hours
   LONG_SESSION_THRESHOLD = 7200 # 2 hours in seconds
   MAX_RETRIES = 3
-  MODEL = 'gpt-5-nano'
+  # gpt-5-nano at 'minimal' until 2026-11-29; OpenAI shuts it down on 2026-12-11
+  # (#282). gpt-6-luna refuses 'minimal' and takes 'none' as its lowest effort. A
+  # comparison on sample sessions that day: correct German where gpt-5-nano made
+  # grammar slips, fewer invented details, shorter text for short sessions, and
+  # 'low' wrote nothing better than 'none'.
+  MODEL = 'gpt-6-luna'
+  REASONING_EFFORT = 'none'
 
   # THE pin does not live here any more (R3, doc/ai_feature_registry_plan.md §5.2).
   # It is one line in Lalabase::Llm::FeatureRegistry — the `pin:` of the
@@ -41,7 +47,7 @@ class CustomerDescriptionGenerator
   # with no second place to forget it, which a constant shared between the gate and
   # the route could describe but never guarantee.
   #
-  # Why it is pinned at all is recorded there as `pin_reason:`: gpt-5-nano is a
+  # Why it is pinned at all is recorded there as `pin_reason:`: gpt-6-luna is a
   # reasoning model, reasoning_effort travels via provider_options, and
   # OpenAiProvider switches to the max_completion_tokens dialect (no temperature)
   # for it. Sending that to Anthropic or Gemini does not degrade — it breaks.
@@ -266,11 +272,11 @@ class CustomerDescriptionGenerator
       ],
       model: MODEL,
       max_tokens: 1000,
-      # gpt-5-nano is a reasoning model: the provider maps max_tokens →
+      # gpt-6-luna is a reasoning model: the provider maps max_tokens →
       # max_completion_tokens (plus OpenAiProvider::REASONING_RESERVE, so 1000 stays
       # the answer budget) and omits temperature; reasoning_effort passes through
-      # provider_options so the "fast, direct" behaviour is preserved 1:1.
-      provider_options: { reasoning_effort: 'minimal' }
+      # provider_options so the answer stays fast and direct.
+      provider_options: { reasoning_effort: REASONING_EFFORT }
     )
     track_usage(provider, result)
 

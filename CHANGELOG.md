@@ -18,6 +18,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+### Changed
+
+- Customer descriptions of time sessions are written by `gpt-6-luna` instead of
+  `gpt-5-nano`, which OpenAI shuts down on 11 December 2026. Nothing to change on an
+  instance: the model is fixed in the code, not chosen in the admin area (#282).
+
 ### Upgrade notes
 
 - A migration adds the column `notifications.happened_at`, and a second one builds an index

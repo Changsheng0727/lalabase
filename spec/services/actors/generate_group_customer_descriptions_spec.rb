@@ -169,7 +169,7 @@ RSpec.describe Actors::GenerateGroupCustomerDescriptions, type: :service do
   # R3 (doc/ai_feature_registry_plan.md): the actor asks the FEATURE question —
   # ai_available_for?(:customer_description) — where S4 asked the provider question
   # alone. :customer_description is pinned to OpenAI and cannot follow the org's chat
-  # provider (gpt-5-nano is a reasoning model whose reasoning_effort travels via
+  # provider (gpt-6-luna is a reasoning model whose reasoning_effort travels via
   # provider_options), so orgs routing elsewhere are switched OFF and told why
   # instead of having their time entries silently sent to OpenAI. Since R3 the same
   # gate also refuses an org that routes to the pin but cannot use it.

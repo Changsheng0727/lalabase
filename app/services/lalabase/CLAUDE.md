@@ -191,7 +191,7 @@ Important:
    **EMPTY since R3 (2026-08-02)**. It recognizes three
    entry points: `Factory.build`, `PROVIDER_CLASSES` and `<X>Provider.new` (allowlists for
    entry points 1 and 3 are empty; entry point 2 allows only the factory itself + two credential concerns).
-   The one remaining pin (P5, `gpt-5-nano` is a reasoning model with its own
+   The one remaining pin (P5, `gpt-6-luna` is a reasoning model with its own
    wire dialect) is no longer in the service, but as `pin:`/`pin_reason:` in the
    `:customer_description` registry row; the seam builds it through its own
    bare `build(...)`, which entry point 1 does not match. Anyone who truly needs a pin must put
