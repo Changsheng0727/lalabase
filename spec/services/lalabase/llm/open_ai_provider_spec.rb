@@ -159,12 +159,19 @@ RSpec.describe Lalabase::Llm::OpenAiProvider do
       expect(fake_client).to have_received(:chat).with(parameters: hash_including(temperature: 0.1))
     end
 
-    # REASONING_MODEL_PATTERN = /\A(?:gpt-5|o[1-9])/i. The sharp boundary is gpt-4o:
-    # the trailing "o" must NOT be read as the o-series (o1/o3/…). These cases kill
-    # mutations that drop the \A anchor, widen the alternation, or swap gpt-5 for gpt-4.
+    # REASONING_MODEL_PATTERN: GPT-5 and every later GPT generation, and the o series.
+    # The sharp boundary is gpt-4o: the trailing "o" must NOT be read as the o-series
+    # (o1/o3/…), and a 4 is not a later generation (gpt-4.1). These cases kill mutations
+    # that drop the \A anchor, widen the alternation, or swap gpt-5 for gpt-4.
+    #
+    # The GPT-6 rows are the three replacements OpenAI names for the models it shuts
+    # down on 11 December 2026. Until 2026-11-29 the pattern knew GPT-5 alone, so each
+    # of them got max_tokens and temperature, and OpenAI answers both with a 400.
     {
       'gpt-5-nano' => :reasoning, 'gpt-5' => :reasoning, 'o1' => :reasoning, 'o3-mini' => :reasoning,
-      'gpt-4o' => :standard, 'gpt-4o-mini' => :standard, 'gpt-3.5-turbo' => :standard
+      'gpt-6-luna' => :reasoning, 'gpt-6.1-sol' => :reasoning, 'gpt-6.1-terra' => :reasoning,
+      'gpt-10' => :reasoning,
+      'gpt-4o' => :standard, 'gpt-4o-mini' => :standard, 'gpt-4.1' => :standard, 'gpt-3.5-turbo' => :standard
     }.each do |model, kind|
       it "treats #{model.inspect} as a #{kind} model on the wire" do
         provider.chat(messages: messages, model: model, max_tokens: 500, temperature: 0.3)
