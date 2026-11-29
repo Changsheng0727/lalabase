@@ -150,7 +150,8 @@ Directory overview (selection):
   with a source snapshot and unique answer key to prevent duplicate saves; no new
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
   `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
-  `CLAUDE.md`, conversation section). Price versions (`publish_price_list` here, `withdraw_price_list` in the
+  `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
+  posts a page at a time, by position) and `recipients.rb` (whom somebody may write to). Price versions (`publish_price_list` here, `withdraw_price_list` in the
   `gboyke/lalabase-operator` engine since S3.2; `publish_price_list` remains because the core owns the rule and
   the console calls it) —
   **both WITHOUT `current_user`**, because the admin operator is a `Beuser` and `Current.user`

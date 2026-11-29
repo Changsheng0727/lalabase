@@ -153,6 +153,13 @@ Mobile full-list requests retain their page number; the existing
 desktop page-1 redirect remains. Ticket and Post streams must handle mobile
 list rows as well as table rows.
 
+## Conversations behind their switch: `ConversationsSwitch` (since 30 November 2026)
+
+* Included by every controller of the conversations. It answers 404 before anything else while
+  `Conversations.enabled?` is false (`LALABASE_CONVERSATIONS`), also for a request sent by hand;
+  the routes ask the same question in a constraint. Only doors hang on the switch, never a
+  right: who reads is `Conversation.visible_to` (root `CLAUDE.md`, conversation section).
+
 ## What counts as a page: `full_page_request?` (since 14 November 2026)
 
 `ApplicationController#full_page_request?` is the SINGLE answer to “is a page being
