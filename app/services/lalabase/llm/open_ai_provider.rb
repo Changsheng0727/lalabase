@@ -36,12 +36,22 @@ module Lalabase
       # one as a loud 400, and nobody names a 3-family deployment "ada-002".
       EMBEDDING_DIMS_UNSUPPORTED_MODEL_MARKERS = %w[ada-002].freeze
 
-      # Reasoning models (gpt-5*, o1/o3/o4…) speak a different wire dialect than the
-      # chat-completions models: they require `max_completion_tokens` (NOT
-      # `max_tokens`) and reject any `temperature` other than the default. chat_parameters
-      # branches on this so the ONE seam can drive both families (e.g. the customer
-      # description generator's gpt-5-nano, migrated onto this seam in S2).
-      REASONING_MODEL_PATTERN = /\A(?:gpt-5|o[1-9])/i
+      # Reasoning models (GPT-5 and every later GPT generation, o1/o3/o4…) speak a
+      # different wire dialect than the chat-completions models: they require
+      # `max_completion_tokens` (NOT `max_tokens`) and reject any `temperature` other
+      # than the default. chat_parameters branches on this so the ONE seam can drive
+      # both families (e.g. the customer description generator's gpt-5-nano, migrated
+      # onto this seam in S2).
+      #
+      # "GPT-5 and later" is read from the generation number, so the next family needs
+      # no new entry. Until 2026-11-29 the pattern named gpt-5 alone and every GPT-6
+      # model got the old dialect. Measured that day against gpt-6-luna, gpt-6.1-sol and
+      # gpt-6.1-terra: `max_tokens` is a 400 on all three, and gpt-6-luna answers a
+      # `temperature` of 0.7 with a 400 unless `reasoning_effort` is `none`.
+      #
+      # An allowlist on purpose, not "everything but GPT-4": OpenAiCompatibleProvider
+      # inherits this, and a Mistral or IONOS model must keep `max_tokens`.
+      REASONING_MODEL_PATTERN = /\A(?:gpt-(?:[5-9]|[1-9]\d)|o[1-9])/i
 
       # max_tokens is the budget of the ANSWER (Provider#chat contract). A
       # reasoning model spends its reasoning tokens out of max_completion_tokens
@@ -287,7 +297,7 @@ module Lalabase
       def chat_parameters(messages:, model:, max_tokens:, temperature:, provider_options: {})
         params = { model: model, messages: messages, n: 1 }
         if reasoning_model?(model)
-          # gpt-5 / o-series: max_completion_tokens (not max_tokens), and temperature
+          # GPT-5 and later / o-series: max_completion_tokens (not max_tokens), and temperature
           # must stay at the model's default — omit it entirely.
           params[:max_completion_tokens] = max_tokens + REASONING_RESERVE
         else

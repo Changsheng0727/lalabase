@@ -331,7 +331,9 @@ Important:
 7. **`max_tokens` is the ANSWER budget** (since 2026-10-26). A model that reasons first
    gets a reserve added by the provider: `GoogleVertexProvider::THINKING_BUDGET`
    for Gemini 2.5 Flash and Pro (`thinkingConfig` + `maxOutputTokens`),
-   `OpenAiProvider::REASONING_RESERVE` for gpt-5 and the o series (`max_completion_tokens`).
+   `OpenAiProvider::REASONING_RESERVE` for GPT-5 and every later GPT generation and the o series
+   (`max_completion_tokens`; `REASONING_MODEL_PATTERN` reads the generation number, GPT-6 since
+   2026-11-29).
    Without a reserve, reasoning tokens counted towards the limit, leaving
    almost nothing of a short answer. A caller never adds a reserve itself; provider fields
    (such as `reasoning_effort`) are sent only by a seam with a registry pin (`:customer_description`).
