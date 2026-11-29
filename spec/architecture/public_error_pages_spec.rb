@@ -17,9 +17,10 @@ RSpec.describe 'Public error pages' do
     describe "public/#{name}.html" do
       let(:path) { Lalabase::ErrorPages.path(name) }
       let(:html) { File.read(path) }
+      let(:document) { Nokogiri::HTML(html) }
 
       it 'is not ignored by git, so a deploy and the image carry it' do
-        _out, status = Open3.capture2e('git', 'check-ignore', '-q', path.to_s, chdir: Rails.root.to_s)
+        _out, status = Open3.capture2e('git', 'check-ignore', '--no-index', '-q', path.to_s, chdir: Rails.root.to_s)
 
         expect(status.exitstatus).to eq(1), "#{name}.html is ignored by .gitignore"
       end
@@ -34,7 +35,13 @@ RSpec.describe 'Public error pages' do
         Lalabase::ErrorPages::LOCALES.each do |locale|
           expect(html).to include(ERB::Util.h(I18n.t("error_pages.#{key}.heading", locale: locale)))
           expect(html).to include(%(lang="#{locale}"))
+          expect(document.at_css(%(.home [lang="#{locale}"]))&.text)
+            .to eq(I18n.t('error_pages.home', locale: locale))
         end
+      end
+
+      it 'requires full-page navigation when returned to a Turbo frame' do
+        expect(document.at_css('head meta[name="turbo-visit-control"]')&.[]('content')).to eq('reload')
       end
 
       it 'runs no script and loads nothing from another host' do

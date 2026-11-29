@@ -7,6 +7,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <meta name="turbo-visit-control" content="reload">
   <title><%= ERB::Util.h(title) %></title>
   <style>
     @font-face { font-family: "Geist"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/lalabase/geist-latin.woff2") format("woff2"); }
@@ -42,7 +43,11 @@
       <p><%= ERB::Util.h(section[:text]) %></p>
     </section>
 <% end -%>
-    <a class="home" href="/"><%= home.map { |text| ERB::Util.h(text) }.join(' · ') %></a>
+    <a class="home" href="/">
+<% home.each_with_index do |text, index| -%>
+      <%= '· ' unless index.zero? %><span lang="<%= sections[index][:locale] %>"><%= ERB::Util.h(text) %></span>
+<% end -%>
+    </a>
   </main>
 </body>
 </html>
