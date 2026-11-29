@@ -50,9 +50,26 @@ RSpec.describe 'Unread count parity across surfaces', :ci_guard do
     unread(org_member, project: readable_project) # counts
     unread(org_member, project: hidden_project)   # does NOT count: no access
     unread(org_member, project: nil)              # counts: system message
+
+    # A row about a conversation counts by the read rule of the conversation
+    # (Notification.readable), never by a project or a role: the member takes
+    # part in one, the account admin does not take part in the other.
+    unread_about_conversation(org_member, taking_part: true)  # counts
+    unread_about_conversation(org_admin, taking_part: false)  # does NOT count: no participation
   end
 
-  let(:expected) { { org_admin.id => 2, org_member.id => 2 } }
+  let(:expected) { { org_admin.id => 2, org_member.id => 3 } }
+
+  def unread_about_conversation(org, taking_part:)
+    ActsAsTenant.with_tenant(org) do
+      author = create(:user)
+      create(:membership, user: author, organisation: org, active: true)
+      conversation = create(:conversation, organisation: org, creator: author)
+      create(:conversation_participant, conversation: conversation, organisation: org, user: user) if taking_part
+      create(:notification, recipient: user, organisation: org, project: nil, notifiable: conversation,
+                            event_type: 'conversation_posted', channel: 'in_app', state: 'queued')
+    end
+  end
 
   def unread(org, project:, state: 'queued')
     ActsAsTenant.with_tenant(org) do
@@ -198,9 +215,10 @@ RSpec.describe 'Unread count parity across surfaces', :ci_guard do
       end
     end
     offered = ActsAsTenant.with_tenant(org_member) do
-      NeoNotificationDropdownComponent.new(user: user, organisation: org_member, limit: 2).send(:show_view_all_button?)
+      NeoNotificationDropdownComponent.new(user: user, organisation: org_member, limit: 3).send(:show_view_all_button?)
     end
-    # Visible: the readable row and the system row, 2 = limit. Hidden: 4 rows that must not count.
+    # Visible: the readable row, the system row and the row of the conversation, 3 = limit.
+    # Hidden: 4 rows that must not count.
     expect(offered).to be(false)
   end
 

@@ -187,6 +187,12 @@ class Notification < ApplicationRecord
   # nobody receives or sees the row (the registry's own rule, nil = drop).
   UNMAPPED_EVENT = :unmapped_event
 
+  # A notification about a conversation is measured by no project and no area:
+  # its row names no project, and the project a conversation carries is a label.
+  # It is read by whoever reads the conversation (Conversation.visible_to), and
+  # by nobody else: .readable has a term of its own for this type.
+  CONVERSATION_TYPE = 'Conversation'
+
   # #happened_at in SQL: the latest event's own time, last_event_at for a row
   # written before the column. index_notifications_on_recipient_and_happened_at
   # indexes this expression, for the token inbox's default order: change both
@@ -234,15 +240,22 @@ class Notification < ApplicationRecord
   # for project news, none for an event without a rule). `within` narrows every
   # project set further (a token's projects). Derived, never stored: getting a
   # right back brings the rows back.
+  #
+  # A row about a conversation passes none of those terms, whatever it names: it
+  # has the term of .readable_conversations alone. Until 2026-11-30 it passed as
+  # a row without a project, so somebody who had left a conversation, or whose
+  # membership was deactivated, kept its row in every list and count and behind
+  # every kept link. Guard: spec/services/notifications/conversation_row_access_spec.rb.
   def self.readable(rel, user, organisation, within: nil)
     sources = lambda do |area|
       projects = source_projects_for(user, organisation, area: area)
       projects = projects.where(id: within) if within
       projects.select(:id)
     end
-    named = AREA_BY_NOTIFIABLE_TYPE.keys + [PROJECT_EVENT_TYPE]
+    named = AREA_BY_NOTIFIABLE_TYPE.keys + [PROJECT_EVENT_TYPE, CONVERSATION_TYPE]
     whole_project = rel.where(project_id: sources.call(nil))
-    condition = rel.where(project_id: nil)
+    # IS DISTINCT FROM, not <>: a row without a type is no row about a conversation.
+    condition = rel.where(project_id: nil).where(arel_table[:notifiable_type].is_distinct_from(CONVERSATION_TYPE))
                    .or(whole_project.where.not(notifiable_type: named))
                    .or(whole_project.where(notifiable_type: nil))
     AREA_BY_NOTIFIABLE_TYPE.each do |type, area|
@@ -253,8 +266,37 @@ class Notification < ApplicationRecord
       condition = condition.or(rel.where(notifiable_type: PROJECT_EVENT_TYPE, project_id: sources.call(area))
                                   .where(payload_action.in(actions)))
     end
-    condition
+    condition.or(rel.where(notifiable_type: CONVERSATION_TYPE,
+                           notifiable_id: readable_conversations(user, organisation, within: within)))
   end
+
+  # The conversations of `organisation` whose rows `user` may see: the ones they
+  # read, by the ONE rule of a conversation (Conversation.visible_to: a
+  # participant row and an active membership), in the organisation that is
+  # named. No project and no role stands here: an account admin who does not
+  # take part gets no row, and neither does a member with every right on the
+  # project a conversation is labelled with. A deleted conversation is in no
+  # such list, so its rows are gone with it.
+  #
+  # A token limited to some projects (`within`) reads what belongs to those
+  # projects. A conversation belongs to none, so such a token gets no row about
+  # one.
+  #
+  # Built under the tenant of `organisation`, whatever tenant the caller runs
+  # in: Conversation.visible_to has no organisation term of its own and reads
+  # the tenant, so built under another organisation's tenant it would answer
+  # nothing, and with none it would raise. The rule never removes tenant
+  # scoping; the organisation is named a second time so that the answer does
+  # not hang on the block alone (Notifications::InboxQuery asks from inside
+  # without_tenant).
+  def self.readable_conversations(user, organisation, within: nil)
+    return [] if within || organisation.nil?
+
+    ActsAsTenant.with_tenant(organisation) do
+      Conversation.visible_to(user).where(organisation_id: organisation.id).select(:id)
+    end
+  end
+  private_class_method :readable_conversations
 
   # payload->>'action', as Arel: the event a row about the project reports.
   def self.payload_action
