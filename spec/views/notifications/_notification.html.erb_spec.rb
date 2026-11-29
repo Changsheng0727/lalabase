@@ -33,4 +33,23 @@ RSpec.describe 'notifications/_notification', type: :view do
     expect(rendered).to include('Nina Beispiel')
     expect_no_trace_of_conversation(rendered, conversation)
   end
+
+  %i[de en].each do |locale|
+    it "distinguishes conversation rows by their sender in the #{locale} accessible name" do
+      other_author = create(:user, organisation: organisation, first_name: 'Tom', last_name: 'Muster')
+      first, first_conversation = conversation_notification_row(organisation: organisation, recipient: recipient, author: author)
+      second, second_conversation = conversation_notification_row(organisation: organisation, recipient: recipient, author: other_author)
+
+      I18n.with_locale(locale) do
+        render partial: 'notifications/notification', collection: [first, second]
+        labels = Nokogiri::HTML.fragment(rendered).css('.notification-item').map { |node| node['aria-label'] }
+
+        expect(labels).to eq([author, other_author].map do |sender|
+          I18n.t('notifications.messages.conversation_posted', actor: sender.full_name)
+        end)
+      end
+      expect_no_trace_of_conversation(rendered, first_conversation)
+      expect_no_trace_of_conversation(rendered, second_conversation)
+    end
+  end
 end
