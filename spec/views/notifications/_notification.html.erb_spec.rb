@@ -34,6 +34,19 @@ RSpec.describe 'notifications/_notification', type: :view do
     expect_no_trace_of_conversation(rendered, conversation)
   end
 
+  # A row that was brought back by a new message keeps its created_at
+  # (RowEvents.reopen!); the item says when that message came.
+  it 'says when the latest event happened for a row that was brought back' do
+    row, = conversation_notification_row(organisation: organisation, recipient: recipient, author: author)
+    row.update_columns(created_at: 3.days.ago, first_event_at: 2.minutes.ago, happened_at: 2.minutes.ago,
+                       last_event_at: 2.minutes.ago)
+
+    I18n.with_locale(:en) { render partial: 'notifications/notification', locals: { notification: row.reload } }
+
+    expect(rendered).to include(I18n.t('notifications.item.time_ago', time: '2 minutes', locale: :en))
+    expect(rendered).not_to include('3 days')
+  end
+
   # The project a row names is its own (Notification#label_project), never one
   # reached through its subject: nothing asked whether this reader may see that one.
   describe 'the project of the target' do

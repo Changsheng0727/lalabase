@@ -50,9 +50,13 @@ class NeoNotificationCardComponent < ViewComponent::Base
     EVENT_TYPE_ICONS.fetch(@notification.event_type, DEFAULT_ICON)
   end
 
+  # When the row's latest event happened (Notification#happened_at), the time
+  # every list shows. Not created_at: a row keeps that when an event folds
+  # into it or brings it back (the one row of a conversation), and the card of
+  # a new message would say "3 days ago".
   def time_ago
-    created = @notification.created_at || Time.current
-    seconds = (Time.current - created).to_i
+    happened = @notification.happened_at || Time.current
+    seconds = (Time.current - happened).to_i
     minutes = seconds / 60
     hours = minutes / 60
     days = hours / 24

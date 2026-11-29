@@ -467,6 +467,21 @@ RSpec.describe NeoNotificationCardComponent, type: :component do
       expect_no_trace_of_conversation(html, conversation)
     end
 
+    # One row per conversation: a read row comes back with the next message
+    # (RowEvents.reopen!) and keeps its created_at. The card is what that
+    # row is broadcast as, and it says when the message came, not when the row
+    # was first written. Until 2026-11-30 it printed created_at.
+    it 'says when the latest message came for a row that was brought back, not when the row was written' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: actor)
+      row.update_columns(created_at: 3.days.ago, first_event_at: 2.minutes.ago, happened_at: 2.minutes.ago,
+                         last_event_at: 2.minutes.ago)
+
+      html = render_inline(described_class.new(notification: row.reload)).to_html
+
+      expect(html).to include('2 minutes ago')
+      expect(html).not_to include('3 days ago')
+    end
+
     it 'names the event and not the conversation in the fallback sentence' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: actor)
       expect(conversation.title).to eq('Budget Nord GmbH')
