@@ -1,8 +1,4 @@
 en:
-  controllers:
-    conversations:
-      create:
-        failed: The message was not sent.
   views:
     organisations:
       conversations:
@@ -47,7 +43,6 @@ en:
           empty: No messages yet.
           system_entry: The conversation was changed.
           written_at: "written on %{time}"
-          unknown_author: Anonymous
         composer:
           label: Reply
           placeholder: Reply …
