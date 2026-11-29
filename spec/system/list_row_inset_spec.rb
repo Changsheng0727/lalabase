@@ -30,7 +30,11 @@ RSpec.describe 'The inset of a list row', :js, type: :system do
     create(:meeting, project: project, title: 'Planung', creator: user, occurred_at: 2.days.ago)
     create(:note, project: project, organisation: organisation, creator: user, title: 'Notiz eins')
     create(:glossary_term, organisation: organisation, term: 'Zorbelstein')
-    create(:time_session, project: project, organisation: organisation, creator: user, ticket: ticket)
+    # Dated inside this month, the period the time list opens on. The factory dates every
+    # session an hour after the last one of the process, so late in a full run its own
+    # date falls into the next month and the list shows no row to measure.
+    create(:time_session, project: project, organisation: organisation, creator: user, ticket: ticket,
+                          occurred_on: Time.current.beginning_of_month + 14.days)
     create(:activity, trackable: ticket, actor: user, organisation: organisation)
     create(:notification, recipient: user, organisation: organisation, project: project, notifiable: ticket, actor: user,
                           channel: 'in_app', state: :delivered)
