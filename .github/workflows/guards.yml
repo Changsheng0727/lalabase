@@ -768,6 +768,7 @@ jobs:
           spec/services/notifications/conversation_notifier_spec.rb
           spec/requests/notification_open_conversation_row_spec.rb
           spec/services/notifications/conversation_row_access_spec.rb
+          spec/requests/api/conversation_notifications_spec.rb
           spec/requests/conversation_rows_after_leaving_spec.rb
           spec/models/notification_label_project_spec.rb
           spec/models/notification_readable_conversation_plan_spec.rb

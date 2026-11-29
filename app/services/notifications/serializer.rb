@@ -35,6 +35,16 @@
 # kept its field when the column changed its meaning; the two times part when
 # the fanout writes late. `arrived_at` came with API 1.16.0 and MCP 0.19.0.
 #
+# A row about a conversation is named by its event and by nothing of the
+# conversation: `notifiable` carries the type and the id and never a title,
+# there is no `project` (the project of a conversation is a label, and the
+# reader may have no right on it) and no `ticket`, and the conversation itself
+# is not read here. A conversation is not read through a token; its title and
+# its messages are for the people in it, on its own page. Who gets the row at
+# all is Notification.readable (the people who read the conversation). The
+# payload of such a row holds ids only (Notifications::ConversationNotifier).
+# Guard: spec/requests/api/conversation_notifications_spec.rb.
+#
 # Entry point: rows
 module Notifications
   class Serializer
@@ -84,13 +94,16 @@ module Notifications
       { id: notification.actor_id, name: notification.actor&.display_name }
     end
 
+    # The row's own project, never the subject's, and none for a conversation
+    # (Notification#label_project).
     def project(notification)
-      return nil unless notification.project_id
-
-      { id: notification.project_id, name: notification.project&.name }
+      project = notification.label_project
+      project && { id: project.id, name: project.name }
     end
 
     def ticket(notification)
+      return nil if conversation?(notification)
+
       subject = notification.notifiable
       return nil unless subject.is_a?(Ticket)
 
@@ -101,13 +114,19 @@ module Notifications
     # a nil title: the preload simply finds nothing, no exception to rescue.
     def notifiable(notification)
       return nil unless notification.notifiable_id
+      return untitled(notification) if conversation?(notification)
 
       subject = notification.notifiable
-      {
-        type: notification.notifiable_type,
-        id: notification.notifiable_id,
-        title: subject.respond_to?(:title) ? subject.title : nil
-      }
+      untitled(notification).merge(title: subject.respond_to?(:title) ? subject.title : nil)
+    end
+
+    def untitled(notification)
+      { type: notification.notifiable_type, id: notification.notifiable_id, title: nil }
+    end
+
+    # Asked of the row, not of its subject: the subject is not loaded for it.
+    def conversation?(notification)
+      notification.notifiable_type == Notification::CONVERSATION_TYPE
     end
   end
 end
