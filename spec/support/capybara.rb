@@ -117,6 +117,41 @@ module BrowserWindow
   end
 end
 
+# Capybara's reset under Chrome 158 and later.
+#
+# Capybara 3.40.0 ends every browser example with one CDP call,
+# Storage.clearDataForOrigin(origin: '*', storageTypes: 'cookies,local_storage')
+# (driver_specializations/chrome_driver.rb, #reset!). Chrome 158 refuses the
+# wildcard with `invalid argument: * is not a valid URL`, raised in the after
+# hook of every system example. When the CI runner moved to Chrome 158 (between
+# 2026-11-27 and 2026-11-29) the guards job failed 284 examples that way, each
+# in its teardown and none in what it tests.
+#
+# The same two things are cleared in two calls the browser still takes: every
+# cookie, and the local storage of the one origin the examples visit, the
+# Capybara server (no spec sets an app_host; a spec that does must add its
+# origin here). Every other CDP call passes through unchanged, so the patch
+# does nothing once Capybara stops sending the wildcard.
+# Guard: spec/system/browser_storage_reset_spec.rb.
+module ChromeStorageReset
+  WILDCARD = '*'
+
+  private
+
+  def execute_cdp(cmd, params = {})
+    return super unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == WILDCARD
+
+    types = params[:storageTypes].to_s.split(',')
+    super('Network.clearBrowserCookies', {}) if types.include?('cookies')
+    origin = Capybara.current_session.server&.base_url
+    return unless origin && types.include?('local_storage')
+
+    super('Storage.clearDataForOrigin', { origin: origin, storageTypes: 'local_storage' })
+  end
+end
+
+Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeStorageReset)
+
 # On macOS nothing is found here and nothing is set: the universal binary works,
 # and Selenium Manager keeps doing its job.
 Selenium::WebDriver::Chrome::Service.driver_path = LocalChrome.driver_path if LocalChrome.driver_path
