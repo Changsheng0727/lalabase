@@ -1,0 +1,84 @@
+# frozen_string_literal: true
+
+module Actors
+  # Starts a conversation in an organisation: the conversation, the creator's
+  # participant row, one row per recipient, and the first message.
+  #
+  # The person must be an active member (ConversationPolicy#create?). At least
+  # one recipient besides the creator. Recipients are looked up among the
+  # active members of this organisation, never taken as raw ids: an id that is
+  # no active member refuses the whole conversation. A project is a label, and
+  # only a project the person can see may be named (policy_scope(Project)).
+  #
+  # The conversation row is locked as soon as it exists, before its
+  # participants, as every write of a conversation locks it. The first message
+  # is written by Actors::PostToConversation, the same step as every later
+  # message, inside this transaction.
+  class StartConversation < BaseActor
+    def initialize(organisation:, params:, current_user:)
+      super()
+      @organisation = organisation
+      @params = params.to_h.with_indifferent_access
+      @current_user = current_user
+    end
+
+    def record
+      @conversation
+    end
+
+    def perform
+      ActsAsTenant.with_tenant(@organisation) do
+        @conversation = Conversation.new(organisation: @organisation, creator: current_user, title: @params[:title])
+        refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).create?
+
+        recipients = resolve_recipients
+        @conversation.project = resolve_project
+        @conversation.save!
+        @conversation.lock!('FOR NO KEY UPDATE')
+        add_participants(recipients)
+        write_first_post
+      end
+    end
+
+    private
+
+    def resolve_recipients
+      ids = Array(@params[:recipient_ids]).map(&:to_s).compact_blank.uniq - [current_user.id]
+      refuse!(:no_recipients) if ids.empty?
+
+      members = User.where(id: Membership.active.where(organisation_id: @organisation.id, user_id: ids)
+                                         .select(:user_id)).to_a
+      refuse!(:invalid_recipient) unless members.size == ids.size
+      members
+    end
+
+    def resolve_project
+      id = @params[:project_id]
+      return if id.blank?
+
+      Pundit.policy_scope!(current_user, Project).find_by(id: id.to_s) || refuse!(:invalid_project)
+    end
+
+    # One insert for every row: the membership of each recipient was asked in
+    # one query above, and the unique index on conversation and user holds the
+    # rest.
+    def add_participants(recipients)
+      now = Time.current
+      rows = [current_user, *recipients].map do |user|
+        { organisation_id: @organisation.id, user_id: user.id,
+          added_by_id: user == current_user ? nil : current_user.id, created_at: now, updated_at: now }
+      end
+      @conversation.conversation_participants.insert_all!(rows)
+    end
+
+    def write_first_post
+      result = PostToConversation.call(conversation: @conversation, params: { body: @params[:body] },
+                                       current_user: current_user)
+      raise ActorError.new(result.errors, code: result.code) unless result.success?
+    end
+
+    def refuse!(code)
+      raise ActorError.new(I18n.t("services.actors.conversations.#{code}"), code: code)
+    end
+  end
+end

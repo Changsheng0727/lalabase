@@ -8,6 +8,15 @@ de:
       device_name_too_long: "Der Name des Geräts ist zu lang (höchstens %{count} Zeichen)."
       unsupported_media_type: "Die Anmeldung nimmt nur JSON an (Content-Type application/json)."
     actors:
+      conversations:
+        forbidden: "Das kannst du in dieser Konversation nicht tun."
+        no_recipients: "Bitte wähle mindestens eine Person außer dir aus."
+        invalid_recipient: "Teilnehmen können nur aktive Mitglieder der Organisation."
+        invalid_project: "Dieses Projekt ist nicht verfügbar."
+        frozen: "Diese Konversation ist geschlossen. Neue Nachrichten sind nicht möglich."
+        alone: "In dieser Konversation ist sonst niemand mehr."
+        blank_body: "Bitte schreibe eine Nachricht."
+        invalid_post: "Diese Nachricht gehört nicht zu der Konversation."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
