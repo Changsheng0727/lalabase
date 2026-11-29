@@ -94,6 +94,7 @@ de:
           document_added: hat Dokument hinzugefügt
           mention: hat dich erwähnt
           system_message: Systemnachricht
+          conversation_posted: hat dir geschrieben
         actions:
           mark_read: Als gelesen
           mark_unread: Als ungelesen

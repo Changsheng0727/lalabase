@@ -176,6 +176,7 @@ de:
           tickets_bulk_changed: Sammeländerung
           tickets_bulk_moved: Sammelverschiebung
           tickets_bulk_deleted: Sammellöschung
+          conversation_posted: Nachricht in einer Konversation
         priority:
           critical: Kritisch
           high: Hoch
@@ -1724,6 +1725,8 @@ de:
       tickets_bulk_moved_grouped: '%{actor} hat %{count} Mal mehrere Tickets aus %{notifiable} verschoben'
       tickets_bulk_deleted: '%{actor} hat mehrere Tickets in %{notifiable} gelöscht'
       tickets_bulk_deleted_grouped: '%{actor} hat %{count} Mal mehrere Tickets in %{notifiable} gelöscht'
+      conversation_posted: '%{actor} hat dir geschrieben'
+      conversation_posted_grouped: '%{count} neue Nachrichten von %{actor}'
     posts:
       index:
         chat_description: Hier könnte in Zukunft ein Chat zum aktuellen Beitrag angezeigt
@@ -1821,6 +1824,7 @@ de:
       ticket_commented: Kommentar hinzugefügt
       ticket_status_changed: Status geändert
       ticket_unassigned: Zuweisung entfernt
+      conversation_posted: Neue Nachricht
     user_activities:
       index:
         active_member: Aktives Mitglied

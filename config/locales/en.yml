@@ -170,6 +170,7 @@ en:
           tickets_bulk_changed: Bulk change
           tickets_bulk_moved: Bulk move
           tickets_bulk_deleted: Bulk delete
+          conversation_posted: Conversation message
         priority:
           critical: Critical
           high: High
@@ -1645,6 +1646,8 @@ en:
       tickets_bulk_moved_grouped: "%{actor} moved several tickets from %{notifiable} %{count} times"
       tickets_bulk_deleted: "%{actor} deleted several tickets in %{notifiable}"
       tickets_bulk_deleted_grouped: "%{actor} deleted several tickets in %{notifiable} %{count} times"
+      conversation_posted: "%{actor} wrote to you"
+      conversation_posted_grouped: "%{count} new messages from %{actor}"
     posts:
       index:
         chat_description: In the future, a chat for the current post could be displayed here.
@@ -1740,6 +1743,7 @@ en:
       ticket_commented: Comment Added
       ticket_status_changed: Status Changed
       ticket_unassigned: Assignment Removed
+      conversation_posted: New message
     user_activities:
       index:
         active_member: Active member
