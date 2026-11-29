@@ -146,8 +146,8 @@ RSpec.describe Actors::MarkConversationRead, 'against a post', :ci_guard do
     row = reader_row
     expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1)
     expect(row.payload).to include('first_post_id' => new_post_id, 'last_post_id' => new_post_id)
-    expect(conversation.conversation_participants.find_by!(user_id: reader.id).last_read_at)
-      .to eq(shown.created_at)
+    expect(conversation.conversation_participants.find_by!(user_id: reader.id).last_read_position)
+      .to eq(shown.position)
   ensure
     cancel_lock_waits
     release&.<< true
@@ -182,5 +182,98 @@ RSpec.describe Actors::MarkConversationRead, 'against a post', :ci_guard do
     cancel_lock_waits
     release&.<< true
     [reading, poster].compact.each { |thread| thread.join(5) || thread.kill }
+  end
+
+  # The same two races with a clock that cannot order the two posts: the new
+  # post is stamped with the very instant of the shown one, or with an earlier
+  # one (the clock of a second server). The order of a conversation is the
+  # position its counter hands out under the row's lock, so the new post is
+  # behind the read mark in both, and stays unread.
+  {
+    'the same instant as' => 0.seconds,
+    'an earlier time than' => 90.seconds
+  }.each do |clock, behind|
+    describe "a new post stamped with #{clock} the post that was shown" do
+      let(:shown_at) { Time.zone.local(2026, 11, 30, 10, 0, 0) }
+
+      after { travel_back }
+
+      def shown_post
+        travel_to(shown_at)
+        result = Actors::PostToConversation.call(conversation: conversation, params: { body: 'Erster Stand.' },
+                                                 current_user: author)
+        raise "post failed: #{result.errors.inspect}" unless result.success?
+
+        result.resource
+      end
+
+      def new_post_of(id)
+        ConversationPost.visible_to(reader).find(id)
+      end
+
+      it 'keeps the row unread when the read of the shown post comes after the new post' do
+        shown = shown_post
+        travel_to(shown_at - behind)
+        ready = Queue.new
+        release = Queue.new
+        hold(Notifications::ConversationNotifier, :call, :post, ready, release)
+
+        poster = post_in_thread(:post)
+        Timeout.timeout(10) { ready.pop }
+        reading = read_in_thread(:read, shown)
+        expect(waiting_query).to match(/FROM "conversations"/).and match(/FOR NO KEY UPDATE/)
+
+        release << true
+        [poster, reading].each { |thread| raise 'a run did not end' unless thread.join(20) }
+        new_post = new_post_of(poster.value)
+        reading.value
+
+        expect(new_post.created_at).to eq(shown_at - behind)
+        expect(new_post.position).to eq(shown.position + 1)
+        row = reader_row
+        expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1)
+        expect(row.payload).to include('first_post_id' => new_post.id, 'last_post_id' => new_post.id,
+                                       'post_ids' => [new_post.id])
+        expect(conversation.conversation_participants.find_by!(user_id: reader.id).last_read_position)
+          .to eq(shown.position)
+      ensure
+        cancel_lock_waits
+        release&.<< true
+        [poster, reading].compact.each { |thread| thread.join(5) || thread.kill }
+      end
+
+      it 'brings the row back when the new post comes after the read of the shown post' do
+        shown = shown_post
+        travel_to(shown_at - behind)
+        ready = Queue.new
+        release = Queue.new
+        hold(Notifications::RowEvents, :read_up_to!, :read, ready, release)
+
+        reading = read_in_thread(:read, shown)
+        Timeout.timeout(10) { ready.pop }
+        poster = post_in_thread(:post)
+        expect(waiting_query).to match(/FROM "conversations"/).and match(/FOR NO KEY UPDATE/)
+
+        release << true
+        [reading, poster].each { |thread| raise 'a run did not end' unless thread.join(20) }
+        reading.value
+        new_post = new_post_of(poster.value)
+
+        expect(new_post.position).to eq(shown.position + 1)
+        row = reader_row
+        expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1)
+        expect(row.payload).to include('first_post_id' => new_post.id, 'last_post_id' => new_post.id,
+                                       'post_ids' => [new_post.id])
+
+        # The same read once more, late (a second tab): the new post stays unread.
+        described_class.call(conversation: Conversation.find(conversation.id), current_user: reader, up_to: shown.id)
+        expect(reader_row).to have_attributes(state: 'queued', group_count: 1)
+        expect(reader_row.payload).to include('post_ids' => [new_post.id])
+      ensure
+        cancel_lock_waits
+        release&.<< true
+        [reading, poster].compact.each { |thread| thread.join(5) || thread.kill }
+      end
+    end
   end
 end

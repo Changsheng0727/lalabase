@@ -8,9 +8,15 @@
 # forget to ask. Nothing ends one yet.
 #
 # The other columns are this person's own state in the conversation: how far
-# they have read (last_read_at), their own archive (archived_at), and what a
+# they have read (last_read_position, the position of the newest post they
+# were shown; 0 for nothing), their own archive (archived_at), and what a
 # later change records about mail.
 class ConversationParticipant < ApplicationRecord
+  # The read mark was a time until 2026-11-30 and is a position now
+  # (Conversation.take_post_position! says why). The column is dropped by a
+  # later migration.
+  self.ignored_columns += %w[last_read_at]
+
   # Declared BEFORE acts_as_tenant, and held to the row's organisation by
   # same_organisation_references (see Conversation).
   TENANT_REFERENCES = %i[conversation].freeze

@@ -61,7 +61,7 @@ module Notifications
     # that is gone gets a new one.
     def fold_or_open_row(recipient, row)
       return create_row(recipient) unless row
-      return if RowEvents.fold!(notification: row, at: event_time, actor_id: @post.user_id,
+      return if RowEvents.fold!(notification: row, at: leading_time(row), actor_id: @post.user_id,
                                 payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
       return row if RowEvents.reopen!(notification: row, at: event_time, actor_id: @post.user_id,
                                       payload: first_payload)
@@ -98,6 +98,18 @@ module Notifications
 
     def event_time
       @post.created_at
+    end
+
+    # The time a fold hands in: the post's own, and never before the time the
+    # row already shows. The post that is written is the newest of its
+    # conversation (its position says so, under the conversation lock), so it
+    # leads the row: its author is the row's actor and it is the row's last
+    # post. fold! lets an event lead only when it is not earlier than the one
+    # before, and the clock of a second server may stand behind. Without this
+    # the row would keep naming the older post as its last one, and a read up
+    # to that one would read the row with the newer post never shown.
+    def leading_time(row)
+      [event_time, row.happened_at].compact.max
     end
 
     # No post id: every post of the conversation lands on the same row.

@@ -11,8 +11,10 @@ module Actors
   # Under the lock: the person must read the conversation
   # (ConversationPolicy#create_post?), the conversation must not be frozen, and
   # somebody else must still read it. The text comes as plain text and is
-  # stored as escaped HTML (Posts::PlainTextBody). The conversation's
-  # last_post_at moves to the post. Writing reads nothing by itself: a reply may
+  # stored as escaped HTML (Posts::PlainTextBody). The post takes the next
+  # position of the conversation (Conversation.take_post_position!, the order
+  # of its posts), and the conversation's last_post_at moves to the post.
+  # Writing reads nothing by itself: a reply may
   # come from a page that did not show the latest messages, or from a door that
   # shows none (a token, the assistant). The caller names the newest message it
   # showed (seen_up_to:, a post id); the author has read up to that one
@@ -42,7 +44,8 @@ module Actors
         refuse!(:alone) unless @conversation.visible_participants.where.not(id: current_user.id).exists?
 
         @post = write_post
-        @conversation.update!(last_post_at: @post.created_at)
+        # Forward only: the list orders by it, and a clock may stand behind the last post's.
+        @conversation.update!(last_post_at: [@conversation.last_post_at, @post.created_at].max)
         read_up_to_seen
         @rows = Notifications::ConversationNotifier.call(post: @post)
       end

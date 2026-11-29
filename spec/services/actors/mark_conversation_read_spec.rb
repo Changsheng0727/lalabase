@@ -56,8 +56,10 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     Notification.find_by!(notifiable: conversation, recipient_id: reader.id)
   end
 
-  def last_read_at(user = reader)
-    conversation.conversation_participants.find_by!(user_id: user.id).last_read_at
+  # How far a person has read: the position of the newest message they were
+  # shown, 0 for nothing.
+  def read_mark(user = reader)
+    conversation.conversation_participants.find_by!(user_id: user.id).last_read_position
   end
 
   it 'reads the row when the newest message was shown, and moves the read mark to it' do
@@ -70,7 +72,7 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     expect(result).to be_success
     expect(result.resource.user_id).to eq(reader.id)
     expect(row).to have_attributes(state: 'read', read_at: start + 1.hour, group_count: 2)
-    expect(last_read_at).to eq(last.created_at)
+    expect(read_mark).to eq(last.position)
   end
 
   it 'leaves the row unread from the first message that was not shown' do
@@ -84,7 +86,7 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 2, first_event_at: second.created_at,
                                    happened_at: third.created_at)
     expect(row.payload).to include('first_post_id' => second.id, 'last_post_id' => third.id)
-    expect(last_read_at).to eq(shown.created_at)
+    expect(read_mark).to eq(shown.position)
   end
 
   it "counts no message of the reader's own as unseen" do
@@ -180,7 +182,7 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     own_entry = create(:conversation_post, :system, conversation: conversation, user: reader)
     later = write(at: start + 3.minutes)
     expect(own_entry.user_id).to eq(reader.id)
-    expect(last_read_at).to be_nil
+    expect(read_mark).to eq(0)
     expect(row).to have_attributes(state: 'queued', group_count: 2)
 
     read(shown.id)
@@ -195,7 +197,7 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     own = create(:conversation_post, conversation: conversation, user: reader)
     later = write(at: start + 3.minutes)
     expect(own).to be_message
-    expect(last_read_at).to be_nil
+    expect(read_mark).to eq(0)
     expect(row).to have_attributes(state: 'queued', group_count: 2)
 
     read(shown.id)
@@ -240,7 +242,7 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
 
     read(first.id, at: start + 2.hours)
 
-    expect(last_read_at).to eq(second.created_at)
+    expect(read_mark).to eq(second.position)
     expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: third.created_at)
     expect(row.payload).to include('first_post_id' => third.id)
   end
@@ -255,7 +257,7 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
     expect(result.code).to eq(:invalid_post)
     expect(result.errors).to eq([I18n.t('services.actors.conversations.invalid_post')])
     expect(row.state).to eq('queued')
-    expect(last_read_at).to be_nil
+    expect(read_mark).to eq(0)
   end
 
   it 'refuses an id that names no message' do
@@ -285,7 +287,63 @@ RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
 
     expect(result.code).to eq(:forbidden)
     expect(row.state).to eq('queued')
-    expect(last_read_at).to be_nil
+    expect(read_mark).to eq(0)
+  end
+
+  # The order of the messages of a conversation is their position, handed out
+  # under the lock of the conversation, and the read mark is a position. Until
+  # 2026-11-30 the mark was the time of the shown message and "after it" meant
+  # "created later": two messages of one instant were one message, and a message
+  # stamped by a slower clock stood before a mark that had already passed it.
+  describe 'messages the clock cannot tell apart' do
+    it 'keeps the second of two messages of one instant unread when only the first was shown' do
+      shown = write(at: start + 1.minute)
+      unseen = write(at: start + 1.minute)
+      expect(unseen.created_at).to eq(shown.created_at)
+      expect(row).to have_attributes(state: 'queued', group_count: 2)
+
+      read(shown.id)
+
+      expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1)
+      expect(row.payload).to include('first_post_id' => unseen.id, 'last_post_id' => unseen.id, 'post_ids' => [unseen.id])
+    end
+
+    it 'reads the row when the second of two messages of one instant was shown' do
+      write(at: start + 1.minute)
+      second = write(at: start + 1.minute)
+
+      read(second.id)
+
+      expect(row).to have_attributes(state: 'read', group_count: 2)
+    end
+
+    it 'keeps a later message unread whose clock stands before the message that was shown' do
+      shown = write(at: start + 5.minutes)
+      late = write(at: start + 1.minute)
+      expect(late.created_at).to be < shown.created_at
+      expect(row).to have_attributes(state: 'queued', group_count: 2)
+
+      read(shown.id)
+
+      expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1)
+      expect(row.payload).to include('first_post_id' => late.id, 'last_post_id' => late.id, 'post_ids' => [late.id])
+    end
+
+    it 'brings the row back for a later message whose clock stands before the read mark' do
+      shown = write(at: start + 5.minutes)
+      read(shown.id)
+      expect(row.state).to eq('read')
+
+      late = write(at: start + 1.minute)
+
+      expect(row).to have_attributes(state: 'queued', group_count: 1)
+      expect(row.payload).to include('first_post_id' => late.id, 'last_post_id' => late.id)
+
+      read(shown.id, at: start + 2.hours)
+
+      expect(row).to have_attributes(state: 'queued', read_at: nil, group_count: 1)
+      expect(row.payload).to include('post_ids' => [late.id])
+    end
   end
 
   it 'books the read of a person without a row and writes no row' do

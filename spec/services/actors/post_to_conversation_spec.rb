@@ -77,15 +77,15 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
 
   it "moves the conversation's last_post_at to the post and reads nothing by itself" do
     expect(Conversation.find(conversation.id).last_post_at).to eq(start)
-    expect(participant(author).last_read_at).to be_nil
+    expect(participant(author).last_read_position).to eq(0)
 
     result = post(at: start + 5.minutes)
 
     written_at = result.resource.created_at
     expect(written_at).to eq(start + 5.minutes)
     expect(Conversation.find(conversation.id).last_post_at).to eq(written_at)
-    expect(participant(author).last_read_at).to be_nil
-    expect(participant(reader).last_read_at).to be_nil
+    expect(participant(author).last_read_position).to eq(0)
+    expect(participant(reader).last_read_position).to eq(0)
   end
 
   it 'writes the row of the other participant in the same transaction and none for the author' do
@@ -123,7 +123,7 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(post(as: author, at: start + 2.minutes, seen_up_to: shown.id)).to be_success
 
     expect(own_row.reload).to have_attributes(state: 'read', group_count: 1)
-    expect(participant(author).last_read_at).to eq(shown.created_at)
+    expect(participant(author).last_read_position).to eq(shown.position)
     later = post(as: reader, at: start + 3.minutes).resource
     expect(own_row.reload).to have_attributes(state: 'queued', group_count: 1)
     expect(own_row.payload).to include('first_post_id' => later.id, 'last_post_id' => later.id)
@@ -139,7 +139,7 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
 
     expect(own_row.reload).to have_attributes(state: 'queued', group_count: 1)
     expect(own_row.payload).to include('first_post_id' => unseen.id, 'last_post_id' => unseen.id)
-    expect(participant(author).last_read_at).to eq(shown.created_at)
+    expect(participant(author).last_read_position).to eq(shown.position)
   end
 
   it 'reads nothing for a reply that names no shown message, from whatever door' do
@@ -153,7 +153,7 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
 
     expect(result).to be_success
     expect(own_row.reload).to have_attributes(state: 'queued', group_count: 1)
-    expect(participant(author).last_read_at).to be_nil
+    expect(participant(author).last_read_position).to eq(0)
   end
 
   it 'refuses a shown message of another conversation and writes nothing' do
