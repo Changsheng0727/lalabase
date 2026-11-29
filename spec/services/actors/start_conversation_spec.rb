@@ -109,6 +109,26 @@ RSpec.describe Actors::StartConversation, type: :service do
     expect(start_conversation(recipient_ids: [creator.id, first_reader.id])).to be_success
   end
 
+  it "takes the creator's own id in another spelling for the creator, not for a recipient" do
+    before_call = counts
+
+    expect(start_conversation(recipient_ids: [creator.id.upcase]).code).to eq(:no_recipients)
+    expect(start_conversation(recipient_ids: [creator.id.delete('-')]).code).to eq(:no_recipients)
+    expect(counts).to eq(before_call)
+
+    result = start_conversation(recipient_ids: [creator.id.upcase, first_reader.id.upcase, first_reader.id])
+
+    expect(result).to be_success
+    expect(result.resource.conversation_participants.pluck(:user_id)).to contain_exactly(creator.id, first_reader.id)
+  end
+
+  it 'refuses an id that is no id' do
+    before_call = counts
+
+    expect(start_conversation(recipient_ids: [first_reader.id, 'not-an-id']).code).to eq(:invalid_recipient)
+    expect(counts).to eq(before_call)
+  end
+
   it 'refuses a recipient who is no member, and writes nothing' do
     stranger = member_of(other_organisation)
     before_call = counts

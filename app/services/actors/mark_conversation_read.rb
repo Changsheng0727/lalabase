@@ -49,15 +49,15 @@ module Actors
     end
 
     # The person's own row, through the inbox rule. It stands for the messages
-    # of others; those after what the person has read (last_read_at, which
-    # never moves back) were not shown.
+    # of others (no system entry and nothing of their own); those after what the
+    # person has read (last_read_at, which never moves back) were not shown.
     def read_row(shown)
       row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: current_user.id,
                                                      channel: Notifications::Constants::CHANNEL_IN_APP),
                                   current_user, @conversation.organisation).first
       return unless row
 
-      unseen = readable_posts.where.not(user_id: current_user.id)
+      unseen = readable_posts.where(kind: 'message').where.not(user_id: current_user.id)
                              .where('conversation_posts.created_at > ?', @participant.last_read_at)
                              .order(:created_at, :id).to_a
       Notifications::RowEvents.read_up_to!(notification: row, seen_last_post_id: shown.id, unseen: unseen)

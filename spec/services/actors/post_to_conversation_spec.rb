@@ -110,6 +110,58 @@ RSpec.describe Actors::PostToConversation, type: :service do
     expect(sent).to eq([reader.id])
   end
 
+  it "reads the author's own row up to their post, so the next post of another starts from there" do
+    expect(post(as: reader)).to be_success
+    own_row = Notification.find_by!(notifiable: conversation, recipient_id: author.id)
+    expect(own_row).to have_attributes(state: 'queued', group_count: 1)
+
+    reply = post(as: author, at: start + 2.minutes).resource
+
+    expect(own_row.reload).to have_attributes(state: 'read', group_count: 1)
+    expect(participant(author).last_read_at).to eq(reply.created_at)
+    later = post(as: reader, at: start + 3.minutes).resource
+    expect(own_row.reload).to have_attributes(state: 'queued', group_count: 1)
+    expect(own_row.payload).to include('first_post_id' => later.id, 'last_post_id' => later.id)
+  end
+
+  it 'decides on the conversation as the database holds it under the lock' do
+    loaded = Conversation.find(conversation.id)
+    Conversation.where(id: conversation.id).update_all(frozen_at: start)
+    expect(loaded.frozen_at).to be_nil
+
+    travel_to(start + 1.minute)
+    result = described_class.call(conversation: loaded, params: { body: 'Hallo' }, current_user: author)
+
+    expect(result.code).to eq(:frozen)
+    expect(posts).to be_empty
+  end
+
+  it 'sends the new row under the tenant of the conversation, also when the caller set none' do
+    loaded = Conversation.find(conversation.id)
+    sent = []
+    allow(Notifications::BroadcastService).to receive(:new).and_wrap_original do |original, row, **options|
+      sent << [row.recipient_id, ActsAsTenant.current_tenant&.id]
+      original.call(row, **options)
+    end
+    ActsAsTenant.current_tenant = nil
+    travel_to(start + 1.minute)
+
+    result = described_class.call(conversation: loaded, params: { body: 'Hallo' }, current_user: author)
+
+    expect(result).to be_success
+    expect(sent).to eq([[reader.id, organisation.id]])
+    ActsAsTenant.current_tenant = organisation
+    expect(rows.map(&:recipient_id)).to eq([reader.id])
+  end
+
+  it 'refuses a text that is no valid UTF-8 and writes nothing' do
+    result = post(body: (+"a\xFFb").force_encoding(Encoding::UTF_8))
+
+    expect(result.code).to eq(:invalid_body)
+    expect(result.errors).to eq([I18n.t('services.actors.conversations.invalid_body')])
+    expect(posts).to be_empty
+  end
+
   it 'refuses a member who takes no part, and writes nothing' do
     outsider = member_of(organisation)
     expect(post(as: author)).to be_success

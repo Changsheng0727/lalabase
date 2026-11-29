@@ -39,4 +39,16 @@ RSpec.describe 'Notification preferences page, hidden event types', type: :reque
     expect(label).not_to include('translation missing')
     expect(response.body).not_to include(label)
   end
+
+  it 'stores no setting for conversation_posted when a form names it' do
+    patch preferences_organisation_notifications_path(organisation), params: {
+      preferences: {
+        'conversation_posted' => { 'in_app' => { 'enabled' => '0' }, 'email' => { 'enabled' => '1' } },
+        'index_completed' => { 'in_app' => { 'enabled' => '0' }, 'email' => { 'enabled' => '1' } }
+      }
+    }
+
+    expect(NotificationPreference.where(user: user, event_type: 'index_completed')).to exist
+    expect(NotificationPreference.where(user: user, event_type: 'conversation_posted')).not_to exist
+  end
 end

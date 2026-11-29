@@ -1726,7 +1726,7 @@ de:
       tickets_bulk_deleted: '%{actor} hat mehrere Tickets in %{notifiable} gelöscht'
       tickets_bulk_deleted_grouped: '%{actor} hat %{count} Mal mehrere Tickets in %{notifiable} gelöscht'
       conversation_posted: '%{actor} hat dir geschrieben'
-      conversation_posted_grouped: '%{count} neue Nachrichten von %{actor}'
+      conversation_posted_grouped: '%{count} neue Nachrichten, zuletzt von %{actor}'
     posts:
       index:
         chat_description: Hier könnte in Zukunft ein Chat zum aktuellen Beitrag angezeigt

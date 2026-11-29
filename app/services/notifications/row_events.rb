@@ -139,8 +139,9 @@ module Notifications
       # created_at). When the row's last post is the shown one, or nothing came
       # after it, the row is read, as Notification#mark_as_read! writes it.
       # Otherwise it stays unread and stands for the unseen posts only: their
-      # number, the time and the id of the first of them. A row that is read or
-      # archived already stays as it is.
+      # number, the time and the id of the first of them, and their authors
+      # (user_id; the row's actor, the author of its last post, last). A row that
+      # is read or archived already stays as it is.
       def read_up_to!(notification:, seen_last_post_id:, unseen:)
         notification.transaction do
           next false unless lock_row(notification)
@@ -152,7 +153,8 @@ module Notifications
           else
             notification.group_count = unseen.size
             notification.first_event_at = unseen.first.created_at
-            notification.payload = notification.payload.merge('first_post_id' => unseen.first.id)
+            notification.payload = notification.payload.merge('first_post_id' => unseen.first.id,
+                                                              'actor_ids' => unseen_authors(notification, unseen))
           end
           notification.save!
           true
@@ -160,6 +162,12 @@ module Notifications
       end
 
       private
+
+      def unseen_authors(notification, unseen)
+        authors = unseen.map(&:user_id).uniq
+        lead = notification.actor_id
+        authors.include?(lead) ? (authors - [lead]) + [lead] : authors
+      end
 
       # The lock's re-read: with_lock in its two steps, so that only this step's
       # RecordNotFound reads as "the row is gone" (deleted after the caller loaded

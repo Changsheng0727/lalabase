@@ -90,12 +90,15 @@ RSpec.describe Actors::MarkConversationRead, type: :service do
   it "counts no message of the reader's own as unseen" do
     shown = write(at: start + 1.minute)
     own = write(at: start + 2.minutes, as: reader)
+    expect(row.state).to eq('read')
+    later = write(at: start + 3.minutes)
     expect(row).to have_attributes(state: 'queued', group_count: 1)
     expect(last_read_at).to eq(own.created_at)
 
     read(shown.id)
 
-    expect(row.state).to eq('read')
+    expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
+    expect(row.payload).to include('first_post_id' => later.id)
   end
 
   it "counts no entry of the reader's own as unseen, also one that did not move the read mark" do
@@ -111,6 +114,32 @@ RSpec.describe Actors::MarkConversationRead, type: :service do
 
     expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
     expect(row.payload).to include('first_post_id' => later.id)
+  end
+
+  it 'counts no system entry of another as an unseen message' do
+    shown = write(at: start + 1.minute)
+    travel_to(start + 2.minutes)
+    create(:conversation_post, :system, conversation: conversation, user: author)
+    later = write(at: start + 3.minutes)
+    expect(row).to have_attributes(state: 'queued', group_count: 2)
+
+    read(shown.id)
+
+    expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
+    expect(row.payload).to include('first_post_id' => later.id)
+  end
+
+  it 'keeps only the authors of the unseen messages on the row' do
+    other_author = member_of(organisation)
+    create(:conversation_participant, conversation: conversation, user: other_author)
+    shown = write(at: start + 1.minute)
+    later = write(at: start + 2.minutes, as: other_author)
+    expect(row.payload['actor_ids']).to eq([author.id, other_author.id])
+
+    read(shown.id)
+
+    expect(row).to have_attributes(group_count: 1, actor_id: other_author.id)
+    expect(row.payload).to include('actor_ids' => [other_author.id], 'first_post_id' => later.id)
   end
 
   it 'never moves the read mark back, and counts from it' do

@@ -23,8 +23,9 @@ class AddConversationPostedToNotificationEventType < ActiveRecord::Migration[8.1
                      "AND state IN ('queued', 'sent', 'delivered')"
   end
 
+  # Raises before it touches anything: outside a transaction a dropped index
+  # would stay dropped while the version stays recorded.
   def down
-    remove_index :notifications, name: INDEX_NAME, algorithm: :concurrently, if_exists: true
     raise ActiveRecord::IrreversibleMigration, 'Cannot remove enum values from PostgreSQL enums'
   end
 end

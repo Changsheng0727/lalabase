@@ -1647,7 +1647,7 @@ en:
       tickets_bulk_deleted: "%{actor} deleted several tickets in %{notifiable}"
       tickets_bulk_deleted_grouped: "%{actor} deleted several tickets in %{notifiable} %{count} times"
       conversation_posted: "%{actor} wrote to you"
-      conversation_posted_grouped: "%{count} new messages from %{actor}"
+      conversation_posted_grouped: "%{count} new messages, the latest from %{actor}"
     posts:
       index:
         chat_description: In the future, a chat for the current post could be displayed here.

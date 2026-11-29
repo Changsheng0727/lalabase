@@ -651,9 +651,10 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
     let(:written_time) { Time.zone.local(2026, 11, 24, 14, 5, 0) }
     let(:post_time) { Time.zone.local(2026, 11, 24, 14, 8, 0) }
     let(:now) { Time.zone.local(2026, 11, 24, 14, 10, 0) }
-    let(:first_post) { Struct.new(:id, :created_at).new(SecureRandom.uuid, first_time) }
-    let(:second_post) { Struct.new(:id, :created_at).new(SecureRandom.uuid, second_time) }
-    let(:third_post) { Struct.new(:id, :created_at).new(SecureRandom.uuid, third_time) }
+    let(:post_of) { Struct.new(:id, :created_at, :user_id) }
+    let(:first_post) { post_of.new(SecureRandom.uuid, first_time, actor.id) }
+    let(:second_post) { post_of.new(SecureRandom.uuid, second_time, other_actor.id) }
+    let(:third_post) { post_of.new(SecureRandom.uuid, third_time, actor.id) }
     let(:columns) do
       %w[state read_at archived_at group_count first_event_at happened_at last_event_at actor_id payload updated_at]
     end
@@ -827,6 +828,24 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
                                          'first_event_at' => third_time)
       expect(row_values(row)['payload']).to include('first_post_id' => third_post.id,
                                                     'last_post_id' => third_post.id)
+    end
+
+    it 'reads the row when its last post is the shown one, whatever the caller counted after it' do
+      row = create_row
+      expect(row_values(row)['payload']).to include('last_post_id' => third_post.id)
+
+      described_class.read_up_to!(notification: row, seen_last_post_id: third_post.id, unseen: [second_post])
+
+      expect(row_values(row)).to include('state' => 'read', 'read_at' => now, 'group_count' => 3)
+    end
+
+    it 'keeps the authors of the unseen posts only, the row\'s actor last' do
+      row = create_row
+      expect(row_values(row)['payload']['actor_ids']).to eq([other_actor.id, actor.id])
+
+      described_class.read_up_to!(notification: row, seen_last_post_id: second_post.id, unseen: [third_post])
+
+      expect(row_values(row)['payload']).to include('actor_ids' => [actor.id])
     end
 
     it 'leaves a read or an archived row as it is' do

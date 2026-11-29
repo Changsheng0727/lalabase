@@ -42,8 +42,14 @@ module Actors
 
     private
 
+    # Ids are compared in the form the database stores them (an id in capitals
+    # or without hyphens is the same id); a value that is no id refuses.
     def resolve_recipients
-      ids = Array(@params[:recipient_ids]).map(&:to_s).compact_blank.uniq - [current_user.id]
+      uuid = Membership.type_for_attribute(:user_id)
+      raw = Array(@params[:recipient_ids]).map(&:to_s).compact_blank
+      ids = raw.map { |value| uuid.cast(value) }
+      refuse!(:invalid_recipient) if ids.any?(&:nil?)
+      ids = ids.uniq - [current_user.id]
       refuse!(:no_recipients) if ids.empty?
 
       members = User.where(id: Membership.active.where(organisation_id: @organisation.id, user_id: ids)

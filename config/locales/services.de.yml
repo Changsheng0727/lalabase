@@ -15,6 +15,7 @@ de:
         invalid_project: "Dieses Projekt ist nicht verfügbar."
         frozen: "Diese Konversation ist geschlossen. Neue Nachrichten sind nicht möglich."
         alone: "In dieser Konversation ist sonst niemand mehr."
+        invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
         invalid_post: "Diese Nachricht gehört nicht zu der Konversation."
       save_ai_configuration:

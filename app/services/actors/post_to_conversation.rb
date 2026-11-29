@@ -12,9 +12,10 @@ module Actors
   # (ConversationPolicy#create_post?), the conversation must not be frozen, and
   # somebody else must still read it. The text comes as plain text and is
   # stored as escaped HTML (Posts::PlainTextBody). The conversation's
-  # last_post_at and the author's own last_read_at move to the post. The
-  # notifier writes the rows in the same transaction; the rows that are new to
-  # their reader are broadcast after the commit.
+  # last_post_at and the author's own last_read_at move to the post, and the
+  # author's own row is read up to it: whoever writes has read what came before.
+  # The notifier writes the rows of the others in the same transaction; the rows
+  # that are new to their reader are broadcast after the commit.
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web')
       super()
@@ -39,6 +40,7 @@ module Actors
         @post = write_post
         @conversation.update!(last_post_at: @post.created_at)
         mark_own_post_read
+        read_own_row
         @rows = Notifications::ConversationNotifier.call(post: @post)
       end
     end
@@ -59,6 +61,7 @@ module Actors
 
     def write_post
       body = @params[:body]
+      refuse!(:invalid_body) if body.is_a?(String) && !body.valid_encoding?
       html = body.is_a?(String) ? Posts::PlainTextBody.call(body: body) : ''
       refuse!(:blank_body) if html.blank?
 
@@ -74,6 +77,17 @@ module Actors
       return if participant.last_read_at && participant.last_read_at >= @post.created_at
 
       participant.update!(last_read_at: @post.created_at)
+    end
+
+    # The author's own row, through the inbox rule, read up to their post: nothing
+    # of another came after it, under the lock of the conversation.
+    def read_own_row
+      row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: current_user.id,
+                                                     channel: Notifications::Constants::CHANNEL_IN_APP),
+                                  current_user, @conversation.organisation).first
+      return unless row
+
+      Notifications::RowEvents.read_up_to!(notification: row, seen_last_post_id: @post.id, unseen: [])
     end
 
     def refuse!(code)

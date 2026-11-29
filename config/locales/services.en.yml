@@ -15,6 +15,7 @@ en:
         invalid_project: "This project is not available."
         frozen: "This conversation is closed. New messages cannot be added."
         alone: "Nobody else takes part in this conversation any more."
+        invalid_body: "The message contains characters that cannot be read."
         blank_body: "Please write a message."
         invalid_post: "This message is not part of the conversation."
       save_ai_configuration:
