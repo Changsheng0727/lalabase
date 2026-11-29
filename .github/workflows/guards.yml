@@ -768,6 +768,8 @@ jobs:
           spec/services/notifications/conversation_notifier_spec.rb
           spec/services/conversations/timeline_spec.rb
           spec/services/conversations/recipients_spec.rb
+          spec/requests/organisations/conversations_spec.rb
+          spec/system/conversations_spec.rb
           spec/migrations/add_position_to_conversation_posts_spec.rb
           spec/requests/notification_open_conversation_row_spec.rb
           spec/services/notifications/conversation_row_access_spec.rb

@@ -1,0 +1,57 @@
+en:
+  controllers:
+    conversations:
+      create:
+        failed: The message was not sent.
+  views:
+    organisations:
+      conversations:
+        shared:
+          untitled: Conversation
+          section: Conversations
+          new_message: New message
+          people: Participants
+          you: You
+          project_label: "Project: %{project}"
+        index:
+          title: Conversations
+          list_label: Your conversations
+          empty_title: No conversations yet
+          empty_text: Write to somebody in this organisation.
+          unread:
+            one: "%{count} new"
+            other: "%{count} new"
+          unread_label:
+            one: "%{count} new message"
+            other: "%{count} new messages"
+          open: "Open %{name}"
+        new:
+          title: New message
+          recipients: To
+          recipients_hint: You can add members of this organisation you are allowed to see.
+          no_recipients: There is nobody here you can write to.
+          conversation_title: Title
+          conversation_title_hint: Optional. Without a title the conversation is named after its participants.
+          project: Assign a project
+          project_hint: Optional. The project is only a label and gives nobody a right.
+          no_project: No project
+          body: Message
+          body_placeholder: Write a message …
+          submit: Send
+          cancel: Cancel
+        show:
+          timeline_label: Messages
+          older: Load older messages
+          newer: Load new messages
+          new_divider: New
+          empty: No messages yet.
+          system_entry: The conversation was changed.
+          written_at: "written on %{time}"
+          unknown_author: Anonymous
+        composer:
+          label: Reply
+          placeholder: Reply …
+          submit: Send
+          hint_enter: Enter sends · Shift+Enter for a new line
+          hint_button: Enter starts a new line
+          not_sent: Not sent.

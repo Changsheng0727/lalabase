@@ -56,18 +56,41 @@ RSpec.describe Conversations, :ci_guard do
     end
   end
 
-  it 'says in its header how it is entered and that nothing asks it yet' do
+  it 'says in its header how it is entered and that only doors ask it' do
     header = Rails.root.join('app/services/conversations.rb').read.lines.take_while { |line| !line.start_with?('module ') }.join
 
     expect(header).to match(/^# Entry point: enabled\?$/)
-    expect(header).to include('Nothing asks the switch yet')
+    expect(header).to include('What asks it are the doors')
   end
 
-  it 'has no caller in the application' do
+  # Until the first screen nothing asked the switch. Since then the doors do,
+  # and only they: the routes, the two controllers (through the concern), the
+  # navigation and the way from a notification. A caller among the models, the
+  # policies or the services would make a rule of the data hang on the
+  # environment; a new door joins this list.
+  it 'is asked by the doors of the conversations and by nothing else' do
+    # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
-      File.read(path).match?(/\bConversations\.enabled\?/)
+      code = File.readlines(path).reject { |line| line.strip.start_with?('#', '<%#') }
+      code.any? { |line| line.match?(/\bConversations\.enabled\?/) }
     end
 
-    expect(callers).to be_empty
+    expect(callers.map { |path| Pathname(path).relative_path_from(Rails.root).to_s }).to match_array(
+      %w[
+        config/routes.rb
+        app/controllers/concerns/conversations_switch.rb
+        app/controllers/organisations/notifications_controller.rb
+        app/views/common/_navigation_application.html.erb
+        app/views/organisations/mobile_navigation/more.html.erb
+      ]
+    )
+  end
+
+  it 'closes every controller of the conversations through the concern' do
+    controllers = Rails.root.glob('app/controllers/**/conversation*_controller.rb')
+
+    expect(controllers.map { |path| path.basename.to_s })
+      .to match_array(%w[conversations_controller.rb conversation_posts_controller.rb])
+    controllers.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
   end
 end

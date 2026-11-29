@@ -1,0 +1,132 @@
+# frozen_string_literal: true
+
+module Organisations
+  # The conversations of one organisation for a person who takes part in them:
+  # the list, one conversation with its posts a page at a time, the form that
+  # starts one, and the read of what was shown.
+  #
+  # Behind the switch (ConversationsSwitch): with conversations switched off every
+  # action answers 404, also a request sent by hand.
+  #
+  # Who reads is Conversation.visible_to and nothing else. The list is
+  # policy_scope(Conversation); one conversation is found THROUGH that scope, so
+  # a conversation somebody does not take part in answers like one that does not
+  # exist (404, never 403), whatever role or project right they hold. The posts
+  # come through ConversationPost.visible_to (Conversations::Timeline).
+  #
+  # Nothing here reads a conversation for its reader: opening the page books no
+  # read. The page says what it showed (PATCH read with up_to, the id of the
+  # newest post it drew, sent by the conversation-read controller once that post
+  # was on screen), and Actors::MarkConversationRead books up to that post.
+  class ConversationsController < BaseController
+    include ConversationsSwitch
+    include Pageable
+    include ViewportSwitchable
+
+    # A cursor that is no position: the address does not exist.
+    rescue_from Conversations::Timeline::InvalidCursor do
+      skip_authorization
+      head :not_found
+    end
+
+    before_action :set_viewport_mode
+    before_action :set_conversation, only: %i[show timeline read]
+
+    def index
+      @pagy, @conversations = paginate(policy_scope(Conversation).with_people.order(last_post_at: :desc, id: :desc))
+      @unread = unread_counts(@conversations)
+    end
+
+    def show
+      authorize @conversation
+      @page = Conversations::Timeline.call(conversation: @conversation, user: current_user)
+      @read_position = @conversation.read_position_of(current_user)
+      @label_project = label_project
+    end
+
+    # A further page of the posts, as a stream into the open page: the posts
+    # before a position (older ones, on top) or behind one (what came since).
+    def timeline
+      authorize @conversation, :show?
+      raise Conversations::Timeline::InvalidCursor if params[:before].blank? == params[:after].blank?
+
+      @page = Conversations::Timeline.call(conversation: @conversation, user: current_user,
+                                           before: params[:before], after: params[:after])
+      @older = params[:before].present?
+      respond_to do |format|
+        format.turbo_stream
+        format.html { redirect_to organisation_conversation_path(current_organisation, @conversation) }
+      end
+    end
+
+    def new
+      authorize Conversation, :create?
+      prepare_form
+    end
+
+    def create
+      authorize Conversation, :create?
+      result = Actors::StartConversation.call(organisation: current_organisation, params: conversation_params,
+                                              current_user: current_user)
+      if result.success?
+        redirect_to organisation_conversation_path(current_organisation, result.resource), status: :see_other
+      else
+        @form_error = result.errors.to_sentence
+        prepare_form
+        render :new, status: :unprocessable_content
+      end
+    end
+
+    # Books the read up to the post the page showed (up_to). Nothing is read
+    # without it, and nothing behind it.
+    def read
+      authorize @conversation, :read?
+      result = Actors::MarkConversationRead.call(conversation: @conversation, current_user: current_user,
+                                                 up_to: params[:up_to].to_s)
+      return head(result.code == :forbidden ? :not_found : :unprocessable_content) unless result.success?
+
+      respond_to do |format|
+        format.turbo_stream do
+          render partial: 'notifications/unread_count_streams', formats: :turbo_stream,
+                 locals: { unread_count: current_user.unread_notifications_count(current_organisation) }
+        end
+        format.any { head :no_content }
+      end
+    end
+
+    private
+
+    # Through the rule: somebody who does not read the conversation gets the 404
+    # of a conversation that does not exist.
+    def set_conversation
+      @conversation = policy_scope(Conversation).with_people.find(params[:id])
+    end
+
+    def conversation_params
+      params.fetch(:conversation, {}).permit(:title, :body, :project_id, recipient_ids: [])
+    end
+
+    def prepare_form
+      @recipients = Conversations::Recipients.for(user: current_user, organisation: current_organisation)
+                                             .order(:first_name, :last_name, :id).to_a
+      @projects = policy_scope(Project).active.order(:name).to_a
+      @form = conversation_params
+    end
+
+    # The project a conversation is labelled with, only for a reader who may see
+    # that project: the label is its creator's, and gives no right.
+    def label_project
+      return nil unless @conversation.project_id
+
+      policy_scope(Project).find_by(id: @conversation.project_id)
+    end
+
+    # Unread messages per conversation, by the rule of the inbox: the person's
+    # own unread row about a conversation and its count.
+    def unread_counts(conversations)
+      Notification.inbox_unread(current_user, current_organisation)
+                  .where(notifiable_type: Notification::CONVERSATION_TYPE, notifiable_id: conversations.map(&:id))
+                  .pluck(:notifiable_id, :group_count).to_h
+    end
+  end
+end

@@ -1,0 +1,17 @@
+<%# locals: (post:) %>
+<%# One post of a conversation: who wrote it, when, and the text; a system
+    entry is one muted line. The id and the position are what the page names
+    when it says what it showed (conversation-read) and what a reply carries. %>
+<%= tag.li id: "conversation_post_#{post.id}", class: 'border-b border-cream-200 py-3',
+           data: { conversation_read_target: 'post', post_id: post.id, position: post.position, conversation_post: post.kind } do %>
+  <% if post.system? %>
+    <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entry') %></p>
+  <% else %>
+    <div class="mb-1 flex flex-wrap items-baseline gap-x-2">
+      <%= viewer_user_chip(post.user, text_class: 'text-sm font-medium text-heading') %>
+      <time class="text-xs text-muted" datetime="<%= post.created_at.iso8601 %>"
+            title="<%= t('views.organisations.conversations.show.written_at', time: l(post.created_at, format: :stamp)) %>"><%= l(post.created_at, format: :stamp) %></time>
+    </div>
+    <div class="text-sm text-body" data-conversation-post-body><%= post.content %></div>
+  <% end %>
+<% end %>

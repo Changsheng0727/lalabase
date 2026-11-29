@@ -1,0 +1,27 @@
+<%# locals: (conversation:, unread:) %>
+<%# One conversation in the list: a link, so it is reached and opened with the
+    keyboard like any other. The unread count is the person's own inbox row
+    about this conversation (the rule of the inbox); the dot before the name
+    says the same to the eye, the hidden text to a screen reader. %>
+<% name = conversation_name(conversation) %>
+<% people = conversation_people_names(conversation) %>
+<li class="border-b border-cream-200" data-conversation-row="<%= conversation.id %>" <%= 'data-unread' if unread.positive? %>>
+  <%= link_to organisation_conversation_path(current_organisation, conversation),
+              class: 'flex items-center gap-3 px-[var(--row-inset)] py-2.5 hover:bg-cream-100 focus-visible:bg-cream-100',
+              aria: { label: [t('views.organisations.conversations.index.open', name: name),
+                              (t('views.organisations.conversations.index.unread_label', count: unread) if unread.positive?)].compact.join(', ') } do %>
+    <span class="w-2 flex-none" aria-hidden="true">
+      <% if unread.positive? %><span class="block h-2 w-2 rounded-full bg-ink"></span><% end %>
+    </span>
+    <span class="people-row__text">
+      <span class="people-row__name <%= 'font-semibold' if unread.positive? %>"><%= name %></span>
+      <% if conversation.title.present? && people.present? %>
+        <span class="people-row__sub"><%= people %></span>
+      <% end %>
+    </span>
+    <% if unread.positive? %>
+      <span class="flex-none text-xs font-semibold text-heading" data-conversation-unread><%= t('views.organisations.conversations.index.unread', count: unread) %></span>
+    <% end %>
+    <time class="people-row__last" datetime="<%= conversation.last_post_at.iso8601 %>"><%= l(conversation.last_post_at, format: :stamp) %></time>
+  <% end %>
+</li>

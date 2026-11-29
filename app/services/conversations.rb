@@ -9,11 +9,15 @@
 # only (the rule of Lalabase::Demo): a blanked line or a line meant as "off"
 # must not switch it on.
 #
-# Nothing asks the switch yet. There is no route, no screen and no job it
-# could close; the first caller comes with the first route. The models, the
-# policy and the personal data export do not ask it and never will: who reads
-# a conversation is a rule of the data (Conversation.visible_to), and a rule
-# of the data does not hang on the environment.
+# What asks it are the doors: the routes of the conversations (a constraint
+# in config/routes.rb), their controllers once more (ConversationsSwitch), the
+# rows of the navigation, and the way from a notification to its conversation
+# (Organisations::NotificationsController#open). Switched off, each of them
+# answers as if conversations did not exist. The models, the policy, the
+# writers, Notification.readable and the personal data export do not ask it
+# and never will: who reads a conversation is a rule of the data
+# (Conversation.visible_to), and a rule of the data does not hang on the
+# environment.
 #
 # The switch is for the whole instance. It does not know organisations.
 module Conversations

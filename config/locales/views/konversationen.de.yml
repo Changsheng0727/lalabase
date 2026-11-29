@@ -1,0 +1,57 @@
+de:
+  controllers:
+    conversations:
+      create:
+        failed: Die Nachricht wurde nicht gesendet.
+  views:
+    organisations:
+      conversations:
+        shared:
+          untitled: Konversation
+          section: Konversationen
+          new_message: Neue Nachricht
+          people: Teilnehmer
+          you: Du
+          project_label: "Projekt: %{project}"
+        index:
+          title: Konversationen
+          list_label: Deine Konversationen
+          empty_title: Noch keine Konversationen
+          empty_text: Schreib jemandem aus dieser Organisation.
+          unread:
+            one: "%{count} neu"
+            other: "%{count} neu"
+          unread_label:
+            one: "%{count} neue Nachricht"
+            other: "%{count} neue Nachrichten"
+          open: "%{name} öffnen"
+        new:
+          title: Neue Nachricht
+          recipients: An
+          recipients_hint: Du kannst Mitglieder dieser Organisation hinzufügen, die du sehen darfst.
+          no_recipients: Hier ist niemand, dem du schreiben kannst.
+          conversation_title: Titel
+          conversation_title_hint: Optional. Ohne Titel heißt die Konversation nach den Teilnehmern.
+          project: Projekt zuordnen
+          project_hint: Optional. Das Projekt ist nur ein Etikett und gibt niemandem ein Recht.
+          no_project: Kein Projekt
+          body: Nachricht
+          body_placeholder: Nachricht schreiben …
+          submit: Senden
+          cancel: Abbrechen
+        show:
+          timeline_label: Nachrichten
+          older: Ältere Nachrichten laden
+          newer: Neue Nachrichten laden
+          new_divider: Neu
+          empty: Noch keine Nachrichten.
+          system_entry: Die Konversation wurde geändert.
+          written_at: "geschrieben am %{time}"
+          unknown_author: Anonym
+        composer:
+          label: Antwort
+          placeholder: Antworten …
+          submit: Senden
+          hint_enter: Enter sendet · Shift+Enter neue Zeile
+          hint_button: Enter macht eine neue Zeile
+          not_sent: Nicht gesendet.

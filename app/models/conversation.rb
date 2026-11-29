@@ -26,7 +26,10 @@
 # Guard: spec/architecture/conversation_visibility_guard_spec.rb refuses a read
 # past the rule and the two terms above inside it.
 #
-# Nothing writes or reads these rows yet: no route, no screen, no notification.
+# The rows are written by three actors (Actors::StartConversation,
+# PostToConversation, MarkConversationRead) and read by the pages of
+# Organisations::ConversationsController, behind the switch of the instance
+# (Conversations.enabled?).
 #
 # ⚠️ For whoever writes the first one: the model checks that a PARTICIPANT is an
 # active member of the organisation. It does not check the creator. The writer
@@ -99,6 +102,31 @@ class Conversation < ApplicationRecord
       where(id: id).update_all('last_post_position = last_post_position + 1')
       where(id: id).pick(:last_post_position) || raise(ActiveRecord::RecordNotFound)
     end
+  end
+
+  # The people of a conversation with it, for a list or a head that names who
+  # takes part: one query for all conversations of a page.
+  #
+  # ⚠️ Only behind the rule (policy_scope(Conversation).with_people): it loads
+  # the participant rows as they are and asks nothing itself. It is a scope of
+  # the model because a reader outside the models may not preload this
+  # association: a preloaded list holds every row, and whoever reads it as
+  # "the people who read" would be wrong (#visible_participants answers that).
+  scope :with_people, -> { includes(conversation_participants: :user) }
+
+  # Everybody with a participant row, as users, in the order they came: also a
+  # member who is deactivated at the moment (still in the conversation, and
+  # reading again when the membership is back). An erased account is no user
+  # any more and is left out. Not the people who READ now: that is
+  # #visible_participants.
+  def people
+    conversation_participants.sort_by { |row| [row.created_at, row.id] }.filter_map(&:user)
+  end
+
+  # How far `user` has read: the position of the newest post a page of theirs
+  # said it showed (Actors::MarkConversationRead), 0 for nothing or nobody.
+  def read_position_of(user)
+    conversation_participants.where(user_id: user.id).pick(:last_read_position).to_i
   end
 
   # The participants who read this conversation now, as users: whoever is in

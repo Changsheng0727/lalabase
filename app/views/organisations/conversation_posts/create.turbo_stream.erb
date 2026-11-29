@@ -1,0 +1,16 @@
+<%# The answer to a reply: what stands behind the newest post the page had
+    shown (the reply, and whatever others wrote meanwhile, in the order of the
+    conversation), and a fresh reply field that names the newest post now on
+    the page. %>
+<%= turbo_stream.append 'conversation_posts' do %>
+  <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
+<% end %>
+<%= turbo_stream.remove 'conversation_empty' %>
+<%= turbo_stream.replace 'conversation_newer' do %>
+  <%= render 'organisations/conversations/newer', conversation: @conversation, position: @page.last_position.to_i %>
+<% end %>
+<%= turbo_stream.replace 'conversation_composer' do %>
+  <%= render 'organisations/conversations/composer', conversation: @conversation, seen_up_to: @page.items.last&.id,
+                                                      after: @page.last_position, body: '', error: nil,
+                                                      viewport_mode: @viewport_mode %>
+<% end %>
