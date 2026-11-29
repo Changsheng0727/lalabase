@@ -714,6 +714,17 @@ RSpec.describe Notifications::RowEvents, :ci_guard do
                                          'group_count' => 1, 'payload' => new_payload)
     end
 
+    it 'replaces the payload and keeps none of its old keys' do
+      old_payload = { 'first_post_id' => first_post.id, 'last_post_id' => third_post.id,
+                      'actor_ids' => [actor.id], 'post_ids' => [first_post.id] }
+      row = create_row(state: 'read', read_at: read_time, payload: old_payload)
+      expect(row_values(row)['payload']).to eq(old_payload)
+
+      described_class.reopen!(notification: row, at: post_time, actor_id: other_actor.id, payload: new_payload)
+
+      expect(row_values(row)['payload']).to eq(new_payload)
+    end
+
     it 'never moves last_event_at back' do
       ahead = now + 5.minutes
       row = create_row(state: 'read', read_at: read_time, last_event_at: ahead)

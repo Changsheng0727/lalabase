@@ -98,6 +98,21 @@ RSpec.describe Actors::MarkConversationRead, type: :service do
     expect(row.state).to eq('read')
   end
 
+  it "counts no entry of the reader's own as unseen, also one that did not move the read mark" do
+    shown = write(at: start + 1.minute)
+    travel_to(start + 2.minutes)
+    own_entry = create(:conversation_post, :system, conversation: conversation, user: reader)
+    later = write(at: start + 3.minutes)
+    expect(own_entry.user_id).to eq(reader.id)
+    expect(last_read_at).to be_nil
+    expect(row).to have_attributes(state: 'queued', group_count: 2)
+
+    read(shown.id)
+
+    expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
+    expect(row.payload).to include('first_post_id' => later.id)
+  end
+
   it 'never moves the read mark back, and counts from it' do
     first = write(at: start + 1.minute)
     second = write(at: start + 2.minutes)

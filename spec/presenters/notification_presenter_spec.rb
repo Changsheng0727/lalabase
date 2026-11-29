@@ -15,6 +15,19 @@ RSpec.describe NotificationPresenter do
   after { ActsAsTenant.current_tenant = nil }
 
   describe 'a row about a conversation' do
+    it 'has texts that take no subject in either language' do
+      keys = %w[notifications.titles.conversation_posted notifications.messages.conversation_posted
+                notifications.messages.conversation_posted_grouped
+                views.organisations.notifications.event_short.conversation_posted]
+      %i[de en].each do |locale|
+        keys.each do |key|
+          text = I18n.t(key, locale: locale, default: nil)
+          expect(text).to be_a(String), "#{locale}.#{key} is missing"
+          expect(text).not_to match(/%\{(?:notifiable|title)\}/)
+        end
+      end
+    end
+
     it 'names neither the conversation title nor the conversation in its title, message and fallback' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: recipient, author: author)
 
