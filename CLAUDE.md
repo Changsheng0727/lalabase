@@ -908,6 +908,9 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   the same clear as two calls: every cookie, and the local storage of the Capybara server's
   origin. A spec that sets an `app_host` adds its origin there. Guard:
   `spec/system/browser_storage_reset_spec.rb`.
+  Older Chrome keeps its original wildcard reset, which also clears session storage;
+  its origin-specific clear leaves session storage behind. The guard checks cookies,
+  local storage and session storage.
 
 * ⚠️ A width or a position read once is a frame of whatever is still moving. A lane slides
   open in 0.25 s, a ranked column eases to zero in 0.25 s: wait for the cause

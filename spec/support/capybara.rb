@@ -132,14 +132,18 @@ end
 # Capybara server (no spec sets an app_host; a spec that does must add its
 # origin here). Every other CDP call passes through unchanged, so the patch
 # does nothing once Capybara stops sending the wildcard.
+# Older Chrome keeps its wildcard reset: it also clears session storage, which
+# an explicit origin does not clear in those versions.
 # Guard: spec/system/browser_storage_reset_spec.rb.
 module ChromeStorageReset
   WILDCARD = '*'
+  EXPLICIT_ORIGIN_VERSION = 158
 
   private
 
   def execute_cdp(cmd, params = {})
     return super unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == WILDCARD
+    return super if chromedriver_version < EXPLICIT_ORIGIN_VERSION
 
     types = params[:storageTypes].to_s.split(',')
     super('Network.clearBrowserCookies', {}) if types.include?('cookies')
