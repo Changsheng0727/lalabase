@@ -10,7 +10,7 @@ require 'rails_helper'
 # How the examples are built: messages are written through the actor that writes them
 #   in the application, so the row is the one a reader really gets; every refusal
 #   stands next to the same person getting through.
-RSpec.describe Actors::MarkConversationRead, type: :service do
+RSpec.describe Actors::MarkConversationRead, :ci_guard, type: :service do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
@@ -89,16 +89,30 @@ RSpec.describe Actors::MarkConversationRead, type: :service do
 
   it "counts no message of the reader's own as unseen" do
     shown = write(at: start + 1.minute)
-    own = write(at: start + 2.minutes, as: reader)
-    expect(row.state).to eq('read')
+    write(at: start + 2.minutes, as: reader)
     later = write(at: start + 3.minutes)
-    expect(row).to have_attributes(state: 'queued', group_count: 1)
-    expect(last_read_at).to eq(own.created_at)
+    expect(row).to have_attributes(state: 'queued', group_count: 2)
 
     read(shown.id)
 
     expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
     expect(row.payload).to include('first_post_id' => later.id)
+  end
+
+  it 'counts nothing the row does not stand for, such as messages from a time without membership' do
+    other_author = member_of(organisation)
+    create(:conversation_participant, conversation: conversation, user: other_author)
+    shown_first = write(at: start + 1.minute)
+    membership = Membership.find_by!(user_id: reader.id, organisation_id: organisation.id)
+    membership.update!(active: false)
+    missed = write(at: start + 2.minutes)
+    write(at: start + 3.minutes, as: other_author)
+    membership.update!(active: true)
+    expect(row).to have_attributes(state: 'queued', group_count: 1, happened_at: shown_first.created_at)
+
+    read(missed.id, as: User.find(reader.id))
+
+    expect(row.state).to eq('read')
   end
 
   it "counts no entry of the reader's own as unseen, also one that did not move the read mark" do
@@ -107,6 +121,21 @@ RSpec.describe Actors::MarkConversationRead, type: :service do
     own_entry = create(:conversation_post, :system, conversation: conversation, user: reader)
     later = write(at: start + 3.minutes)
     expect(own_entry.user_id).to eq(reader.id)
+    expect(last_read_at).to be_nil
+    expect(row).to have_attributes(state: 'queued', group_count: 2)
+
+    read(shown.id)
+
+    expect(row).to have_attributes(state: 'queued', group_count: 1, first_event_at: later.created_at)
+    expect(row.payload).to include('first_post_id' => later.id)
+  end
+
+  it "counts no message of the reader's own as unseen, also one that did not move the read mark" do
+    shown = write(at: start + 1.minute)
+    travel_to(start + 2.minutes)
+    own = create(:conversation_post, conversation: conversation, user: reader)
+    later = write(at: start + 3.minutes)
+    expect(own).to be_message
     expect(last_read_at).to be_nil
     expect(row).to have_attributes(state: 'queued', group_count: 2)
 

@@ -67,7 +67,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     authorize @notification
 
     # Mark as read when viewed
-    @notification.mark_as_read! if @notification.unread?
+    @notification.mark_as_read! if @notification.unread? && !conversation_row?(@notification)
 
     # Redirect to the actual content if applicable
     if @notification.action_url.present?
@@ -486,6 +486,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   def extract_submitted_scope_from_params
     # Extract scope hints from hidden form fields if provided
     submitted_events = params[:submitted_event_types]&.compact_blank
+    submitted_events -= Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES if submitted_events
     submitted_channels = params[:submitted_channels]&.compact_blank
 
     return nil unless submitted_events || submitted_channels

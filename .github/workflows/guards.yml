@@ -761,6 +761,11 @@ jobs:
           spec/services/notifications/group_lock_concurrency_spec.rb
           spec/services/actors/conversation_post_concurrency_spec.rb
           spec/services/actors/conversation_read_concurrency_spec.rb
+          spec/services/actors/start_conversation_spec.rb
+          spec/services/actors/post_to_conversation_spec.rb
+          spec/services/actors/mark_conversation_read_spec.rb
+          spec/services/notifications/conversation_notifier_spec.rb
+          spec/requests/notification_open_conversation_row_spec.rb
           spec/services/posts/read_fanout_concurrency_spec.rb
           spec/services/notifications/fanout_service_ticket_simple_spec.rb
           spec/services/posts/mark_read_spec.rb

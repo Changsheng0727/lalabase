@@ -45,9 +45,11 @@ module Notifications
       recipients = @conversation.visible_participants.where.not(id: @post.user_id).to_a
       return [] if recipients.empty?
 
-      # One query for every recipient's row, then one row at a time.
+      # One query for every recipient's row, locked in id order like the other
+      # writers of several rows, then one row at a time.
       rows = Notification.where(notifiable: @conversation, channel: CHANNEL_IN_APP,
-                                recipient_id: recipients.map(&:id)).index_by(&:recipient_id)
+                                recipient_id: recipients.map(&:id))
+                         .order(:id).lock.index_by(&:recipient_id)
       recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) }
     end
 

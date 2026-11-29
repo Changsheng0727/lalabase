@@ -261,7 +261,8 @@ Important:
    `spec/models/notification_bulk_transition_guard_spec.rb`.
 6. **Only `RowEvents` (`fold!`, `reopen!`, `read_up_to!`) writes the event fields of an existing row.** A new writer
    calls it instead of setting `group_count`, `first_event_at`, `last_event_at` or `happened_at`
-   itself; the rule for the span (only widen it, since #274) is defined there once. On creation, the
+   itself; the rule for the span (only widen it, since #274) is defined there once. The one exception:
+   `read_up_to!` narrows a conversation row to the posts its reader was not shown. On creation, the
    fields are set by `create_new_group` (which asks `RowEvents.arrival` for `last_event_at`, as a new
    writer of a row with an event does) and `Notification#set_timestamps`. Guard:
    `spec/architecture/notification_row_events_guard_spec.rb` (reads `app/` and `lib/` with Prism; its

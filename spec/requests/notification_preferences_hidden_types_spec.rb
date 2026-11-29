@@ -51,4 +51,15 @@ RSpec.describe 'Notification preferences page, hidden event types', type: :reque
     expect(NotificationPreference.where(user: user, event_type: 'index_completed')).to exist
     expect(NotificationPreference.where(user: user, event_type: 'conversation_posted')).not_to exist
   end
+
+  it 'stores no setting for conversation_posted when the form lists it among the submitted types' do
+    patch preferences_organisation_notifications_path(organisation), params: {
+      preferences: { 'index_completed' => { 'in_app' => { 'enabled' => '1' } } },
+      submitted_event_types: %w[index_completed conversation_posted],
+      submitted_channels: %w[in_app email]
+    }
+
+    expect(NotificationPreference.where(user: user, event_type: 'index_completed')).to exist
+    expect(NotificationPreference.where(user: user, event_type: 'conversation_posted')).not_to exist
+  end
 end

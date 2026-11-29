@@ -49,8 +49,10 @@ module Actors
     end
 
     # The person's own row, through the inbox rule. It stands for the messages
-    # of others (no system entry and nothing of their own); those after what the
-    # person has read (last_read_at, which never moves back) were not shown.
+    # of others (no system entry and nothing of their own) between its first and
+    # its last event; those of them after the shown one were not shown. Counted
+    # inside the row's own span, so a stale up_to counts nothing the row was read
+    # past before, and nothing the row never stood for.
     def read_row(shown)
       row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: current_user.id,
                                                      channel: Notifications::Constants::CHANNEL_IN_APP),
@@ -58,7 +60,8 @@ module Actors
       return unless row
 
       unseen = readable_posts.where(kind: 'message').where.not(user_id: current_user.id)
-                             .where('conversation_posts.created_at > ?', @participant.last_read_at)
+                             .where('conversation_posts.created_at > ?', shown.created_at)
+                             .where(created_at: row.first_event_at..(row.happened_at || row.last_event_at))
                              .order(:created_at, :id).to_a
       Notifications::RowEvents.read_up_to!(notification: row, seen_last_post_id: shown.id, unseen: unseen)
     end

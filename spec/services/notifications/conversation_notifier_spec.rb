@@ -12,7 +12,7 @@ require 'rails_helper'
 # How the examples are built: a "no row" is only believed next to a row the same call
 #   wrote, and the payload is read as the database holds it. Three readers take part,
 #   so the detection of repeated queries sees the loop over the recipients.
-RSpec.describe Notifications::ConversationNotifier, type: :service do
+RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }

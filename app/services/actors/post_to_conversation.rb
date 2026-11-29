@@ -12,14 +12,18 @@ module Actors
   # (ConversationPolicy#create_post?), the conversation must not be frozen, and
   # somebody else must still read it. The text comes as plain text and is
   # stored as escaped HTML (Posts::PlainTextBody). The conversation's
-  # last_post_at and the author's own last_read_at move to the post, and the
-  # author's own row is read up to it: whoever writes has read what came before.
-  # The notifier writes the rows of the others in the same transaction; the rows
-  # that are new to their reader are broadcast after the commit.
+  # last_post_at moves to the post. Writing reads nothing by itself: a reply may
+  # come from a page that did not show the latest messages, or from a door that
+  # shows none (a token, the assistant). The caller names the newest message it
+  # showed (seen_up_to:, a post id); the author has read up to that one
+  # (Actors::MarkConversationRead, in this transaction). The notifier writes the
+  # rows of the others in the same transaction; the rows that are new to their
+  # reader are broadcast after the commit.
   class PostToConversation < BaseActor
-    def initialize(conversation:, params:, current_user:, origin: 'web')
+    def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()
       @conversation = conversation
+      @seen_up_to = seen_up_to
       @params = params.to_h.with_indifferent_access
       @current_user = current_user
       @origin = origin
@@ -39,8 +43,7 @@ module Actors
 
         @post = write_post
         @conversation.update!(last_post_at: @post.created_at)
-        mark_own_post_read
-        read_own_row
+        read_up_to_seen
         @rows = Notifications::ConversationNotifier.call(post: @post)
       end
     end
@@ -71,23 +74,11 @@ module Actors
       )
     end
 
-    # Whoever writes has read the conversation up to their own post.
-    def mark_own_post_read
-      participant = @conversation.conversation_participants.find_by!(user_id: current_user.id)
-      return if participant.last_read_at && participant.last_read_at >= @post.created_at
+    def read_up_to_seen
+      return if @seen_up_to.blank?
 
-      participant.update!(last_read_at: @post.created_at)
-    end
-
-    # The author's own row, through the inbox rule, read up to their post: nothing
-    # of another came after it, under the lock of the conversation.
-    def read_own_row
-      row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: current_user.id,
-                                                     channel: Notifications::Constants::CHANNEL_IN_APP),
-                                  current_user, @conversation.organisation).first
-      return unless row
-
-      Notifications::RowEvents.read_up_to!(notification: row, seen_last_post_id: @post.id, unseen: [])
+      result = MarkConversationRead.call(conversation: @conversation, current_user: current_user, up_to: @seen_up_to)
+      raise ActorError.new(result.errors, code: result.code) unless result.success?
     end
 
     def refuse!(code)

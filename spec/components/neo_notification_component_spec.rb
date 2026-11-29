@@ -625,5 +625,16 @@ RSpec.describe NeoNotificationComponent, type: :component do
       expect(html).to include(I18n.t('notifications.messages.conversation_posted', actor: 'Jane Smith'))
       expect_no_trace_of_conversation(html, conversation)
     end
+
+    it 'names neither the conversation title nor the conversation in the fallback sentence' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: actor)
+      expect(conversation.title).to eq('Budget Nord GmbH')
+      component = described_class.new(notification: row)
+      allow(component).to receive(:actor_display_name).and_raise(StandardError, 'no view context')
+
+      html = render_inline(component).to_html
+
+      expect_no_trace_of_conversation(html, conversation)
+    end
   end
 end

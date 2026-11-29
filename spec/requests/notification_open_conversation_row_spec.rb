@@ -10,7 +10,7 @@ require 'rails_helper'
 #        Actors::MarkConversationRead knows what was shown. There is no page of a
 #        conversation yet: open leads to the organisation's start page and shows no
 #        message, so it must not read the row. Rows about other things still read as before.
-RSpec.describe 'Opening a conversation row', type: :request do
+RSpec.describe 'Opening a conversation row', :ci_guard, type: :request do
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
   let(:reader) { create(:user) }
   let(:author) { create(:user) }
@@ -39,6 +39,23 @@ RSpec.describe 'Opening a conversation row', type: :request do
     expect(response.location).not_to include(conversation.id)
     expect(row.reload.state).to eq('queued')
     expect(row.read_at).to be_nil
+  end
+
+  # The show action of a single row: nothing links to it, and it raises after
+  # its read (Notification has no action_url). The row of a conversation is not
+  # read on the way.
+  it 'leaves the row unread on the show address too' do
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: reader, author: author)
+    expect(row.notifiable).to eq(conversation)
+    expect(row.reload.state).to eq('queued')
+
+    begin
+      get organisation_notification_path(organisation, row)
+    rescue NoMethodError
+      nil
+    end
+
+    expect(row.reload.state).to eq('queued')
   end
 
   it 'still reads a row about a project' do

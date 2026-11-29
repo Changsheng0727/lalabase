@@ -282,6 +282,9 @@ class NeoNotificationCardComponent < ViewComponent::Base
   end
 
   def notifiable_display_name
+    # A conversation's title is for the people in it: the fallback names the event.
+    return notification_title_for_conversation if @notification.notifiable_type == 'Conversation'
+
     case @notification.notifiable
     when Ticket
       "##{@notification.notifiable.number} #{@notification.notifiable.title}"
@@ -292,5 +295,9 @@ class NeoNotificationCardComponent < ViewComponent::Base
     else
       @notification.notifiable.try(:title) || @notification.notifiable.try(:name) || @notification.notifiable.class.name
     end
+  end
+
+  def notification_title_for_conversation
+    I18n.t("notifications.titles.#{@notification.event_type}", default: @notification.event_type.humanize)
   end
 end

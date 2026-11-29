@@ -9,7 +9,7 @@ require 'rails_helper'
 #   a label the creator may only name when they can see it.
 # How the examples are built: each refusal stands next to the same call getting
 #   through, and "nothing written" is counted.
-RSpec.describe Actors::StartConversation, type: :service do
+RSpec.describe Actors::StartConversation, :ci_guard, type: :service do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
