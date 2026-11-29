@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-11-29)
+# Map: app/models (as of 2026-11-30)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -286,6 +286,11 @@ inferred from the directory layout — this map groups them:
     a tenant or under another tenant (the tenant stamps `organisation_id`, not the
     conversation). The glossary's pattern, deliberately copied into each model. This is the only
     place in these three models that removes tenant scoping; the read rule never does.
+  * **Order**: `conversation_posts.position` (1, 2, 3 per conversation, unique, from the counter
+    `conversations.last_post_position` through `Conversation.take_post_position!` in a
+    `before_create`), since 30 November 2026. The reason it is no time and no database sequence
+    stands at that method. Read only through `.in_order`, `.after_position`, `.before_position`.
+    A participant's read mark is `last_read_position`; `last_read_at` is in `ignored_columns`.
   * **Post**: a message (`kind` `message`, text as `has_rich_text :content`, no
     `system_event`) or a system entry (`kind` `system`, a `system_event` key,
     no text). A system entry stores keys and IDs (`subject_user`, `second_user`,

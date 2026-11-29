@@ -312,9 +312,34 @@ guard stood before the first reader did.
     back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
+  * **The order of a conversation's posts is `position`**, never a time (since 2026-11-30): 1, 2, 3
+    in each conversation, taken when a post is created from the counter on the conversation row
+    (`Conversation.take_post_position!`, `conversations.last_post_position`; unique per conversation
+    in the schema). Taking one updates the conversation row and so holds its lock until the
+    transaction ends: positions are handed out in the order the posts COMMIT, without a gap, also
+    for a writer that forgot the lock. A reader who was shown position n has seen everything up to n
+    that will ever exist, and a post that arrives later is behind every read mark booked before it.
+    `created_at` could not promise that: two posts of one instant were one post to a mark, and a
+    post stamped by a slower clock stood before a mark that had passed it. ONE order for writing,
+    listing, paging and reading up to a post: `ConversationPost.in_order`, `.after_position`,
+    `.before_position` and nothing else (`created_at` is the time a post shows).
+    * The read mark of a participant is `last_read_position` (0: nothing). `last_read_at` is
+      ignored by the model and dropped by a later migration.
+    * Pages are `Conversations::Timeline` (`before:` / `after:` a position, never a page number): a
+      post that arrives while somebody pages moves no boundary.
+    * ⚠️ The newest post leads its inbox row whatever its clock says
+      (`ConversationNotifier#leading_time`): `RowEvents.fold!` lets an event lead only when it is
+      not earlier than the one before, and a row that kept naming the older post as its last would
+      be read by a read up to that post.
+    * Guards: `spec/models/conversation_post_spec.rb` ("the position"),
+      `spec/services/conversations/timeline_spec.rb`, "messages the clock cannot tell apart" in
+      `mark_conversation_read_spec.rb`, the two concurrency specs (equal and earlier stamps, a writer
+      without the lock), `spec/migrations/add_position_to_conversation_posts_spec.rb`.
   * **A read goes only as far as what was shown** (`RowEvents.read_up_to!`): with later messages
-    of others on it, the row stays unread and counts those (messages only, never one's own, only the
-    `post_ids` that actually notified this recipient, excluding membership gaps). Partial reads keep
+    of others on it (later in the order above, behind the read mark after it moved), the row stays
+    unread and counts those (messages only, never one's own, only the
+    `post_ids` that actually notified this recipient, excluding membership gaps). A read that names
+    an older message than one already read puts nothing back among the unread. Partial reads keep
     only the remaining IDs and query their metadata without loading post bodies or models.
     Writing reads nothing by itself: a reply reads only up to the message its
     caller names as shown (`seen_up_to:`). Opening a conversation row through its own address
