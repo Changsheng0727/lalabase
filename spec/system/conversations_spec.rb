@@ -335,17 +335,26 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
     end
 
     # The session ended while the page was open (a sign-out on another host).
-    # The signal still arrives. The page asks once, as a script, is answered
-    # 401 instead of being sent to the sign-in page, draws nothing and does
-    # not ask again.
-    it 'asks once and stays quiet when the session has ended' do
+    # The channel passes no signal on to it any more (it asks the session and
+    # the read rule for every signal), so the page learns nothing of the post.
+    # When it asks by itself (the tab is looked at again), it asks once, as a
+    # script, is answered 401 instead of being sent to the sign-in page, draws
+    # nothing and does not ask again.
+    it 'hears no signal once the session has ended, and asks once and stays quiet when looked at again' do
       sign_in ben
       visit organisation_conversation_path(organisation, started)
       wait_for_live_loads(1)
+      stamp = find_by_id(Conversations::LiveSignal::SIGNAL_ID, visible: :all)['data-stamp']
 
       ben.increment!(:session_version)
       post_by(ada, 'Nach dem Abmelden')
 
+      # A signal that reached the page would have been drawn and asked about by now.
+      sleep 1.5
+      expect(find_by_id(Conversations::LiveSignal::SIGNAL_ID, visible: :all)['data-stamp']).to eq(stamp)
+      expect(live_loads.size).to eq(1)
+
+      page.execute_script('document.dispatchEvent(new Event("visibilitychange"))')
       wait_for_live_loads(2)
       expect(live_loads.last).to eq(401)
       # Two pauses of a retry would have passed by now (1 s, then 2 s).

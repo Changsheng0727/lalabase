@@ -223,7 +223,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   The read of a post that arrived by itself (`arrivedByItself`, marked by `conversation-live`) goes
   to `read?live=1`: the page's request, which keeps no session alive and counts per person. It
   asks as a script and follows no redirect, like the live load, and only a 2xx Turbo stream is a
-  booked read (a followed sign-in redirect was taken for one). Node test:
+  booked read (a followed sign-in redirect was taken for one). A read that failed on the way
+  (network, 408, 429, 5xx) is said again after a growing pause while the post is the newest and on
+  screen; a 401, a redirect or another refusal is not (a reader who sat still kept a message
+  unread until 2026-11-30). One read per post at a time. Node test:
   `spec/javascript/controllers/conversation_read_controller.test.js`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
@@ -234,7 +237,8 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   that connected before the controller), a tab looked at again or the browser back online make it
   fetch `timeline?after=<newest position on the page>&live=1` (the last three whatever the stamps
   say: a signal can be lost; a tab looked at again not after an answer that refused, and back
-  online ends a retry pause), one request at a time, aborted
+  online ends a retry pause the network grew, never one a throttle or a server error grew), one
+  request at a time, aborted
   when the page goes. It asks as a script (`X-Requested-With`) and follows no redirect
   (`redirect: "manual"`): a session that ended answers 401, which is no answer and is not asked
   again until the next signal (a followed sign-in redirect of an organisation host failed like
@@ -246,7 +250,8 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   the reply field, and holds signals back while a reply is on its way (its echo is drawn by the
   reply's answer). Every append to `conversation_posts`, also a reply's and "load new", goes in by
   position (`lib/conversation_live.js`, `turbo:before-stream-render`). Failures (408, 429, 5xx,
-  network) are asked again with a growing pause; `X-Conversation-Newer` is followed. The line
+  network) are asked again with a growing pause; an error of the controller's own code (drawing an
+  answer) is passed to `reportError` and not asked again. `X-Conversation-Newer` is followed. The line
   "n neue Nachrichten" (`notice` target) counts the messages of others across live answers and
   shrinks on `conversation-read:read`; `connect()` empties it, because a snapshot from Turbo's
   cache may show a count no controller holds. A click on it scrolls (`showArrived`): no hash and no

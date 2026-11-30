@@ -10,12 +10,11 @@
 # name and no id of a post travels. A page compares the stamp with the stamp of
 # what it shows (the stamp of its newest post, the conversation-live controller)
 # and asks for what came since through the door it already has
-# (timeline?after=), where the read rule is asked again: a person whose
-# participation ended while their page was open still gets the signal, and
-# their request the 404 of a conversation that does not exist.
+# (timeline?after=), where the read rule is asked again.
 #
-# Who hears the stream is Conversations::LiveChannel's question: it streams
-# only to a person the read rule lets read the conversation.
+# Who hears the stream is Conversations::LiveChannel's question: it passes a
+# signal on only to a person the read rule lets read the conversation, asked
+# when the page subscribes and again for every signal.
 #
 # THE ONE OWNER of a broadcast about a conversation. It names none of the three
 # models and reads no row, so it has nothing to send but what it is handed: an
@@ -65,12 +64,28 @@ module Conversations
     def call
       return unless Conversations.enabled?
 
-      deliver(ApplicationController.render(partial: 'organisations/conversations/live_signal', formats: [:html],
-                                           locals: { stamp: self.class.stamp(conversation_id: @conversation_id,
-                                                                             position: @position) }))
+      html = draw
+      deliver(html) if html
     end
 
     private
+
+    # A signal that cannot be drawn is a bug (a partial that no longer renders),
+    # treated as an actor treats what it did not expect
+    # (config.x.actors.reraise_unexpected): raised outside production, so a
+    # spec shows it, and reported in production, where nothing is sent and the
+    # written message still answers as written. Raised there, it reached the
+    # actor after the commit like a failed transport (below).
+    def draw
+      ApplicationController.render(partial: 'organisations/conversations/live_signal', formats: [:html],
+                                   locals: { stamp: self.class.stamp(conversation_id: @conversation_id,
+                                                                     position: @position) })
+    rescue StandardError => e
+      raise if Rails.application.config.x.actors.reraise_unexpected
+
+      report(e)
+      nil
+    end
 
     # A signal is a hint, and it is sent after the post committed: a transport
     # that fails (the cable adapter, Redis in production) is reported and never
@@ -82,8 +97,12 @@ module Conversations
     def deliver(html)
       Turbo::StreamsChannel.broadcast_replace_to(self.class.stream(@conversation_id), target: SIGNAL_ID, html: html)
     rescue StandardError => e
-      Rails.error.report(e, handled: true, severity: :warning, source: 'conversations.live_signal',
-                            context: { conversation_id: @conversation_id })
+      report(e)
+    end
+
+    def report(error)
+      Rails.error.report(error, handled: true, severity: :warning, source: 'conversations.live_signal',
+                                context: { conversation_id: @conversation_id })
     end
   end
 end

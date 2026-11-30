@@ -44,7 +44,10 @@ import { announce, arrivals, markArrived, mergePosts, newestPost, noticeText, re
 // * A failed request is asked again with a growing pause (timeout, throttle,
 //   server error, network); an answer that says more posts stand behind it
 //   (X-Conversation-Newer) is followed until it has them. Back online, a pause
-//   that the network grew ends, and the page asks at once.
+//   that the network grew ends, and the page asks at once; a pause that a
+//   throttle or a server error grew holds. Only a failure of the network or
+//   of the server is asked again: an error of this page's own code (drawing
+//   an answer) is reported, and asking again would only repeat and hide it.
 // * The line "n new messages" counts the messages of others that live answers
 //   brought, across answers, and leads to the first of them. It shrinks once
 //   the read is booked up to them (conversation-read:read). The count lives in
@@ -73,6 +76,19 @@ const ANSWER_WAIT_MS = 3000
 // The room a message keeps above itself when the line leads to it
 const JUMP_GAP_PX = 8
 
+// A request that failed on the network (fetch, or reading the body), as
+// opposed to an error of this controller's own code.
+class Unreachable extends Error {}
+
+async function overTheNetwork(step) {
+  try {
+    return await step()
+  } catch (error) {
+    if (error?.name === "AbortError") throw error
+    throw new Unreachable(String(error?.message || error), { cause: error })
+  }
+}
+
 // How much of the top of the window the fixed head of the phone shell covers
 // (layouts/_mobile_header, pinned there below 1024 px). Nothing on a desk,
 // where that head is not drawn and has no box.
@@ -90,6 +106,10 @@ export default class extends Controller {
     this.request = null
     this.retryTimer = null
     this.retryDelay = FIRST_RETRY_MS
+    // What grew the pending pause ("network" or "answer"), and whether an
+    // answer (a throttle, a server error) failed since the last success.
+    this.pausedBy = null
+    this.pushedBack = false
     this.stale = false
     this.asked = null
     this.replying = false
@@ -168,13 +188,18 @@ export default class extends Controller {
     else this.check()
   }
 
-  // The browser is back online. The pause before the next question grew with
-  // every failure on the network (up to 30 s) and would still hold: it ends,
-  // and the page asks at once.
+  // The browser is back online. A pause that a failure on the network grew
+  // (up to 30 s) would still hold: it ends, and the page asks at once. A pause
+  // that an answer grew (a throttle, a server error) holds: the network coming
+  // back says nothing about the server, and asking at once would meet the
+  // throttle again. Its length stays too, so a throttle met next waits as long
+  // as the failures in a row say; after network failures alone it starts short.
   backOnline() {
-    clearTimeout(this.retryTimer)
-    this.retryTimer = null
-    this.retryDelay = FIRST_RETRY_MS
+    if (this.retryTimer && this.pausedBy === "network") {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+      if (!this.pushedBack) this.retryDelay = FIRST_RETRY_MS
+    }
     this.reconcile()
   }
 
@@ -192,15 +217,16 @@ export default class extends Controller {
     const request = this.request = { abort: new AbortController(), after: this.newestPosition(), list: this.list() }
     this.stale = false
     this.asked = this.signalStamp()
-    let failed = false
+    // What made the request fail, when it is worth asking again: "answer" or "network".
+    let failed = null
     try {
       const url = new URL(this.urlValue, window.location.origin)
       url.searchParams.set("after", request.after)
       url.searchParams.set("live", "1")
-      const response = await fetch(url, {
+      const response = await overTheNetwork(() => fetch(url, {
         signal: request.abort.signal, credentials: "same-origin", redirect: "manual",
         headers: { Accept: STREAM, "X-Requested-With": "XMLHttpRequest" }
-      })
+      }))
       if (!this.current(request)) return
       // A redirect was not followed and is nothing to draw: the server shows
       // something else at this address now, so the page leaves. (A session
@@ -209,7 +235,7 @@ export default class extends Controller {
       if (response.type === "opaqueredirect") return this.leave()
       if (response.status === 404) return this.leave()
       if (!response.ok) {
-        failed = retryable(response.status)
+        failed = retryable(response.status) ? "answer" : null
         this.refused = !failed
         return
       }
@@ -218,7 +244,7 @@ export default class extends Controller {
         return
       }
 
-      const html = await response.text()
+      const html = await overTheNetwork(() => response.text())
       if (!this.current(request)) return
       // An answer to a page that has moved on (a reply's answer drew posts
       // meanwhile) would set the reply form back: ask again from where it stands.
@@ -230,14 +256,21 @@ export default class extends Controller {
       const added = this.apply(html)
       this.refused = false
       this.retryDelay = FIRST_RETRY_MS
+      this.pushedBack = false
       if (added > 0 && (response.headers.get(NEWER) === "1" || this.signalStamp() !== this.drawnStamp())) this.stale = true
     } catch (error) {
-      if (error?.name === "AbortError" || !this.current(request)) return
-      failed = true
+      if (error?.name === "AbortError") return
+      // A bug of this page, not a failure on the way: asked again, it would
+      // fail the same way on a growing pause for as long as the page is open,
+      // in the person's request budget, and never show. It is reported, and
+      // the next signal asks again.
+      if (!(error instanceof Unreachable)) return reportError(error)
+      if (!this.current(request)) return
+      failed = "network"
     } finally {
       if (this.request === request) {
         this.request = null
-        if (failed) this.retry()
+        if (failed) this.retry(failed)
         else this.check()
       }
     }
@@ -255,10 +288,13 @@ export default class extends Controller {
     return false
   }
 
-  // Asks again after a pause that grows with every failure in a row.
-  retry() {
+  // Asks again after a pause that grows with every failure in a row. `cause`
+  // says what grew it: "network" or "answer" (see backOnline).
+  retry(cause) {
     this.asked = null
     this.stale = true
+    this.pausedBy = cause
+    if (cause === "answer") this.pushedBack = true
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
       this.check()

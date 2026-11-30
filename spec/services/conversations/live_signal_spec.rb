@@ -6,11 +6,14 @@ require 'rails_helper'
 #        (Conversations::LiveSignal): one hidden element with an opaque stamp,
 #        after a post committed. Never a text, a title, a name, the id of a
 #        post, a position or a count.
-# Why:   a stream reaches every page that subscribed, and nobody asks the read
-#        rule on the way: a person whose participation ended while their page
-#        was open still hears it. So the stream may only say "something came";
-#        the page asks for the rest through the read rule. This file reads the
+# Why:   a stream reaches every page that subscribed. The channel asks the
+#        read rule for every signal, but a signal is still the one thing that
+#        travels without a request of the reader. So the stream may only say
+#        "something came"; the page asks for the rest through the read rule. This file reads the
 #        whole payload, for a conversation that has a title, a text and people.
+#        It is sent after the commit: neither a failed transport nor, in
+#        production, a signal that cannot be drawn may turn the written post
+#        into "not sent".
 #        Who may hear the stream is Conversations::LiveChannel's question
 #        (spec/channels/conversations/live_channel_spec.rb).
 RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :service do
@@ -158,11 +161,37 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :s
         .with(an_instance_of(Errno::ECONNREFUSED), hash_including(handled: true, source: 'conversations.live_signal'))
     end
 
-    it 'raises a signal that cannot be drawn: that is a bug, not a transport' do
+    it 'raises a signal that cannot be drawn outside production: that is a bug, not a transport' do
       allow(ApplicationController).to receive(:render).and_raise(ArgumentError, 'broken partial')
 
       expect { described_class.call(conversation_id: SecureRandom.uuid, position: 1) }
         .to raise_error(ArgumentError, 'broken partial')
+    end
+
+    # Finding (review of #295): the signal was drawn outside the rescue, so in
+    # production a partial that failed to render still reached the actor after
+    # the commit, and the written reply came back "not sent".
+    it 'reports a signal that cannot be drawn in production, sends nothing, and the post is answered as sent' do
+      conversation
+      ActionCable.server.pubsub.clear
+      allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
+      allow(ApplicationController).to receive(:render).and_wrap_original do |original, *args, **options|
+        raise ArgumentError, 'broken partial' if options[:partial] == 'organisations/conversations/live_signal'
+
+        original.call(*args, **options)
+      end
+      allow(Rails.error).to receive(:report)
+
+      result = Prosopite.pause do
+        Actors::PostToConversation.call(conversation: Conversation.find(conversation.id),
+                                        params: { body: 'Trotzdem geschrieben' }, current_user: ben)
+      end
+
+      expect(result).to be_success
+      expect(ConversationPost.where(conversation_id: conversation.id).count).to eq(2)
+      expect(sent).to eq([])
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(ArgumentError), hash_including(handled: true, source: 'conversations.live_signal'))
     end
   end
 

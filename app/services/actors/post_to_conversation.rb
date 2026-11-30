@@ -22,9 +22,10 @@ module Actors
   # rows of the others in the same transaction; the rows that are new to their
   # reader are broadcast after the commit, and so is the live signal of the
   # conversation (a stamp, never the post: Conversations::LiveSignal). Both are
-  # hints about a message that is written: neither raises (each reports a
-  # failure of its own), so nothing after the commit turns the answer into
-  # "not sent", and one does not keep the other from being sent.
+  # hints about a message that is written: neither raises in production (each
+  # reports a failure of its own, a bug included), so nothing after the commit
+  # turns the answer into "not sent", and one does not keep the other from
+  # being sent. Outside production a bug in either raises, so a spec shows it.
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()

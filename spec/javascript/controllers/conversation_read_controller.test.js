@@ -10,7 +10,9 @@
 //   request budget of the address. The page now says when the post it names
 //   arrived by itself (live=1), and the server treats that read as the page's.
 //   A later review found the read following the sign-in redirect of an ended
-//   session and taking the sign-in page for a booked read.
+//   session and taking the sign-in page for a booked read. Another found a read
+//   that failed on the way (the network, a full bucket) never said again while
+//   the reader sat still in front of the post.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -46,7 +48,10 @@ function respond({ status = 200, type = STREAM, responseType = "basic" } = {}) {
 // What fetch hands back for a redirect it was told not to follow.
 const REDIRECT = { status: 0, type: null, responseType: "opaqueredirect" }
 
+// `answer` is what every request gets, or a list handed out in order (the
+// last one for every request after it).
 function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
+  const answers = [answer].flat()
   const requests = [], timers = [], said = [], rendered = []
   const document = {
     visibilityState: "visible",
@@ -62,7 +67,11 @@ function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
   }
   const Controller = runInNewContext(`${source}\nReadController`, {
     Controller: class {}, ...rules, URL, URLSearchParams, Number, document, window,
-    setTimeout(callback, delay) { const timer = { callback, delay }; timers.push(timer); return timer },
+    setTimeout(callback, delay) {
+      const timer = { delay, callback() { timer.fired = true; return callback() } }
+      timers.push(timer)
+      return timer
+    },
     clearTimeout(timer) { if (timer) timer.cancelled = true },
     IntersectionObserver: class {
       constructor(callback) { this.callback = callback; this.watched = [] }
@@ -71,8 +80,9 @@ function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
     },
     async fetch(url, options) {
       requests.push({ url: new URL(String(url), window.location.origin), options })
-      if (answer instanceof Error) throw answer
-      return answer
+      const next = answers.length > 1 ? answers.shift() : answers[0]
+      if (next instanceof Error) throw next
+      return next
     }
   })
   const controller = new Controller()
@@ -87,11 +97,17 @@ function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
     // The newest post stands on screen, and the wait has passed.
     async shown() {
       controller.observed(ON_SCREEN)
-      const timer = timers.filter((each) => !each.cancelled).at(-1)
+      await this.wait()
+    },
+    // The wait that is pending now has passed. Returns it.
+    async wait() {
+      const timer = this.pending()
       timer?.callback()
       await setImmediate()
       await setImmediate()
-    }
+      return timer
+    },
+    pending() { return timers.filter((each) => !each.cancelled && !each.fired).at(-1) }
   }
 }
 
@@ -204,4 +220,79 @@ test("a read that failed on the network is no booked read, and throws nothing", 
   assert.equal(f.requests.length, 1)
   assert.equal(f.controller.readValue, "")
   assert.deepEqual(f.said, [])
+})
+
+// Finding (review of #295): a read that failed on the way was said again only
+// when the post moved in or out of view or the tab was switched. A reader who
+// sat still kept the message unread, and the line "n new messages" stayed.
+test("a read that failed on the network is said again after a pause that grows, until it is booked", async () => {
+  const failed = new TypeError("Failed to fetch")
+  const f = fixture({ answer: [failed, respond({ status: 429 }), respond({ status: 503 }), respond()] })
+
+  await f.shown()
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.pending()?.delay, 1000)
+
+  await f.wait()
+  assert.equal(f.requests.length, 2, "said again after the pause")
+  assert.equal(f.pending()?.delay, 2000, "a throttle is asked again, later")
+
+  await f.wait()
+  assert.equal(f.requests.length, 3)
+  assert.equal(f.pending()?.delay, 4000, "a server error is asked again, later")
+
+  await f.wait()
+  assert.equal(f.requests.length, 4)
+  assert.equal(f.controller.readValue, "post-1")
+  assert.deepEqual(plain(f.said), [{ name: "read", detail: { id: "post-1", position: 1 } }])
+  assert.equal(f.pending(), undefined, "nothing more to say")
+  for (const request of f.requests) assert.equal(request.options.body.get("up_to"), "post-1")
+})
+
+for (const [name, answer] of [
+  ["a session that ended (401)", respond({ status: 401 })],
+  ["a redirect it did not follow", respond(REDIRECT)],
+  ["a refusal (422)", respond({ status: 422 })],
+  ["a page that is no Turbo stream", respond({ type: "text/html; charset=utf-8" })]
+]) {
+  test(`${name} is not said again by itself: it would get the same answer`, async () => {
+    const f = fixture({ answer })
+
+    await f.shown()
+
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.pending(), undefined)
+  })
+}
+
+test("a failed read is not said again once the post left the screen, the tab is hidden or a newer post came", async () => {
+  const left = fixture({ answer: new TypeError("Failed to fetch") })
+  await left.shown()
+  left.controller.observed([{ isIntersecting: false, intersectionRatio: 0, intersectionRect: { height: 0 } }])
+  assert.equal(left.pending(), undefined)
+
+  const newer = fixture({ answer: new TypeError("Failed to fetch") })
+  await newer.shown()
+  newer.posts.push(post(2))
+  await newer.wait()
+  assert.equal(newer.requests.length, 1, "the pause ends with nothing said for a post that is no longer the newest")
+
+  const gone = fixture({ answer: new TypeError("Failed to fetch") })
+  await gone.shown()
+  gone.controller.disconnect()
+  assert.equal(gone.pending(), undefined)
+})
+
+test("a read on its way is not said a second time for the same post", async () => {
+  const f = fixture()
+  f.controller.observed(ON_SCREEN)
+  f.pending().callback()
+  // The post moves in view again while its read is on its way.
+  f.controller.arm()
+  f.pending().callback()
+  await setImmediate()
+  await setImmediate()
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.controller.readValue, "post-1")
 })

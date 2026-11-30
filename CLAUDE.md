@@ -352,14 +352,17 @@ guard stood before the first reader did.
     answer drew it; a signal with another stamp makes the `conversation-live` controller ask for
     what came since through `timeline?after=&live=1`, where the read rule is asked again. The reply
     field is no part of that answer, so a draft and the caret stay.
-    * **The signal travels, the content never.** A person whose participation ended while their
-      page was open still hears the next signal (the rule is asked when a page subscribes, not for
-      every signal); their request answers 404 and the page leaves. They learn that something was
-      posted, and nothing else.
+    * **The signal travels, the content never.** The stream says that something was posted, and
+      nothing else; the page asks for the post through the read rule (404 for somebody who no
+      longer reads the conversation, and the page leaves).
     * ⚠️ **One ear, and it asks the rule.** A page listens through `Conversations::LiveChannel`
       (`ConversationsHelper#conversation_live_source`: the channel and the conversation's id, no
       signed name). The channel streams only to a person `Conversation.visible_to` lets read the
-      conversation, while conversations are switched on. Never `turbo_stream_from` for a
+      conversation, in a session not signed out since the connection was made (`session_version`),
+      while conversations are switched on. It asks that again for every signal and stops the
+      stream once the answer is no: until 2026-11-30 it asked at the subscription only, and a tab
+      left open in the background (it asks nothing while hidden, so it never met the 404) kept
+      hearing when and how often the conversation was written in. Never `turbo_stream_from` for a
       conversation: `Turbo::StreamsChannel` checks a signed name's signature alone, so a name once
       copied from a page opened the stream for good, without the rule (the first cut of this
       feature did that). Guard: `spec/channels/conversations/live_channel_spec.rb`.
@@ -425,15 +428,20 @@ guard stood before the first reader did.
       the stream (re)connects (also before the controller connected), when the browser is back
       online, and when the tab is looked at again; not after an answer that refused (the 401 of an
       ended session), so switching tabs does not ask for it again and again. A hidden tab asks
-      nothing. A failed request is asked again with a growing pause, which ends at once when the
-      browser is back online; an answer with `X-Conversation-Newer` is followed until the page has
+      nothing. A failed request is asked again with a growing pause; back online, a pause the
+      network grew ends at once, one a throttle or a server error grew holds. An error of the page's
+      own code is reported (`reportError`) and not asked again: taken for the network, it was asked
+      again without end. An answer with `X-Conversation-Newer` is followed until the page has
       every post, and an answer for a list that was swapped meanwhile is dropped and asked again.
+      A read that failed on the way is said again with a growing pause while its post stands on
+      screen (`conversation-read`); a 401, a redirect or another refusal is not.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
       conversations that sends a Turbo broadcast (refusal 6 below). It names none of the three
       models and reads no row: it sends what it is handed, an id and a position. A second thing to
       signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
       A transport that fails is reported and never raised: the signal is sent after the commit,
-      and raised it turned a written reply into "not sent". Guards:
+      and raised it turned a written reply into "not sent". A signal that cannot be drawn (a bug)
+      raises outside production and is reported in production, for the same reason. Guards:
       `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
     * **What the page sends by itself counts per person** (Rack::Attack `conversation_live/user`,
       the numbers of `requests/ip`, one bucket for the load and the read of what it drew), not in

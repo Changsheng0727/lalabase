@@ -15,6 +15,8 @@
 //   fourth found a lost signal that a tab looked at again did not find, a
 //   pause that outlasted the network's return, an answer for a swapped list
 //   never asked again, and the page's own reply marked as arrived by itself.
+//   A fifth found an error of the page's own code asked again as if it were
+//   the network, and a pause a throttle had grown cut short by "online".
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -90,7 +92,7 @@ function respond(body, { status = 200, type = STREAM, responseType = "basic", ne
 }
 
 async function fixture({ connected = false, posts = [post(1)], signal = "s1", notice: shown = {}, head = null } = {}) {
-  const requests = [], timers = [], visits = [], answers = new Map()
+  const requests = [], timers = [], visits = [], reported = [], answers = new Map()
   let list = postList(...posts)
   const document = events({
     visibilityState: "visible",
@@ -115,7 +117,8 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
     Turbo: { visit: (url, options) => visits.push({ url, options }) }
   })
   const Controller = runInNewContext(`${source}\nLiveController`, {
-    Controller: class {}, ...rules, AbortController, URL, Number, Array, Boolean, Map, document, window, console,
+    Controller: class {}, ...rules, AbortController, URL, Number, Array, Boolean, Map, String, document, window, console,
+    reportError: (error) => reported.push(error),
     setTimeout(callback, delay) { const timer = { callback, delay }; timers.push(timer); return timer },
     clearTimeout(timer) { if (timer) timer.cancelled = true },
     MutationObserver: class {
@@ -146,7 +149,7 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
   controller.noticeTarget = notice
   controller.connect()
   return {
-    controller, requests, timers, visits, answers, document, window, notice,
+    controller, requests, timers, visits, reported, answers, document, window, notice,
     get list() { return list },
     set list(value) { list = value },
     signal(stamp) {
@@ -349,6 +352,74 @@ test("back online, a pause the network grew ends and the page asks at once", asy
   await setImmediate()
   await setImmediate()
   assert.equal(f.timers.at(-1).delay, 1000, "the next pause starts short again")
+})
+
+// Finding (review of #295): "online" cancelled any pause, also one that 429
+// answers had grown, and the page met the throttle again at once.
+test("back online, a pause that a throttle grew holds", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  await f.answer(0, respond("", { status: 429 }))
+  const pause = f.timers.at(-1)
+  assert.equal(pause.delay, 1000)
+
+  f.window.emit("online")
+
+  assert.equal(pause.cancelled, undefined)
+  assert.equal(f.requests.length, 1, "nothing is asked before the pause ends")
+  pause.callback()
+  assert.equal(f.requests.length, 2)
+})
+
+test("back online after a throttle and then the network, the page asks at once, and the next throttle waits as long as the row says", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  await f.answer(0, respond("", { status: 429 }))
+  f.timers.at(-1).callback()
+  f.requests[1].reject(new TypeError("Failed to fetch"))
+  await setImmediate()
+  await setImmediate()
+  const pause = f.timers.at(-1)
+  assert.equal(pause.delay, 2000)
+
+  f.window.emit("online")
+
+  assert.equal(pause.cancelled, true)
+  assert.equal(f.requests.length, 3)
+  await f.answer(2, respond("", { status: 429 }))
+  assert.equal(f.timers.at(-1).delay, 4000)
+})
+
+// Finding (review of #295): every exception counted as the network, an error
+// in drawing an answer included: it was asked again on a growing pause for as
+// long as the page stayed open, and never showed.
+test("an error of the page's own code is reported and not asked again; the next signal asks", async () => {
+  const f = await fixture()
+  const bug = new Error("drawing failed")
+  f.controller.apply = () => { throw bug }
+  f.signal("s2")
+
+  await f.answer(0, respond("two"))
+
+  assert.equal(f.reported.length, 1)
+  assert.equal(f.reported[0], bug)
+  assert.equal(f.timers.length, 0, "no pause: nothing is asked again")
+  assert.equal(f.controller.request, null)
+
+  f.signal("s3")
+  assert.equal(f.requests.length, 2)
+})
+
+test("a body that breaks off on the network is asked again, and nothing is reported", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  const broken = respond("two")
+  broken.text = async () => { throw new TypeError("network error") }
+
+  await f.answer(0, broken)
+
+  assert.equal(f.timers.at(-1)?.delay, 1000)
+  assert.deepEqual(f.reported, [])
 })
 
 test("a network error is asked again; a refusal is not", async () => {

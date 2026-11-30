@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { arrivedByItself } from "conversation_live"
+import { arrivedByItself, retryable } from "conversation_live"
 
 // Says what a page of a conversation showed. Opening a conversation reads
 // nothing: the server books a read only up to the post this controller names
@@ -24,7 +24,18 @@ import { arrivedByItself } from "conversation_live"
 // a conversation left open in a visible tab stayed signed in for as long as
 // others wrote. The read of what the reader opened or asked for (the page, a
 // reply's answer, "load new") is theirs, as before.
+//
+// A read that was not booked because the way failed (the network, a timeout,
+// a throttle, a server error) is said again after a pause that grows, for as
+// long as the post is the newest and stands on screen. Until 2026-11-30 it
+// was said again only when the post moved in or out of view or the tab was
+// switched: a reader who sat still in front of a message whose read met a
+// full bucket kept it unread, and the line "n new messages" stayed. A session
+// that ended (401), a redirect and every other refusal are not asked again
+// that way: they would get the same answer.
 const STREAM = "text/vnd.turbo-stream.html"
+const FIRST_RETRY_MS = 1000
+const LAST_RETRY_MS = 30_000
 
 // Whether the server booked the read: its own answer, 2xx and a Turbo stream.
 // The page asks as a script (X-Requested-With) and follows no redirect, as the
@@ -46,6 +57,8 @@ export default class extends Controller {
 
   connect() {
     this.inView = false
+    this.saying = null
+    this.retryDelay = FIRST_RETRY_MS
     this.observer = new IntersectionObserver((entries) => this.observed(entries), { threshold: [0, 0.25, 0.5, 0.75, 1] })
     this.visibilityChanged = () => this.arm()
     document.addEventListener("visibilitychange", this.visibilityChanged)
@@ -66,6 +79,7 @@ export default class extends Controller {
   // Watches the newest post, and only that one.
   watch() {
     clearTimeout(this.timer)
+    this.retryDelay = FIRST_RETRY_MS
     this.observer.disconnect()
     this.inView = false
     const newest = this.newest()
@@ -100,11 +114,12 @@ export default class extends Controller {
   }
 
   async say(post) {
-    if (post !== this.newest() || !this.shown()) return
-
     const id = post.dataset.postId
+    if (post !== this.newest() || !this.shown() || id === this.readValue || this.saying === id) return
+
     const token = document.querySelector('meta[name="csrf-token"]')?.content
     let response
+    this.saying = id
     try {
       response = await fetch(this.address(post), {
         method: "PATCH",
@@ -114,16 +129,34 @@ export default class extends Controller {
         body: new URLSearchParams({ up_to: id })
       })
     } catch {
+      return this.again(post)
+    } finally {
+      this.saying = null
+    }
+    if (!booked(response)) {
+      if (retryable(response.status)) this.again(post)
       return
     }
-    if (!booked(response)) return
 
+    this.retryDelay = FIRST_RETRY_MS
     this.readValue = id
     // The read is booked up to this post: what the page announced as new up to
     // here has been seen (conversation-live hides its line).
     this.dispatch("read", { detail: { id, position: Number(post.dataset.position) } })
     const stream = await response.text()
     if (stream && window.Turbo) window.Turbo.renderStreamMessage(stream)
+  }
+
+  // Says the read of `post` again after a pause that grows with every failure
+  // in a row, while it is still the newest post on screen in a visible tab and
+  // the controller is connected. A move in or out of view starts the wait
+  // over (arm), and the pause keeps its length.
+  again(post) {
+    if (!this.observer || post !== this.newest() || !this.shown()) return
+
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.say(post), this.retryDelay)
+    this.retryDelay = Math.min(this.retryDelay * 2, LAST_RETRY_MS)
   }
 
   // Where the read up to this post is booked: the page's own request when the

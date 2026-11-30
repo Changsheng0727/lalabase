@@ -11,6 +11,10 @@ require 'rails_helper'
 #        (a participant who left, a member deactivated since) could listen to
 #        the conversation for good and learn when and how often its people
 #        write. Now the page names the conversation, and the channel asks.
+#        A review then found the rule asked at the subscription only: a tab
+#        left open in the background, or a client that ignored the 404 of its
+#        next question, kept hearing every signal after the participation, the
+#        membership or the session had ended. The channel asks for every signal.
 RSpec.describe Conversations::LiveChannel, :ci_guard, :conversations_on, type: :channel do
   let(:organisation) { create(:organisation) }
   let(:role) do
@@ -117,5 +121,74 @@ RSpec.describe Conversations::LiveChannel, :ci_guard, :conversations_on, type: :
     listen_as(ben, conversation_id: conversation.id)
 
     expect(subscription).to be_rejected
+  end
+
+  it 'rejects a connection whose session was signed out elsewhere since it was made' do
+    connected_as = User.find(ben.id)
+    ben.end_sessions_everywhere!
+
+    listen_as(connected_as, conversation_id: conversation.id)
+
+    expect(subscription).to be_rejected
+  end
+
+  # The handler a subscription gave its stream: what happens to a signal.
+  describe 'every signal' do
+    let(:signal) { '<turbo-stream action="replace" target="conversation_live_signal"></turbo-stream>' }
+    let(:stream) { Conversations::LiveSignal.stream(conversation.id) }
+
+    # The stream_from of the test case (ActionCable::Channel::ChannelStub)
+    # keeps the name of a stream and drops its block; this one keeps both.
+    def handler_of(user)
+      handlers = {}
+      allow(described_class).to receive(:new).and_wrap_original do |original, *args|
+        original.call(*args).tap do |channel|
+          allow(channel).to receive(:stream_from) do |name, &block|
+            channel.streams << name
+            handlers[name] = block
+          end
+        end
+      end
+      listen_as(user, conversation_id: conversation.id)
+      handlers.fetch(stream)
+    end
+
+    # As the cable adapter hands it over: JSON, as Turbo broadcast it.
+    def deliver(handler)
+      Prosopite.pause { handler.call(ActiveSupport::JSON.encode(signal)) }
+    end
+
+    it 'is passed on, as it was broadcast, while the person reads the conversation' do
+      handler = handler_of(ben)
+
+      2.times { deliver(handler) }
+
+      expect(transmissions).to eq([signal, signal])
+      expect(subscription).to have_stream_from(stream)
+    end
+
+    {
+      'the participation ended' => lambda { |conversation, ben, _organisation|
+        ActsAsTenant.with_tenant(conversation.organisation) do
+          ConversationParticipant.where(conversation_id: conversation.id, user_id: ben.id).delete_all
+        end
+      },
+      'the membership was deactivated' => lambda { |_conversation, ben, organisation|
+        Membership.where(user_id: ben.id, organisation_id: organisation.id).update_all(active: false)
+      },
+      'the session was signed out elsewhere' => ->(_conversation, ben, _organisation) { ben.end_sessions_everywhere! },
+      'conversations were switched off' => ->(*) { switch_conversations(on: false) }
+    }.each do |change, apply|
+      it "stops once #{change}, and passes nothing more on" do
+        handler = handler_of(ben)
+        deliver(handler)
+
+        instance_exec(conversation, ben, organisation, &apply)
+        2.times { deliver(handler) }
+
+        expect(transmissions).to eq([signal])
+        expect(subscription).not_to have_stream_from(stream)
+      end
+    end
   end
 end
