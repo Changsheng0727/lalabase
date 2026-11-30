@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -491,6 +491,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.datetime "alone_notified_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "last_read_position", default: 0, null: false
     t.index ["conversation_id", "user_id"], name: "index_conversation_participants_on_conversation_id_and_user_id", unique: true
     t.index ["user_id"], name: "index_conversation_participants_on_user_id"
   end
@@ -509,8 +510,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.integer "plain_text_word_count"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["conversation_id", "created_at"], name: "index_conversation_posts_on_conversation_id_and_created_at"
+    t.bigint "position", null: false
+    t.index ["conversation_id", "position"], name: "index_conversation_posts_on_conversation_id_and_position", unique: true
     t.index ["invitation_id"], name: "index_conversation_posts_on_invitation_id", where: "(invitation_id IS NOT NULL)"
+    t.check_constraint "\"position\" > 0", name: "conversation_posts_position_positive"
     t.check_constraint "kind::text = 'message'::text AND system_event IS NULL OR kind::text = 'system'::text AND system_event IS NOT NULL", name: "conversation_posts_system_event_by_kind"
     t.check_constraint "kind::text = 'message'::text OR kind::text = 'system'::text", name: "conversation_posts_kind_known"
     t.check_constraint "origin::text = 'web'::text OR origin::text = 'token'::text OR origin::text = 'assistant'::text", name: "conversation_posts_origin_known"
@@ -526,6 +529,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.datetime "frozen_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "last_post_position", default: 0, null: false
     t.index ["creator_id"], name: "index_conversations_on_creator_id"
     t.index ["frozen_at"], name: "index_conversations_on_frozen_at", where: "(frozen_at IS NOT NULL)"
     t.index ["organisation_id", "last_post_at"], name: "index_conversations_on_organisation_id_and_last_post_at", order: { last_post_at: :desc }

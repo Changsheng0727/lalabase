@@ -459,4 +459,92 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
       expect(rich_texts_of(entry)).to be_empty
     end
   end
+
+  # The order of a conversation's posts: 1, 2, 3 in each conversation, taken
+  # from the counter on the conversation row when a post is created, and held
+  # by the database (not null, unique per conversation). Not a time: the specs
+  # of the read actor and the timeline say what a time cannot tell apart.
+  describe 'the position' do
+    let(:second_conversation) { create(:conversation, creator: author) }
+
+    def positions_of(target)
+      described_class.where(conversation_id: target.id).in_order.pluck(:position)
+    end
+
+    it 'counts from one in each conversation, messages and system entries alike' do
+      first = message.tap(&:save!)
+      entry = system_entry.tap(&:save!)
+      third = message.tap(&:save!)
+      elsewhere = described_class.create!(conversation: second_conversation, user: author, content: 'Hallo')
+
+      expect([first, entry, third].map(&:position)).to eq([1, 2, 3])
+      expect(elsewhere.position).to eq(1)
+      expect(conversation.reload.last_post_position).to eq(3)
+      expect(second_conversation.reload.last_post_position).to eq(1)
+    end
+
+    it 'is the order of .in_order whatever the times of the posts are' do
+      late = message(created_at: 1.hour.from_now).tap(&:save!)
+      early = message(created_at: 1.hour.ago).tap(&:save!)
+      same = message(created_at: early.created_at).tap(&:save!)
+
+      expect(described_class.where(conversation_id: conversation.id).in_order.map(&:id)).to eq([late.id, early.id, same.id])
+      expect(described_class.where(conversation_id: conversation.id).after_position(1).in_order.map(&:id))
+        .to eq([early.id, same.id])
+      expect(described_class.where(conversation_id: conversation.id).before_position(3).in_order.map(&:id))
+        .to eq([late.id, early.id])
+    end
+
+    it 'takes no position for a post that is not valid' do
+      message.save!
+
+      expect(message(content: '').save).to be false
+      expect(conversation.reload.last_post_position).to eq(1)
+      expect(message.tap(&:save!).position).to eq(2)
+    end
+
+    it 'gives a position back when the transaction of its post rolls back' do
+      message.save!
+      described_class.transaction do
+        expect(message.tap(&:save!).position).to eq(2)
+        raise ActiveRecord::Rollback
+      end
+
+      expect(conversation.reload.last_post_position).to eq(1)
+      expect(message.tap(&:save!).position).to eq(2)
+      expect(positions_of(conversation)).to eq([1, 2])
+    end
+
+    it 'keeps its place: a saved post does not move' do
+      post = message.tap(&:save!)
+
+      expect { post.update!(position: 7) }.to raise_error(ActiveRecord::ReadonlyAttributeError)
+      expect(post.reload.position).to eq(1)
+    end
+
+    it 'is held by the database: no post without one, none below one, no two alike in a conversation' do
+      message.save!
+      row = lambda do |position|
+        { organisation_id: organisation.id, conversation_id: conversation.id, user_id: author.id, kind: 'message',
+          origin: 'web', position: position, created_at: Time.current, updated_at: Time.current }
+      end
+
+      expect { described_class.transaction(requires_new: true) { described_class.insert_all!([row.call(1)]) } }
+        .to raise_error(ActiveRecord::RecordNotUnique)
+      expect { described_class.transaction(requires_new: true) { described_class.insert_all!([row.call(0)]) } }
+        .to raise_error(ActiveRecord::StatementInvalid, /conversation_posts_position_positive/)
+      expect { described_class.transaction(requires_new: true) { described_class.insert_all!([row.call(nil)]) } }
+        .to raise_error(ActiveRecord::NotNullViolation)
+      expect(positions_of(conversation)).to eq([1])
+    end
+
+    it 'refuses a conversation that is not there, or not in this tenant' do
+      id = conversation.id # created here, under its own tenant
+
+      expect { Conversation.take_post_position!(SecureRandom.uuid) }.to raise_error(ActiveRecord::RecordNotFound)
+      expect { ActsAsTenant.with_tenant(other_organisation) { Conversation.take_post_position!(id) } }
+        .to raise_error(ActiveRecord::RecordNotFound)
+      expect(conversation.reload.last_post_position).to eq(0)
+    end
+  end
 end

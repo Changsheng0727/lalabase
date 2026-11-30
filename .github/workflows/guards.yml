@@ -766,6 +766,8 @@ jobs:
           spec/services/actors/post_to_conversation_spec.rb
           spec/services/actors/mark_conversation_read_spec.rb
           spec/services/notifications/conversation_notifier_spec.rb
+          spec/services/conversations/timeline_spec.rb
+          spec/migrations/add_position_to_conversation_posts_spec.rb
           spec/requests/notification_open_conversation_row_spec.rb
           spec/services/notifications/conversation_row_access_spec.rb
           spec/requests/api/conversation_notifications_spec.rb

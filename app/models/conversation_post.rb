@@ -25,6 +25,13 @@
 #
 # Who reads a post is the rule of its conversation: .visible_to joins the
 # conversation and merges Conversation.visible_to.
+#
+# THE ORDER of the posts of a conversation is `position` (1, 2, 3 in each
+# conversation), taken when the post is created
+# (Conversation.take_post_position!, which says why it is no time). One order
+# for writing, listing, paging and reading up to a post: .in_order,
+# .after_position and .before_position are its only spellings. created_at is
+# the time a post shows and orders nothing.
 class ConversationPost < ApplicationRecord
   KINDS = %w[message system].freeze
   ORIGINS = %w[web token assistant].freeze
@@ -48,6 +55,11 @@ class ConversationPost < ApplicationRecord
   # build an empty rich text record for it.
   skip_callback :save, :before, :extract_plain_text_content, if: :system?
   before_save :clear_system_entry_mirror, if: :system?
+  # Last before the INSERT: the counter moves only for a post that is valid.
+  before_create :take_position
+
+  # A post keeps its place.
+  attr_readonly :position
 
   belongs_to :user
   belongs_to :subject_user, class_name: 'User', optional: true
@@ -63,6 +75,11 @@ class ConversationPost < ApplicationRecord
 
   scope :visible_to, ->(user) { joins(:conversation).merge(Conversation.visible_to(user)) }
 
+  # The order of a conversation's posts, oldest first, and its two cuts.
+  scope :in_order, -> { order(position: :asc) }
+  scope :after_position, ->(position) { where(arel_table[:position].gt(position)) }
+  scope :before_position, ->(position) { where(arel_table[:position].lt(position)) }
+
   def message?
     kind == 'message'
   end
@@ -72,6 +89,10 @@ class ConversationPost < ApplicationRecord
   end
 
   private
+
+  def take_position
+    self.position = Conversation.take_post_position!(conversation_id)
+  end
 
   def clear_system_entry_mirror
     self.plain_text_version = nil

@@ -164,6 +164,32 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(returned.map(&:recipient_id)).to eq([author.id])
     end
 
+    # The post that is written is the newest of its conversation (its position
+    # says so), whatever its clock says. It leads the row: its author is the
+    # row's actor and it is the row's last post. Until 2026-11-30 a post stamped
+    # earlier than the one before left the row naming the older post as its
+    # last one, and a read up to that one read the row.
+    it 'leads the row also when its clock stands behind the post before, or with it' do
+      first = post_by(author, at: start + 5.minutes)
+      described_class.call(post: first)
+      behind = post_by(second_reader, at: start + 1.minute)
+      described_class.call(post: behind)
+      level = post_by(third_reader, at: start + 5.minutes)
+      described_class.call(post: level)
+      expect([first, behind, level].map(&:position)).to eq([1, 2, 3])
+
+      row = row_of(first_reader)
+      # first_event_at stays the time of the row's first post (first_post_id), the
+      # first in the order of the conversation; the row's time never runs back.
+      expect(row).to have_attributes(group_count: 3, actor_id: third_reader.id, happened_at: start + 5.minutes,
+                                     first_event_at: start + 5.minutes)
+      expect(row.payload).to include('first_post_id' => first.id, 'last_post_id' => level.id,
+                                     'post_ids' => [first.id, behind.id, level.id],
+                                     'actor_ids' => [author.id, second_reader.id, third_reader.id])
+      expect(row_of(third_reader).payload).to include('last_post_id' => behind.id)
+      expect(row_of(third_reader).actor_id).to eq(second_reader.id)
+    end
+
     it 'keeps one fingerprint for the conversation and the reader' do
       described_class.call(post: post_by(author, at: start + 1.minute))
       first_fingerprint = row_of(first_reader).dedupe_fingerprint

@@ -252,7 +252,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
 * `conversation_notifier.rb` — writes its rows itself, like `index_outcome_notifier.rb` (no activity,
   no outbox event, no fanout): one in-app row per recipient and conversation, inside the post's
   transaction and under the conversation lock; hands back the created and reopened rows, which the
-  actor broadcasts after the commit (`broadcast_creation` only).
+  actor broadcasts after the commit (`broadcast_creation` only). A fold hands in the post's time, never
+  before the time the row already shows (`#leading_time`): the newest post of a conversation, by its
+  position, leads the row whatever its clock says.
 * **The project a row is labelled with** is `Notification#label_project`: the row's own project, the
   one `.readable` measured, never `notifiable.project`, and nil for a conversation (its project is a
   label a participant may have no right on). The card, the list item, the inbox row, the overview

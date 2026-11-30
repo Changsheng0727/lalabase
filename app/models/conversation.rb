@@ -77,6 +77,30 @@ class Conversation < ApplicationRecord
     self.class.visible_to(user).exists?(id: id)
   end
 
+  # The next position in the conversation `id`: 1, 2, 3, the ONE order of its
+  # posts (ConversationPost.in_order). Every reader lists by it, pages by it,
+  # and a participant's read mark is one of these numbers.
+  #
+  # Why a counter on this row and not a time or a sequence of the database:
+  # the UPDATE takes the lock of the conversation row and holds it until the
+  # transaction ends. So a position is given only after every earlier one has
+  # committed or rolled back: positions follow the order the posts COMMIT in,
+  # without a gap, also for a writer that forgot the lock every write of a
+  # conversation takes first. A reader who was shown position n has therefore
+  # seen everything up to n that will ever exist, and a post that arrives later
+  # is always behind every mark that was booked before it. A time cannot
+  # promise that (two posts of one instant, two servers with two clocks), and a
+  # database sequence hands its numbers out at the INSERT, not at the commit.
+  #
+  # Inside the tenant like every query of this model, and inside a transaction:
+  # the second statement reads what the first wrote while the lock is held.
+  def self.take_post_position!(id)
+    transaction do
+      where(id: id).update_all('last_post_position = last_post_position + 1')
+      where(id: id).pick(:last_post_position) || raise(ActiveRecord::RecordNotFound)
+    end
+  end
+
   # The participants who read this conversation now, as users: whoever is in
   # here gets the conversation from .visible_to, and nobody else does.
   def visible_participants
