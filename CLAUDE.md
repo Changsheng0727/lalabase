@@ -288,6 +288,12 @@ guard stood before the first reader did.
      Conversations::LiveSignal.stream(...)`. Owner and channel are pinned by name, not an allow
      list: the owner has to exist, name no model and broadcast in exactly one place; the channel
      has to exist, ask `Conversation.visible_to` once and stream in exactly one place.
+     ⚠️ The NAME of the owner's stream is asked for in every file under `app/`, not only in the
+     files of the conversations: `Conversations::LiveSignal.stream` (also the bare
+     `LiveSignal.stream`) and a string literal that spells `conversation:<id>:live` stand in the
+     owner and the channel and nowhere else. A signed name in a pane of the inbox or a
+     `stream_from` in another channel would open the stream without the rule just the same. Not
+     seen: a name put together from parts, the owner behind a variable.
 * The guard knows the models by their constants, not by the word: the module `Conversations`
   (the switch) and `ConversationPolicy` are not models.
 * The allow list `OWNERS` (a file and its reason) only shrinks; an entry without a finding or
