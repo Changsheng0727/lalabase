@@ -1,9 +1,14 @@
 <%# locals: (post:) %>
 <%# One post of a conversation: who wrote it, when, and the text; a system
     entry is one muted line. The id and the position are what the page names
-    when it says what it showed (conversation-read) and what a reply carries. %>
+    when it says what it showed (conversation-read) and what a reply carries.
+    The live stamp of its position: the newest post on the page is the stamp of
+    what the page shows (conversation-live). `own` marks the reader's own
+    posts, which are no news to them. %>
 <%= tag.li id: "conversation_post_#{post.id}", class: 'border-b border-cream-200 py-3',
-           data: { conversation_read_target: 'post', post_id: post.id, position: post.position, conversation_post: post.kind } do %>
+           data: { conversation_read_target: 'post', post_id: post.id, position: post.position, conversation_post: post.kind,
+                   conversation_post_own: (true if post.user_id == current_user.id),
+                   conversation_live_stamp: conversation_live_stamp(post.conversation_id, post.position) } do %>
   <% if post.system? %>
     <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entry') %></p>
   <% else %>

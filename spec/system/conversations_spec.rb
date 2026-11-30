@@ -183,6 +183,8 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       result.success? ? result.resource : raise(result.errors.to_s)
     end
 
+    def read_mark_in(conversation, user) = Conversation.find(conversation.id).read_position_of(user)
+
     def draft_state
       page.evaluate_script(<<~JS)
         (() => {
@@ -203,18 +205,50 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       page.execute_script("document.getElementById('conversation_reply').setSelectionRange(4, 4)")
       expect(draft_state).to eq(['Ich schreibe gerade', true, 4, 4])
 
-      post_by(ada, 'Noch etwas von Ada')
+      arrived = post_by(ada, 'Noch etwas von Ada')
 
       expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 2)
       expect(shown_texts).to eq(['Guten Morgen', 'Noch etwas von Ada'])
       expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 1))
       expect(draft_state).to eq(['Ich schreibe gerade', true, 4, 4])
 
-      # The reply goes out with what the page shows now, and the line goes.
+      # The message stands on screen: the read is booked, and the line goes.
+      expect_said_shown(arrived)
+      expect(page).to have_no_css('#conversation_live_notice a')
+
+      # The reply goes out with what the page shows now.
       field.send_keys([:end], ' und sende', :enter)
       expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
       expect(shown_texts.last).to eq('Ich schreibe gerade und sende')
+    end
+
+    # The reader has scrolled up to older messages. Two messages arrive, a few
+    # moments apart (two signals, two answers): the line counts both and leads
+    # to the first, nothing is read while they stand below the fold, and the
+    # line goes once the reader is down and the read is booked.
+    it 'counts what arrives while the reader looks further up, and reads it only when it is seen' do
+      Array.new(14) { |index| post_by(cleo, "Ältere Nachricht #{index + 1}: #{'ein langer Satz ' * 40}") }
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      expect(page).to have_css('turbo-cable-stream-source[connected]', visible: :all)
+      page.scroll_to(find('[data-conversation-name]'), align: :top)
+
+      first = post_by(ada, 'Erste neue Nachricht')
+      expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 1))
+      second = post_by(ada, 'Zweite neue Nachricht')
+      expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 2))
+      expect(find('#conversation_live_notice a')[:href]).to end_with("#conversation_post_#{first.id}")
+      expect(shown_texts.last(2)).to eq(['Erste neue Nachricht', 'Zweite neue Nachricht'])
+      # Below the fold, so the read controller has nothing to book.
+      expect(page.evaluate_script(<<~JS)).to be(true)
+        document.getElementById('conversation_post_#{second.id}').getBoundingClientRect().top > window.innerHeight
+      JS
+      expect(read_mark_in(started, ben)).to be < first.position
+
+      page.scroll_to(find_by_id('conversation_reply'))
+      expect_said_shown(second)
       expect(page).to have_no_css('#conversation_live_notice a')
+      expect(read_mark_in(started, ben)).to eq(second.position)
     end
 
     # The participation ends while the page listens. The signal still arrives

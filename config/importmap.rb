@@ -37,6 +37,9 @@ pin 'filter_bar/menu_renderer', to: 'lib/filter_bar/menu_renderer.js'
 pin 'list_frame_reload', to: 'lib/list_frame_reload.js'
 pin 'duplicate_request_guard', to: 'lib/duplicate_request_guard.js'
 pin 'inbox_live', to: 'lib/inbox_live.js'
+# What an open conversation does with the posts that reach it (conversation_live_controller):
+# order by position, the line "n new messages", which failures to ask again. Pure, node:test.
+pin 'conversation_live', to: 'lib/conversation_live.js'
 pin 'ticket_selection', to: 'lib/ticket_selection.js'
 pin 'ticket_bulk_draft', to: 'lib/ticket_bulk_draft.js'
 pin 'new_tag_name', to: 'lib/new_tag_name.js'

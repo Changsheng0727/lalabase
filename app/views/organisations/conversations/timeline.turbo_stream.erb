@@ -1,6 +1,12 @@
 <%# A further page of the posts into the open conversation: older ones on top
-    with the next "older" link, or what came since at the foot, with the
-    newest post the page now shows written into the reply form. %>
+    with the next "older" link, or what came since at the foot (the
+    conversation-live controller puts them in by position), with the newest
+    post the page now shows written into the reply form.
+
+    Asked for by the live signal (@live), the answer moves only `after` in the
+    reply form, never seen_up_to: a post that arrived by itself was drawn, not
+    seen, and a reply books a read up to seen_up_to. A click on "load new" is
+    the reader's own, as before. %>
 <% if @older %>
   <%= turbo_stream.prepend 'conversation_posts' do %>
     <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
@@ -13,19 +19,16 @@
     <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
   <% end %>
   <%= turbo_stream.remove 'conversation_empty' %>
-  <%= turbo_stream.replace 'conversation_shown' do %>
-    <%= render 'organisations/conversations/shown', seen_up_to: @page.items.last.id, after: @page.last_position %>
+  <% if @live %>
+    <%= turbo_stream.replace 'conversation_after' do %>
+      <%= hidden_field_tag(:after, @page.last_position, id: 'conversation_after') %>
+    <% end %>
+  <% else %>
+    <%= turbo_stream.replace 'conversation_shown' do %>
+      <%= render 'organisations/conversations/shown', seen_up_to: @page.items.last.id, after: @page.last_position %>
+    <% end %>
   <% end %>
   <%= turbo_stream.replace 'conversation_newer' do %>
     <%= render 'organisations/conversations/newer', conversation: @conversation, position: @page.last_position %>
-  <% end %>
-  <%= turbo_stream.replace Conversations::LiveSignal::DRAWN_ID do %>
-    <%= render 'organisations/conversations/live_drawn', stamp: conversation_live_stamp(@conversation, @page.items.last) %>
-  <% end %>
-  <%# Asked for by the live signal, not by a click: say that messages arrived. %>
-  <% if @live %>
-    <%= turbo_stream.update 'conversation_live_notice' do %>
-      <%= render 'organisations/conversations/live_notice', count: @arrived.size, first: @arrived.first %>
-    <% end %>
   <% end %>
 <% end %>

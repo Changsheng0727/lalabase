@@ -11,7 +11,8 @@ import { Controller } from "@hotwired/stimulus"
 // The posts are the `post` targets, in the order of the page; the newest is the
 // last one. When posts are added (a reply, "load new", older ones on top) the
 // watch starts again for the post that is the newest then. `read` holds the id
-// that was said last, so the same post is never said twice.
+// that was said last, so the same post is never said twice. A booked read is
+// announced as `conversation-read:read` (detail: id, position).
 export default class extends Controller {
   static targets = ["post"]
   static values = { url: String, delay: { type: Number, default: 5000 }, read: String }
@@ -85,6 +86,9 @@ export default class extends Controller {
     if (!response.ok) return
 
     this.readValue = id
+    // The read is booked up to this post: what the page announced as new up to
+    // here has been seen (conversation-live hides its line).
+    this.dispatch("read", { detail: { id, position: Number(post.dataset.position) } })
     const stream = await response.text()
     if (stream && window.Turbo) window.Turbo.renderStreamMessage(stream)
   }

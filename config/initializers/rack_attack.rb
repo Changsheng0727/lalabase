@@ -59,6 +59,17 @@ class Rack::Attack
     %r{\A/org/[^/]+/time_session_groups/[^/]+/generate_customer_descriptions#{FORMAT_SUFFIX}\z}
   ].freeze
   DEMO_ASK_AI_POSTS_PATH = %r{\A/org/[^/]+/projects/[^/]+/tickets/[^/]+/posts#{FORMAT_SUFFIX}\z}
+  # What an open conversation asks when its live signal says something came
+  # (conversation_live_controller: GET timeline?after=...&live=1).
+  CONVERSATION_LIVE_PATH = %r{\A/org/[^/]+/conversations/[^/]+/timeline#{FORMAT_SUFFIX}\z}
+  CONVERSATION_LIVE_QUERY = /(?:\A|&)live=1(?:&|\z)/
+  # Per person, not per address: every post makes each open page of the
+  # conversation ask once, and ten people behind one office NAT who follow a
+  # busy conversation would spend the shared requests/ip budget of the whole
+  # office on that alone (300 per 5 minutes, the throttle that answered the
+  # ticket list with 429 in the avatar incident). The same numbers, for one person.
+  CONVERSATION_LIVE_LIMIT = 300
+  CONVERSATION_LIVE_PERIOD = 5.minutes
 
   # Signup allowance per IP. Deliberately generous: a whole invited team can sit
   # behind one office NAT and accept their invitations within the hour (the
@@ -307,9 +318,15 @@ class Rack::Attack
               req.content_length.to_i > Lalabase::Demo::LARGE_BODY_BYTES
   end
 
+  ### The live loads of an open conversation, per person ###
+  throttle('conversation_live/user', limit: CONVERSATION_LIVE_LIMIT, period: CONVERSATION_LIVE_PERIOD) do |req|
+    conversation_live_user(req)
+  end
+
   ### General throttling per IP (all requests) ###
+  # Not the live loads of a signed-in person: they count in their own bucket above.
   throttle('requests/ip', limit: 300, period: 5.minutes) do |req|
-    req.ip unless normalized_path(req).start_with?('/assets')
+    req.ip unless normalized_path(req).start_with?('/assets') || conversation_live_user(req)
   end
 
   # req.path verbatim, with repeated and trailing slashes squeezed out, so the
@@ -389,6 +406,16 @@ class Rack::Attack
     return true if DEMO_MODEL_CALL_PATHS.any? { |pattern| path.match?(pattern) }
 
     path.match?(DEMO_ASK_AI_POSTS_PATH) && req.params['ask_ai'] == '1'
+  end
+
+  # The signed-in person behind a live load of an open conversation, nil for
+  # any other request and for a request without a session (that one stays in
+  # requests/ip). The query is matched as text: parsing it here would raise on
+  # one Rack cannot decode, inside the middleware.
+  def self.conversation_live_user(req)
+    return unless get_or_head_to?(req, CONVERSATION_LIVE_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+
+    req.env['warden']&.user&.id
   end
 
   def self.put_to?(req, pattern)

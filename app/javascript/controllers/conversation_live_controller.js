@@ -1,92 +1,307 @@
 import { Controller } from "@hotwired/stimulus"
+import { announce, arrivals, mergePosts, newestPost, noticeText, retryable, unseenAfter } from "conversation_live"
 
 // Keeps an open conversation up to date without a post ever travelling on a
-// stream. The stream of the conversation carries one thing: a hidden element
+// stream. The stream of the conversation (Conversations::LiveChannel, which
+// asks the read rule before it streams) carries one thing: a hidden element
 // with an opaque stamp (the `signal` target, replaced by
-// Conversations::LiveSignal after a post commits). The page holds the stamp of
-// what it shows (the `drawn` target, written by the page and by every answer
-// that adds posts). A signal with another stamp means "something came": the
-// controller then asks for the posts behind the newest one on the page
-// (timeline?after=), through the door every reader uses, where the server asks
-// the read rule again. The answer is a Turbo stream that appends the posts; the
-// reply field is never part of it, so a draft and the caret stay.
+// Conversations::LiveSignal after a post commits). Every post on the page
+// carries the stamp of its own position, so the newest post is the stamp of
+// what the page shows, whichever answer drew it. A signal with another stamp
+// means "something came": the controller asks for the posts behind the newest
+// one on the page (timeline?after=&live=1), through the door every reader
+// uses, where the server asks the read rule again. The reply field is never
+// part of the answer, so a draft and the caret stay.
 //
-// A signal can be missed (a socket that was down, a tab that slept). So the
-// page also asks when the stream connects, when the tab is looked at again and
-// when the browser is back online. Asking for nothing new costs an empty answer.
+// Rules (the pure ones live in lib/conversation_live.js):
+// * One request at a time. It is aborted when the page goes, and its answer is
+//   applied only to the page that asked, as a Turbo stream and not as anything
+//   else (a redirect to the sign-in page is no answer). An answer computed from
+//   a page that has moved on meanwhile is dropped and asked again.
+// * Posts go into the list by position, from every answer (also a reply's and
+//   "load new"): Turbo's append would put a late one behind newer posts.
+// * While a reply is on its way, signals wait for its answer: the signal of
+//   one's own post is its echo, and the answer draws it.
+// * A signal can be missed (a socket that was down, a tab that slept), so the
+//   page also asks when the stream (re)connects, also when that happened
+//   before this controller connected, and when the browser is back online.
+//   A hidden tab asks nothing; it catches up when it is looked at again.
+// * A failed request is asked again with a growing pause (timeout, throttle,
+//   server error, network); an answer that says more posts stand behind it
+//   (X-Conversation-Newer) is followed until it has them.
+// * The line "n new messages" counts the messages of others that live answers
+//   brought, across answers, and leads to the first of them. It shrinks once
+//   the read is booked up to them (conversation-read:read).
 //
 // A 404 means this person does not read the conversation any more: the page
 // leaves, and shows what the server shows for a conversation that is not there.
+const POSTS = "conversation_posts"
+const STREAM = "text/vnd.turbo-stream.html"
+const CONNECTED = "turbo-cable-stream-source[connected]"
+const NEWER = "X-Conversation-Newer"
+const FIRST_RETRY_MS = 1000
+const LAST_RETRY_MS = 30_000
+// How long a sent reply holds signals back while its answer is on the way
+const ANSWER_WAIT_MS = 3000
+
 export default class extends Controller {
-  static targets = ["signal", "drawn"]
-  static values = { url: String }
+  static targets = ["signal", "notice"]
+  static values = { url: String, emptyStamp: String, arrivedOne: String, arrivedOther: String }
 
   connect() {
     this.listening = true
+    this.request = null
+    this.retryTimer = null
+    this.retryDelay = FIRST_RETRY_MS
+    this.stale = false
     this.asked = null
-    this.onVisibility = () => { if (document.visibilityState === "visible") this.load() }
-    this.onOnline = () => this.load()
+    this.replying = false
+    this.announced = []
+    this.onVisibility = () => this.check()
+    this.onOnline = () => this.reconcile()
+    this.onStreamRender = (event) => this.takeAppend(event)
+    this.onSubmitStart = () => this.replyStarted()
+    this.onSubmitEnd = (event) => this.replyEnded(event)
     document.addEventListener("visibilitychange", this.onVisibility)
     window.addEventListener("online", this.onOnline)
+    document.addEventListener("turbo:before-stream-render", this.onStreamRender)
+    this.element.addEventListener("turbo:submit-start", this.onSubmitStart)
+    this.element.addEventListener("turbo:submit-end", this.onSubmitEnd)
     this.cableObserver = new MutationObserver((changes) => {
-      if (changes.some(({ target }) => target.matches("turbo-cable-stream-source[connected]"))) this.load()
+      if (changes.some(({ target }) => target.matches(CONNECTED))) this.reconcile()
     })
     this.cableObserver.observe(this.element, { subtree: true, attributes: true, attributeFilter: ["connected"] })
+    // Subscribed before this controller connected (a module that loaded late):
+    // that change was never observed, and a post may have come in between.
+    if (this.element.querySelector(CONNECTED)) this.reconcile()
   }
 
   disconnect() {
     this.listening = false
+    this.cancel()
+    clearTimeout(this.replyTimer)
     this.cableObserver?.disconnect()
     document.removeEventListener("visibilitychange", this.onVisibility)
     window.removeEventListener("online", this.onOnline)
+    document.removeEventListener("turbo:before-stream-render", this.onStreamRender)
+    this.element.removeEventListener("turbo:submit-start", this.onSubmitStart)
+    this.element.removeEventListener("turbo:submit-end", this.onSubmitEnd)
   }
 
   // A broadcast replaced the signal element.
-  signalTargetConnected(element) {
-    if (!this.listening || !this.hasDrawnTarget) return
-
-    const stamp = element.dataset.stamp
-    if (!stamp || stamp === this.drawnTarget.dataset.stamp || stamp === this.asked) return
-
-    this.asked = stamp
-    this.load()
+  signalTargetConnected() {
+    this.check()
   }
 
-  // One request at a time; a signal that arrives meanwhile asks once more after it.
-  async load() {
-    if (!this.listening || document.documentElement.hasAttribute("data-turbo-preview")) return
-    if (this.loading) {
-      this.again = true
-      return
-    }
+  // conversation-read booked the read up to a post: what was announced up to
+  // there has been seen.
+  read(event) {
+    const position = Number(event.detail?.position)
+    if (!Number.isFinite(position)) return
 
-    this.loading = true
+    this.announced = unseenAfter(this.announced, position)
+    this.showNotice()
+  }
+
+  // Asks when the page is behind the signal, or when a missed signal is
+  // possible (stale), and only when the page can take the answer.
+  check() {
+    if (!this.ready()) return
+    if (this.request || this.retryTimer) return
+    if (this.stale || this.behind()) this.load()
+  }
+
+  // A missed signal is possible: ask once, whatever the stamps say.
+  reconcile() {
+    this.stale = true
+    this.check()
+  }
+
+  ready() {
+    return this.listening && this.element.isConnected && !this.replying &&
+      document.visibilityState !== "hidden" && !document.documentElement.hasAttribute("data-turbo-preview")
+  }
+
+  behind() {
+    const signal = this.signalStamp()
+    return Boolean(signal) && signal !== this.drawnStamp() && signal !== this.asked
+  }
+
+  async load() {
+    const request = this.request = { abort: new AbortController(), after: this.newestPosition(), list: this.list() }
+    this.stale = false
+    this.asked = this.signalStamp()
+    let failed = false
     try {
       const url = new URL(this.urlValue, window.location.origin)
-      url.searchParams.set("after", this.newestPosition())
+      url.searchParams.set("after", request.after)
       url.searchParams.set("live", "1")
-      const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/vnd.turbo-stream.html" } })
+      const response = await fetch(url, {
+        signal: request.abort.signal, credentials: "same-origin", headers: { Accept: STREAM }
+      })
+      if (!this.current(request)) return
+      // A redirect (to the sign-in page, once the session ended) is no answer.
+      if (response.redirected) return
       if (response.status === 404) return this.leave()
-      if (response.ok) window.Turbo.renderStreamMessage(await response.text())
-    } catch {
-      // Offline or interrupted: the next signal, or coming back online, asks again.
+      if (!response.ok) {
+        failed = retryable(response.status)
+        return
+      }
+      if (!(response.headers.get("Content-Type") || "").startsWith(STREAM)) return
+
+      const html = await response.text()
+      if (!this.current(request)) return
+      // An answer to a page that has moved on (a reply's answer drew posts
+      // meanwhile) would set the reply form back: ask again from where it stands.
+      if (this.newestPosition() !== request.after) {
+        this.stale = true
+        return
+      }
+
+      const added = this.apply(html)
+      this.retryDelay = FIRST_RETRY_MS
+      if (added > 0 && (response.headers.get(NEWER) === "1" || this.signalStamp() !== this.drawnStamp())) this.stale = true
+    } catch (error) {
+      if (error?.name === "AbortError" || !this.current(request)) return
+      failed = true
     } finally {
-      this.loading = false
-      if (this.again) {
-        this.again = false
-        this.load()
+      if (this.request === request) {
+        this.request = null
+        if (failed) this.retry()
+        else this.check()
       }
     }
   }
 
-  // The position of the newest post on the page, 0 for none.
+  current(request) {
+    return this.request === request && this.listening && this.element.isConnected && this.list() === request.list
+  }
+
+  // Asks again after a pause that grows with every failure in a row.
+  retry() {
+    this.asked = null
+    this.stale = true
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      this.check()
+    }, this.retryDelay)
+    this.retryDelay = Math.min(this.retryDelay * 2, LAST_RETRY_MS)
+  }
+
+  cancel() {
+    this.request?.abort.abort()
+    this.request = null
+    clearTimeout(this.retryTimer)
+    this.retryTimer = null
+  }
+
+  // Applies a live answer at once, inside this page: its posts by position,
+  // its other replacements and removals as Turbo would. Returns the number of
+  // posts that were new to the page.
+  apply(html) {
+    const template = document.createElement("template")
+    template.innerHTML = html
+    let added = []
+    for (const stream of template.content.querySelectorAll("turbo-stream")) {
+      const action = stream.getAttribute("action")
+      const target = stream.getAttribute("target")
+      const content = stream.querySelector("template")?.content
+      if (action === "append" && target === POSTS) {
+        const list = this.list()
+        if (list && content) added = added.concat(mergePosts(list, Array.from(content.children)))
+        continue
+      }
+
+      const element = document.getElementById(target)
+      if (!element || !this.element.contains(element)) continue
+      if (action === "remove") element.remove()
+      else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
+    }
+    this.announced = announce(this.announced, arrivals(added))
+    this.showNotice()
+    return added.length
+  }
+
+  // Every append to the list, from any answer that Turbo renders (a reply's,
+  // "load new"), goes in by position too.
+  takeAppend(event) {
+    const stream = event.target
+    if (stream?.getAttribute?.("action") !== "append" || stream.getAttribute("target") !== POSTS) return
+
+    event.detail.render = (element) => {
+      const list = this.list()
+      if (list) mergePosts(list, Array.from(element.templateContent.children))
+      this.drew()
+    }
+  }
+
+  // Posts were drawn by an answer Turbo rendered. A reply's answer ends the wait.
+  drew() {
+    if (this.replying === "answer") return this.replyDone()
+    this.check()
+  }
+
+  replyStarted() {
+    clearTimeout(this.replyTimer)
+    this.replying = "sending"
+  }
+
+  replyEnded(event) {
+    if (!event.detail?.success) return this.replyDone()
+
+    this.replying = "answer"
+    clearTimeout(this.replyTimer)
+    this.replyTimer = setTimeout(() => this.replyDone(), ANSWER_WAIT_MS)
+  }
+
+  replyDone() {
+    clearTimeout(this.replyTimer)
+    this.replying = false
+    this.check()
+  }
+
+  showNotice() {
+    if (!this.hasNoticeTarget) return
+
+    const link = this.noticeTarget
+    const first = this.announced[0]
+    if (!first) {
+      link.hidden = true
+      link.textContent = ""
+      return
+    }
+    link.textContent = noticeText(this.announced.length, { one: this.arrivedOneValue, other: this.arrivedOtherValue })
+    link.setAttribute("href", `#${first.id}`)
+    link.hidden = false
+  }
+
+  list() {
+    const list = document.getElementById(POSTS)
+    return list && this.element.contains(list) ? list : null
+  }
+
+  newest() {
+    const list = this.list()
+    return list ? newestPost(Array.from(list.children)) : null
+  }
+
+  // The position of the newest post on the page, "0" for none.
   newestPosition() {
-    const posts = this.element.querySelectorAll("[data-conversation-post]")
-    return posts.length ? posts[posts.length - 1].dataset.position : "0"
+    return this.newest()?.dataset.position || "0"
+  }
+
+  // The stamp of what the page shows: of its newest post, or of none.
+  drawnStamp() {
+    return this.newest()?.dataset.conversationLiveStamp || this.emptyStampValue
+  }
+
+  signalStamp() {
+    return this.hasSignalTarget ? this.signalTarget.dataset.stamp : null
   }
 
   leave() {
     this.listening = false
+    this.cancel()
     window.Turbo.visit(window.location.href, { action: "replace" })
   }
 }

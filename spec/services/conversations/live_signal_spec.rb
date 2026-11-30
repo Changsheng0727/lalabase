@@ -11,6 +11,8 @@ require 'rails_helper'
 #        was open still hears it. So the stream may only say "something came";
 #        the page asks for the rest through the read rule. This file reads the
 #        whole payload, for a conversation that has a title, a text and people.
+#        Who may hear the stream is Conversations::LiveChannel's question
+#        (spec/channels/conversations/live_channel_spec.rb).
 RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :service do
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
   let(:ada) { member('Ada', 'Autorin') }
@@ -135,6 +137,32 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :s
       post_by(ben)
 
       expect(sent).to eq([])
+    end
+
+    # The signal is sent after the commit, inside the request of the reply. A
+    # cable adapter that fails there (Redis gone) raised into the actor: the
+    # reply was written and came back "not sent", and the author sent it again.
+    it 'reports a transport that fails and never raises it: the post is written and answered as sent' do
+      conversation
+      allow(ActionCable.server).to receive(:broadcast).and_raise(Errno::ECONNREFUSED)
+      allow(Rails.error).to receive(:report)
+
+      result = Prosopite.pause do
+        Actors::PostToConversation.call(conversation: Conversation.find(conversation.id),
+                                        params: { body: 'Trotzdem geschrieben' }, current_user: ben)
+      end
+
+      expect(result).to be_success
+      expect(ConversationPost.where(conversation_id: conversation.id).count).to eq(2)
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(Errno::ECONNREFUSED), hash_including(handled: true, source: 'conversations.live_signal'))
+    end
+
+    it 'raises a signal that cannot be drawn: that is a bug, not a transport' do
+      allow(ApplicationController).to receive(:render).and_raise(ArgumentError, 'broken partial')
+
+      expect { described_class.call(conversation_id: SecureRandom.uuid, position: 1) }
+        .to raise_error(ArgumentError, 'broken partial')
     end
   end
 

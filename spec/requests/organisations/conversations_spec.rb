@@ -652,62 +652,149 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   end
 
   # The page listens to the stream of the conversation, which carries a stamp
-  # and nothing else (Conversations::LiveSignal, its own spec reads the payload).
-  # The page holds the stamp of what it shows; every answer that adds posts
-  # writes it again, so a signal for something the page already shows is an echo.
+  # and nothing else (Conversations::LiveSignal, its own spec reads the payload),
+  # through the channel that asks the read rule (Conversations::LiveChannel, its
+  # own spec). Every post carries the stamp of its position, so the newest post
+  # on the page is the stamp of what the page shows, whichever answer drew it.
   describe 'the live signal', :conversations_on do
     def stamp_at(position) = Conversations::LiveSignal.stamp(conversation_id: conversation.id, position: position)
-    def drawn(html = response.body) = Nokogiri::HTML(html).at_css('#conversation_live_drawn')&.[]('data-stamp')
+    def stream(html = response.body) = Nokogiri::HTML(html)
+    def seen_up_to_field(html = response.body) = stream(html).at_css('input[name="seen_up_to"]')
+    def after_field(html = response.body) = stream(html).at_css('input[name="after"]')
 
-    it 'draws the page with the stream of the conversation and the stamp of the newest post it shows' do
+    it 'draws the page with a stream source of the channel, the stamp of the newest post and the stamp on every post' do
       write(ada, 'Zweite Nachricht')
 
       as(ben).get conversation_path
 
       live = page.at_css('[data-controller~="conversation-live"]')
       expect(live['data-conversation-live-url-value']).to eq(timeline_organisation_conversation_path(organisation, conversation))
-      expect(page.css('turbo-cable-stream-source').pluck('signed-stream-name').map { |name| Turbo.signed_stream_verifier.verified(name) })
-        .to include(Conversations::LiveSignal.stream(conversation.id))
+      expect(live['data-conversation-live-empty-stamp-value']).to eq(stamp_at(0))
+      expect(live['data-action']).to include('conversation-read:read->conversation-live#read')
+      source = live.at_css('turbo-cable-stream-source')
+      expect(source['channel']).to eq('Conversations::LiveChannel')
+      expect(source['data-conversation-id']).to eq(conversation.id)
       expect(page.at_css('#conversation_live_signal')['data-stamp']).to eq(stamp_at(2))
-      expect(drawn).to eq(stamp_at(2))
+      expect(page.css('[data-conversation-post]').to_h { |item| [item['data-position'].to_i, item['data-conversation-live-stamp']] })
+        .to eq(1 => stamp_at(1), 2 => stamp_at(2))
       expect(page.at_css('#conversation_live_notice')['role']).to eq('status')
+      expect(page.at_css('#conversation_live_notice a[data-conversation-live-target="notice"]')['hidden']).not_to be_nil
     end
 
-    it 'answers the question of the signal with what came since, the new stamp and a line that says so' do
+    # Until 2026-11-30 the page carried a stream name signed by Turbo, which
+    # opened the stream through Turbo::StreamsChannel without the rule, for
+    # good, to whoever copied it.
+    it 'hands out no signed name of the stream of the conversation' do
+      as(ben).get conversation_path
+
+      sources = page.at_css('[data-controller~="conversation-live"]').css('turbo-cable-stream-source')
+      expect(sources.size).to eq(1)
+      expect(sources.first['signed-stream-name']).to be_nil
+      # The layout's own streams (the badge) are signed; none of them names this one.
+      names = page.css('turbo-cable-stream-source[signed-stream-name]')
+                  .map { |item| Turbo.signed_stream_verifier.verified(item['signed-stream-name']) }
+      expect(names).not_to include(Conversations::LiveSignal.stream(conversation.id))
+      expect(response.body).not_to include(Conversations::LiveSignal.stream(conversation.id))
+    end
+
+    it 'gives the line its words for one and for more, in the language of the page' do
+      as(ben).get conversation_path
+
+      live = page.at_css('[data-controller~="conversation-live"]')
+      expect(live['data-conversation-live-arrived-one-value']).to eq(I18n.t('views.organisations.conversations.show.arrived.one'))
+      expect(live['data-conversation-live-arrived-other-value']).to eq(I18n.t('views.organisations.conversations.show.arrived.other'))
+      # The template keeps its placeholder: the controller fills in the count.
+      expect(live['data-conversation-live-arrived-other-value']).to match(/%\{count\}/)
+    end
+
+    it "marks the reader's own posts, which are no news to them" do
+      write(ben, 'Eigene Antwort')
+      write(ada, 'Dritte Nachricht')
+
+      as(ben).get conversation_path
+
+      own = page.css('[data-conversation-post]').to_h { |item| [item['data-position'].to_i, item.key?('data-conversation-post-own')] }
+      expect(own).to eq(1 => false, 2 => true, 3 => false)
+    end
+
+    it 'answers the question of the signal with what came since, and moves only where a reply continues from' do
       write(ada, 'Zweite Nachricht')
       write(ben, 'Eigene Antwort')
       write(ada, 'Dritte Nachricht')
 
       as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
 
-      stream = Nokogiri::HTML(response.body)
       expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3, 4])
-      expect(drawn).to eq(stamp_at(4))
-      notice = stream.at_css('turbo-stream[target="conversation_live_notice"] a')
-      # Two messages of somebody else arrived; the reader's own reply is no news.
-      expect(notice.text).to eq(I18n.t('views.organisations.conversations.show.arrived', count: 2))
-      expect(notice['href']).to eq("#conversation_post_#{posts[1].id}")
-    end
-
-    it 'answers nothing when nothing came, and says nothing for a click on "load new"' do
-      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
-      expect(response).to have_http_status(:ok)
-      expect(response.body.strip).to eq('')
-
-      write(ada, 'Zweite Nachricht')
-      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(stream.css('[data-conversation-post]').last['data-conversation-live-stamp']).to eq(stamp_at(4))
+      expect(response.body).to include('action="replace" target="conversation_after"')
+      expect(after_field['value']).to eq('4')
+      expect(response.headers['X-Conversation-Newer']).to be_nil
+      # The line is the page's: no answer writes it.
       expect(response.body).not_to include('conversation_live_notice')
-      expect(drawn).to eq(stamp_at(2))
     end
 
-    it 'writes the stamp of what the page shows with the answer to a reply, and clears the line' do
+    # A post that arrived by itself was drawn, not seen. A reply books a read up
+    # to seen_up_to, so a live answer must not move it: a reader who scrolled
+    # up and replied would have read what stood below the fold.
+    it 'leaves seen_up_to alone in a live answer, and moves it for a click on "load new"' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(seen_up_to_field).to be_nil
+      expect(response.body).not_to include('target="conversation_shown"')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(response.body).to include('action="replace" target="conversation_shown"')
+      expect(seen_up_to_field['value']).to eq(posts.last.id)
+    end
+
+    it 'books no read for a message that only arrived: the reply names what the reader had seen' do
+      first = posts.first
+      arrived = write(ada, 'Unter dem Rand angekommen')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      # The page's reply form still names the first post, as the live answer left it.
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Antwort von oben' }, seen_up_to: first.id, after: after_field['value'] },
+                   headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(ben)).to eq(first.position)
+      expect(read_mark(ben)).to be < arrived.position
+      expect(row_of(ben)).to be_unread
+    end
+
+    it 'says when more posts stand behind a live answer, and only then' do
+      stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
+      Prosopite.pause { 3.times { |index| write(ada, "Nachricht #{index + 2}") } }
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3])
+      expect(response.headers['X-Conversation-Newer']).to eq('1')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 3, live: 1), headers: stream_headers
+      expect(response.headers['X-Conversation-Newer']).to be_nil
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(response.headers['X-Conversation-Newer']).to be_nil
+    end
+
+    it 'answers nothing when nothing came' do
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+      expect(response.body.strip).to eq('')
+    end
+
+    it 'stamps the posts of the answer to a reply, and leaves the line to the page' do
       first = posts.first
 
       as(ben).post organisation_conversation_posts_path(organisation, conversation),
                    params: { post: { body: 'Passt so.' }, seen_up_to: first.id, after: first.position }, headers: stream_headers
 
-      expect(drawn).to eq(stamp_at(2))
-      expect(response.body).to include('target="conversation_live_notice"')
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-conversation-live-stamp'] }).to eq([stamp_at(2)])
+      expect(response.body).not_to include('conversation_live_notice')
     end
 
     it 'sends the signal after a reply, with the stamp of the new post' do

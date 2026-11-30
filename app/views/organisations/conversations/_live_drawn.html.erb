@@ -1,7 +1,0 @@
-<%# locals: (stamp:) %>
-<%# The stamp of what the page shows: of the newest post it drew. Written by
-    the page itself and by every answer that adds posts to it (a reply, a page
-    of what came since), never by a broadcast. A signal with this stamp is the
-    echo of something the page already shows. %>
-<div id="<%= Conversations::LiveSignal::DRAWN_ID %>" hidden
-     data-conversation-live-target="drawn" data-stamp="<%= stamp %>"></div>

@@ -282,9 +282,12 @@ guard stood before the first reader did.
      the assistant and not shown in the admin area.
   6. A Turbo broadcast in any file of the conversations (a file or directory under `app/` that
      carries the word), whether or not it names a model, except the one owner of the live signal
-     (`Conversations::LiveSignal`); and a stream subscription there that is not
-     `turbo_stream_from Conversations::LiveSignal.stream(...)`. The owner is pinned by name, not
-     an allow list: it has to exist, name no model and broadcast in exactly one place.
+     (`Conversations::LiveSignal`); a name signed by Turbo there (`turbo_stream_from`,
+     `signed_stream_name`); and a channel stream (`stream_from`, `stream_for`) anywhere but
+     `Conversations::LiveChannel`, and there anything but `stream_from
+     Conversations::LiveSignal.stream(...)`. Owner and channel are pinned by name, not an allow
+     list: the owner has to exist, name no model and broadcast in exactly one place; the channel
+     has to exist, ask `Conversation.visible_to` once and stream in exactly one place.
 * The guard knows the models by their constants, not by the word: the module `Conversations`
   (the switch) and `ConversationPolicy` are not models.
 * The allow list `OWNERS` (a file and its reason) only shrinks; an entry without a finding or
@@ -335,21 +338,45 @@ guard stood before the first reader did.
   * **No stream carries a post.** An open conversation follows new posts through the live
     signal (since 2026-11-30): after a post commits, `Conversations::LiveSignal` replaces one hidden
     element on the stream of the conversation with an opaque stamp (a keyed digest of conversation
-    and position: no text, no title, no name, no id, no count). The page holds the stamp of what it
-    shows (`conversation_live_drawn`, written by the page and by every answer that adds posts); a
-    signal with another stamp makes the `conversation-live` controller ask for what came since
-    through `timeline?after=`, where the read rule is asked again. The reply field is no part of
-    that answer, so a draft and the caret stay.
+    and position: no text, no title, no name, no id, no count). Every post on a page carries the
+    stamp of its own position, so the newest post is the stamp of what the page shows, whichever
+    answer drew it; a signal with another stamp makes the `conversation-live` controller ask for
+    what came since through `timeline?after=&live=1`, where the read rule is asked again. The reply
+    field is no part of that answer, so a draft and the caret stay.
     * **The signal travels, the content never.** A person whose participation ended while their
-      page was open still hears the signal (a stream asks no rule); their request answers 404 and
-      the page leaves. They learn that something was posted, and nothing else.
-    * A signal can be missed, so the page also asks when the stream connects, when the tab is
-      looked at again and when the browser is back online.
+      page was open still hears the next signal (the rule is asked when a page subscribes, not for
+      every signal); their request answers 404 and the page leaves. They learn that something was
+      posted, and nothing else.
+    * ⚠️ **One ear, and it asks the rule.** A page listens through `Conversations::LiveChannel`
+      (`ConversationsHelper#conversation_live_source`: the channel and the conversation's id, no
+      signed name). The channel streams only to a person `Conversation.visible_to` lets read the
+      conversation, while conversations are switched on. Never `turbo_stream_from` for a
+      conversation: `Turbo::StreamsChannel` checks a signed name's signature alone, so a name once
+      copied from a page opened the stream for good, without the rule (the first cut of this
+      feature did that). Guard: `spec/channels/conversations/live_channel_spec.rb`.
+    * **A live answer is drawn, not seen.** It moves `after` in the reply form
+      (`conversation_after`), never `seen_up_to`, and a reply books a read up to `seen_up_to`
+      only; a click on "Neue Nachrichten laden" is the reader's own and moves both. The line
+      "n neue Nachrichten" is the page's: the controller counts the messages of others that live
+      answers brought, across answers, and drops them once `conversation-read` books the read up to
+      them (`conversation-read:read`). No answer of the server writes the line.
+    * Posts go into the list by position from every answer (a reply's, a live one, "load new"):
+      Turbo's append moved a late post behind newer ones.
+    * A signal can be missed, so the page also asks when the stream (re)connects (also before the
+      controller connected) and when the browser is back online; a hidden tab asks nothing and
+      catches up when it is looked at again. A failed request is asked again with a growing pause;
+      an answer with `X-Conversation-Newer` is followed until the page has every post.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
       conversations that sends a Turbo broadcast (refusal 6 below). It names none of the three
       models and reads no row: it sends what it is handed, an id and a position. A second thing to
       signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
-      Guards: `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
+      A transport that fails is reported and never raised: the signal is sent after the commit,
+      and raised it turned a written reply into "not sent". Guards:
+      `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
+    * **Live loads count per person** (Rack::Attack `conversation_live/user`, the numbers of
+      `requests/ip`), not in the bucket of the address: every post makes each open page ask once,
+      and an office behind one NAT would otherwise throttle itself. Guard:
+      `spec/requests/conversation_live_throttle_spec.rb`.
   * **Whom a conversation can be started with** is `Conversations::Recipients`: the active members
     the person may see (`MembershipPolicy::Scope`) and the active account admins, never the whole
     organisation. The form offers them, and `Actors::StartConversation` looks every recipient up

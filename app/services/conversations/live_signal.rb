@@ -8,11 +8,14 @@
 # digest of the conversation and the position of its newest post, so it says
 # neither how many posts there are nor which one came. No text, no title, no
 # name and no id of a post travels. A page compares the stamp with the stamp of
-# what it shows (the conversation-live controller) and asks for what came since
-# through the door it already has (timeline?after=), where the read rule is
-# asked again: a person whose participation ended while their page was open
-# still gets the signal, and their request the 404 of a conversation that does
-# not exist.
+# what it shows (the stamp of its newest post, the conversation-live controller)
+# and asks for what came since through the door it already has
+# (timeline?after=), where the read rule is asked again: a person whose
+# participation ended while their page was open still gets the signal, and
+# their request the 404 of a conversation that does not exist.
+#
+# Who hears the stream is Conversations::LiveChannel's question: it streams
+# only to a person the read rule lets read the conversation.
 #
 # THE ONE OWNER of a broadcast about a conversation. It names none of the three
 # models and reads no row, so it has nothing to send but what it is handed: an
@@ -25,10 +28,10 @@
 # Entry point: call
 module Conversations
   class LiveSignal
-    # The element a signal replaces, and the element that holds the stamp of
-    # what a page shows (organisations/conversations/_live_signal, _live_drawn).
+    # The element a signal replaces (organisations/conversations/_live_signal).
+    # What a page shows is stamped on its posts (_post), not on an element of
+    # its own: the page's newest post is its stamp, whatever answer drew it.
     SIGNAL_ID = 'conversation_live_signal'
-    DRAWN_ID = 'conversation_live_drawn'
     # Hex characters of a stamp: 96 bits, enough to tell two states apart.
     STAMP_LENGTH = 24
 
@@ -37,7 +40,8 @@ module Conversations
     end
 
     # The stream the pages of one conversation listen on. Built here and nowhere
-    # else; Turbo signs the name a page subscribes with.
+    # else, and streamed from by Conversations::LiveChannel alone: no page
+    # carries this name, signed or not.
     def self.stream(conversation_id)
       "conversation:#{conversation_id}:live"
     end
@@ -61,12 +65,24 @@ module Conversations
     def call
       return unless Conversations.enabled?
 
-      Turbo::StreamsChannel.broadcast_replace_to(
-        self.class.stream(@conversation_id),
-        target: SIGNAL_ID,
-        partial: 'organisations/conversations/live_signal',
-        locals: { stamp: self.class.stamp(conversation_id: @conversation_id, position: @position) }
-      )
+      deliver(ApplicationController.render(partial: 'organisations/conversations/live_signal', formats: [:html],
+                                           locals: { stamp: self.class.stamp(conversation_id: @conversation_id,
+                                                                             position: @position) }))
+    end
+
+    private
+
+    # A signal is a hint, and it is sent after the post committed: a transport
+    # that fails (the cable adapter, Redis in production) is reported and never
+    # raised. Raised, it reached the actor as an unexpected error after the
+    # commit, the reply came back "not sent" although it was written, and the
+    # author sent it again. The open pages still catch up: on a reconnect, a tab
+    # looked at again, the next signal.
+    def deliver(html)
+      Turbo::StreamsChannel.broadcast_replace_to(self.class.stream(@conversation_id), target: SIGNAL_ID, html: html)
+    rescue StandardError => e
+      Rails.error.report(e, handled: true, severity: :warning, source: 'conversations.live_signal',
+                            context: { conversation_id: @conversation_id })
     end
   end
 end

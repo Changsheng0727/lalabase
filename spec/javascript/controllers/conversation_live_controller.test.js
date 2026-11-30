@@ -1,0 +1,414 @@
+// What: the request lifecycle of conversation_live_controller: which answers it
+//   applies, when it asks (again), and the line "n new messages".
+// Type: node:test, the real controller in a vm with a fake page and a fetch
+//   whose answers the test hands out in any order. The browser spec
+//   (spec/system/conversations_spec.rb) covers the real DOM and Turbo.
+// Why: the review of the live signal found answers applied to the next page,
+//   a sign-in page taken for a stream, a failure never asked again, a long gap
+//   loaded one page only, a reply's own echo fetched, and a line that counted
+//   the last answer only.
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { runInNewContext } from "node:vm"
+import { setImmediate } from "node:timers/promises"
+import * as rules from "../../../app/javascript/lib/conversation_live.js"
+
+const source = readFileSync(new URL("../../../app/javascript/controllers/conversation_live_controller.js", import.meta.url), "utf8")
+  .replace(/^import .*\n/gm, "")
+  .replace("export default class", "class LiveController")
+
+const STREAM = "text/vnd.turbo-stream.html"
+
+function events(attributes = {}) {
+  const listeners = new Map()
+  return {
+    ...attributes,
+    addEventListener(name, listener) { listeners.set(name, listener) },
+    removeEventListener(name, listener) { if (listeners.get(name) === listener) listeners.delete(name) },
+    emit(name, event = {}) { listeners.get(name)?.(event) },
+    listening(name) { return listeners.has(name) }
+  }
+}
+
+function post(position, { own = false } = {}) {
+  const dataset = { conversationPost: "message", position: String(position), conversationLiveStamp: `s${position}` }
+  if (own) dataset.conversationPostOwn = "true"
+  return {
+    id: `conversation_post_${position}`, dataset,
+    replaceWith(other) {
+      const siblings = this.parent.children
+      siblings.splice(siblings.indexOf(this), 1, other)
+      other.parent = this.parent
+    }
+  }
+}
+
+function postList(...posts) {
+  const list = {
+    id: "conversation_posts", children: [],
+    insertBefore(child, before) {
+      this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, child)
+      child.parent = this
+    }
+  }
+  posts.forEach((item) => list.insertBefore(item, null))
+  return list
+}
+
+// A live answer as the fake template reads it: the posts to append.
+const answer = (...posts) => ({ posts })
+
+function respond(body, { status = 200, type = STREAM, redirected = false, newer = false } = {}) {
+  return {
+    ok: status >= 200 && status < 300, status, redirected,
+    headers: { get: (name) => ({ "Content-Type": type, "X-Conversation-Newer": newer ? "1" : null })[name] ?? null },
+    text: async () => body
+  }
+}
+
+async function fixture({ connected = false, posts = [post(1)], signal = "s1" } = {}) {
+  const requests = [], timers = [], visits = [], answers = new Map()
+  let list = postList(...posts)
+  const document = events({
+    visibilityState: "visible",
+    documentElement: { hasAttribute: () => false },
+    getElementById: (id) => (id === "conversation_posts" ? list : null),
+    createElement: () => ({
+      content: { querySelectorAll: () => [] },
+      set innerHTML(key) {
+        const found = answers.get(key) || { posts: [] }
+        const stream = {
+          getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name],
+          querySelector: () => ({ content: { children: found.posts } })
+        }
+        this.content = { querySelectorAll: () => [stream] }
+      }
+    })
+  })
+  const window = events({
+    location: { href: "https://lalabase.test/org/o/conversations/c", origin: "https://lalabase.test" },
+    Turbo: { visit: (url, options) => visits.push({ url, options }) }
+  })
+  const Controller = runInNewContext(`${source}\nLiveController`, {
+    Controller: class {}, ...rules, AbortController, URL, Number, Array, Boolean, Map, document, window, console,
+    setTimeout(callback, delay) { const timer = { callback, delay }; timers.push(timer); return timer },
+    clearTimeout(timer) { if (timer) timer.cancelled = true },
+    MutationObserver: class {
+      constructor(callback) { this.callback = callback }
+      observe() {}
+      disconnect() { this.disconnected = true }
+    },
+    fetch(url, options) {
+      return new Promise((resolve, reject) => requests.push({ url: new URL(url), options, resolve, reject }))
+    }
+  })
+  const controller = new Controller()
+  const notice = { hidden: true, textContent: "", attributes: {}, setAttribute(name, value) { this.attributes[name] = value } }
+  controller.element = events({
+    isConnected: true,
+    contains: (element) => element === list,
+    querySelector: () => (connected ? {} : null)
+  })
+  controller.urlValue = "/org/o/conversations/c/timeline"
+  controller.emptyStampValue = "s0"
+  controller.arrivedOneValue = "%{count} neue Nachricht"
+  controller.arrivedOtherValue = "%{count} neue Nachrichten"
+  controller.hasSignalTarget = true
+  controller.signalTarget = { dataset: { stamp: signal } }
+  controller.hasNoticeTarget = true
+  controller.noticeTarget = notice
+  controller.connect()
+  return {
+    controller, requests, timers, visits, answers, document, window, notice,
+    get list() { return list },
+    set list(value) { list = value },
+    signal(stamp) {
+      controller.signalTarget.dataset.stamp = stamp
+      controller.signalTargetConnected()
+    },
+    async answer(index, response) {
+      requests[index].resolve(response)
+      await setImmediate()
+      await setImmediate()
+    },
+    shown() { return list.children.map((item) => item.dataset.position) }
+  }
+}
+
+test("asks for what came since the newest post on the page when the signal changes", async () => {
+  const f = await fixture()
+
+  f.signal("s2")
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].url.searchParams.get("after"), "1")
+  assert.equal(f.requests[0].url.searchParams.get("live"), "1")
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+  assert.deepEqual(f.shown(), ["1", "2"])
+  assert.equal(f.requests.length, 1, "the page is current: nothing more to ask")
+})
+
+test("a signal the page already shows asks nothing", async () => {
+  const f = await fixture()
+
+  f.signal("s1")
+
+  assert.equal(f.requests.length, 0)
+})
+
+// Finding: an answer that came after the reader moved on was drawn into the next page.
+test("an answer that arrives after the page went is not applied, and the request is aborted", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  const request = f.requests[0]
+
+  f.controller.disconnect()
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+
+  assert.equal(request.options.signal.aborted, true)
+  assert.deepEqual(f.shown(), ["1"])
+})
+
+test("an answer for a list that another page replaced is not applied", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  const before = f.list
+
+  f.list = postList(post(7))
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+
+  assert.deepEqual(before.children.map((item) => item.dataset.position), ["1"])
+  assert.deepEqual(f.shown(), ["7"])
+})
+
+// Finding: a sign-in page after a redirect was rendered as a stream.
+test("a redirect and an answer that is no Turbo stream are not applied", async () => {
+  const f = await fixture()
+  f.answers.set("two", answer(post(2)))
+
+  f.signal("s2")
+  await f.answer(0, respond("two", { redirected: true }))
+  f.signal("s3")
+  await f.answer(1, respond("two", { type: "text/html; charset=utf-8" }))
+
+  assert.deepEqual(f.shown(), ["1"])
+  assert.equal(f.timers.length, 0, "neither is asked again on its own")
+})
+
+test("a 404 leaves the page", async () => {
+  const f = await fixture()
+  f.signal("s2")
+
+  await f.answer(0, respond("", { status: 404 }))
+
+  assert.equal(f.visits.length, 1)
+  assert.equal(f.visits[0].options.action, "replace")
+})
+
+// Finding: a stream that connected before the controller did was never noticed.
+test("asks once on connect when the stream is already connected", async () => {
+  const f = await fixture({ connected: true })
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].url.searchParams.get("after"), "1")
+})
+
+test("asks nothing on connect while the stream is not connected yet", async () => {
+  const f = await fixture()
+
+  assert.equal(f.requests.length, 0)
+})
+
+// Finding: a failed load left `asked` on the signal and was never asked again.
+test("a server error is asked again after a pause that grows", async () => {
+  const f = await fixture()
+  f.signal("s2")
+
+  await f.answer(0, respond("", { status: 503 }))
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.timers.at(-1).delay, 1000)
+
+  f.signal("s2")
+  assert.equal(f.requests.length, 1, "the pause holds while it runs")
+
+  f.timers.at(-1).callback()
+  assert.equal(f.requests.length, 2)
+  await f.answer(1, respond("", { status: 502 }))
+  assert.equal(f.timers.at(-1).delay, 2000)
+
+  f.timers.at(-1).callback()
+  f.answers.set("two", answer(post(2)))
+  await f.answer(2, respond("two"))
+  assert.deepEqual(f.shown(), ["1", "2"])
+})
+
+test("a network error is asked again; a refusal is not", async () => {
+  const f = await fixture()
+  f.signal("s2")
+
+  f.requests[0].reject(new TypeError("Failed to fetch"))
+  await setImmediate()
+  await setImmediate()
+  assert.equal(f.timers.at(-1)?.delay, 1000)
+
+  f.timers.at(-1).callback()
+  await f.answer(1, respond("", { status: 403 }))
+  assert.equal(f.timers.length, 1)
+  assert.equal(f.requests.length, 2)
+})
+
+// Finding: a tab that slept through more than one page of posts got one page.
+test("follows an answer that says more posts stand behind it", async () => {
+  const f = await fixture()
+  f.signal("s4")
+  f.answers.set("first", answer(post(2), post(3)))
+  f.answers.set("rest", answer(post(4)))
+
+  await f.answer(0, respond("first", { newer: true }))
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("after"), "3")
+  await f.answer(1, respond("rest"))
+
+  assert.deepEqual(f.shown(), ["1", "2", "3", "4"])
+  assert.equal(f.requests.length, 2)
+})
+
+// The signal the page holds can be older than the conversation (signals missed
+// while the stream was down): then only the answer knows that more remain.
+test("follows the answer's word that more remain, also when the page has caught up with its signal", async () => {
+  const f = await fixture()
+  f.signal("s3")
+  f.answers.set("first", answer(post(2), post(3)))
+
+  await f.answer(0, respond("first", { newer: true }))
+
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("after"), "3")
+})
+
+test("an answer that added nothing ends the asking, whatever the stamps say", async () => {
+  const f = await fixture()
+  f.signal("s9")
+
+  await f.answer(0, respond("nothing"))
+
+  assert.equal(f.requests.length, 1)
+})
+
+// Finding: the page asked for the echo of its own reply.
+test("the signal of one's own reply asks nothing once the reply's answer drew it", async () => {
+  const f = await fixture()
+
+  f.controller.element.emit("turbo:submit-start")
+  f.signal("s2")
+  assert.equal(f.requests.length, 0, "the signal waits while the reply is on its way")
+  f.controller.element.emit("turbo:submit-end", { detail: { success: true } })
+  assert.equal(f.requests.length, 0, "and while its answer is drawn")
+
+  // Turbo renders the reply's answer; the controller puts the post in.
+  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  f.document.emit("turbo:before-stream-render", event)
+  event.detail.render({ templateContent: { children: [post(2, { own: true })] } })
+
+  assert.deepEqual(f.shown(), ["1", "2"])
+  assert.equal(f.requests.length, 0)
+})
+
+test("a refused reply lets a waiting signal ask at once", async () => {
+  const f = await fixture()
+
+  f.controller.element.emit("turbo:submit-start")
+  f.signal("s2")
+  f.controller.element.emit("turbo:submit-end", { detail: { success: false } })
+
+  assert.equal(f.requests.length, 1)
+})
+
+test("a reply whose answer never draws a post stops holding signals back", async () => {
+  const f = await fixture()
+
+  f.controller.element.emit("turbo:submit-start")
+  f.signal("s2")
+  f.controller.element.emit("turbo:submit-end", { detail: { success: true } })
+  f.timers.at(-1).callback()
+
+  assert.equal(f.requests.length, 1)
+})
+
+// Finding: a late answer moved posts behind newer ones and set the page back.
+test("an answer computed for a page that has moved on is dropped and asked again from there", async () => {
+  const f = await fixture()
+  f.signal("s3")
+  f.list.insertBefore(post(2, { own: true }), null)
+  f.list.insertBefore(post(3), null)
+  f.answers.set("late", answer(post(3)))
+
+  await f.answer(0, respond("late"))
+
+  assert.deepEqual(f.shown(), ["1", "2", "3"])
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("after"), "3")
+})
+
+test("a hidden tab asks nothing and catches up when it is looked at again", async () => {
+  const f = await fixture()
+  f.document.visibilityState = "hidden"
+
+  f.signal("s2")
+  assert.equal(f.requests.length, 0)
+
+  f.document.visibilityState = "visible"
+  f.document.emit("visibilitychange")
+  assert.equal(f.requests.length, 1)
+})
+
+// Finding: the line counted the last answer only, and stayed after the read.
+test("the line counts the messages of others across answers and goes with the read", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+  assert.equal(f.notice.hidden, false)
+  assert.equal(f.notice.textContent, "1 neue Nachricht")
+  assert.equal(f.notice.attributes.href, "#conversation_post_2")
+
+  f.signal("s4")
+  f.answers.set("three", answer(post(3, { own: true }), post(4)))
+  await f.answer(1, respond("three"))
+  assert.equal(f.notice.textContent, "2 neue Nachrichten")
+  assert.equal(f.notice.attributes.href, "#conversation_post_2")
+
+  f.controller.read({ detail: { position: 3 } })
+  assert.equal(f.notice.textContent, "1 neue Nachricht")
+  assert.equal(f.notice.attributes.href, "#conversation_post_4")
+
+  f.controller.read({ detail: { position: 4 } })
+  assert.equal(f.notice.hidden, true)
+})
+
+test("an answer with only one's own post leaves the line as it was", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+
+  f.signal("s3")
+  f.answers.set("own", answer(post(3, { own: true })))
+  await f.answer(1, respond("own"))
+
+  assert.equal(f.notice.textContent, "1 neue Nachricht")
+})
+
+test("disconnect lets go of every listener", async () => {
+  const f = await fixture()
+
+  f.controller.disconnect()
+
+  for (const name of ["visibilitychange", "turbo:before-stream-render"]) assert.equal(f.document.listening(name), false, name)
+  assert.equal(f.window.listening("online"), false)
+  assert.equal(f.controller.element.listening("turbo:submit-start"), false)
+})
