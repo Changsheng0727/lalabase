@@ -312,7 +312,9 @@ guard stood before the first reader did.
   instance. It closes the DOORS and nothing else: the routes of the conversations sit in a
   constraint that asks it, both controllers ask it again first (`ConversationsSwitch`, 404), the
   sidebar and the phone's "Mehr" page name the conversations only while it is on, and a row
-  about a conversation leads to its conversation only then. The models, the policy, the actors,
+  about a conversation leads to its conversation only then. The live signal sends nothing and
+  its channel streams nothing while it is off (`Conversations::LiveSignal`,
+  `Conversations::LiveChannel`). The models, the policy, the actors,
   `Notification.readable` and the export never ask it: who reads is a rule of the data.
   A new door (a route, a job that shows something) asks the switch; a spec switches it through
   the environment (`:conversations_on`, `spec/support/conversations_switch.rb`).
