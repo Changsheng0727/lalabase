@@ -28,6 +28,13 @@ module ConversationsHelper
       t('views.organisations.conversations.shared.untitled')
   end
 
+  # The stamp of what a page shows: of the newest post it drew, or of none
+  # (Conversations::LiveSignal.stamp). The live signal carries the same kind of
+  # stamp for the newest post of the conversation.
+  def conversation_live_stamp(conversation, newest)
+    Conversations::LiveSignal.stamp(conversation_id: conversation.id, position: newest&.position.to_i)
+  end
+
   # Whether Enter sends: on a desk it does (Shift+Enter is a new line), on a
   # phone Enter is a new line and the button sends.
   def conversation_enter_sends?(viewport_mode)

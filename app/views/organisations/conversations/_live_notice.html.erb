@@ -1,0 +1,9 @@
+<%# locals: (count:, first:) %>
+<%# Says that messages arrived while the page was open, to a reader who has
+    scrolled up and to a screen reader (the container is a status region). The
+    link leads to the first of them. Empty for nothing new. %>
+<% if count.positive? %>
+  <%= link_to t('views.organisations.conversations.show.arrived', count: count), "#conversation_post_#{first.id}",
+              class: 'rounded-full border border-ink bg-surface-raised px-3 py-1 text-xs font-semibold text-heading',
+              data: { turbo: false } %>
+<% end %>

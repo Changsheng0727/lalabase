@@ -323,7 +323,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       as(ben).get conversation_path
 
-      expect(page.at_css('[data-controller="conversation-read"]')['data-conversation-read-read-value']).to eq(posts.first.id)
+      expect(page.at_css('[data-controller~="conversation-read"]')['data-conversation-read-read-value']).to eq(posts.first.id)
       expect(page.at_css('[data-conversation-new-divider]')).to be_nil
     end
   end
@@ -648,6 +648,88 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response.body).not_to include('Vertraulich-Okapi')
 
       expect(written).to eq(before)
+    end
+  end
+
+  # The page listens to the stream of the conversation, which carries a stamp
+  # and nothing else (Conversations::LiveSignal, its own spec reads the payload).
+  # The page holds the stamp of what it shows; every answer that adds posts
+  # writes it again, so a signal for something the page already shows is an echo.
+  describe 'the live signal', :conversations_on do
+    def stamp_at(position) = Conversations::LiveSignal.stamp(conversation_id: conversation.id, position: position)
+    def drawn(html = response.body) = Nokogiri::HTML(html).at_css('#conversation_live_drawn')&.[]('data-stamp')
+
+    it 'draws the page with the stream of the conversation and the stamp of the newest post it shows' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).get conversation_path
+
+      live = page.at_css('[data-controller~="conversation-live"]')
+      expect(live['data-conversation-live-url-value']).to eq(timeline_organisation_conversation_path(organisation, conversation))
+      expect(page.css('turbo-cable-stream-source').pluck('signed-stream-name').map { |name| Turbo.signed_stream_verifier.verified(name) })
+        .to include(Conversations::LiveSignal.stream(conversation.id))
+      expect(page.at_css('#conversation_live_signal')['data-stamp']).to eq(stamp_at(2))
+      expect(drawn).to eq(stamp_at(2))
+      expect(page.at_css('#conversation_live_notice')['role']).to eq('status')
+    end
+
+    it 'answers the question of the signal with what came since, the new stamp and a line that says so' do
+      write(ada, 'Zweite Nachricht')
+      write(ben, 'Eigene Antwort')
+      write(ada, 'Dritte Nachricht')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      stream = Nokogiri::HTML(response.body)
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3, 4])
+      expect(drawn).to eq(stamp_at(4))
+      notice = stream.at_css('turbo-stream[target="conversation_live_notice"] a')
+      # Two messages of somebody else arrived; the reader's own reply is no news.
+      expect(notice.text).to eq(I18n.t('views.organisations.conversations.show.arrived', count: 2))
+      expect(notice['href']).to eq("#conversation_post_#{posts[1].id}")
+    end
+
+    it 'answers nothing when nothing came, and says nothing for a click on "load new"' do
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      expect(response.body.strip).to eq('')
+
+      write(ada, 'Zweite Nachricht')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(response.body).not_to include('conversation_live_notice')
+      expect(drawn).to eq(stamp_at(2))
+    end
+
+    it 'writes the stamp of what the page shows with the answer to a reply, and clears the line' do
+      first = posts.first
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Passt so.' }, seen_up_to: first.id, after: first.position }, headers: stream_headers
+
+      expect(drawn).to eq(stamp_at(2))
+      expect(response.body).to include('target="conversation_live_notice"')
+    end
+
+    it 'sends the signal after a reply, with the stamp of the new post' do
+      ActionCable.server.pubsub.clear
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Passt so.' } }, headers: stream_headers
+
+      sent = ActionCable.server.pubsub.broadcasts(Conversations::LiveSignal.stream(conversation.id))
+      expect(sent.size).to eq(1)
+      expect(sent.first).to include(stamp_at(2))
+      expect(sent.first).not_to include('Passt so')
+    end
+
+    it 'answers the question of somebody whose participation ended 404' do
+      write(ada, 'Nach dem Ausscheiden geschrieben')
+      in_org { ConversationParticipant.where(conversation_id: conversation.id, user_id: ben.id).delete_all }
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      expect(response).to have_http_status(:not_found)
+      expect(controller.instance_variable_get(:@page)).to be_nil
     end
   end
 

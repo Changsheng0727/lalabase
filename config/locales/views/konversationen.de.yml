@@ -39,6 +39,9 @@ de:
           timeline_label: Nachrichten
           older: Ältere Nachrichten laden
           newer: Neue Nachrichten laden
+          arrived:
+            one: "%{count} neue Nachricht"
+            other: "%{count} neue Nachrichten"
           new_divider: Neu
           empty: Noch keine Nachrichten.
           system_entry: Die Konversation wurde geändert.

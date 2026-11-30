@@ -3,14 +3,15 @@
 require 'rails_helper'
 
 # With two browsers and real clicks: one person starts a conversation, the
-# other finds it in their inbox, opens it and answers; both write from pages
-# that did not show the other's newest message; and then one of them loses the
-# access while their page is still open.
+# other finds it in their inbox, opens it and answers; both write and each
+# page follows the other; and then one of them loses the access while their
+# page is still open.
 #
 # What the browser adds to the request specs:
 # * the read is booked by the page and only once the newest message stood on
 #   screen (the conversation-read controller), not by opening the page;
-# * Enter sends a reply, and the answer brings along what the other wrote;
+# * Enter sends a reply, and the other's open page shows it without a click
+#   (the live signal carries a stamp; the page asks for the message);
 # * a page that is open when the participation ends can send nothing more.
 RSpec.describe 'A conversation between two people', :conversations_on, type: :system do
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
@@ -37,8 +38,14 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
   def row_of(user) = Notification.find_by!(recipient_id: user.id, notifiable_type: 'Conversation', notifiable_id: conversation.id)
   def read_mark(user) = conversation.read_position_of(user)
 
+  # Read in one step inside the browser: a post that arrives twice (with the
+  # reader's own answer and with the live signal) is replaced in place, and a
+  # read element by element could meet one that just left the page.
   def shown_texts
-    all('#conversation_posts [data-conversation-post-body]').map { |body| body.text.strip }
+    page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll('#conversation_posts [data-conversation-post-body]'))
+           .map((body) => body.innerText.trim())
+    JS
   end
 
   def reply_with(text)
@@ -49,7 +56,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
   # The page has told the server that it showed this post.
   def expect_said_shown(post)
-    expect(page).to have_css("[data-controller='conversation-read'][data-conversation-read-read-value='#{post.id}']", wait: 10)
+    expect(page).to have_css("[data-controller~='conversation-read'][data-conversation-read-read-value='#{post.id}']", wait: 10)
   end
 
   it 'is started, received, opened, answered, written in at once, and closed for somebody who leaves' do
@@ -99,22 +106,25 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(find_by_id('conversation_reply').value).to eq('')
     end
 
-    # Ada's page showed one message. She asks for what came since.
-    expect(shown_texts).to eq(['Guten Morgen Ben'])
-    click_link I18n.t('views.organisations.conversations.show.newer')
+    # Ada's page is still open: Ben's reply arrives there without a click (the
+    # live signal; the page asked for the message itself).
     expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 2)
     expect(shown_texts).to eq(['Guten Morgen Ben', 'Hallo Ada'])
 
-    # Both write at once: Ada first, then Ben from a page that has not shown
-    # her message. His answer brings hers along, in the order of the conversation.
+    # Both write, one after the other, each from a page that follows the
+    # conversation: every page ends with the same messages in the same order.
+    # (A reply from a page that has NOT shown the other's message is the request
+    # spec's: "brings along what somebody else wrote since the page was drawn".)
     reply_with('Ada schreibt')
     expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
     Capybara.using_session(:ben) do
-      expect(shown_texts).to eq(['Guten Morgen Ben', 'Hallo Ada'])
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
       reply_with('Ben schreibt')
       expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 4)
       expect(shown_texts).to eq(['Guten Morgen Ben', 'Hallo Ada', 'Ada schreibt', 'Ben schreibt'])
     end
+    expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 4)
+    expect(shown_texts).to eq(['Guten Morgen Ben', 'Hallo Ada', 'Ada schreibt', 'Ben schreibt'])
     expect(posts.map(&:position)).to eq([1, 2, 3, 4])
 
     # Ben's participation ends while his page is open. The page can send
@@ -153,5 +163,76 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
     expect(page).to have_css('[data-conversation-name]', text: 'Rückfrage')
     expect(page).to have_field(I18n.t('views.organisations.conversations.composer.label'))
+  end
+
+  # The live signal: a message of somebody else appears in an open
+  # conversation without a click, and what the reader was typing stays as it
+  # was, with the caret where it stood. The stream carried a stamp; the page
+  # asked for the message itself.
+  describe 'while a conversation is open' do
+    let(:cleo) { create(:user, first_name: 'Cleo', last_name: 'Dritt') }
+    let!(:started) do
+      create(:membership, user: cleo, organisation: organisation, role: role, active: true)
+      Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                     params: { title: 'Budget Nord', body: 'Guten Morgen', recipient_ids: [ben.id, cleo.id] }).resource
+    end
+
+    def post_by(author, body)
+      result = Actors::PostToConversation.call(conversation: Conversation.find(started.id), params: { body: body },
+                                               current_user: author)
+      result.success? ? result.resource : raise(result.errors.to_s)
+    end
+
+    def draft_state
+      page.evaluate_script(<<~JS)
+        (() => {
+          const field = document.getElementById('conversation_reply')
+          return [field.value, document.activeElement === field, field.selectionStart, field.selectionEnd]
+        })()
+      JS
+    end
+
+    it 'shows a new message without a click and keeps the draft and the caret' do
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      expect(shown_texts).to eq(['Guten Morgen'])
+      expect(page).to have_css('turbo-cable-stream-source[connected]', visible: :all)
+
+      field = find_by_id('conversation_reply')
+      field.send_keys('Ich schreibe gerade')
+      page.execute_script("document.getElementById('conversation_reply').setSelectionRange(4, 4)")
+      expect(draft_state).to eq(['Ich schreibe gerade', true, 4, 4])
+
+      post_by(ada, 'Noch etwas von Ada')
+
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 2)
+      expect(shown_texts).to eq(['Guten Morgen', 'Noch etwas von Ada'])
+      expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 1))
+      expect(draft_state).to eq(['Ich schreibe gerade', true, 4, 4])
+
+      # The reply goes out with what the page shows now, and the line goes.
+      field.send_keys([:end], ' und sende', :enter)
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
+      expect(shown_texts.last).to eq('Ich schreibe gerade und sende')
+      expect(page).to have_no_css('#conversation_live_notice a')
+    end
+
+    # The participation ends while the page listens. The signal still arrives
+    # (it says nothing), the page asks for the message, the answer is the 404 of
+    # a conversation that is not there, and the page leaves. The message is
+    # never drawn.
+    it 'leaves the page of somebody whose participation ended, and never shows them the next message' do
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      expect(page).to have_css('turbo-cable-stream-source[connected]', visible: :all)
+      expect(shown_texts).to eq(['Guten Morgen'])
+
+      ConversationParticipant.where(conversation_id: started.id, user_id: ben.id).delete_all
+      post_by(ada, 'Nur noch fuer Cleo')
+
+      expect(page).to have_no_css('#conversation_reply', wait: 10)
+      expect(page).to have_no_css('#conversation_posts')
+      expect(page).to have_no_text('Nur noch fuer Cleo')
+    end
   end
 end

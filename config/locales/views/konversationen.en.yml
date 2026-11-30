@@ -39,6 +39,9 @@ en:
           timeline_label: Messages
           older: Load older messages
           newer: Load new messages
+          arrived:
+            one: "%{count} new message"
+            other: "%{count} new messages"
           new_divider: New
           empty: No messages yet.
           system_entry: The conversation was changed.

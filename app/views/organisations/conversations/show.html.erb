@@ -8,14 +8,25 @@
     (PATCH read with up_to, the id of that post); the "Neu" line stands before
     the first post of somebody else behind the reader's read mark. A reply names
     the newest post the page drew (seen_up_to). No stream carries a post into
-    this page: what others wrote comes with the reader's own reply or with
-    "Neue Nachrichten laden". Full keys, not the lazy t('.x'). %>
+    this page: the stream of the conversation carries a stamp
+    (Conversations::LiveSignal), and the page then asks for what came since
+    through the read rule, as "Neue Nachrichten laden" and a reply do. The
+    reply field is never redrawn by that, so a draft stays. Full keys, not the
+    lazy t('.x'). %>
 <% name = conversation_name(@conversation) %>
 <% newest = @page.items.last %>
-<div data-controller="conversation-read"
+<div data-controller="conversation-read conversation-live"
      data-conversation-read-url-value="<%= read_organisation_conversation_path(current_organisation, @conversation) %>"
      data-conversation-read-delay-value="<%= conversation_read_after_ms %>"
-     data-conversation-read-read-value="<%= newest.id if newest && @read_position >= newest.position %>">
+     data-conversation-read-read-value="<%= newest.id if newest && @read_position >= newest.position %>"
+     data-conversation-live-url-value="<%= timeline_organisation_conversation_path(current_organisation, @conversation) %>">
+  <%# The live signal: a stamp on the stream of this conversation, never a post.
+      The page starts with the signal it shows; a different one makes it ask
+      for what came since. %>
+  <%= turbo_stream_from Conversations::LiveSignal.stream(@conversation.id) %>
+  <% drawn = conversation_live_stamp(@conversation, newest) %>
+  <%= render 'organisations/conversations/live_signal', stamp: drawn %>
+  <%= render 'organisations/conversations/live_drawn', stamp: drawn %>
   <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.shared.section'), variant: :organisation) %>
   <%= render 'organisations/shared/section_crumb',
              back_label: t('views.organisations.conversations.shared.section'),
@@ -52,6 +63,7 @@
       <p id="conversation_empty" class="mb-4 text-sm text-muted"><%= t('views.organisations.conversations.show.empty') %></p>
     <% end %>
 
+    <div id="conversation_live_notice" class="sticky bottom-2 z-10 mb-2 flex justify-center" role="status" aria-live="polite"></div>
     <%= render 'organisations/conversations/newer', conversation: @conversation, position: newest&.position.to_i %>
     <%= render 'organisations/conversations/composer', conversation: @conversation, seen_up_to: newest&.id,
                                                         after: newest&.position, body: '', error: nil,

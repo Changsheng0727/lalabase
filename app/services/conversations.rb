@@ -11,8 +11,9 @@
 #
 # What asks it are the doors: the routes of the conversations (a constraint
 # in config/routes.rb), their controllers once more (ConversationsSwitch), the
-# rows of the navigation, and the way from a notification to its conversation
-# (Organisations::NotificationsController#open). Switched off, each of them
+# rows of the navigation, the way from a notification to its conversation
+# (Organisations::NotificationsController#open), and the live signal of a
+# conversation (Conversations::LiveSignal). Switched off, each of them
 # answers as if conversations did not exist. The models, the policy, the
 # writers, Notification.readable and the personal data export do not ask it
 # and never will: who reads a conversation is a rule of the data

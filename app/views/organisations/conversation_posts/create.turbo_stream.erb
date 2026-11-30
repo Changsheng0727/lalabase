@@ -9,6 +9,10 @@
 <%= turbo_stream.replace 'conversation_newer' do %>
   <%= render 'organisations/conversations/newer', conversation: @conversation, position: @page.last_position.to_i %>
 <% end %>
+<%= turbo_stream.replace Conversations::LiveSignal::DRAWN_ID do %>
+  <%= render 'organisations/conversations/live_drawn', stamp: conversation_live_stamp(@conversation, @page.items.last) %>
+<% end %>
+<%= turbo_stream.update 'conversation_live_notice', '' %>
 <%= turbo_stream.replace 'conversation_composer' do %>
   <%= render 'organisations/conversations/composer', conversation: @conversation, seen_up_to: @page.items.last&.id,
                                                       after: @page.last_position, body: '', error: nil,

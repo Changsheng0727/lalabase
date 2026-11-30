@@ -19,4 +19,13 @@
   <%= turbo_stream.replace 'conversation_newer' do %>
     <%= render 'organisations/conversations/newer', conversation: @conversation, position: @page.last_position %>
   <% end %>
+  <%= turbo_stream.replace Conversations::LiveSignal::DRAWN_ID do %>
+    <%= render 'organisations/conversations/live_drawn', stamp: conversation_live_stamp(@conversation, @page.items.last) %>
+  <% end %>
+  <%# Asked for by the live signal, not by a click: say that messages arrived. %>
+  <% if @live %>
+    <%= turbo_stream.update 'conversation_live_notice' do %>
+      <%= render 'organisations/conversations/live_notice', count: @arrived.size, first: @arrived.first %>
+    <% end %>
+  <% end %>
 <% end %>

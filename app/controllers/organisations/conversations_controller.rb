@@ -53,6 +53,10 @@ module Organisations
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user,
                                            before: params[:before], after: params[:after])
       @older = params[:before].present?
+      # Asked for by the live signal: the answer also says what arrived, the
+      # messages of others (one's own reply is no news to its author).
+      @live = params[:live].present? && !@older
+      @arrived = @page.items.select { |post| post.message? && post.user_id != current_user.id } if @live
       respond_to do |format|
         format.turbo_stream
         format.html { redirect_to organisation_conversation_path(current_organisation, @conversation) }
