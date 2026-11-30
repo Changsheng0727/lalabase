@@ -1,0 +1,695 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# What:  the pages of the conversations of one organisation: the list, one
+#        conversation with its pages of posts, the form that starts one, the
+#        reply, the read of what a page showed, and the way from the inbox.
+# Why:   these are the first doors to the conversation tables. Pinned for each:
+#        * the switch (LALABASE_CONVERSATIONS) closes every door, also for a
+#          request sent by hand, and opens no right;
+#        * who reads is Conversation.visible_to alone: a participant gets the
+#          conversation, an account admin who does not take part and a member
+#          with every right on the labelled project get the 404 of a
+#          conversation that does not exist;
+#        * a read is booked only for the post a page names, never by opening
+#          a page or the address of a notification;
+#        * a page that was open when the access went writes nothing afterwards.
+# How:   requests of signed-in people, each refusal beside the same request of
+#        somebody who gets through.
+RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
+  include ActiveSupport::Testing::TimeHelpers
+
+  let(:organisation) { create(:organisation, name: 'Nord GmbH') }
+  let(:other_organisation) { create(:organisation, name: 'Süd GmbH') }
+  let(:admin_role) { in_org { create(:admin_role, organisation: organisation) } }
+  let(:member_role) { in_org { create(:role, organisation: organisation) } }
+  let(:project) { in_org { create(:project, organisation: organisation, name: 'Relaunch-Zebra') } }
+  let(:other_project) { in_org { create(:project, organisation: organisation, name: 'Intern-Okapi') } }
+
+  # An account admin who starts the conversation.
+  let(:ada) { person('Ada', 'Autorin', admin_role) }
+  # A member of the project, who takes part.
+  let(:ben) { person('Ben', 'Leser', member_role, projects: [project]) }
+  # A member of another project: Ben does not see her among the members.
+  let(:cleo) { person('Cleo', 'Fremd', member_role, projects: [other_project]) }
+  # An account admin who does not take part.
+  let(:dora) { person('Dora', 'Admin', admin_role) }
+  # Every right on the labelled project, and no part in the conversation.
+  let(:finn) { person('Finn', 'Projekt', member_role, projects: [project]) }
+
+  let(:title) { 'Budget-Giraffe' }
+  let(:first_text) { 'Vertraulich-Okapi: das Angebot steht.' }
+  let!(:conversation) do
+    Prosopite.pause do
+      [ada, ben, cleo, dora, finn]
+      in_org do
+        result = Actors::StartConversation.call(
+          organisation: organisation, current_user: ada,
+          params: { title: title, body: first_text, recipient_ids: [ben.id], project_id: project.id }
+        )
+        result.success? ? result.resource : raise(result.errors.to_s)
+      end
+    end
+  end
+
+  before { Prosopite.pause } # the layout's render path repeats reads that are not this page's
+  after do
+    Prosopite.resume
+    travel_back
+    ActsAsTenant.current_tenant = nil
+  end
+
+  def in_org(org = organisation, &) = ActsAsTenant.with_tenant(org, &)
+
+  def person(first_name, last_name, role, projects: [])
+    user = create(:user, first_name: first_name, last_name: last_name)
+    in_org do
+      create(:membership, user: user, organisation: organisation, role: role, active: true)
+      projects.each do |each_project|
+        create(:project_permission, user: user, project: each_project, tickets_access: 'read_write',
+                                    notes_access: 'read_write', documents_access: 'read_write')
+      end
+    end
+    user
+  end
+
+  def as(user)
+    sign_in user
+    self
+  end
+
+  def write(author, body, seen_up_to: nil)
+    in_org do
+      result = Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: body },
+                                               current_user: author, seen_up_to: seen_up_to)
+      result.success? ? result.resource : raise(result.errors.to_s)
+    end
+  end
+
+  def posts = in_org { ConversationPost.where(conversation_id: conversation.id).in_order.to_a }
+  def read_mark(user) = in_org { Conversation.find(conversation.id).read_position_of(user) }
+  def row_of(user) = in_org { Notification.find_by(recipient_id: user.id, notifiable_type: 'Conversation', notifiable_id: conversation.id) }
+  def page = Nokogiri::HTML(response.body)
+  def stream_headers = { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+  def conversation_path(**query) = organisation_conversation_path(organisation, conversation, **query)
+
+  # Every door of the conversations, as a request sent by hand.
+  def every_door
+    first = posts.first
+    {
+      'the list' => -> { get organisation_conversations_path(organisation) },
+      'a conversation' => -> { get conversation_path },
+      'a page of its posts' => -> { get timeline_organisation_conversation_path(organisation, conversation, after: 0), headers: stream_headers },
+      'the form' => -> { get new_organisation_conversation_path(organisation) },
+      'starting one' => lambda {
+        post organisation_conversations_path(organisation), params: { conversation: { body: 'Hallo', recipient_ids: [ada.id] } }
+      },
+      'a reply' => lambda {
+        post organisation_conversation_posts_path(organisation, conversation), params: { post: { body: 'Antwort' } },
+                                                                               headers: stream_headers
+      },
+      'a read' => lambda {
+        patch read_organisation_conversation_path(organisation, conversation), params: { up_to: first.id }, headers: stream_headers
+      }
+    }
+  end
+
+  def written
+    in_org { [Conversation.count, ConversationPost.count, ConversationParticipant.sum(:last_read_position), Notification.unread.count] }
+  end
+
+  describe 'the switch' do
+    it 'answers 404 at every door while conversations are switched off, and writes nothing' do
+      before = written
+      every_door.each do |door, request|
+        sign_in ben # a request that ended in an error page leaves the test session signed out
+        request.call
+        expect(response).to have_http_status(:not_found), "#{door} answered #{response.status}"
+      end
+      expect(written).to eq(before)
+    end
+
+    it 'opens the same doors for the same person once they are switched on', :conversations_on do
+      every_door.each do |door, request|
+        sign_in ben
+        request.call
+        expect(response.status).to be < 400, "#{door} answered #{response.status}"
+      end
+    end
+
+    it 'names the conversations in the sidebar only while they are switched on' do
+      as(ben).get organisation_notifications_path(organisation, state_filters: %w[read unread])
+      expect(response.body).not_to include('/conversations')
+
+      switch_conversations(on: true)
+      as(ben).get organisation_notifications_path(organisation, state_filters: %w[read unread])
+      expect(page.at_css("a[href='#{organisation_conversations_path(organisation)}']").text).to include(I18n.t('navigation.conversations'))
+    end
+
+    it 'closes the doors again for a value that is not 1' do
+      stub_const('ENV', ENV.to_hash.merge('LALABASE_CONVERSATIONS' => 'true'))
+
+      as(ben).get organisation_conversations_path(organisation)
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe 'the list', :conversations_on do
+    def rows = page.css('[data-conversation-row]').pluck('data-conversation-row')
+
+    it 'shows a participant their conversations, with the count of what they were not shown' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).get organisation_conversations_path(organisation)
+
+      expect(response).to have_http_status(:ok)
+      expect(rows).to eq([conversation.id])
+      row = page.at_css("[data-conversation-row='#{conversation.id}']")
+      expect(row.text).to include(title).and include('Ada Autorin')
+      expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 2))
+      expect(row.at_css('a')['href']).to eq(conversation_path)
+    end
+
+    it 'counts nothing for the author of the messages' do
+      as(ada).get organisation_conversations_path(organisation)
+
+      expect(rows).to eq([conversation.id])
+      expect(page.at_css('[data-conversation-unread]')).to be_nil
+    end
+
+    it 'shows nothing to an account admin who does not take part, nor to a member with rights on the labelled project' do
+      [dora, finn].each do |outsider|
+        as(outsider).get organisation_conversations_path(organisation)
+
+        expect(response).to have_http_status(:ok)
+        expect(rows).to eq([])
+        expect(response.body).not_to include(title)
+        expect(response.body).not_to include(conversation.id)
+        expect(response.body).to include(I18n.t('views.organisations.conversations.index.empty_title'))
+      end
+    end
+
+    it 'names a conversation without a title by the others in it' do
+      in_org { Conversation.find(conversation.id).update!(title: nil) }
+
+      as(ben).get organisation_conversations_path(organisation)
+
+      expect(page.at_css("[data-conversation-row='#{conversation.id}'] .people-row__name").text).to eq('Ada Autorin')
+    end
+
+    it 'orders by the newest post' do
+      second = Prosopite.pause do
+        in_org do
+          Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                         params: { title: 'Zweite', body: 'Hallo', recipient_ids: [ben.id] }).resource
+        end
+      end
+      travel_to(1.minute.from_now) { write(ada, 'Neuer in der ersten') }
+
+      as(ben).get organisation_conversations_path(organisation)
+
+      expect(rows).to eq([conversation.id, second.id])
+    end
+  end
+
+  # The pages read per page, not per row: the people of every conversation of
+  # the list come with it, the authors and the texts of the posts with the page.
+  describe 'the reads of the two pages', :conversations_on do
+    def statements(path)
+      as(ben).get path # caches of a first request
+      capture_sql { as(ben).get path }.size
+    end
+
+    it 'reads the list with the same number of statements for one conversation and for six' do
+      few = statements(organisation_conversations_path(organisation))
+      Prosopite.pause do
+        in_org do
+          5.times do |index|
+            Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                           params: { title: "Thema #{index}", body: 'Hallo', recipient_ids: [ben.id, finn.id] })
+          end
+        end
+      end
+
+      expect(statements(organisation_conversations_path(organisation))).to eq(few)
+      expect(page.css('[data-conversation-row]').size).to eq(6)
+    end
+
+    it 'reads a conversation with the same number of statements for one post and for seven' do
+      few = statements(conversation_path)
+      6.times { |index| write(index.even? ? ben : ada, "Nachricht #{index}") }
+
+      expect(statements(conversation_path)).to eq(few)
+      expect(page.css('[data-conversation-post]').size).to eq(7)
+    end
+  end
+
+  describe 'one conversation', :conversations_on do
+    it 'shows a participant the posts, the people and the label they may read' do
+      as(ben).get conversation_path
+
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css('[data-conversation-name]').text).to eq(title)
+      expect(page.at_css('[data-conversation-people]').text).to include('Ada Autorin')
+      expect(page.at_css('[data-conversation-project]').text).to include('Relaunch-Zebra')
+      expect(page.css('#conversation_posts [data-conversation-post]').size).to eq(1)
+      expect(page.at_css('[data-conversation-post-body]').text).to include('Vertraulich-Okapi')
+    end
+
+    it 'leaves the label out for a participant who may not read the project' do
+      in_org { create(:conversation_participant, conversation: conversation, organisation: organisation, user: cleo) }
+
+      as(cleo).get conversation_path
+
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css('[data-conversation-project]')).to be_nil
+      expect(response.body).not_to include('Relaunch-Zebra')
+    end
+
+    # Both raise the same RecordNotFound from the same lookup through the rule,
+    # so an instance answers both with its one 404 page. (The body is not
+    # compared here: the test environment prints its debug page, with the lines
+    # of this file in it.)
+    it 'answers an account admin and a project member who do not take part like a conversation that does not exist' do
+      as(ben).get organisation_conversation_path(organisation, SecureRandom.uuid)
+      expect(response).to have_http_status(:not_found)
+
+      [dora, finn].each do |outsider|
+        expect { as(outsider).get conversation_path }.not_to(change { written })
+
+        expect(response).to have_http_status(:not_found)
+        expect(controller.instance_variable_get(:@conversation)).to be_nil
+        expect(controller.instance_variable_get(:@page)).to be_nil
+      end
+    end
+
+    it 'answers a conversation of another organisation like one that does not exist' do
+      foreign = in_org(other_organisation) do
+        create(:membership, user: ben, organisation: other_organisation, active: true)
+        create(:conversation, organisation: other_organisation, creator: ben).tap do |created|
+          create(:conversation_participant, conversation: created, organisation: other_organisation, user: ben)
+        end
+      end
+
+      as(ben).get organisation_conversation_path(organisation, foreign)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # Opening the page is no read: the row stays unread and the mark where it was.
+    it 'reads nothing by being opened, however often' do
+      3.times { as(ben).get conversation_path }
+
+      expect(row_of(ben)).to have_attributes(state: 'queued', read_at: nil)
+      expect(read_mark(ben)).to eq(0)
+    end
+
+    it 'draws the "new" line before the first post of somebody else behind the read mark' do
+      second = write(ada, 'Zweite Nachricht')
+      in_org { Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: ben, up_to: posts.first.id) }
+
+      as(ben).get conversation_path
+
+      items = page.css('#conversation_posts > li')
+      expect(items.map { |item| item['data-conversation-new-divider'] ? 'new' : item['data-post-id'] })
+        .to eq([posts.first.id, 'new', second.id])
+    end
+
+    it 'tells the page that everything shown is read already, so it says nothing again' do
+      in_org { Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: ben, up_to: posts.first.id) }
+
+      as(ben).get conversation_path
+
+      expect(page.at_css('[data-controller="conversation-read"]')['data-conversation-read-read-value']).to eq(posts.first.id)
+      expect(page.at_css('[data-conversation-new-divider]')).to be_nil
+    end
+  end
+
+  describe 'the pages of the posts', :conversations_on do
+    before do
+      stub_const('Conversations::Timeline::DEFAULT_LIMIT', 3)
+      Prosopite.pause { 6.times { |index| write(index.even? ? ben : ada, "Nachricht #{index + 2}") } }
+    end
+
+    def shown_positions(html = response.body)
+      Nokogiri::HTML(html).css('[data-conversation-post]').map { |item| item['data-position'].to_i }
+    end
+
+    it 'opens with the newest page and a way to the older posts' do
+      as(ben).get conversation_path
+
+      expect(shown_positions).to eq([5, 6, 7])
+      expect(page.at_css('#conversation_older a')['href']).to eq(timeline_organisation_conversation_path(organisation, conversation, before: 5))
+    end
+
+    it 'gives the page before a position on top, and each post on one page' do
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, before: 5), headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+      expect(response.body).to include('action="prepend" target="conversation_posts"')
+      expect(shown_positions).to eq([2, 3, 4])
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, before: 2), headers: stream_headers
+      expect(shown_positions).to eq([1])
+      expect(Nokogiri::HTML(response.body).at_css('#conversation_older a')).to be_nil
+    end
+
+    it 'gives what came since a position at the foot and names the newest post in the reply form' do
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 5), headers: stream_headers
+
+      expect(response.body).to include('action="append" target="conversation_posts"')
+      expect(shown_positions).to eq([6, 7])
+      expect(Nokogiri::HTML(response.body).at_css('#conversation_shown input[name="seen_up_to"]')['value']).to eq(posts.last.id)
+    end
+
+    it 'answers 404 for a cursor that is no position, for both cursors and for none' do
+      [{ before: 'abc' }, { after: '-1' }, { before: 3, after: 1 }, {}].each do |query|
+        as(ben).get timeline_organisation_conversation_path(organisation, conversation, **query), headers: stream_headers
+        expect(response).to have_http_status(:not_found), "#{query} answered #{response.status}"
+      end
+    end
+
+    it 'answers somebody who does not take part 404' do
+      as(dora).get timeline_organisation_conversation_path(organisation, conversation, after: 0), headers: stream_headers
+
+      expect(response).to have_http_status(:not_found)
+      expect(controller.instance_variable_get(:@page)).to be_nil
+    end
+  end
+
+  describe 'starting a conversation', :conversations_on do
+    def offered = page.css('input[name="conversation[recipient_ids][]"]').pluck('value')
+
+    def start(as_user, **fields)
+      as(as_user).post organisation_conversations_path(organisation), params: { conversation: { body: 'Guten Morgen' }.merge(fields) }
+    end
+
+    it 'offers a member the people they may see and the account admins, not the whole organisation' do
+      as(ben).get new_organisation_conversation_path(organisation)
+
+      expect(response).to have_http_status(:ok)
+      expect(offered).to match_array([ada.id, dora.id, finn.id])
+      expect(response.body).not_to include('Cleo Fremd')
+    end
+
+    it 'offers an account admin every active member but themselves' do
+      as(ada).get new_organisation_conversation_path(organisation)
+
+      expect(offered).to match_array([ben.id, cleo.id, dora.id, finn.id])
+    end
+
+    it 'starts a conversation with the chosen people and leads to it' do
+      expect { start(ben, recipient_ids: [finn.id, ada.id], title: 'Rückfrage') }
+        .to change { in_org { Conversation.count } }.by(1)
+
+      started = in_org { Conversation.order(:created_at).last }
+      expect(response).to redirect_to(organisation_conversation_path(organisation, started))
+      in_org do
+        expect(started).to have_attributes(title: 'Rückfrage', creator_id: ben.id, project_id: nil)
+        expect(started.conversation_participants.pluck(:user_id)).to match_array([ben.id, finn.id, ada.id])
+        expect(started.conversation_posts.sole.plain_text_version).to eq('Guten Morgen')
+        expect(Notification.where(notifiable: started).pluck(:recipient_id)).to match_array([finn.id, ada.id])
+      end
+    end
+
+    it 'refuses without anybody to write to, and keeps what was typed' do
+      before = written
+
+      start(ben, title: 'Rückfrage', recipient_ids: [])
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page.at_css('#conversation-form-error').text).to include(I18n.t('services.actors.conversations.no_recipients'))
+      expect(page.at_css('#conversation_title')['value']).to eq('Rückfrage')
+      expect(page.at_css('#conversation_body').text).to include('Guten Morgen')
+      expect(written).to eq(before)
+    end
+
+    it 'refuses the id of a member the person may not see exactly like the id of nobody' do
+      before = written
+
+      start(ben, recipient_ids: [cleo.id])
+      hidden = [response.status, page.at_css('#conversation-form-error').text]
+      start(ben, recipient_ids: [SecureRandom.uuid])
+      nobody = [response.status, page.at_css('#conversation-form-error').text]
+
+      expect(hidden).to eq(nobody)
+      expect(hidden.first).to eq(422)
+      expect(written).to eq(before)
+    end
+
+    it 'refuses a member of another organisation and a deactivated member' do
+      outsider = create(:user)
+      in_org(other_organisation) { create(:membership, user: outsider, organisation: other_organisation, active: true) }
+      Membership.where(user_id: finn.id, organisation_id: organisation.id).update_all(active: false)
+      before = written
+
+      [outsider, finn].each do |nobody|
+        start(ada, recipient_ids: [nobody.id])
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+      expect(written).to eq(before)
+    end
+
+    it 'refuses an empty message' do
+      before = written
+
+      start(ben, body: '  ', recipient_ids: [ada.id])
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(written).to eq(before)
+    end
+  end
+
+  describe 'a reply', :conversations_on do
+    def reply(as_user, body, **fields)
+      as(as_user).post organisation_conversation_posts_path(organisation, conversation),
+                       params: { post: { body: body } }.merge(fields), headers: stream_headers
+    end
+
+    it 'writes the post, appends it and hands back an empty field that names it as shown' do
+      first = posts.first
+
+      reply(ben, 'Passt so.', seen_up_to: first.id, after: first.position)
+
+      expect(response).to have_http_status(:ok)
+      written_post = posts.last
+      expect(written_post).to have_attributes(user_id: ben.id, position: 2, plain_text_version: 'Passt so.')
+      stream = Nokogiri::HTML(response.body)
+      expect(stream.css('[data-conversation-post]').pluck('data-post-id')).to eq([written_post.id])
+      expect(stream.at_css('#conversation_composer input[name="seen_up_to"]')['value']).to eq(written_post.id)
+      expect(stream.at_css('#conversation_composer textarea').text.strip).to eq('')
+      expect(row_of(ada)).to have_attributes(state: 'queued', group_count: 1)
+    end
+
+    it 'reads for the author what their page had shown, and nothing more' do
+      first = posts.first
+      unseen = write(ada, 'Noch eine')
+
+      reply(ben, 'Antwort auf die erste', seen_up_to: first.id, after: first.position)
+
+      expect(read_mark(ben)).to eq(first.position)
+      expect(row_of(ben)).to have_attributes(state: 'queued', group_count: 1)
+      expect(row_of(ben).payload).to include('post_ids' => [unseen.id])
+    end
+
+    it 'reads nothing for a reply that names no shown post' do
+      reply(ben, 'Ohne Angabe')
+
+      expect(read_mark(ben)).to eq(0)
+      expect(row_of(ben)).to have_attributes(state: 'queued', group_count: 1)
+    end
+
+    # Two people write at once from pages that both showed the first post: the
+    # answer to the second reply carries the other's post as well, in order.
+    it 'brings along what somebody else wrote since the page was drawn' do
+      first = posts.first
+      reply(ada, 'Adas Nachtrag', seen_up_to: first.id, after: first.position)
+
+      reply(ben, 'Bens Antwort', seen_up_to: first.id, after: first.position)
+
+      stream = Nokogiri::HTML(response.body)
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3])
+      expect(stream.css('[data-conversation-post-body]').map { |body| body.text.strip }).to eq(['Adas Nachtrag', 'Bens Antwort'])
+      expect(posts.map(&:position)).to eq([1, 2, 3])
+      # Ben's page had not shown Ada's post when he replied: it stays unread for him.
+      expect(row_of(ben).payload['post_ids']).to eq([posts[1].id])
+    end
+
+    it 'keeps the text and says why when the reply is refused' do
+      before = written
+
+      reply(ben, '   ')
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(Nokogiri::HTML(response.body).at_css('#conversation-composer-error').text)
+        .to include(I18n.t('views.organisations.conversations.composer.not_sent'))
+      expect(written).to eq(before)
+    end
+
+    it 'refuses a reply that names a post of another conversation as shown, and writes nothing' do
+      elsewhere = in_org do
+        Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                       params: { body: 'Anderswo', recipient_ids: [dora.id] }).resource.conversation_posts.sole
+      end
+      before = written
+
+      reply(ben, 'Antwort', seen_up_to: elsewhere.id)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(written).to eq(before)
+    end
+
+    it 'answers somebody who does not take part 404 and writes nothing' do
+      before = written
+
+      [dora, finn].each do |outsider|
+        reply(outsider, 'Ich lese mit')
+        expect(response).to have_http_status(:not_found)
+      end
+      expect(written).to eq(before)
+    end
+  end
+
+  describe 'the read of what a page showed', :conversations_on do
+    def say_shown(as_user, up_to)
+      as(as_user).patch read_organisation_conversation_path(organisation, conversation), params: { up_to: up_to },
+                                                                                         headers: stream_headers
+    end
+
+    it 'reads the row when the newest post was shown, and sends the new count' do
+      say_shown(ben, posts.last.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('nav_notifications_count')
+      expect(row_of(ben).state).to eq('read')
+      expect(read_mark(ben)).to eq(1)
+    end
+
+    it 'reads only up to the post that was shown' do
+      shown = posts.last
+      later = write(ada, 'Später')
+
+      say_shown(ben, shown.id)
+
+      expect(read_mark(ben)).to eq(shown.position)
+      expect(row_of(ben)).to have_attributes(state: 'queued', group_count: 1)
+      expect(row_of(ben).payload).to include('post_ids' => [later.id])
+    end
+
+    it 'reads nothing without a post, with the id of nothing or with a post of another conversation' do
+      elsewhere = in_org do
+        Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                       params: { body: 'Anderswo', recipient_ids: [dora.id] }).resource.conversation_posts.sole
+      end
+
+      [nil, '', SecureRandom.uuid, 'abc', elsewhere.id].each do |up_to|
+        say_shown(ben, up_to)
+        expect(response).to have_http_status(:unprocessable_content), "#{up_to.inspect} answered #{response.status}"
+      end
+      expect(row_of(ben).state).to eq('queued')
+      expect(read_mark(ben)).to eq(0)
+    end
+
+    it 'answers somebody who does not take part 404' do
+      say_shown(dora, posts.last.id)
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  # A page was open, then the participation ended: the page is still on the
+  # screen, and every request it can send answers like a conversation that does
+  # not exist. Nothing is written, nothing more is shown.
+  describe 'a page that was open when the access went', :conversations_on do
+    it 'answers 404 at every door of the conversation and writes nothing, after the participation ended' do
+      as(ben).get conversation_path
+      expect(response).to have_http_status(:ok)
+      shown = posts.last
+      write(ada, 'Nach dem Ausscheiden geschrieben')
+      in_org { ConversationParticipant.where(conversation_id: conversation.id, user_id: ben.id).delete_all }
+      before = written
+
+      {
+        'the page' => -> { get conversation_path },
+        'new posts' => -> { get timeline_organisation_conversation_path(organisation, conversation, after: shown.position), headers: stream_headers },
+        'a reply' => lambda {
+          post organisation_conversation_posts_path(organisation, conversation),
+               params: { post: { body: 'Noch schnell' }, seen_up_to: shown.id, after: shown.position }, headers: stream_headers
+        },
+        'a read' => -> { patch read_organisation_conversation_path(organisation, conversation), params: { up_to: shown.id }, headers: stream_headers }
+      }.each do |door, request|
+        sign_in ben
+        request.call
+        expect(response).to have_http_status(:not_found), "#{door} answered #{response.status}"
+        expect(controller.instance_variable_get(:@conversation)).to be_nil
+        expect(controller.instance_variable_get(:@page)).to be_nil
+      end
+      expect(written).to eq(before)
+
+      as(ben).get organisation_conversations_path(organisation)
+      expect(page.css('[data-conversation-row]')).to be_empty
+    end
+
+    it 'shows and writes nothing after the membership was deactivated' do
+      as(ben).get conversation_path
+      shown = posts.last
+      Membership.where(user_id: ben.id, organisation_id: organisation.id).update_all(active: false)
+      before = written
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Noch schnell' }, seen_up_to: shown.id }, headers: stream_headers
+      expect(response.status).to be >= 300
+      as(ben).get conversation_path
+      expect(response.status).to be >= 300
+      expect(response.body).not_to include('Vertraulich-Okapi')
+
+      expect(written).to eq(before)
+    end
+  end
+
+  describe 'from the inbox' do
+    it 'leads from the row to the conversation and reads nothing on the way', :conversations_on do
+      row = row_of(ben)
+
+      as(ben).get organisation_notifications_path(organisation, state_filters: %w[read unread])
+      link = page.at_css("[data-notification-id='#{row.id}'] a[href*='/open']")
+      expect(link).to be_present
+
+      as(ben).get link['href']
+
+      expect(response).to have_http_status(:see_other)
+      expect(URI(response.location).path).to eq(conversation_path)
+      expect(row.reload).to have_attributes(state: 'queued', read_at: nil)
+      expect(read_mark(ben)).to eq(0)
+
+      get response.location
+      expect(response).to have_http_status(:ok)
+      expect(row.reload.state).to eq('queued')
+    end
+
+    it 'leads to no conversation while conversations are switched off' do
+      row = row_of(ben)
+
+      as(ben).get open_organisation_notification_path(organisation, row)
+
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).not_to include('/conversations')
+      expect(response.location).not_to include(conversation.id)
+      expect(row.reload.state).to eq('queued')
+    end
+
+    it 'refuses the address of a row to somebody who left, and names no conversation', :conversations_on do
+      row = row_of(ben)
+      in_org { ConversationParticipant.where(conversation_id: conversation.id, user_id: ben.id).delete_all }
+
+      as(ben).get open_organisation_notification_path(organisation, row)
+
+      expect(response.location.to_s).not_to include(conversation.id)
+      expect(response.location.to_s).not_to include('/conversations')
+    end
+  end
+end

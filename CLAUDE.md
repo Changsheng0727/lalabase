@@ -246,6 +246,8 @@ guard stood before the first reader did.
 | who is told about a post | `conversation.visible_participants`, the same rule from the other end, as users |
 | something that starts from posts | `ConversationPost.visible_to(user)`, which merges the scope |
 | a write: start one, post to one, read one up to a message | `Actors::StartConversation`, `Actors::PostToConversation`, `Actors::MarkConversationRead`; each locks the conversation row first and asks `ConversationPolicy` itself |
+| the people of a conversation, for a list or a head | `policy_scope(Conversation).with_people`, then `conversation.people` |
+| whom somebody may write to | `Conversations::Recipients.for(user:, organisation:)` |
 
 * **No project term and no admin term.** The project on a conversation is a label: a member with
   every right on it who does not take part reads nothing. An account admin who does not take
@@ -299,9 +301,43 @@ guard stood before the first reader did.
   through the model first.
 * **The switch** is `Conversations.enabled?` (`app/services/conversations.rb`): the environment
   variable `LALABASE_CONVERSATIONS`, read at every call, on for the value `1` only, for the whole
-  instance. Nothing asks it yet. The models, the policy and the export never ask it: who reads
-  is a rule of the data and does not hang on the environment.
-* **The writers exist, nothing calls them yet**: no route, no controller, no page, no mail.
+  instance. It closes the DOORS and nothing else: the routes of the conversations sit in a
+  constraint that asks it, both controllers ask it again first (`ConversationsSwitch`, 404), the
+  sidebar and the phone's "Mehr" page name the conversations only while it is on, and a row
+  about a conversation leads to its conversation only then. The models, the policy, the actors,
+  `Notification.readable` and the export never ask it: who reads is a rule of the data.
+  A new door (a route, a job that shows something) asks the switch; a spec switches it through
+  the environment (`:conversations_on`, `spec/support/conversations_switch.rb`).
+* **The first screen** (since 2026-11-30, behind the switch), inside one organisation:
+  `Organisations::ConversationsController` (list, one conversation, a page of its posts, the form
+  that starts one, the read of what a page showed) and `Organisations::ConversationPostsController`
+  (a reply). Guards: `spec/requests/organisations/conversations_spec.rb` (`:ci_guard`),
+  `spec/system/conversations_spec.rb` (two browsers).
+  * **Every lookup goes through the rule**: `policy_scope(Conversation)` for the list and, with
+    `.find`, for one conversation, so somebody who does not take part gets the 404 of a
+    conversation that does not exist. **A conversation never answers 403.** The posts come through
+    `ConversationPost.visible_to` (`Conversations::Timeline`).
+  * **The people of a conversation** are read by `Conversation.with_people` (a scope of the model,
+    used behind the rule) and `#people`. A reader outside the models may not preload the
+    participants (refusal 2 below); the scope is not an entry in the guard's allow list, and
+    `#people` is everybody with a row, not the people who read now (`#visible_participants`).
+  * **Opening a conversation reads nothing**, and neither does the address of a notification.
+    The page says what it showed: the `conversation-read` controller sends `PATCH read` with
+    `up_to`, the id of the newest post on the page, once that post has stood on screen in a
+    visible tab for `ConversationsHelper::READ_AFTER_MS`. A reply carries `seen_up_to` (the newest
+    post its page drew) and `after` (that post's position); the answer appends what stands behind
+    that position, so two people who write at once each get the other's post in order.
+  * **No stream carries a post** (refusal 4 below): what others wrote comes with one's own reply
+    or with "Neue Nachrichten laden". A live signal is a later change.
+  * **Whom a conversation can be started with** is `Conversations::Recipients`: the active members
+    the person may see (`MembershipPolicy::Scope`) and the active account admins, never the whole
+    organisation. The form offers them, and `Actors::StartConversation` looks every recipient up
+    among them again: the id of a member the person may not see refuses like the id of nobody.
+  * **The project label** is shown only to a participant who may read that project
+    (`policy_scope(Project)`).
+  * A page that was open when the participation ended can send nothing more: every request it
+    makes is looked up through the rule again.
+* **The writers** are called by those two controllers and by nothing else: no mail, no token door.
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and
@@ -344,8 +380,11 @@ guard stood before the first reader did.
     Writing reads nothing by itself: a reply reads only up to the message its
     caller names as shown (`seen_up_to:`). Opening a conversation row through its own address
     (`NotificationsController#open`, `#show`) leaves it unread: that address shows no message.
-  * Every inbox surface names such a row by its event, never by the conversation's title, and links
-    to no conversation (a branch on `notifiable_type == 'Conversation'`). The preferences page leaves
+    `#open` leads to the conversation while the switch is on, and the conversation's page books
+    the read of what it showed.
+  * Every inbox surface names such a row by its event, never by the conversation's title, and
+    links to the row's own address, never to a conversation (a branch on
+    `notifiable_type == 'Conversation'`): the markup of a list holds no id of a conversation. The preferences page leaves
     the type out (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
   * **Who gets the row is the read rule of the conversation** (since 2026-11-30):
     `Notification.readable` has a term of its own for `notifiable_type` `Conversation`

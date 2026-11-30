@@ -1,0 +1,40 @@
+<%# The conversations of this organisation the person takes part in
+    (Organisations::ConversationsController#index): newest post first. A row
+    names the conversation by its title or by the others in it, says when the
+    last post came and how many messages the person has not been shown, and
+    leads to the conversation. The rows come through the read rule
+    (policy_scope(Conversation)); a conversation somebody does not take part in
+    is no row here, whatever role they hold.
+
+    One value per row, so the list is capped (layout.css, "Page widths"). Full
+    keys, not the lazy t('.x'). %>
+<div>
+  <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.index.title'), variant: :organisation) do |box| %>
+    <% if policy(Conversation).create? %>
+      <% box.with_title_action do %>
+        <%= render Neo::Buttons::IconButtonComponent.new(
+              variant: :primary, icon: 'plus-lg', size: :medium, tag: :a,
+              url: new_organisation_conversation_path(current_organisation),
+              title: t('views.organisations.conversations.shared.new_message')
+            ) %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <% if @conversations.empty? %>
+    <%= render 'shared/empty_content', icon_class: 'bi bi-chat',
+                                       title: t('views.organisations.conversations.index.empty_title'),
+                                       description: t('views.organisations.conversations.index.empty_text'),
+                                       cta_text: t('views.organisations.conversations.shared.new_message'),
+                                       cta_url: new_organisation_conversation_path(current_organisation) %>
+  <% else %>
+    <div class="width-capped--wide">
+      <ul class="people-list" aria-label="<%= t('views.organisations.conversations.index.list_label') %>" data-conversation-list>
+        <% @conversations.each do |conversation| %>
+          <%= render 'organisations/conversations/row', conversation: conversation, unread: @unread.fetch(conversation.id, 0) %>
+        <% end %>
+      </ul>
+      <%= render 'shared/pagination_nav_compact', pagy: @pagy if @pagy.count.positive? %>
+    </div>
+  <% end %>
+</div>

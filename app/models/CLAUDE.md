@@ -252,9 +252,11 @@ inferred from the directory layout — this map groups them:
   self-mention has no reference and is left untouched. Specs:
   `spec/models/action_text/rich_text_embed_key_rotation_spec.rb`,
   `spec/services/rich_text_sgid_resign_spec.rb`.
-* **Conversations** (as of 29 November 2026: tables, models, the read rule and the writers in
-  `app/services/actors/`; no route, page or caller yet): `conversation`, `conversation_participant`,
-  `conversation_post`.
+* **Conversations** (as of 30 November 2026: tables, models, the read rule, the writers in
+  `app/services/actors/` and a first screen behind the switch `LALABASE_CONVERSATIONS`):
+  `conversation`, `conversation_participant`, `conversation_post`. For a reader that names the
+  people of a conversation: `Conversation.with_people` behind the rule and `#people`;
+  `#read_position_of(user)` is that person's read mark.
   Messages between members of ONE organisation, for example an agency and its client.
   * ⚠️ **ONE rule decides who reads a conversation: `Conversation.visible_to(user)`.**
     Both a participant row AND active membership in the conversation's organisation

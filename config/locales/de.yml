@@ -1487,6 +1487,7 @@ de:
         delimiter: "."
   navigation:
     meeting_inbox: Eingang für Meetings
+    conversations: Konversationen
     all_meetings: Alle Meetings
     people: Personen
     glossary: Glossar

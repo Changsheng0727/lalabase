@@ -73,6 +73,14 @@
           <% unread_count = current_user.unread_notifications_count(current_organisation) %>
           <%= render 'notifications/nav_link', organisation: current_organisation, unread_count: unread_count, across_organisations: across_organisations %>
 
+          <%# The conversations of this organisation, under the inbox and without a
+              count (the inbox counts their rows). Only while they are switched on. %>
+          <% if Conversations.enabled? %>
+            <%= render 'common/navigation_item', name: t('navigation.conversations'),
+                       path: organisation_conversations_path(organisation_id: current_organisation.id),
+                       icon: 'bi bi-chat', active: %w[conversations conversation_posts].include?(controller_name) %>
+          <% end %>
+
           <% if can_view_times %>
             <%= render 'common/navigation_item', name: t('navigation.times'), path: organisation_time_sessions_path(organisation_id: current_organisation.id), icon: 'bi bi-clock-history', active: times_section_active? %>
           <% end %>

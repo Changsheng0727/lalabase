@@ -16,9 +16,13 @@
   <% show_people = policy(Person).index? %>
   <% show_billings = policy(TimeSessionGroup).index? %>
   <% show_management = can_manage_organisation?(current_organisation) %>
-  <% if show_meetings || show_people || show_billings %>
+  <% show_conversations = Conversations.enabled? %>
+  <% if show_meetings || show_people || show_billings || show_conversations %>
   <h2 class="mobile-section-label"><%= t('mobile.organisation') %></h2>
   <ul class="mobile-menu-list">
+    <% if show_conversations %>
+      <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat', aria: { hidden: true }), content_tag(:span, t('navigation.conversations'))]), organisation_conversations_path(current_organisation) %></li>
+    <% end %>
     <% if show_meetings %>
       <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat-left', aria: { hidden: true }), content_tag(:span, t('navigation.all_meetings'))]), organisation_meetings_path(current_organisation) %></li>
     <% end %>

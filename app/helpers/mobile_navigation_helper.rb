@@ -24,6 +24,8 @@ module MobileNavigationHelper
     'archives' => 'settings.archive',
     'billing' => 'settings.billing',
     'codebase_import_files' => 'mobile.page_titles.imports',
+    'conversation_posts' => 'navigation.conversations',
+    'conversations' => 'navigation.conversations',
     'glossary' => 'navigation.glossary',
     'help' => 'mobile.help',
     'invitations' => 'mobile.page_titles.invitations',

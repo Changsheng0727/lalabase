@@ -6,8 +6,10 @@ module Actors
   #
   # The person must be an active member (ConversationPolicy#create?). At least
   # one recipient besides the creator. Recipients are looked up among the
-  # active members of this organisation, never taken as raw ids: an id that is
-  # no active member refuses the whole conversation. A project is a label, and
+  # people this person may write to (Conversations::Recipients: the active
+  # members they may see, and the account admins), never taken as raw ids: an
+  # id that is none of them refuses the whole conversation, the id of a member
+  # they may not see exactly like the id of nobody. A project is a label, and
   # only a project the person can see may be named (policy_scope(Project)).
   #
   # The conversation row is locked as soon as it exists, before its
@@ -52,8 +54,7 @@ module Actors
       ids = ids.uniq - [current_user.id]
       refuse!(:no_recipients) if ids.empty?
 
-      members = User.where(id: Membership.active.where(organisation_id: @organisation.id, user_id: ids)
-                                         .select(:user_id)).to_a
+      members = Conversations::Recipients.for(user: current_user, organisation: @organisation).where(id: ids).to_a
       refuse!(:invalid_recipient) unless members.size == ids.size
       members
     end

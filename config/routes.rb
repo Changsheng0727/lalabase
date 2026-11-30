@@ -513,6 +513,22 @@ Rails.application.routes.draw do
       end
     end
 
+    # Conversations: messages between members of this organisation. The routes
+    # exist only while conversations are switched on (Conversations.enabled?,
+    # LALABASE_CONVERSATIONS): switched off, every address below answers 404,
+    # and the controllers ask the same question again (ConversationsSwitch).
+    # `timeline` is a further page of the posts, `read` books what a page
+    # showed (it takes up_to; opening a conversation reads nothing).
+    constraints(->(_request) { Conversations.enabled? }) do
+      resources :conversations, only: %i[index show new create] do
+        member do
+          get :timeline
+          patch :read
+        end
+        resources :posts, only: :create, controller: 'conversation_posts'
+      end
+    end
+
     # 301 redirects from the old /notifications path to /inbox.
     # Query strings are preserved manually (bookmarks like ?filter=unread).
     # See doc/inbox_feature_spec.md chapter 5.3.

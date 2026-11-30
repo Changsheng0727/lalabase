@@ -38,7 +38,9 @@
         </div>
 
         <div class="notification-time">
-          <%= t('notifications.item.time_ago', time: time_ago_in_words(notification.created_at)) %>
+          <%# When the latest event happened, not when the row was written: a row
+              that an event folds into or brings back keeps its created_at. %>
+          <%= t('notifications.item.time_ago', time: time_ago_in_words(notification.happened_at)) %>
           <% if notification.group_count > 1 %>
             <span class="group-indicator">
               · <%= t('notifications.item.updates', count: notification.group_count) %>

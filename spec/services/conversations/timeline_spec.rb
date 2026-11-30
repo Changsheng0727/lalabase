@@ -56,14 +56,14 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
     described_class.call(conversation: conversation, user: as, **cursor)
   end
 
-  def positions(page) = page.posts.map(&:position)
+  def positions(page) = page.items.map(&:position)
 
   describe 'the order' do
     it 'is the position, for posts of one instant' do
       posts = write(4)
       expect(posts.map(&:created_at).uniq).to eq([instant])
 
-      expect(page.posts.map(&:id)).to eq(posts.map(&:id))
+      expect(page.items.map(&:id)).to eq(posts.map(&:id))
       expect(positions(page)).to eq([1, 2, 3, 4])
     end
 
@@ -71,7 +71,7 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
       posts = write(4, at: ->(index) { instant - index.minutes })
       expect(posts.map(&:created_at)).to eq(posts.map(&:created_at).sort.reverse)
 
-      expect(page.posts.map(&:id)).to eq(posts.map(&:id))
+      expect(page.items.map(&:id)).to eq(posts.map(&:id))
     end
   end
 
@@ -85,7 +85,7 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
       oldest = page(limit: 3, before: middle.first_position)
 
       expect([oldest, middle, newest].map { |each| positions(each) }).to eq([[1], [2, 3, 4], [5, 6, 7]])
-      expect([oldest, middle, newest].flat_map { |each| each.posts.map(&:id) }).to eq(posts.map(&:id))
+      expect([oldest, middle, newest].flat_map { |each| each.items.map(&:id) }).to eq(posts.map(&:id))
       expect([newest.older?, middle.older?, oldest.older?]).to eq([true, true, false])
       expect([newest.newer?, middle.newer?, oldest.newer?]).to eq([false, true, true])
     end
@@ -98,7 +98,7 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
 
       expect(positions(oldest)).to eq([1, 2, 3])
       expect(oldest.older?).to be false
-      expect(page(limit: 3, before: oldest.first_position).posts).to eq([])
+      expect(page(limit: 3, before: oldest.first_position).items).to eq([])
     end
 
     it 'keeps the older pages where they were when a post arrives while somebody pages' do
@@ -121,16 +121,16 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
       expect(positions(first)).to eq([3, 4])
       expect(first.newer?).to be true
       expect(positions(page(after: first.last_position, limit: 10))).to eq([5, 6, 7])
-      expect(page(after: 7).posts).to eq([])
+      expect(page(after: 7).items).to eq([])
       expect(positions(page(after: 0, limit: 2))).to eq([1, 2])
     end
 
     it 'takes thirty posts by default and at most a hundred' do
       write(32)
 
-      expect(page.posts.size).to eq(described_class::DEFAULT_LIMIT)
+      expect(page.items.size).to eq(described_class::DEFAULT_LIMIT)
       expect(positions(page).first).to eq(3)
-      expect(page(limit: 0).posts.size).to eq(described_class::DEFAULT_LIMIT)
+      expect(page(limit: 0).items.size).to eq(described_class::DEFAULT_LIMIT)
       expect(described_class.new(conversation: conversation, user: reader, limit: 5000).instance_variable_get(:@limit))
         .to eq(described_class::MAX_LIMIT)
     end
@@ -141,15 +141,15 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
       write(3)
 
       expect(positions(page(as: reader))).to eq([1, 2, 3])
-      expect(page(as: outsider).posts).to eq([])
-      expect(page(as: outsider, after: 0).posts).to eq([])
+      expect(page(as: outsider).items).to eq([])
+      expect(page(as: outsider, after: 0).items).to eq([])
     end
 
     it 'gives nothing after the participation ended' do
       write(3)
       ConversationParticipant.where(conversation_id: conversation.id, user_id: reader.id).delete_all
 
-      expect(page(as: reader).posts).to eq([])
+      expect(page(as: reader).items).to eq([])
     end
 
     # Nothing inside a conversation is hidden from somebody who reads it: a post
@@ -162,13 +162,13 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
       membership = Membership.find_by!(user_id: reader.id, organisation_id: organisation.id)
       membership.update!(active: false)
       missed = write(1).first
-      expect(page(as: User.find(reader.id)).posts).to eq([])
+      expect(page(as: User.find(reader.id)).items).to eq([])
       membership.update!(active: true)
       write(2)
 
       again = User.find(reader.id)
       expect(positions(page(as: again))).to eq([1, 2, 3, 4, 5])
-      expect(page(as: again, limit: 2, before: 4).posts.last.id).to eq(missed.id)
+      expect(page(as: again, limit: 2, before: 4).items.last.id).to eq(missed.id)
       expect(Notification.find_by!(notifiable: conversation, recipient_id: reader.id).payload['post_ids'])
         .not_to include(missed.id)
     end
@@ -198,7 +198,7 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
     write(3)
     write(2, as: reader)
 
-    drawn = page.posts.map { |post| [post.user.full_name, post.content.to_plain_text] }
+    drawn = page.items.map { |post| [post.user.full_name, post.content.to_plain_text] }
 
     expect(drawn.size).to eq(5)
     expect(drawn.map(&:last)).to eq(['Stand 1', 'Stand 2', 'Stand 3', 'Stand 1', 'Stand 2'])

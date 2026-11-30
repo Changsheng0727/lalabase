@@ -214,6 +214,15 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   `permission_radio`, `neo_grouped_notification`, `.disabled` files) — the census guard
   reports new ones.
 
+## Conversations (since 2026-11-30)
+
+* `conversation_read_controller` says what a page of a conversation SHOWED: `PATCH read` with
+  `up_to`, the id of the newest `post` target, only after that post stood on screen in a visible
+  tab for `delay` ms (never on a preview from the cache). Opening a page reads nothing, and the
+  server books nothing behind `up_to`. Added posts restart the watch; `read` holds the id said last.
+* The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
+  never while composing). On a phone the template leaves the Enter action out.
+
 ## Rich text (since inline images package 2, 2026-08-23)
 
 Lexxy is the only editor; Trix has been removed from the importmap, JS and CSS

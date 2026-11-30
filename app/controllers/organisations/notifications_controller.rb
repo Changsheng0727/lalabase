@@ -89,7 +89,11 @@ class Organisations::NotificationsController < Organisations::BaseController
     # shown (Actors::MarkConversationRead), and this address shows no message.
     mark_notifications_for_notifiable(@notification, all_channels: true) unless conversation_row?(@notification)
 
-    target_path = notification_redirect_target_with_params(@notification)
+    target_path = if conversation_row?(@notification)
+                    conversation_redirect_target(@notification)
+                  else
+                    notification_redirect_target_with_params(@notification)
+                  end
 
     # Use Turbo-compatible redirect with proper status
     # This ensures the page state is maintained during redirect
@@ -626,6 +630,18 @@ class Organisations::NotificationsController < Organisations::BaseController
 
   def conversation_row?(notification)
     notification.notifiable_type == 'Conversation'
+  end
+
+  # Where a row about a conversation leads: to the conversation, while
+  # conversations are switched on. The row is its recipient's only while they
+  # read the conversation (NotificationPolicy, Notification.readable), and the
+  # page there asks the read rule again. Nothing is read on the way: the
+  # conversation's page says what it showed. Switched off, the row leads where
+  # it led before, and names no conversation.
+  def conversation_redirect_target(notification)
+    return notification_redirect_target_with_params(notification) unless Conversations.enabled?
+
+    append_notification_redirect_params(organisation_conversation_path(current_organisation, notification.notifiable_id))
   end
 
   def set_notification_for_open

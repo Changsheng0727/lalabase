@@ -1,0 +1,4 @@
+<%# locals: (seen_up_to:, after:) %>
+<%# The newest post the page drew, inside the reply form: seen_up_to is the id a
+    reply names as shown, `after` the position its answer continues from. %>
+<span id="conversation_shown"><%= hidden_field_tag(:seen_up_to, seen_up_to, id: nil) %><%= hidden_field_tag(:after, after.to_i, id: nil) %></span>

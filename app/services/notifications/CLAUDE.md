@@ -72,9 +72,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `InboxQuery#relation` itself when a client asks with `arrived_since` (API 1.16); without it, it keeps
   the order and the `since` of API 1.15, by `Notification#happened_at` (`Notification.by_happened_at`),
   and its field `last_event_at` is that time (`Notifications::Serializer` says which column each field
-  reads). Two older renderings still display `created_at`; they are not
-  lists governed by this rule: `NeoNotificationCardComponent` (broadcast partial) and
-  `notifications/_notification` (response to `?partial=list`).
+  reads). `NeoNotificationCardComponent` (the broadcast partial) and `notifications/_notification`
+  (response to `?partial=list`) printed `created_at` until 30 November 2026 and print
+  `happened_at` since: a row that an event folds into or brings back (`RowEvents.reopen!`, the one
+  row of a conversation) keeps its `created_at`, and the card of a new message said "3 days ago".
   Consequences: A row that receives an event (`GroupKeyBuilder` through `RowEvents.fold!`) keeps its
   `created_at` and moves up; a row written late stands on top, in the web inbox as in REST and MCP
   with `arrived_since` (`RowEvents` header), but not one that is read the moment it is written (a

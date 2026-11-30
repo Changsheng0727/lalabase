@@ -1382,6 +1382,7 @@ en:
         delimiter: ","
   navigation:
     meeting_inbox: Inbox for meetings
+    conversations: Conversations
     all_meetings: All Meetings
     people: People
     glossary: Glossary
