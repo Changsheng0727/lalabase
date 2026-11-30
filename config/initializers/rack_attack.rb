@@ -78,6 +78,8 @@ class Rack::Attack
   CONVERSATION_LIVE_PERIOD = 5.minutes
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
   SIGNED_IN_USER_ID = 'rack.attack.signed_in_user_id'
+  # What loading the user returns when no hook threw (a throw may carry nil).
+  NOTHING_THROWN = Object.new.freeze
 
   # Signup allowance per IP. Deliberately generous: a whole invited team can sit
   # behind one office NAT and accept their invitations within the hour (the
@@ -479,13 +481,19 @@ class Rack::Attack
   # counted in no bucket at all, requests/ip (defined last) included: the
   # cookie of an ended session could be replayed without a limit, each request
   # a lookup of the user. Caught here, the request is what it is, one without
-  # a session: it counts by address, and the application's own authentication
-  # answers it. Memoised in the Rack env, because several buckets ask.
+  # a session: it counts by address. What the hook threw is kept, and
+  # Lalabase::SessionEndAfterCount throws it again once the buckets have
+  # counted, so the answer still gives the hook's reason ("your session
+  # expired"). Memoised in the Rack env, because several buckets ask.
   def self.signed_in_user_id(req)
     return req.env[SIGNED_IN_USER_ID] if req.env.key?(SIGNED_IN_USER_ID)
 
     id = nil
-    catch(:warden) { id = req.env['warden']&.user&.id }
+    thrown = catch(:warden) do
+      id = req.env['warden']&.user&.id
+      NOTHING_THROWN
+    end
+    req.env[Lalabase::SessionEndAfterCount::THROWN] = thrown || {} unless thrown.equal?(NOTHING_THROWN)
     req.env[SIGNED_IN_USER_ID] = id
   end
 

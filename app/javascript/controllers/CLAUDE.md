@@ -221,8 +221,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   tab for `delay` ms (never on a preview from the cache). Opening a page reads nothing, and the
   server books nothing behind `up_to`. Added posts restart the watch; `read` holds the id said last.
   The read of a post that arrived by itself (`arrivedByItself`, marked by `conversation-live`) goes
-  to `read?live=1`: the page's request, which keeps no session alive and counts per person. Node
-  test: `spec/javascript/controllers/conversation_read_controller.test.js`.
+  to `read?live=1`: the page's request, which keeps no session alive and counts per person. It
+  asks as a script and follows no redirect, like the live load, and only a 2xx Turbo stream is a
+  booked read (a followed sign-in redirect was taken for one). Node test:
+  `spec/javascript/controllers/conversation_read_controller.test.js`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
 * `conversation_live_controller` keeps an open conversation up to date. The stream carries a
@@ -230,14 +232,17 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   `Conversations::LiveChannel`); the page's newest post carries the stamp of what it shows
   (`data-conversation-live-stamp` on every post). Another stamp, a (re)connected stream (also one
   that connected before the controller), a tab looked at again or the browser back online make it
-  fetch `timeline?after=<newest position on the page>&live=1`, one request at a time, aborted
+  fetch `timeline?after=<newest position on the page>&live=1` (the last three whatever the stamps
+  say: a signal can be lost; a tab looked at again not after an answer that refused, and back
+  online ends a retry pause), one request at a time, aborted
   when the page goes. It asks as a script (`X-Requested-With`) and follows no redirect
   (`redirect: "manual"`): a session that ended answers 401, which is no answer and is not asked
   again until the next signal (a followed sign-in redirect of an organisation host failed like
   the network and was retried without end). A redirect makes the page leave, like a 404: a
   deactivated member is answered with the way to the organisation picker. It applies the answer
   itself, only a Turbo stream and only to the page
-  that asked; an answer to a page that has moved on is dropped and asked again. It never touches
+  that asked; an answer to a page that has moved on (newer posts, a swapped list) is dropped and
+  asked again. It never touches
   the reply field, and holds signals back while a reply is on its way (its echo is drawn by the
   reply's answer). Every append to `conversation_posts`, also a reply's and "load new", goes in by
   position (`lib/conversation_live.js`, `turbo:before-stream-render`). Failures (408, 429, 5xx,
@@ -246,7 +251,9 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   shrinks on `conversation-read:read`; `connect()` empties it, because a snapshot from Turbo's
   cache may show a count no controller holds. A click on it scrolls (`showArrived`): no hash and no
   history entry, and the message lands below the phone shell's fixed head, which the controller
-  measures. The posts a live answer drew are marked (`markArrived`, `data-conversation-arrived`).
+  measures. The posts a live answer drew are marked (`markArrived`, `data-conversation-arrived`),
+  but not the reply this page sent: its answer names it (`X-Conversation-Sent`), and after a long
+  gap a live answer draws it.
   A 404 means the person reads the conversation no more: the
   page leaves. Node tests: `spec/javascript/controllers/conversation_live_controller.test.js`,
   `spec/javascript/lib/conversation_live.test.js`. ⚠️ A post can arrive twice (with one's own

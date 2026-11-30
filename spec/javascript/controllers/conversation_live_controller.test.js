@@ -11,7 +11,10 @@
 //   from Turbo's cache with a count the controller no longer held. A third
 //   found a redirect taken for "no answer" (a deactivated member kept the
 //   page), a line that jumped under the phone's fixed head and into the
-//   history, and the read of an arrived post booked as the person's own.
+//   history, and the read of an arrived post booked as the person's own. A
+//   fourth found a lost signal that a tab looked at again did not find, a
+//   pause that outlasted the network's return, an answer for a swapped list
+//   never asked again, and the page's own reply marked as arrived by itself.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -41,7 +44,7 @@ function events(attributes = {}) {
 }
 
 function post(position, { own = false } = {}) {
-  const dataset = { conversationPost: "message", position: String(position), conversationLiveStamp: `s${position}` }
+  const dataset = { conversationPost: "message", position: String(position), conversationLiveStamp: `s${position}`, postId: `p${position}` }
   if (own) dataset.conversationPostOwn = "true"
   const attributes = {}
   return {
@@ -195,7 +198,10 @@ test("an answer that arrives after the page went is not applied, and the request
   assert.deepEqual(f.shown(), ["1"])
 })
 
-test("an answer for a list that another page replaced is not applied", async () => {
+// Finding (fourth review): the answer was dropped, and nothing asked again:
+// `asked` already named the signal, so the posts stayed missing until somebody
+// wrote again.
+test("an answer for a list that was swapped is not applied, and the page asks again from the list it holds now", async () => {
   const f = await fixture()
   f.signal("s2")
   const before = f.list
@@ -206,6 +212,8 @@ test("an answer for a list that another page replaced is not applied", async () 
 
   assert.deepEqual(before.children.map((item) => item.dataset.position), ["1"])
   assert.deepEqual(f.shown(), ["7"])
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("after"), "7")
 })
 
 // Finding: a sign-in page after a redirect was rendered as a stream.
@@ -318,6 +326,31 @@ test("a server error is asked again after a pause that grows", async () => {
   assert.deepEqual(f.shown(), ["1", "2"])
 })
 
+// Finding (fourth review): back online, the page waited for a pause the
+// failures had grown to 30 s before it asked.
+test("back online, a pause the network grew ends and the page asks at once", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  for (let index = 0; index < 3; index++) {
+    f.requests[index].reject(new TypeError("Failed to fetch"))
+    await setImmediate()
+    await setImmediate()
+    if (index < 2) f.timers.at(-1).callback()
+  }
+  const pause = f.timers.at(-1)
+  assert.equal(pause.delay, 4000)
+  assert.equal(f.requests.length, 3)
+
+  f.window.emit("online")
+
+  assert.equal(pause.cancelled, true)
+  assert.equal(f.requests.length, 4)
+  f.requests[3].reject(new TypeError("Failed to fetch"))
+  await setImmediate()
+  await setImmediate()
+  assert.equal(f.timers.at(-1).delay, 1000, "the next pause starts short again")
+})
+
 test("a network error is asked again; a refusal is not", async () => {
   const f = await fixture()
   f.signal("s2")
@@ -426,6 +459,32 @@ test("an answer computed for a page that has moved on is dropped and asked again
   assert.equal(f.requests[1].url.searchParams.get("after"), "3")
 })
 
+// Finding (fourth review): a signal the server failed to send (reported, and
+// nothing more) left the stamps equal, and a tab looked at again asked
+// nothing: the post stayed missing until somebody wrote again.
+test("a tab that is looked at again asks once, whatever the stamps say", async () => {
+  const f = await fixture()
+
+  f.document.visibilityState = "hidden"
+  f.document.emit("visibilitychange")
+  assert.equal(f.requests.length, 0, "a hidden tab asks nothing")
+
+  f.document.visibilityState = "visible"
+  f.document.emit("visibilitychange")
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].url.searchParams.get("after"), "1")
+  f.answers.set("lost", answer(post(2)))
+  await f.answer(0, respond("lost"))
+  assert.deepEqual(f.shown(), ["1", "2"])
+
+  // The signal still names the older state, so the page makes sure nothing
+  // more stands behind; an answer that adds nothing ends the asking.
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("after"), "2")
+  await f.answer(1, respond("nothing"))
+  assert.equal(f.requests.length, 2)
+})
+
 test("a hidden tab asks nothing and catches up when it is looked at again", async () => {
   const f = await fixture()
   f.document.visibilityState = "hidden"
@@ -525,6 +584,28 @@ test("a post a live answer drew is marked as arrived by itself, and a post an an
 
   assert.deepEqual(f.shown(), ["1", "2", "3", "4"])
   assert.equal(rules.arrivedByItself(f.list.children[3]), false, "the reader asked for this one")
+})
+
+// Finding (fourth review): a reply's answer stops after a page of posts. After
+// a long gap the live answer that drew the rest drew the reply too, and marked
+// it: the read of the reader's own reply went out as the page's.
+test("the reply this page sent is not marked as arrived when a live answer draws it", async () => {
+  const f = await fixture()
+  f.controller.element.emit("turbo:submit-start")
+  const fetchResponse = { header: (name) => (name === "X-Conversation-Sent" ? "p4" : null) }
+  f.controller.element.emit("turbo:submit-end", { detail: { success: true, fetchResponse } })
+  // The reply's answer draws a page of posts, without the reply.
+  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  f.document.emit("turbo:before-stream-render", event)
+  event.detail.render({ templateContent: { children: [post(2)] } })
+
+  f.signal("s4")
+  f.answers.set("rest", answer(post(3), post(4, { own: true })))
+  await f.answer(0, respond("rest"))
+
+  assert.deepEqual(f.shown(), ["1", "2", "3", "4"])
+  assert.deepEqual(f.list.children.map((item) => rules.arrivedByItself(item)), [false, false, true, false])
+  assert.equal(f.notice.textContent, "1 neue Nachricht")
 })
 
 // A post can come twice: with the signal, and with an answer of the reader's

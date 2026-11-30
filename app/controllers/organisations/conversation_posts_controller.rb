@@ -18,6 +18,14 @@ module Organisations
     include ConversationsSwitch
     include ViewportSwitchable
 
+    # On the answer to a reply: the id of the post it wrote. The answer is one
+    # page of posts (Conversations::Timeline), and after a long gap it stops
+    # before the reply: a live answer draws the rest, the reply among them.
+    # The page keeps this id, so it does not take its own reply for a post
+    # that arrived by itself (conversation_live_controller), and the read of
+    # the reply stays the person's. Until 2026-11-30 it went out as the page's.
+    SENT_HEADER = 'X-Conversation-Sent'
+
     before_action :set_viewport_mode
     before_action :set_conversation
 
@@ -30,6 +38,7 @@ module Organisations
       after = shown_position(result.resource)
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user, after: after)
       @seen_up_to = shown_after_reply(after)
+      response.set_header(SENT_HEADER, result.resource.id)
       respond_to do |format|
         format.turbo_stream
         format.html { redirect_to organisation_conversation_path(current_organisation, @conversation), status: :see_other }

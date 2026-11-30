@@ -401,11 +401,17 @@ guard stood before the first reader did.
       mark. The word decides the session clock and the bucket, nothing else: the read is booked
       and checked like every read. What the reader opened or asked for (the page, a reply's
       answer, "load new") is read as theirs; a post an answer of theirs draws again loses the mark.
+      So does the reply the page itself sent, whichever answer draws it: the reply's answer names
+      it (`X-Conversation-Sent`), because after a long gap that answer is one page of posts and
+      stops before the reply, and a live answer draws the rest.
     * **The page asks as a script and follows no redirect** (`X-Requested-With`,
-      `redirect: "manual"`). A session that ended answers 401; that is no answer, and nothing is
-      asked again until the next signal. Followed, the sign-in walk of an organisation host
-      (`/session/start`, then the main host) ended as a cross-origin failure that the page took
-      for the network and asked again without end.
+      `redirect: "manual"`), for the live load and for the read alike. A session that ended
+      answers 401; that is no answer, and nothing is asked again until the next signal. Followed,
+      the sign-in walk of an organisation host (`/session/start`, then the main host) ended as a
+      cross-origin failure that the page took for the network and asked again without end. A
+      read counts as booked only for a 2xx Turbo stream: until 2026-11-30 the read followed the
+      redirect, and on the main host took the sign-in page for a booked read (the line of new
+      messages went, nothing was booked, and the sign-in markup was rendered into the page).
     * ⚠️ **A redirect makes the page leave**, like a 404: it is not drawn, and the visit takes it
       as a page does. A member who is deactivated is answered that way, to the organisation
       picker, in front of every controller of an organisation
@@ -414,10 +420,14 @@ guard stood before the first reader did.
       its reply field and its stream until the tab was closed.
     * Posts go into the list by position from every answer (a reply's, a live one, "load new"):
       Turbo's append moved a late post behind newer ones.
-    * A signal can be missed, so the page also asks when the stream (re)connects (also before the
-      controller connected) and when the browser is back online; a hidden tab asks nothing and
-      catches up when it is looked at again. A failed request is asked again with a growing pause;
-      an answer with `X-Conversation-Newer` is followed until the page has every post.
+    * A signal can be missed (a socket that was down) or lost on its way (a broadcast that failed
+      is reported, and nothing more is sent), so the page also asks, whatever the stamps say, when
+      the stream (re)connects (also before the controller connected), when the browser is back
+      online, and when the tab is looked at again; not after an answer that refused (the 401 of an
+      ended session), so switching tabs does not ask for it again and again. A hidden tab asks
+      nothing. A failed request is asked again with a growing pause, which ends at once when the
+      browser is back online; an answer with `X-Conversation-Newer` is followed until the page has
+      every post, and an answer for a list that was swapped meanwhile is dropped and asked again.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
       conversations that sends a Turbo broadcast (refusal 6 below). It names none of the three
       models and reads no row: it sends what it is handed, an id and a position. A second thing to
@@ -436,8 +446,12 @@ guard stood before the first reader did.
       session by throwing `:warden` (Devise's timeout, a deactivated account, the session
       version); thrown out of a discriminator it unwound past Rack::Attack, and the request was
       counted in NO bucket, `requests/ip` included. Caught, it is a request without a session
-      and counts by address. A double for `env['warden']` does not throw: the guard sends real
-      requests through the stack with Rack::Attack switched on.
+      and counts by address. What the hook threw is kept, and `Lalabase::SessionEndAfterCount`,
+      right behind Rack::Attack, throws it again once the buckets counted: the failure app gives
+      the hook's reason. Dropped (until 2026-11-30), the application found the session already
+      signed out and answered "unauthenticated" where a timeout had said "your session expired".
+      A double for `env['warden']` does not throw: the guard sends real requests through the
+      stack with Rack::Attack switched on.
   * **Whom a conversation can be started with** is `Conversations::Recipients`: the active members
     the person may see (`MembershipPolicy::Scope`) and the active account admins, never the whole
     organisation. The form offers them, and `Actors::StartConversation` looks every recipient up
@@ -459,8 +473,11 @@ guard stood before the first reader did.
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
   * ⚠️ **Nothing after the commit turns a written message into "not sent".** The rows that are new
     to their reader are announced after the commit by `Notifications::AnnounceRows`, and the open
-    pages by `Conversations::LiveSignal`. Both report a failure and never raise, and neither
-    keeps the other from being sent. Until 2026-11-30 the row broadcasts ran bare in the actor:
+    pages by `Conversations::LiveSignal`. Both report a failed transport and never raise it, and
+    neither keeps the other from being sent. A bug is no transport: `LiveSignal` raises a signal
+    it cannot draw, and `AnnounceRows` raises anything but a lost database or queue connection
+    outside production (`config.x.actors.reraise_unexpected`, as an actor does) and reports it in
+    production. Until 2026-11-30 it swallowed every error, and no spec could see a broken banner. Until 2026-11-30 the row broadcasts ran bare in the actor:
     one that raised (the queue database away for a moment) came back as an unexpected error
     after the commit, the reply was answered "not sent" with its text kept, the author sent it
     again, and the live signal behind it never ran. A started conversation failed the same way.

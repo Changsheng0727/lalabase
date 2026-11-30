@@ -76,8 +76,9 @@ module Conversations
     # that fails (the cable adapter, Redis in production) is reported and never
     # raised. Raised, it reached the actor as an unexpected error after the
     # commit, the reply came back "not sent" although it was written, and the
-    # author sent it again. The open pages still catch up: on a reconnect, a tab
-    # looked at again, the next signal.
+    # author sent it again. The open pages still catch up: on a reconnect, when
+    # the tab is looked at again (conversation_live_controller asks then,
+    # whatever the stamps say), or with the next signal.
     def deliver(html)
       Turbo::StreamsChannel.broadcast_replace_to(self.class.stream(@conversation_id), target: SIGNAL_ID, html: html)
     rescue StandardError => e

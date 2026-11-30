@@ -157,7 +157,8 @@ RSpec.describe 'The throttle buckets of a live load of a conversation', :ci_guar
     end
     let(:live_path) { timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1) }
     let(:shown) { ActsAsTenant.with_tenant(organisation) { conversation.conversation_posts.in_order.last } }
-    # What the page sends (conversation_live_controller).
+    # What the page sends by itself (conversation_live_controller for the load,
+    # conversation_read_controller for the read): a script, Turbo streams.
     let(:live_headers) { { 'Accept' => 'text/vnd.turbo-stream.html', 'X-Requested-With' => 'XMLHttpRequest' } }
 
     around do |example|
@@ -224,6 +225,39 @@ RSpec.describe 'The throttle buckets of a live load of a conversation', :ci_guar
       # The second request of this address in the period: the page was the first.
       expect(counted.fetch('requests/ip')).to include(discriminator: '127.0.0.1', count: 2)
       expect(counted).not_to have_key('conversation_live/user')
+    end
+
+    # The bucket catches the throw that ends the session, and the hook has
+    # signed the session out by then: the application found no user and
+    # answered the generic "unauthenticated", so until 2026-11-30 a session
+    # that timed out no longer said so. Lalabase::SessionEndAfterCount throws
+    # it again once the request is counted.
+    it 'answers a session that timed out with the timeout, after the buckets counted it' do
+      travel ben.timeout_in + 1.minute
+      get live_path, headers: live_headers
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.body).to include(I18n.t('devise.failure.timeout'))
+      expect(response.body).not_to include(I18n.t('devise.failure.unauthenticated'))
+      expect(counted.fetch('requests/ip')).to include(discriminator: '127.0.0.1', count: 1)
+    end
+
+    it 'answers an upload of a session that timed out with the timeout as well' do
+      travel ben.timeout_in + 1.minute
+      script = { 'Content-Type' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest' }
+      post '/rails/active_storage/direct_uploads', params: '{}', headers: script
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.body).to include(I18n.t('devise.failure.timeout'))
+      expect(counted.fetch('direct_uploads/user')).to include(discriminator: '127.0.0.1', count: 1)
+    end
+
+    it 'answers a session that was signed out elsewhere as the hook says, unauthenticated' do
+      ben.increment!(:session_version)
+      get live_path, headers: live_headers
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.body).to include(I18n.t('devise.failure.unauthenticated'))
     end
 
     # The two older buckets of a person load the user the same way.

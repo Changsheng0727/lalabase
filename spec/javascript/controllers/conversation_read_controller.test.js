@@ -9,6 +9,8 @@
 //   sat at stayed signed in for as long as others wrote, and it counted in the
 //   request budget of the address. The page now says when the post it names
 //   arrived by itself (live=1), and the server treats that read as the page's.
+//   A later review found the read following the sign-in redirect of an ended
+//   session and taking the sign-in page for a booked read.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -30,7 +32,21 @@ function post(position) {
   return { dataset: { postId: `post-${position}`, position: String(position), conversationPost: "message" } }
 }
 
-function fixture({ posts = [post(1)], read = "", ok = true } = {}) {
+const STREAM = "text/vnd.turbo-stream.html"
+
+// What fetch hands back: by default the server's answer to a booked read.
+function respond({ status = 200, type = STREAM, responseType = "basic" } = {}) {
+  return {
+    ok: status >= 200 && status < 300, status, type: responseType,
+    headers: { get: (name) => (name === "Content-Type" ? type : null) },
+    text: async () => "<turbo-stream></turbo-stream>"
+  }
+}
+
+// What fetch hands back for a redirect it was told not to follow.
+const REDIRECT = { status: 0, type: null, responseType: "opaqueredirect" }
+
+function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
   const requests = [], timers = [], said = [], rendered = []
   const document = {
     visibilityState: "visible",
@@ -55,7 +71,8 @@ function fixture({ posts = [post(1)], read = "", ok = true } = {}) {
     },
     async fetch(url, options) {
       requests.push({ url: new URL(String(url), window.location.origin), options })
-      return { ok, text: async () => "<turbo-stream></turbo-stream>" }
+      if (answer instanceof Error) throw answer
+      return answer
     }
   })
   const controller = new Controller()
@@ -137,7 +154,50 @@ test("says nothing for a post it said already, and nothing while the post is not
 })
 
 test("a read the server refused is not remembered, so it is said again", async () => {
-  const f = fixture({ ok: false })
+  const f = fixture({ answer: respond({ status: 422 }) })
+
+  await f.shown()
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.controller.readValue, "")
+  assert.deepEqual(f.said, [])
+})
+
+// Finding: the read followed the sign-in redirect of a session that had ended.
+// The sign-in page came back 200 and was taken for a booked read: the line
+// "n new messages" went, the page got the sign-in markup, nothing was booked.
+// On an organisation host each attempt began a new login hand-off.
+test("asks as a script and follows no redirect, like the live load", async () => {
+  const f = fixture()
+
+  await f.shown()
+
+  const [{ options }] = f.requests
+  assert.equal(options.redirect, "manual")
+  assert.equal(options.headers["X-Requested-With"], "XMLHttpRequest")
+  assert.equal(options.headers.Accept, STREAM)
+})
+
+for (const [name, answer] of [
+  ["a redirect it did not follow", respond(REDIRECT)],
+  ["a session that ended (401)", respond({ status: 401 })],
+  ["a page that is no Turbo stream", respond({ type: "text/html; charset=utf-8" })]
+]) {
+  test(`${name} is no booked read: nothing is remembered, announced or drawn`, async () => {
+    const arrived = rules.markArrived([post(2)])[0]
+    const f = fixture({ posts: [post(1), arrived], read: "post-1", answer })
+
+    await f.shown()
+
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.controller.readValue, "post-1")
+    assert.deepEqual(f.said, [], "the line of new messages stays")
+    assert.deepEqual(f.rendered, [])
+  })
+}
+
+test("a read that failed on the network is no booked read, and throws nothing", async () => {
+  const f = fixture({ answer: new TypeError("Failed to fetch") })
 
   await f.shown()
 

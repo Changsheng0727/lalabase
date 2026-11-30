@@ -35,8 +35,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   placeholder, in the recipient's language; until 13 November 2026, the text ended up inside the hidden
   placeholder and was never visible.
 * `announce_rows.rb` — `broadcast_creation` for rows a write just made, after its commit, under
-  the rows' tenant. Reports a row that cannot be announced and never raises: raised after the
-  commit, a failure turned a written reply to a conversation into "not sent" (until 2026-11-30).
+  the rows' tenant. Reports a row that cannot be announced (database or queue away) and never
+  raises it: raised after the commit, a failure turned a written reply to a conversation into
+  "not sent" (until 2026-11-30). Any other error is a bug: raised outside production
+  (`config.x.actors.reraise_unexpected`), reported in production.
   An actor calls it inside `enqueue_after_commit`; it lives here because an actor does not rescue
   `StandardError` itself.
 * `streams.rb` — the Turbo Stream names (`user:<id>:org:<org_id>:badge|notifications`).

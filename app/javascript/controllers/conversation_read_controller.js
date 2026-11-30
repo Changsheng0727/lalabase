@@ -24,6 +24,22 @@ import { arrivedByItself } from "conversation_live"
 // a conversation left open in a visible tab stayed signed in for as long as
 // others wrote. The read of what the reader opened or asked for (the page, a
 // reply's answer, "load new") is theirs, as before.
+const STREAM = "text/vnd.turbo-stream.html"
+
+// Whether the server booked the read: its own answer, 2xx and a Turbo stream.
+// The page asks as a script (X-Requested-With) and follows no redirect, as the
+// live load does: a session that ended is answered 401, and a redirect (the
+// way to the sign-in page, on an organisation host through the login hand-off)
+// stays an answer that is not ok. Until 2026-11-30 the read followed it: on
+// the main host the sign-in page came back 200, was taken for a booked read
+// (the line "n new messages" went, nothing was booked) and was rendered into
+// the page; on an organisation host every attempt began a new hand-off and
+// ended in a cross-origin failure nothing caught. Not booked, the read is not
+// remembered, and is said again the next time the post stands on screen.
+function booked(response) {
+  return response.ok && (response.headers.get("Content-Type") || "").startsWith(STREAM)
+}
+
 export default class extends Controller {
   static targets = ["post"]
   static values = { url: String, delay: { type: Number, default: 5000 }, read: String }
@@ -88,13 +104,19 @@ export default class extends Controller {
 
     const id = post.dataset.postId
     const token = document.querySelector('meta[name="csrf-token"]')?.content
-    const response = await fetch(this.address(post), {
-      method: "PATCH",
-      credentials: "same-origin",
-      headers: { "X-CSRF-Token": token || "", Accept: "text/vnd.turbo-stream.html" },
-      body: new URLSearchParams({ up_to: id })
-    })
-    if (!response.ok) return
+    let response
+    try {
+      response = await fetch(this.address(post), {
+        method: "PATCH",
+        credentials: "same-origin",
+        redirect: "manual",
+        headers: { "X-CSRF-Token": token || "", Accept: STREAM, "X-Requested-With": "XMLHttpRequest" },
+        body: new URLSearchParams({ up_to: id })
+      })
+    } catch {
+      return
+    }
+    if (!booked(response)) return
 
     this.readValue = id
     // The read is booked up to this post: what the page announced as new up to

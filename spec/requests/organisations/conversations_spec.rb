@@ -519,6 +519,23 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row_of(ben).payload['post_ids']).to eq([posts[1].id])
     end
 
+    # After a long gap the answer is one page of posts and stops before the
+    # reply; a live answer draws the rest. The page then took its own reply
+    # for a post that arrived by itself, and booked its read as the page's.
+    it 'names the post it wrote, also when the answer stops before it' do
+      stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
+      first = posts.first
+      Prosopite.pause { 3.times { |index| write(ada, "Nachricht #{index + 2}") } }
+
+      reply(ben, 'Endlich', seen_up_to: first.id, after: first.position)
+
+      written_post = posts.last
+      expect(written_post).to have_attributes(user_id: ben.id, position: 5)
+      expect(response.headers['X-Conversation-Sent']).to eq(written_post.id)
+      stream = Nokogiri::HTML(response.body)
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3])
+    end
+
     it 'keeps the text and says why when the reply is refused' do
       before = written
 
@@ -528,6 +545,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(Nokogiri::HTML(response.body).at_css('#conversation-composer-error').text)
         .to include(I18n.t('views.organisations.conversations.composer.not_sent'))
       expect(written).to eq(before)
+      expect(response.headers['X-Conversation-Sent']).to be_nil
     end
 
     # A page drawn for a phone has a reply field where Enter is a new line. The

@@ -34,13 +34,17 @@ import { announce, arrivals, markArrived, mergePosts, newestPost, noticeText, re
 //   "load new"): Turbo's append would put a late one behind newer posts.
 // * While a reply is on its way, signals wait for its answer: the signal of
 //   one's own post is its echo, and the answer draws it.
-// * A signal can be missed (a socket that was down, a tab that slept), so the
-//   page also asks when the stream (re)connects, also when that happened
-//   before this controller connected, and when the browser is back online.
-//   A hidden tab asks nothing; it catches up when it is looked at again.
+// * A signal can be missed (a socket that was down, a tab that slept), or lost
+//   on its way (the server reports a broadcast that failed and sends nothing
+//   more, Conversations::LiveSignal). So the page also asks, whatever the
+//   stamps say, when the stream (re)connects, also when that happened before
+//   this controller connected, when the browser is back online, and when the
+//   tab is looked at again. A hidden tab asks nothing. After an answer that
+//   refused (a session that ended), only a signal or a reconnect asks again.
 // * A failed request is asked again with a growing pause (timeout, throttle,
 //   server error, network); an answer that says more posts stand behind it
-//   (X-Conversation-Newer) is followed until it has them.
+//   (X-Conversation-Newer) is followed until it has them. Back online, a pause
+//   that the network grew ends, and the page asks at once.
 // * The line "n new messages" counts the messages of others that live answers
 //   brought, across answers, and leads to the first of them. It shrinks once
 //   the read is booked up to them (conversation-read:read). The count lives in
@@ -50,6 +54,9 @@ import { announce, arrivals, markArrived, mergePosts, newestPost, noticeText, re
 // * What a live answer drew arrived by itself, and is marked so (markArrived).
 //   The read of such a post is the page's, not the person's
 //   (conversation_read_controller says live=1): it keeps no session alive.
+//   Not the reply this page sent (its answer names it, X-Conversation-Sent):
+//   a reply's answer stops after a page of posts, a live answer draws the
+//   rest, and the reply among them is the person's own doing.
 //
 // A 404 means this person does not read the conversation any more: the page
 // leaves, and shows what the server shows for a conversation that is not there.
@@ -57,6 +64,8 @@ const POSTS = "conversation_posts"
 const STREAM = "text/vnd.turbo-stream.html"
 const CONNECTED = "turbo-cable-stream-source[connected]"
 const NEWER = "X-Conversation-Newer"
+// On the answer to a reply: the id of the post it wrote.
+const SENT = "X-Conversation-Sent"
 const FIRST_RETRY_MS = 1000
 const LAST_RETRY_MS = 30_000
 // How long a sent reply holds signals back while its answer is on the way
@@ -84,11 +93,14 @@ export default class extends Controller {
     this.stale = false
     this.asked = null
     this.replying = false
+    this.refused = false
+    // The posts this page sent whose answer did not draw them yet.
+    this.sent = new Set()
     this.announced = []
     // The markup may come from a snapshot that still shows a count nobody holds.
     this.showNotice()
-    this.onVisibility = () => this.check()
-    this.onOnline = () => this.reconcile()
+    this.onVisibility = () => this.lookedAt()
+    this.onOnline = () => this.backOnline()
     this.onStreamRender = (event) => this.takeAppend(event)
     this.onSubmitStart = () => this.replyStarted()
     this.onSubmitEnd = (event) => this.replyEnded(event)
@@ -147,6 +159,25 @@ export default class extends Controller {
     this.check()
   }
 
+  // The tab was shown or hidden. Looked at again, it asks once: a signal that
+  // was lost on its way left the stamps equal, and only asking finds the post.
+  // Not after an answer that refused (a session that ended): a person
+  // switching tabs would ask again and again for the same 401.
+  lookedAt() {
+    if (document.visibilityState === "visible" && !this.refused) this.reconcile()
+    else this.check()
+  }
+
+  // The browser is back online. The pause before the next question grew with
+  // every failure on the network (up to 30 s) and would still hold: it ends,
+  // and the page asks at once.
+  backOnline() {
+    clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.retryDelay = FIRST_RETRY_MS
+    this.reconcile()
+  }
+
   ready() {
     return this.listening && this.element.isConnected && !this.replying &&
       document.visibilityState !== "hidden" && !document.documentElement.hasAttribute("data-turbo-preview")
@@ -179,9 +210,13 @@ export default class extends Controller {
       if (response.status === 404) return this.leave()
       if (!response.ok) {
         failed = retryable(response.status)
+        this.refused = !failed
         return
       }
-      if (!(response.headers.get("Content-Type") || "").startsWith(STREAM)) return
+      if (!(response.headers.get("Content-Type") || "").startsWith(STREAM)) {
+        this.refused = true
+        return
+      }
 
       const html = await response.text()
       if (!this.current(request)) return
@@ -193,6 +228,7 @@ export default class extends Controller {
       }
 
       const added = this.apply(html)
+      this.refused = false
       this.retryDelay = FIRST_RETRY_MS
       if (added > 0 && (response.headers.get(NEWER) === "1" || this.signalStamp() !== this.drawnStamp())) this.stale = true
     } catch (error) {
@@ -207,8 +243,16 @@ export default class extends Controller {
     }
   }
 
+  // Whether the answer to `request` is still this page's to apply. An answer
+  // for a list that was swapped meanwhile (a morph, a redraw) is dropped, and
+  // the page asks again from the list it holds now: `asked` already names the
+  // signal, so nothing else would ask, and the posts would stay missing until
+  // somebody wrote again.
   current(request) {
-    return this.request === request && this.listening && this.element.isConnected && this.list() === request.list
+    if (this.request !== request || !this.listening || !this.element.isConnected) return false
+    if (this.list() === request.list) return true
+    if (this.list()) this.stale = true
+    return false
   }
 
   // Asks again after a pause that grows with every failure in a row.
@@ -252,7 +296,8 @@ export default class extends Controller {
       else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
     }
     // Nobody asked for these: the read of one is the page's (conversation-read).
-    markArrived(added)
+    // The reply this page sent is no such post, whichever answer draws it.
+    markArrived(added.filter((post) => !this.sent.delete(post.dataset.postId)))
     this.announced = announce(this.announced, arrivals(added))
     this.showNotice()
     return added.length
@@ -266,7 +311,9 @@ export default class extends Controller {
 
     event.detail.render = (element) => {
       const list = this.list()
-      if (list) mergePosts(list, Array.from(element.templateContent.children))
+      const drawn = list ? mergePosts(list, Array.from(element.templateContent.children)) : []
+      // A reply this page sent that its own answer drew: nothing left to keep.
+      for (const post of drawn) this.sent.delete(post.dataset.postId)
       this.drew()
     }
   }
@@ -285,6 +332,10 @@ export default class extends Controller {
   replyEnded(event) {
     if (!event.detail?.success) return this.replyDone()
 
+    // Drawn by a live answer after all (the reply's answer stopped short of
+    // it), it is still not a post that arrived by itself.
+    const sent = event.detail.fetchResponse?.header?.(SENT)
+    if (sent) this.sent.add(sent)
     this.replying = "answer"
     clearTimeout(this.replyTimer)
     this.replyTimer = setTimeout(() => this.replyDone(), ANSWER_WAIT_MS)
