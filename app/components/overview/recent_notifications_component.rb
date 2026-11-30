@@ -47,7 +47,7 @@ class Overview::RecentNotificationsComponent < ViewComponent::Base
   # no project). :actor/:project are preloaded above, so this adds no per-row query.
   def context_label(notification)
     actor_name = notification.actor && helpers.viewer_display_name(notification.actor)
-    [actor_name, notification.project&.name].compact_blank.join(' · ')
+    [actor_name, notification.label_project&.name].compact_blank.join(' · ')
   end
 
   # Link target for a notification's source, with a safe fall back to the inbox when the source is gone.

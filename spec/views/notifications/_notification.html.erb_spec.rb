@@ -34,6 +34,35 @@ RSpec.describe 'notifications/_notification', type: :view do
     expect_no_trace_of_conversation(rendered, conversation)
   end
 
+  # The project a row names is its own (Notification#label_project), never one
+  # reached through its subject: nothing asked whether this reader may see that one.
+  describe 'the project of the target' do
+    let(:own) { create(:project, organisation: organisation, name: 'Eigenes-Zebra') }
+    let(:elsewhere) { create(:project, organisation: organisation, name: 'Anderswo-Okapi') }
+
+    def ticket_row(project:, subject_project:)
+      ticket = create(:ticket, project: subject_project, organisation: organisation, creator: author)
+      create(:notification, recipient: recipient, organisation: organisation, actor: author, notifiable: ticket,
+                            project: project, event_type: 'ticket_assigned', channel: 'in_app', state: 'queued')
+    end
+
+    it "names the row's own project" do
+      render partial: 'notifications/notification', locals: { notification: ticket_row(project: own, subject_project: own) }
+
+      expect(rendered).to include(I18n.t('notifications.item.in_project', project: 'Eigenes-Zebra'))
+    end
+
+    it 'names no project through the subject of a row that has none' do
+      row = ticket_row(project: nil, subject_project: elsewhere)
+      expect(row.notifiable.project.name).to eq('Anderswo-Okapi')
+
+      render partial: 'notifications/notification', locals: { notification: row }
+
+      expect(rendered).to include("id=\"notification_#{row.id}\"")
+      expect(rendered).not_to include('Anderswo-Okapi')
+    end
+  end
+
   %i[de en].each do |locale|
     it "distinguishes conversation rows by their sender in the #{locale} accessible name" do
       other_author = create(:user, organisation: organisation, first_name: 'Tom', last_name: 'Muster')

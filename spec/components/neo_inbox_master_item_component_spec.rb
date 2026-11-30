@@ -196,4 +196,21 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
     expect(page).to have_css('.inbox-row__meta-text', text: "Nina Beispiel #{label}", exact_text: true)
     expect_no_trace_of_conversation(html, conversation)
   end
+
+  # The project of a conversation is a label; the row names none
+  # (Notification#label_project), also where the row itself carried one.
+  it 'names no project on a row about a conversation labelled with one' do
+    author = create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel')
+    row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+    labelled = create(:project, organisation: organisation, name: 'Relaunch-Zebra')
+    conversation.update!(project: labelled)
+    row.update_columns(project_id: labelled.id)
+    expect(row.reload.project.name).to eq('Relaunch-Zebra')
+
+    html = render_inline(described_class.new(notification: row)).to_html
+
+    label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
+    expect(page).to have_css('.inbox-row__meta-text', text: "Nina Beispiel #{label}", exact_text: true)
+    expect(html).not_to include('Relaunch-Zebra')
+  end
 end

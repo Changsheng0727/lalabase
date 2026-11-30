@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-11-29)
+# Map: app/services/notifications (as of 2026-11-30)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -213,7 +213,11 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`project.updated`, etc.) apply to every area; an event without a rule applies to no one.
   Previously, a project notification applied to the entire project, and every member (automatically
   subscribed on joining) could read the titles and numbers of moved tickets through the token inbox.
-  Everything else is checked against the whole project. ⚠️ A row WITHOUT a project counts as a system notification and
+  Everything else is checked against the whole project. **A row about a conversation** (since 30 November 2026)
+  passes none of these terms: it is read by whoever reads the conversation (`Conversation.visible_to`, a
+  participant row and an active membership) and by nobody else, also not through a token limited to some
+  projects; guard `conversation_row_access_spec.rb` asks every reader, person by person.
+  ⚠️ Every other row WITHOUT a project counts as a system notification and
   always passes: this is why `ProjectDeletionJob` deletes notifications for a deleted project
   (since 8 October 2026; previously, it only cleared `project_id`, making hidden content reappear), and
   the `notifications:purge_project_leftovers` backfill cleans up old leftovers. Exception: an
@@ -249,6 +253,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   no outbox event, no fanout): one in-app row per recipient and conversation, inside the post's
   transaction and under the conversation lock; hands back the created and reopened rows, which the
   actor broadcasts after the commit (`broadcast_creation` only).
+* **The project a row is labelled with** is `Notification#label_project`: the row's own project, the
+  one `.readable` measured, never `notifiable.project`, and nil for a conversation (its project is a
+  label a participant may have no right on). The card, the list item, the inbox row, the overview
+  line, the mail head and `Notifications::Serializer` ask it.
 
 Important:
 1. Event types/mappings live in `app/models/concerns/notifications/constants.rb` — always

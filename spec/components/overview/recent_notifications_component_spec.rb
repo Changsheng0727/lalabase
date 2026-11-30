@@ -35,6 +35,7 @@ RSpec.describe Overview::RecentNotificationsComponent, type: :component do
   # The "who · where" sub-line is the actionability fix: a bare "Kommentar hinzugefügt" becomes
   # "<actor> · <project>". Each part drops out when absent (system events have no actor; some events
   # carry no project), so the dot never dangles.
+  # The project is the one the row may be labelled with (Notification#label_project).
   describe '#context_label' do
     it 'joins actor and project with a dot separator' do
       # Render first: since S3 the actor name resolves through
@@ -43,18 +44,18 @@ RSpec.describe Overview::RecentNotificationsComponent, type: :component do
       rendered_component = component
       render_inline(rendered_component)
       notification = instance_double(Notification, actor: instance_double(User, display_name: 'Maria M.'),
-                                                   project: instance_double(Project, name: 'Projekt Alpha'))
+                                                   label_project: instance_double(Project, name: 'Projekt Alpha'))
       expect(rendered_component.send(:context_label, notification)).to eq('Maria M. · Projekt Alpha')
     end
 
     it 'drops the actor for a system event (no actor), keeping just the project' do
       notification = instance_double(Notification, actor: nil,
-                                                   project: instance_double(Project, name: 'Projekt Alpha'))
+                                                   label_project: instance_double(Project, name: 'Projekt Alpha'))
       expect(component.send(:context_label, notification)).to eq('Projekt Alpha')
     end
 
     it 'is blank when neither actor nor project is present (no dangling separator)' do
-      notification = instance_double(Notification, actor: nil, project: nil)
+      notification = instance_double(Notification, actor: nil, label_project: nil)
       expect(component.send(:context_label, notification)).to eq('')
     end
   end

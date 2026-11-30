@@ -322,9 +322,25 @@ guard stood before the first reader did.
   * Every inbox surface names such a row by its event, never by the conversation's title, and links
     to no conversation (a branch on `notifiable_type == 'Conversation'`). The preferences page leaves
     the type out (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
-  * ⚠️ **Before anything calls the actors:** `Notification.readable` still lets a row without a
-    project pass, so the row of somebody who left would stay readable, and the token inbox (REST and
-    MCP, `Notifications::Serializer`) does not know the type and would name the conversation's title.
+  * **Who gets the row is the read rule of the conversation** (since 2026-11-30):
+    `Notification.readable` has a term of its own for `notifiable_type` `Conversation`
+    (`Conversation.visible_to`, in the organisation that is named) and lets such a row pass no other
+    term, whatever it names. So somebody who left, a deactivated member, an account admin who does
+    not take part and a member with every right on the labelled project get no row: not in a list,
+    not in a count, not behind a kept id or link, and a deleted conversation takes its rows out of
+    sight. Derived, never stored: taking part again brings the row back. A token limited to some
+    projects reads no row about a conversation (a conversation belongs to no project). Every
+    reader of notifications goes through `.readable`, so a new one is covered; it belongs in the
+    table of `spec/services/notifications/conversation_row_access_spec.rb` all the same.
+    ⚠️ Nothing redraws a badge when a participation ends: the count is right at the next read.
+  * **The token inbox names the event and nothing of the conversation**
+    (`Notifications::Serializer`): `notifiable` is type and id with a nil title, no `project`, no
+    `ticket`; the payload holds ids. Guard: `spec/requests/api/conversation_notifications_spec.rb`
+    reads the whole body of REST and MCP for the title, a word of the message and the label.
+  * **A project label comes from the row, never from its subject**: `Notification#label_project`
+    (the row's own project, nil for a conversation). The broadcast card, the classic list item and
+    the mail head reached `notifiable.project` until 2026-11-30, which for a conversation is the
+    label a participant may have no right on. A new surface that names a project asks that method.
 
 ### A meeting write locks through `Meeting#lock_in_project!`
 

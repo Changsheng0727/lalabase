@@ -171,6 +171,28 @@ RSpec.describe 'Notifications by area rights', :ci_guard do
     expect(accessible_ids).to match_array(rows.values_at(:document, :project, :system).map(&:id))
   end
 
+  # A row about a conversation is measured by no area and no project: the
+  # member who may read notes alone gets it while taking part, and loses it
+  # with the participation, whatever the rights on the labelled project are.
+  it 'gives a row about a conversation by the participation, not by an area' do
+    conversation_row = ActsAsTenant.with_tenant(organisation) do
+      create(:membership, user: author, organisation: organisation, role: role, active: true)
+      conversation = create(:conversation, organisation: organisation, creator: author, project: project)
+      create(:conversation_participant, conversation: conversation, organisation: organisation, user: user)
+      create(:notification, recipient: user, organisation: organisation, project: nil, notifiable: conversation,
+                            event_type: 'conversation_posted', channel: 'in_app', state: 'queued')
+    end
+    expect(accessible_ids).to match_array(readable + [conversation_row.id])
+
+    ActsAsTenant.with_tenant(organisation) do
+      permission.update!(tickets_access: 'read_write', notes_access: 'read_write', documents_access: 'read_write')
+      ConversationParticipant.where(conversation_id: conversation_row.notifiable_id, user_id: user.id).delete_all
+    end
+    Current.reset
+
+    expect(accessible_ids).to match_array(rows.values.map(&:id))
+  end
+
   it 'brings the rows back with the right' do
     ActsAsTenant.with_tenant(organisation) { permission.update!(tickets_access: 'read_only') }
     expect(accessible_ids).to include(rows[:ticket].id)

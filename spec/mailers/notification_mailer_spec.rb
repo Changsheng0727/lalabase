@@ -27,6 +27,30 @@ RSpec.describe NotificationMailer, type: :mailer do
     )
   end
 
+  # The head of a mail names the row's own project (Notification#label_project),
+  # never one reached through the subject of a row that has none.
+  describe 'the project in the head' do
+    it "names the row's own project" do
+      project.update!(name: 'Eigenes-Zebra')
+
+      html = described_class.index_completed(notification('index_completed')).html_part.body.to_s
+
+      expect(html).to include('Lalabase: Eigenes-Zebra')
+    end
+
+    it 'names no project through the subject of a row without one' do
+      project.update!(name: 'Anderswo-Okapi')
+      row = notification('index_completed')
+      row.update_columns(project_id: nil)
+      expect(row.reload.notifiable.project.name).to eq('Anderswo-Okapi')
+
+      html = described_class.index_completed(row).html_part.body.to_s
+
+      expect(html).to include('acme/backend')
+      expect(html).not_to include('Anderswo-Okapi')
+    end
+  end
+
   describe '#index_completed' do
     %i[de en].each do |locale|
       it "renders subject + body in #{locale} with no missing translations" do

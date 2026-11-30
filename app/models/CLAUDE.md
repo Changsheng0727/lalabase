@@ -270,6 +270,9 @@ inferred from the directory layout — this map groups them:
     other policies start with breaks the most important rule here. Guard:
     `spec/architecture/conversation_visibility_guard_spec.rb` (checks the rule and policy for both
     words and rejects every reader bypassing the rule; see the section in the root `CLAUDE.md`).
+    The inbox rows about a conversation follow the same rule: `Notification.readable` asks
+    `Conversation.visible_to` for them (since 30 November 2026), and `Notification#label_project`
+    names no project for such a row.
   * **Participation**: a row identifies an account (`user_id` is never empty) and ends by being
     deleted. There is no “ended” field that a reader could forget: a missing row cannot
     cause a leak. When the row is written, the participant is an active member of the

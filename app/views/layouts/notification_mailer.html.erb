@@ -123,7 +123,7 @@
   <div class="email-container">
     <div class="header">
       <h1>
-        Lalabase<% if @notification&.project.present? %>: <%= @notification.project.name %><% elsif @notification&.notifiable.respond_to?(:project) && @notification.notifiable.project.present? %>: <%= @notification.notifiable.project.name %><% end %>
+        Lalabase<% if @notification&.label_project.present? %>: <%= @notification.label_project.name %><% end %>
       </h1>
     </div>
 
