@@ -75,7 +75,7 @@ class Organisations::SmartFoldersController < Organisations::BaseController
 
   def new
     @smart_folder = SmartFolder.new(organisation: @current_organisation)
-    @smart_folder.project_id = params[:project_id] if params[:project_id].present? && selectable_projects.exists?(params[:project_id])
+    @smart_folder.project = requested_form_project
     @smart_folder.target_object_type = params[:context_type] if params[:context_type].present? && SmartFolder::SUPPORTED_OBJECT_TYPES.keys.include?(params[:context_type])
 
     rule_group = @smart_folder.smart_folder_rule_groups.build(position: 1)
@@ -519,6 +519,15 @@ class Organisations::SmartFoldersController < Organisations::BaseController
   # applies its own ceiling (SmartFolderService::MAX_PER_PAGE).
   def results_page_size
     Pagination::Page.size(params[:items]) || Pagination::Page.size(params[:per_page]) || items_per_page
+  end
+
+  # The project the form of a new view opens for: one the reader may select,
+  # named by one id. The value goes into the lookup as an id, never as the
+  # condition itself: `exists?(value)` reads a list as a condition of its own
+  # and its first entry as SQL text. Anything but one id is no project.
+  def requested_form_project
+    id = params[:project_id]
+    selectable_projects.find_by(id: id) if id.is_a?(String) && id.present?
   end
 
   def set_smart_folder

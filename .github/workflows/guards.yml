@@ -603,6 +603,7 @@ jobs:
           spec/requests/organisations/smart_folders_columns_spec.rb
           spec/requests/organisations/smart_folders_field_operators_spec.rb
           spec/requests/organisations/smart_folders_tenant_boundary_spec.rb
+          spec/requests/organisations/smart_folders_new_project_param_spec.rb
           spec/services/tickets/subtask_counts_cache_spec.rb
           spec/requests/organisations/smart_folders_visibility_spec.rb
           spec/requests/organisations/smart_folders_item_preview_spec.rb
