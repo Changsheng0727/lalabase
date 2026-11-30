@@ -260,7 +260,7 @@ guard stood before the first reader did.
   the invitation of a post and the conversation of a participant or a post are held to the row's
   organisation by the model, also where no tenant is set (the tenant stamps a new row as its own,
   whatever the row names).
-* **The guard refuses five things:**
+* **The guard refuses six things:**
   1. Everywhere under `app/` outside `app/models` and `app/policies` (controllers, channels,
      services, queries, mailers, components, views, presenters, jobs, helpers, and a directory
      that is added later):
@@ -274,12 +274,17 @@ guard stood before the first reader did.
      `visible_participants`, `ConversationPost.visible_to`) and anywhere in
      `app/policies/conversation_policy.rb`, comments left out.
   4. A Turbo broadcast in any file under `app/` that names one of the three models: a stream
-     carries content to whoever listens. The one owner of a live signal comes with a later change.
+     carries content to whoever listens. The one owner of the live signal names none (refusal 6).
      ⚠️ It goes by the name of the method, so the application's own
      `Notifications::BroadcastService#broadcast_update` counts in such a file as well.
   5. One of the three models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
      `app/controllers/admin` and `app/views/admin`: a conversation is not searched, not read by
      the assistant and not shown in the admin area.
+  6. A Turbo broadcast in any file of the conversations (a file or directory under `app/` that
+     carries the word), whether or not it names a model, except the one owner of the live signal
+     (`Conversations::LiveSignal`); and a stream subscription there that is not
+     `turbo_stream_from Conversations::LiveSignal.stream(...)`. The owner is pinned by name, not
+     an allow list: it has to exist, name no model and broadcast in exactly one place.
 * The guard knows the models by their constants, not by the word: the module `Conversations`
   (the switch) and `ConversationPolicy` are not models.
 * The allow list `OWNERS` (a file and its reason) only shrinks; an entry without a finding or
@@ -327,8 +332,24 @@ guard stood before the first reader did.
     visible tab for `ConversationsHelper::READ_AFTER_MS`. A reply carries `seen_up_to` (the newest
     post its page drew) and `after` (that post's position); the answer appends what stands behind
     that position, so two people who write at once each get the other's post in order.
-  * **No stream carries a post** (refusal 4 below): what others wrote comes with one's own reply
-    or with "Neue Nachrichten laden". A live signal is a later change.
+  * **No stream carries a post.** An open conversation follows new posts through the live
+    signal (since 2026-11-30): after a post commits, `Conversations::LiveSignal` replaces one hidden
+    element on the stream of the conversation with an opaque stamp (a keyed digest of conversation
+    and position: no text, no title, no name, no id, no count). The page holds the stamp of what it
+    shows (`conversation_live_drawn`, written by the page and by every answer that adds posts); a
+    signal with another stamp makes the `conversation-live` controller ask for what came since
+    through `timeline?after=`, where the read rule is asked again. The reply field is no part of
+    that answer, so a draft and the caret stay.
+    * **The signal travels, the content never.** A person whose participation ended while their
+      page was open still hears the signal (a stream asks no rule); their request answers 404 and
+      the page leaves. They learn that something was posted, and nothing else.
+    * A signal can be missed, so the page also asks when the stream connects, when the tab is
+      looked at again and when the browser is back online.
+    * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
+      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the three
+      models and reads no row: it sends what it is handed, an id and a position. A second thing to
+      signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
+      Guards: `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
   * **Whom a conversation can be started with** is `Conversations::Recipients`: the active members
     the person may see (`MembershipPolicy::Scope`) and the active account admins, never the whole
     organisation. The form offers them, and `Actors::StartConversation` looks every recipient up

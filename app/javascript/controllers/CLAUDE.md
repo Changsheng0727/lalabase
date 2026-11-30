@@ -222,6 +222,14 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   server books nothing behind `up_to`. Added posts restart the watch; `read` holds the id said last.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
+* `conversation_live_controller` keeps an open conversation up to date. The stream carries a
+  stamp only (`signal` target, replaced by `Conversations::LiveSignal`); the page holds the stamp
+  of what it shows (`drawn` target). Another stamp, a (re)connected stream, a tab looked at again
+  or the browser back online make it fetch `timeline?after=<newest position on the page>&live=1`
+  and render the stream it gets. It never touches the reply field. A 404 means the person reads
+  the conversation no more: the page leaves. ⚠️ A post can arrive twice (with one's own answer
+  and with the signal); Turbo's append replaces the element with the same id, so a spec reads the
+  list in one `evaluate_script`, not element by element.
 
 ## Rich text (since inline images package 2, 2026-08-23)
 
