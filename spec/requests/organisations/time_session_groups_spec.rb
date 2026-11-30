@@ -257,7 +257,7 @@ RSpec.describe 'Organisations::TimeSessionGroups', type: :request do
     end
 
     # R3 (doc/ai_feature_registry_plan.md): :customer_description is the ONE
-    # technically justified pin — gpt-5-nano is a reasoning model, reasoning_effort
+    # technically justified pin — gpt-6-luna is a reasoning model, reasoning_effort
     # travels via provider_options and OpenAiProvider switches to the
     # max_completion_tokens dialect for it. The feature is switched OFF for orgs
     # routing elsewhere and SAYS SO, rather than silently sending their time entries

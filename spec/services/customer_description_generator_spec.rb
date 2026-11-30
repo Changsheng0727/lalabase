@@ -140,7 +140,7 @@ RSpec.describe CustomerDescriptionGenerator, type: :service do
   end
 
   # R3: the AI path routes through Lalabase::Llm::Factory.for_feature — by FEATURE
-  # KEY, not by a provider literal. gpt-5-nano is a reasoning model: the provider maps
+  # KEY, not by a provider literal. gpt-6-luna is a reasoning model: the provider maps
   # max_tokens → max_completion_tokens and drops temperature; reasoning_effort rides
   # along in provider_options. That dialect is why the registry row is pinned, and the
   # pin is now the only thing this service knows about the provider.
@@ -152,7 +152,7 @@ RSpec.describe CustomerDescriptionGenerator, type: :service do
 
     let(:provider) { instance_double(Lalabase::Llm::OpenAiProvider, billing_credential: nil, provider_name: 'openai') }
     let(:chat_result) do
-      { content: 'Wir haben den Login-Fehler behoben.', model_used: 'gpt-5-nano',
+      { content: 'Wir haben den Login-Fehler behoben.', model_used: 'gpt-6-luna',
         token_usage: { input_tokens: 30, output_tokens: 12, total_tokens: 42 } }
     end
 
@@ -171,14 +171,38 @@ RSpec.describe CustomerDescriptionGenerator, type: :service do
       expect(result).to include('Login-Fehler behoben')
     end
 
-    it 'passes gpt-5-nano with reasoning_effort through provider_options' do
+    # #282: OpenAI shuts gpt-5-nano down on 2026-12-11. gpt-6-luna is its named
+    # replacement and refuses 'minimal'; 'none' is the lowest effort it takes.
+    it 'passes gpt-6-luna with reasoning_effort none through provider_options' do
       allow(Lalabase::Llm::Factory).to receive(:for_feature).and_return(provider)
       allow(provider).to receive(:chat).and_return(chat_result)
 
       described_class.new(time_session).generate
 
       expect(provider).to have_received(:chat)
-        .with(hash_including(model: 'gpt-5-nano', provider_options: { reasoning_effort: 'minimal' }))
+        .with(hash_including(model: 'gpt-6-luna', provider_options: { reasoning_effort: 'none' }))
+    end
+
+    # The request as it leaves for OpenAI, through the real provider. Measured on
+    # 2026-11-29: gpt-6-luna answers max_tokens, a temperature and the effort
+    # 'minimal' with a 400 each, so any of the three here means no description at all.
+    it 'sends gpt-6-luna the parameters it accepts' do
+      fake_client = instance_double(OpenAI::Client)
+      allow(OpenAI::Client).to receive(:new).and_return(fake_client)
+      allow(fake_client).to receive(:chat).and_return(
+        'choices' => [{ 'message' => { 'content' => 'Wir haben den Login-Fehler behoben.' }, 'finish_reason' => 'stop' }],
+        'usage' => { 'prompt_tokens' => 30, 'completion_tokens' => 12, 'total_tokens' => 42 }
+      )
+      allow(Lalabase::Llm::Factory).to receive(:for_feature)
+        .and_return(Lalabase::Llm::OpenAiProvider.new(api_key: 'sk-test'))
+
+      expect(described_class.new(time_session).generate).to include('Login-Fehler behoben')
+
+      expect(fake_client).to have_received(:chat) do |parameters:|
+        expect(parameters).to include(model: 'gpt-6-luna', reasoning_effort: 'none',
+                                      max_completion_tokens: 1000 + Lalabase::Llm::OpenAiProvider::REASONING_RESERVE)
+        expect(parameters).not_to include(:max_tokens, :temperature)
+      end
     end
 
     # R3, the routing half: the service names a FEATURE, and the registry row behind
@@ -199,7 +223,7 @@ RSpec.describe CustomerDescriptionGenerator, type: :service do
     end
 
     it 'still reaches OpenAI for an org routing elsewhere (Fix C regression, now via the pin row)' do
-      # gpt-5-nano + reasoning_effort are OpenAI-specific; a route following the org's
+      # gpt-6-luna + reasoning_effort are OpenAI-specific; a route following the org's
       # choice would send them to Anthropic. The registry is unstubbed here — this is
       # the whole chain, from the service's feature key to the class it gets back.
       organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}")
