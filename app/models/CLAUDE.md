@@ -323,7 +323,8 @@ inferred from the directory layout — this map groups them:
     the guard's single allowlist entry): somebody who left a conversation or was deactivated
     still receives that data; somebody removed from the organisation receives nothing from it,
     as elsewhere in the export. `Conversations.enabled?`
-    (`app/services/conversations.rb`, `LALABASE_CONVERSATIONS=1`) has no caller yet;
+    (`app/services/conversations.rb`, `LALABASE_CONVERSATIONS=1`) closes the doors (routes,
+    controllers, navigation, the live signal; list in the root `CLAUDE.md`, "The switch");
     models, policy and export never consult it.
 * **Documents/Documentation/Codebase**: `document`, `document_version`, `documentation_*`
   (`documentation_asset` = an image from synchronized documentation, copied from the repository;

@@ -38,6 +38,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   `gpt-6.1-terra` or `gpt-6-luna`. An earlier release cannot use a GPT-6 model at all. Do not
   take `gpt-6.1-sol` yet: it accepts no tools the way Lalabase sends them, so the assistant
   fails on it. On the other two the assistant runs without the model's reasoning (#288), (#289).
+- Migrations add the tables of a feature that is not finished yet: conversations between the
+  members of an organisation. Nothing reads or writes them while the feature is off, and it
+  is off unless `LALABASE_CONVERSATIONS` is set. Do not set it: this release supports no part
+  of the feature, and its data may change shape before it does (#276), (#287), (#290), (#292),
+  (#293), (#294), (#295).
 
 ## [2026.11.1] - 2026-11-19
 
