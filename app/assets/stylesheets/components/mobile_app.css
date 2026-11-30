@@ -1,3 +1,6 @@
+/* The row of the bottom bar, once: the bar reads it, and so does whatever has
+   to stand above the bar (the line "n new messages" of a conversation). */
+:root { --mobile-bar-row: 52px; }
 .mobile-page-head, .mobile-bottom-bar { display: none; }
 .mobile-search-field { display: flex; align-items: center; gap: 12px; border: 1px solid rgb(var(--cream-300)); border-radius: 10px; padding: 12px; margin: 12px 0; }
 .mobile-search-field input { width: 100%; min-width: 0; background: transparent; border: 0; font-size: 16px; }
@@ -40,14 +43,19 @@
   .mobile-project-tabs a { display: flex; align-items: center; min-height: 44px; flex-shrink: 0; font-size: 15px; color: rgb(var(--cream-600)); border-bottom: 2px solid transparent; }
   .mobile-project-tabs [aria-current] { color: rgb(var(--ink)); font-weight: 650; border-color: rgb(var(--ink)); }
   .mobile-bottom-bar { position: sticky; bottom: 0; z-index: 30; display: block; padding-bottom: env(safe-area-inset-bottom); background: rgb(var(--cream-100)); border-top: 1px solid rgb(var(--cream-300)); }
-  .mobile-bottom-links { display: flex; height: 52px; }
+  .mobile-bottom-links { display: flex; height: var(--mobile-bar-row); }
   .mobile-bottom-links > a { flex: 1; min-width: 44px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; font-size: 10px; color: rgb(var(--cream-600)); }
   .mobile-bottom-links > .is-active { color: rgb(var(--ink)); font-weight: 700; }
   .mobile-nav-icon { position: relative; font-size: 21px; line-height: 25px; }
   /* Colour and shape come from Neo::UnreadMarkerComponent; only the seat on the icon lives here. */
   .mobile-inbox-count { position: absolute; top: -3px; left: 14px; }
-  .mobile-bottom-actions { display: flex; height: 52px; padding: 4px 16px; gap: 12px; }
+  .mobile-bottom-actions { display: flex; height: var(--mobile-bar-row); padding: 4px 16px; gap: 12px; }
   .mobile-bottom-actions > :first-child { flex: 1; }
+  /* The line "n new messages" of an open conversation is pinned to the foot of
+     the window, and so is the bar, above everything else. Behind the bar
+     nobody saw the line and nobody could tap it: it stands above the bar's
+     row, its edge and the safe area, with the gap it keeps on a desk. */
+  .mobile-app #conversation_live_notice { bottom: calc(var(--mobile-bar-row) + 1px + env(safe-area-inset-bottom) + 0.5rem); }
   .mobile-selection-head { display: flex; align-items: center; padding: 16px; gap: 12px; }
   .mobile-selection-head > strong { flex: 1; }
   /* A page head says nothing the fixed head above it already says: those

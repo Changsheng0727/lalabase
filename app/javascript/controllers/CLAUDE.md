@@ -228,14 +228,19 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   (`data-conversation-live-stamp` on every post). Another stamp, a (re)connected stream (also one
   that connected before the controller), a tab looked at again or the browser back online make it
   fetch `timeline?after=<newest position on the page>&live=1`, one request at a time, aborted
-  when the page goes. It applies the answer itself, only a Turbo stream and only to the page
+  when the page goes. It asks as a script (`X-Requested-With`) and follows no redirect
+  (`redirect: "manual"`): a session that ended answers 401, and that, like a redirect, is no
+  answer and is not asked again until the next signal (a followed sign-in redirect of an
+  organisation host failed like the network and was retried without end). It applies the answer
+  itself, only a Turbo stream and only to the page
   that asked; an answer to a page that has moved on is dropped and asked again. It never touches
   the reply field, and holds signals back while a reply is on its way (its echo is drawn by the
   reply's answer). Every append to `conversation_posts`, also a reply's and "load new", goes in by
   position (`lib/conversation_live.js`, `turbo:before-stream-render`). Failures (408, 429, 5xx,
   network) are asked again with a growing pause; `X-Conversation-Newer` is followed. The line
   "n neue Nachrichten" (`notice` target) counts the messages of others across live answers and
-  shrinks on `conversation-read:read`. A 404 means the person reads the conversation no more: the
+  shrinks on `conversation-read:read`; `connect()` empties it, because a snapshot from Turbo's
+  cache may show a count no controller holds. A 404 means the person reads the conversation no more: the
   page leaves. Node tests: `spec/javascript/controllers/conversation_live_controller.test.js`,
   `spec/javascript/lib/conversation_live.test.js`. ⚠️ A post can arrive twice (with one's own
   answer and with the signal); it is replaced where it stands, so a spec reads the list in one

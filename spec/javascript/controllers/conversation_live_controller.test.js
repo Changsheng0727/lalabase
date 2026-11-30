@@ -6,7 +6,9 @@
 // Why: the review of the live signal found answers applied to the next page,
 //   a sign-in page taken for a stream, a failure never asked again, a long gap
 //   loaded one page only, a reply's own echo fetched, and a line that counted
-//   the last answer only.
+//   the last answer only. A second review found a redirect that was followed
+//   to another host and asked again without end, and a line that came back
+//   from Turbo's cache with a count the controller no longer held.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -59,15 +61,18 @@ function postList(...posts) {
 // A live answer as the fake template reads it: the posts to append.
 const answer = (...posts) => ({ posts })
 
-function respond(body, { status = 200, type = STREAM, redirected = false, newer = false } = {}) {
+// What fetch hands back for a redirect it was told not to follow.
+const REDIRECT = { status: 0, responseType: "opaqueredirect" }
+
+function respond(body, { status = 200, type = STREAM, responseType = "basic", newer = false } = {}) {
   return {
-    ok: status >= 200 && status < 300, status, redirected,
+    ok: status >= 200 && status < 300, status, type: responseType,
     headers: { get: (name) => ({ "Content-Type": type, "X-Conversation-Newer": newer ? "1" : null })[name] ?? null },
     text: async () => body
   }
 }
 
-async function fixture({ connected = false, posts = [post(1)], signal = "s1" } = {}) {
+async function fixture({ connected = false, posts = [post(1)], signal = "s1", notice: shown = {} } = {}) {
   const requests = [], timers = [], visits = [], answers = new Map()
   let list = postList(...posts)
   const document = events({
@@ -104,7 +109,9 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1" } =
     }
   })
   const controller = new Controller()
-  const notice = { hidden: true, textContent: "", attributes: {}, setAttribute(name, value) { this.attributes[name] = value } }
+  const notice = {
+    hidden: true, textContent: "", attributes: {}, setAttribute(name, value) { this.attributes[name] = value }, ...shown
+  }
   controller.element = events({
     isConnected: true,
     contains: (element) => element === list,
@@ -191,12 +198,43 @@ test("a redirect and an answer that is no Turbo stream are not applied", async (
   f.answers.set("two", answer(post(2)))
 
   f.signal("s2")
-  await f.answer(0, respond("two", { redirected: true }))
+  await f.answer(0, respond("two", REDIRECT))
   f.signal("s3")
   await f.answer(1, respond("two", { type: "text/html; charset=utf-8" }))
 
   assert.deepEqual(f.shown(), ["1"])
   assert.equal(f.timers.length, 0, "neither is asked again on its own")
+})
+
+// Finding: on an organisation host the sign-in redirect of an ended session
+// leads to another host. Followed, it failed like the network does, and the
+// page asked again every 1 to 30 seconds, for good.
+test("asks as a script and follows no redirect", async () => {
+  const f = await fixture()
+
+  f.signal("s2")
+
+  assert.equal(f.requests[0].options.redirect, "manual")
+  assert.equal(f.requests[0].options.headers["X-Requested-With"], "XMLHttpRequest")
+  assert.equal(f.requests[0].options.headers.Accept, STREAM)
+})
+
+test("a session that ended is no answer, and is not asked again until the next signal", async () => {
+  for (const ended of [respond("", { status: 401, type: STREAM }), respond("", REDIRECT)]) {
+    const f = await fixture()
+    f.signal("s2")
+
+    await f.answer(0, ended)
+    f.document.emit("visibilitychange")
+
+    assert.deepEqual(f.shown(), ["1"])
+    assert.equal(f.timers.length, 0, "no pause runs: this is no failure of the network")
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.visits.length, 0, "and the page stays")
+
+    f.signal("s3")
+    assert.equal(f.requests.length, 2, "the next signal asks once more")
+  }
 })
 
 test("a 404 leaves the page", async () => {
@@ -388,6 +426,20 @@ test("the line counts the messages of others across answers and goes with the re
 
   f.controller.read({ detail: { position: 4 } })
   assert.equal(f.notice.hidden, true)
+})
+
+// Finding: after Back, Turbo's snapshot showed "3 new messages" while the
+// controller that had counted them was gone; the next arrival made it "1".
+test("a page that comes back from the cache starts with the line empty", async () => {
+  const f = await fixture({ notice: { hidden: false, textContent: "3 neue Nachrichten" } })
+
+  assert.equal(f.notice.hidden, true)
+  assert.equal(f.notice.textContent, "")
+
+  f.signal("s2")
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+  assert.equal(f.notice.textContent, "1 neue Nachricht")
 })
 
 test("an answer with only one's own post leaves the line as it was", async () => {

@@ -33,6 +33,17 @@ module Organisations
       head :not_found
     end
 
+    # A live load is the page's question, not the person's: it keeps no session
+    # alive and does not say the person was here. Otherwise colleagues who
+    # write now and then would hold an abandoned page signed in for good, and
+    # the warning before the timeout would never come. Said before anything
+    # loads the user (the locale does), as in SessionTouchController: Devise
+    # still ends a session that timed out, and leaves last_request_at alone.
+    # With Rack::Attack in front its bucket loads the user even earlier and
+    # says the same (Rack::Attack.conversation_live_user).
+    prepend_before_action :leave_session_untouched, if: :live_load?
+    skip_before_action :touch_last_seen, if: :live_load?
+
     before_action :set_viewport_mode
     before_action :set_conversation, only: %i[show timeline read]
 
@@ -60,7 +71,7 @@ module Organisations
       # Asked for by the live signal, not by a click: the answer leaves
       # seen_up_to alone, and says when more posts stand behind this page, so
       # the page asks on until it has them.
-      @live = params[:live].present? && !@older
+      @live = live_load? && !@older
       response.set_header(LIVE_NEWER_HEADER, '1') if @live && @page.newer?
       respond_to do |format|
         format.turbo_stream
@@ -104,6 +115,16 @@ module Organisations
     end
 
     private
+
+    # Asked for by the live signal, not by a click. One answer for the buckets
+    # of Rack::Attack, the session and what the answer leaves alone.
+    def live_load?
+      Rack::Attack.conversation_live_load?(request)
+    end
+
+    def leave_session_untouched
+      request.env['devise.skip_trackable'] = true
+    end
 
     # Through the rule: somebody who does not read the conversation gets the 404
     # of a conversation that does not exist.

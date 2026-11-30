@@ -10,9 +10,10 @@ module Organisations
   # Actors::PostToConversation asks the policy again under the conversation lock.
   #
   # A reply reads only what its page showed: the form carries seen_up_to, the id
-  # of the newest post the page drew, and `after`, that post's position. The
-  # answer appends what stands behind that position, the new post and whatever
-  # others wrote in the meantime, in the order of the conversation.
+  # of the newest post the reader was shown, and `after`, the position of the
+  # newest post on the page. The answer appends what stands behind that
+  # position, the new post and whatever others wrote in the meantime, in the
+  # order of the conversation, and a fresh reply field (#shown_after_reply).
   class ConversationPostsController < BaseController
     include ConversationsSwitch
     include ViewportSwitchable
@@ -26,7 +27,9 @@ module Organisations
                                                current_user: current_user, seen_up_to: params[:seen_up_to].presence)
       return refused(result) unless result.success?
 
-      @page = Conversations::Timeline.call(conversation: @conversation, user: current_user, after: shown_position(result.resource))
+      after = shown_position(result.resource)
+      @page = Conversations::Timeline.call(conversation: @conversation, user: current_user, after: after)
+      @seen_up_to = shown_after_reply(after)
       respond_to do |format|
         format.turbo_stream
         format.html { redirect_to organisation_conversation_path(current_organisation, @conversation), status: :see_other }
@@ -48,6 +51,22 @@ module Organisations
     # the answer is the new post alone.
     def shown_position(post)
       params[:after].to_s.match?(/\A\d{1,18}\z/) ? params[:after] : post.position - 1
+    end
+
+    # What the fresh reply field names as shown (seen_up_to). The answer is the
+    # reader's own action, and what it draws counts as shown: but only on top
+    # of a page whose posts the reader had all seen, which is when their read
+    # mark has reached the position the answer continues from (this reply moved
+    # it up to the post it named, or the page said what stood on screen). A
+    # page that also held posts which only arrived (a live answer draws, it
+    # does not show) keeps naming what the form named. Until 2026-11-30 the
+    # field named the newest post of the answer whatever stood in between, and
+    # the NEXT reply booked a read past messages nobody had looked at.
+    def shown_after_reply(after)
+      return @page.items.last&.id if @conversation.read_position_of(current_user) >= after.to_i
+
+      seen = params[:seen_up_to]
+      seen.is_a?(String) ? seen.presence : nil
     end
 
     # The text stays in the field and the reason stands beside it.

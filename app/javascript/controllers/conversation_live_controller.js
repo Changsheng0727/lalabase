@@ -16,8 +16,15 @@ import { announce, arrivals, mergePosts, newestPost, noticeText, retryable, unse
 // Rules (the pure ones live in lib/conversation_live.js):
 // * One request at a time. It is aborted when the page goes, and its answer is
 //   applied only to the page that asked, as a Turbo stream and not as anything
-//   else (a redirect to the sign-in page is no answer). An answer computed from
-//   a page that has moved on meanwhile is dropped and asked again.
+//   else. An answer computed from a page that has moved on meanwhile is
+//   dropped and asked again.
+// * The page asks as a script (X-Requested-With) and follows no redirect. A
+//   session that ended is answered 401, and that, like a redirect from
+//   anywhere, is no answer: nothing is drawn and nothing is asked again
+//   until the next signal. Followed, the way to the sign-in page of an
+//   organisation host (session/start, then the main host) ended as a
+//   cross-origin failure that looked like a network error, and was asked again
+//   without end, each round with a new hand-off cookie.
 // * Posts go into the list by position, from every answer (also a reply's and
 //   "load new"): Turbo's append would put a late one behind newer posts.
 // * While a reply is on its way, signals wait for its answer: the signal of
@@ -31,7 +38,10 @@ import { announce, arrivals, mergePosts, newestPost, noticeText, retryable, unse
 //   (X-Conversation-Newer) is followed until it has them.
 // * The line "n new messages" counts the messages of others that live answers
 //   brought, across answers, and leads to the first of them. It shrinks once
-//   the read is booked up to them (conversation-read:read).
+//   the read is booked up to them (conversation-read:read). The count lives in
+//   this controller alone, so a page that comes back (Turbo's cached snapshot
+//   after Back, a preview) starts with the line empty, whatever it showed when
+//   the snapshot was taken.
 //
 // A 404 means this person does not read the conversation any more: the page
 // leaves, and shows what the server shows for a conversation that is not there.
@@ -57,6 +67,8 @@ export default class extends Controller {
     this.asked = null
     this.replying = false
     this.announced = []
+    // The markup may come from a snapshot that still shows a count nobody holds.
+    this.showNotice()
     this.onVisibility = () => this.check()
     this.onOnline = () => this.reconcile()
     this.onStreamRender = (event) => this.takeAppend(event)
@@ -137,11 +149,13 @@ export default class extends Controller {
       url.searchParams.set("after", request.after)
       url.searchParams.set("live", "1")
       const response = await fetch(url, {
-        signal: request.abort.signal, credentials: "same-origin", headers: { Accept: STREAM }
+        signal: request.abort.signal, credentials: "same-origin", redirect: "manual",
+        headers: { Accept: STREAM, "X-Requested-With": "XMLHttpRequest" }
       })
       if (!this.current(request)) return
-      // A redirect (to the sign-in page, once the session ended) is no answer.
-      if (response.redirected) return
+      // A redirect is no answer, and it was not followed. (A session that ended
+      // answers 401, which is no answer either: not ok, and not asked again.)
+      if (response.type === "opaqueredirect") return
       if (response.status === 404) return this.leave()
       if (!response.ok) {
         failed = retryable(response.status)

@@ -70,6 +70,8 @@ class Rack::Attack
   # ticket list with 429 in the avatar incident). The same numbers, for one person.
   CONVERSATION_LIVE_LIMIT = 300
   CONVERSATION_LIVE_PERIOD = 5.minutes
+  # Where signed_in_user_id keeps its answer for the other buckets of a request.
+  SIGNED_IN_USER_ID = 'rack.attack.signed_in_user_id'
 
   # Signup allowance per IP. Deliberately generous: a whole invited team can sit
   # behind one office NAT and accept their invitations within the hour (the
@@ -276,13 +278,14 @@ class Rack::Attack
   # bound per user so a single account cannot burn the org's AI quota by
   # hammering detection. Warden::Manager runs BEFORE Rack::Attack in the
   # middleware stack, so the authenticated user is available here; IP is the
-  # fallback for the unauthenticated edge.
+  # fallback for the unauthenticated edge, and for a session that ends with
+  # this request (signed_in_user_id).
   #
   # Matched format-tolerantly like every other path here (DETECT_PARTICIPANTS_PATH
   # at the top of this file) — this endpoint is where the bypass class was first
   # found (#244).
   throttle('meetings/detect_participants/user', limit: 10, period: 60.seconds) do |req|
-    req.env['warden']&.user&.id || req.ip if post_to?(req, DETECT_PARTICIPANTS_PATH)
+    signed_in_user_id(req) || req.ip if post_to?(req, DETECT_PARTICIPANTS_PATH)
   end
 
   ### Throttle direct uploads per user ###
@@ -291,7 +294,7 @@ class Rack::Attack
   # unauthenticated edge. Generous enough for someone pasting screenshots into a text
   # (one request per image), far below what fills a disk in an afternoon.
   throttle('direct_uploads/user', limit: 60, period: 60.seconds) do |req|
-    req.env['warden']&.user&.id || req.ip if post_to?(req, DIRECT_UPLOADS_PATH)
+    signed_in_user_id(req) || req.ip if post_to?(req, DIRECT_UPLOADS_PATH)
   end
 
   ### Throttle the byte channel of direct uploads per IP ###
@@ -408,14 +411,52 @@ class Rack::Attack
     path.match?(DEMO_ASK_AI_POSTS_PATH) && req.params['ask_ai'] == '1'
   end
 
+  # A live load: what an open conversation asks by itself when its live signal
+  # says something came (GET timeline?after=...&live=1). The ONE answer to that
+  # question: the buckets ask it here, and the controller asks it for what its
+  # answer leaves alone and for the session
+  # (Organisations::ConversationsController#live_load?). The query is matched
+  # as text: parsing it here would raise on one Rack cannot decode, inside the
+  # middleware.
+  def self.conversation_live_load?(req)
+    get_or_head_to?(req, CONVERSATION_LIVE_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+  end
+
   # The signed-in person behind a live load of an open conversation, nil for
   # any other request and for a request without a session (that one stays in
-  # requests/ip). The query is matched as text: parsing it here would raise on
-  # one Rack cannot decode, inside the middleware.
+  # requests/ip). Nil in the public demo too: every visitor is the same person
+  # there (Lalabase::Demo), so a bucket per person would be one bucket for all
+  # of them, and the loads of one visitor would answer everybody else's page
+  # with 429. There a live load counts by address.
   def self.conversation_live_user(req)
-    return unless get_or_head_to?(req, CONVERSATION_LIVE_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+    return unless conversation_live_load?(req) && !Lalabase::Demo.enabled?
 
-    req.env['warden']&.user&.id
+    # The page asks, not the person. This bucket loads the user before any
+    # controller does, and loading is what moves a session's last_request_at:
+    # said here first, Devise still ends a session that timed out and does not
+    # count the load as activity. The controller says the same for a request
+    # that reaches it with the user not loaded yet (the demo, this middleware
+    # switched off).
+    req.env['devise.skip_trackable'] = true
+    signed_in_user_id(req)
+  end
+
+  # The id of the signed-in user, nil without a session. Loading the user runs
+  # Warden's hooks, and a hook ENDS a session by throwing :warden: Devise's
+  # timeout, an account that was deactivated, a sign-out on another host
+  # (config/initializers/session_version.rb). Thrown out of a discriminator,
+  # that unwound past this middleware to Warden::Manager, and the request was
+  # counted in no bucket at all, requests/ip (defined last) included: the
+  # cookie of an ended session could be replayed without a limit, each request
+  # a lookup of the user. Caught here, the request is what it is, one without
+  # a session: it counts by address, and the application's own authentication
+  # answers it. Memoised in the Rack env, because several buckets ask.
+  def self.signed_in_user_id(req)
+    return req.env[SIGNED_IN_USER_ID] if req.env.key?(SIGNED_IN_USER_ID)
+
+    id = nil
+    catch(:warden) { id = req.env['warden']&.user&.id }
+    req.env[SIGNED_IN_USER_ID] = id
   end
 
   def self.put_to?(req, pattern)

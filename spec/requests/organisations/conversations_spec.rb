@@ -764,6 +764,121 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row_of(ben)).to be_unread
     end
 
+    # "Drawn, not seen" has to hold for every reply, not only for the first.
+    # Until 2026-11-30 the answer to a reply named its own newest post as shown,
+    # whatever stood between: the SECOND reply from a page that had only drawn
+    # two messages booked a read past both.
+    it 'keeps what the reader had seen in the reply field after a reply, so the next reply reads no more either' do
+      first = posts.first
+      arrived = write(ada, 'Unter dem Rand angekommen')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Erste Antwort von oben' }, seen_up_to: first.id, after: after_field['value'] },
+                   headers: stream_headers
+
+      expect(seen_up_to_field['value']).to eq(first.id)
+      expect(after_field['value']).to eq('3')
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Zweite Antwort von oben' }, seen_up_to: seen_up_to_field['value'],
+                             after: after_field['value'] },
+                   headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(ben)).to eq(first.position)
+      expect(read_mark(ben)).to be < arrived.position
+      expect(row_of(ben)).to be_unread
+      expect(seen_up_to_field['value']).to eq(first.id)
+    end
+
+    # The page said it showed the message (conversation-read booked the read),
+    # and the reply field still names the older post, because no answer of the
+    # server moves it for a live arrival. The read mark is what counts.
+    it 'names the newest post of the answer again once the read is booked up to what the page showed' do
+      first = posts.first
+      arrived = write(ada, 'Angekommen und gesehen')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      live_after = after_field['value']
+      as(ben).patch read_organisation_conversation_path(organisation, conversation), params: { up_to: arrived.id }
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Antwort nach dem Lesen' }, seen_up_to: first.id, after: live_after },
+                   headers: stream_headers
+
+      expect(seen_up_to_field['value']).to eq(posts.last.id)
+      expect(read_mark(ben)).to eq(arrived.position)
+    end
+
+    it 'names the newest post of the answer when the page had shown everything, as a reply always did' do
+      first = posts.first
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Passt so.' }, seen_up_to: first.id, after: first.position }, headers: stream_headers
+
+      expect(seen_up_to_field['value']).to eq(posts.last.id)
+      expect(after_field['value']).to eq('2')
+    end
+
+    it 'names nothing as shown after a reply that said nothing about what its page showed' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Von Hand geschickt' } }, headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(seen_up_to_field['value']).to be_blank
+      expect(read_mark(ben)).to eq(0)
+    end
+
+    # A live load is the page's question, not the person's: it keeps no session
+    # alive and does not say the person was here. (With Rack::Attack in front,
+    # which loads the user first: spec/requests/conversation_live_throttle_spec.rb.)
+    it 'leaves the session and the presence alone for a live load, and ends a session that timed out' do
+      as(ben).get conversation_path
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expires_at = response.parsed_body.fetch('expires_at')
+      seen = ben.reload.last_seen_at
+
+      travel 20.minutes
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
+      expect(ben.reload.last_seen_at).to eq(seen)
+
+      # A click is the person's own, and counts.
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+      expect(ben.reload.last_seen_at).to be > seen
+
+      travel ben.timeout_in + 1.second
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1),
+          headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    # On a host of its own an organisation sends a page without a session to
+    # the login hand-off: session/start, then the main host. A live load that
+    # followed that walk ended on another host, failed like the network does,
+    # and was asked again without end, each round with a new hand-off cookie.
+    # The page asks as a script, and a script gets a plain 401.
+    it 'answers a live load without a session 401 on an organisation host, and starts no hand-off' do
+      allow(Organisations::Hosts).to receive(:parent_domain).and_return('example.test')
+      OrganisationSubdomain.create!(organisation: organisation, subdomain: 'kunde')
+      host! 'kunde.example.test'
+      live = timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1)
+
+      get live, headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.location).to be_nil
+
+      # The same address without the word of a script is a page, and takes the walk.
+      get live, headers: stream_headers
+      expect(response.location).to eq("http://kunde.example.test#{session_handoff_start_path(to: live)}")
+    end
+
     it 'says when more posts stand behind a live answer, and only then' do
       stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
       Prosopite.pause { 3.times { |index| write(ada, "Nachricht #{index + 2}") } }

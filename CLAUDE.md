@@ -359,7 +359,30 @@ guard stood before the first reader did.
       only; a click on "Neue Nachrichten laden" is the reader's own and moves both. The line
       "n neue Nachrichten" is the page's: the controller counts the messages of others that live
       answers brought, across answers, and drops them once `conversation-read` books the read up to
-      them (`conversation-read:read`). No answer of the server writes the line.
+      them (`conversation-read:read`). No answer of the server writes the line. The count lives
+      in the controller alone: a page that comes back from Turbo's cache starts with the line empty.
+      On a phone the line stands above the bottom bar (`--mobile-bar-row`,
+      `components/mobile_app.css`); behind it nobody could see or tap it.
+    * ⚠️ **That holds for every reply, not only the first.** The answer to a reply names its
+      newest post as shown only when the reader's read mark has reached the position the answer
+      continues from; else the fresh reply field keeps what the form named
+      (`ConversationPostsController#shown_after_reply`). Until 2026-11-30 it named the newest
+      post whatever stood in between, and the second reply booked a read past messages that had
+      only arrived.
+    * **A live load is the page's question, not the person's.** It does not move the session's
+      `last_request_at` and not `last_seen_at` (`devise.skip_trackable`, as
+      `SessionTouchController` does it); Devise still ends a session that timed out. Otherwise an
+      abandoned page stayed signed in for as long as others wrote. The flag has to stand before
+      the user is first loaded: Rack::Attack's bucket loads them in front of every controller
+      and sets it (`Rack::Attack.conversation_live_user`), the controller sets it for a request
+      that reaches it unloaded. One answer to "is this a live load":
+      `Rack::Attack.conversation_live_load?`, asked by the buckets and by the controller.
+      (The live redraw of the combined inbox still counts as activity.)
+    * **The page asks as a script and follows no redirect** (`X-Requested-With`,
+      `redirect: "manual"`). A session that ended answers 401; that and a redirect from anywhere
+      are no answer, and nothing is asked again until the next signal. Followed, the sign-in
+      walk of an organisation host (`/session/start`, then the main host) ended as a
+      cross-origin failure that the page took for the network and asked again without end.
     * Posts go into the list by position from every answer (a reply's, a live one, "load new"):
       Turbo's append moved a late post behind newer ones.
     * A signal can be missed, so the page also asks when the stream (re)connects (also before the
@@ -375,8 +398,16 @@ guard stood before the first reader did.
       `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
     * **Live loads count per person** (Rack::Attack `conversation_live/user`, the numbers of
       `requests/ip`), not in the bucket of the address: every post makes each open page ask once,
-      and an office behind one NAT would otherwise throttle itself. Guard:
+      and an office behind one NAT would otherwise throttle itself. By address in the public demo,
+      where every visitor is the same person. Guard:
       `spec/requests/conversation_live_throttle_spec.rb`.
+    * ⚠️ **A bucket that loads the user catches Warden's throw** (`Rack::Attack.signed_in_user_id`,
+      also behind `direct_uploads/user` and `meetings/detect_participants/user`). A hook ends a
+      session by throwing `:warden` (Devise's timeout, a deactivated account, the session
+      version); thrown out of a discriminator it unwound past Rack::Attack, and the request was
+      counted in NO bucket, `requests/ip` included. Caught, it is a request without a session
+      and counts by address. A double for `env['warden']` does not throw: the guard sends real
+      requests through the stack with Rack::Attack switched on.
   * **Whom a conversation can be started with** is `Conversations::Recipients`: the active members
     the person may see (`MembershipPolicy::Scope`) and the active account admins, never the whole
     organisation. The form offers them, and `Actors::StartConversation` looks every recipient up

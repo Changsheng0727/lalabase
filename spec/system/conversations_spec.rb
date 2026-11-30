@@ -194,6 +194,22 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       JS
     end
 
+    # The live loads this page has finished, with the status of each answer.
+    def live_loads
+      page.evaluate_script(<<~JS)
+        performance.getEntriesByType('resource').filter((entry) => entry.name.includes('live=1'))
+                   .map((entry) => entry.responseStatus)
+      JS
+    end
+
+    # A page asks once by itself when its stream connects. An example that
+    # needs the page NOT to know of a post waits for that answer first.
+    def wait_for_live_loads(count)
+      page.document.synchronize(10) do
+        live_loads.size >= count or raise Capybara::ExpectationNotMet, "#{live_loads.size} live loads, expected #{count}"
+      end
+    end
+
     it 'shows a new message without a click and keeps the draft and the caret' do
       sign_in ben
       visit organisation_conversation_path(organisation, started)
@@ -249,6 +265,95 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect_said_shown(second)
       expect(page).to have_no_css('#conversation_live_notice a')
       expect(read_mark_in(started, ben)).to eq(second.position)
+    end
+
+    # A click on "Neue Nachrichten laden" is the reader's own. Turbo renders its
+    # answer; the conversation-live controller takes the append and puts the
+    # posts in by position, and the reply field names the newest of them as
+    # shown. The stream is silent here, so the click is what brings them.
+    it 'loads what came since on a click, in the order of the conversation, and names it as shown' do
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      wait_for_live_loads(1)
+      allow(Conversations::LiveSignal).to receive(:call)
+      post_by(cleo, 'Zweite Nachricht')
+      newest = post_by(ada, 'Dritte Nachricht')
+      expect(shown_texts).to eq(['Guten Morgen'])
+
+      click_link I18n.t('views.organisations.conversations.show.newer')
+
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
+      expect(shown_texts).to eq(['Guten Morgen', 'Zweite Nachricht', 'Dritte Nachricht'])
+      expect(find('#conversation_composer input[name="seen_up_to"]', visible: :all).value).to eq(newest.id)
+      expect(find_by_id('conversation_after', visible: :all).value).to eq(newest.position.to_s)
+      # What the reader asked for is no news to them: the line stays empty.
+      expect(page).to have_no_css('#conversation_live_notice a')
+      expect(live_loads.size).to eq(1)
+
+      # The reply continues from there.
+      reply_with('Danke euch')
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 4)
+      expect(shown_texts.last).to eq('Danke euch')
+      expect(read_mark_in(started, ben)).to be >= newest.position
+    end
+
+    # The session ended while the page was open (a sign-out on another host).
+    # The signal still arrives. The page asks once, as a script, is answered
+    # 401 instead of being sent to the sign-in page, draws nothing and does
+    # not ask again.
+    it 'asks once and stays quiet when the session has ended' do
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      wait_for_live_loads(1)
+
+      ben.increment!(:session_version)
+      post_by(ada, 'Nach dem Abmelden')
+
+      wait_for_live_loads(2)
+      expect(live_loads.last).to eq(401)
+      # Two pauses of a retry would have passed by now (1 s, then 2 s).
+      sleep 3.5
+      expect(live_loads.size).to eq(2)
+      expect(shown_texts).to eq(['Guten Morgen'])
+    end
+
+    # On a phone the bottom bar of the shell is pinned to the foot of the
+    # window, above everything else. The line stands above it: behind it,
+    # nobody saw it and nobody could tap it, in exactly the case it is for.
+    it 'shows the line above the bottom bar on a phone, where it can be tapped' do
+      Array.new(14) { |index| post_by(cleo, "Ältere Nachricht #{index + 1}: #{'ein langer Satz ' * 40}") }
+      sign_in ben
+      page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+      visit organisation_conversation_path(organisation, started, viewport: 'mobile')
+      expect(page).to have_css('.mobile-bottom-bar')
+      wait_for_live_loads(1)
+      page.scroll_to(find('[data-conversation-name]'), align: :top)
+
+      first = post_by(ada, 'Erste neue Nachricht')
+      expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 1))
+
+      line, bar, on_top = page.evaluate_script(<<~JS)
+        (() => {
+          const link = document.querySelector('#conversation_live_notice a')
+          const box = link.getBoundingClientRect()
+          const bar = document.querySelector('.mobile-bottom-bar').getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          return [box.bottom, bar.top, hit === link]
+        })()
+      JS
+      expect(line).to be <= bar
+      expect(on_top).to be(true)
+
+      # A tap leads to the first of them.
+      find('#conversation_live_notice a').click
+      expect(page.evaluate_script(<<~JS)).to be(true)
+        (() => {
+          const box = document.getElementById('conversation_post_#{first.id}').getBoundingClientRect()
+          return box.top >= 0 && box.top < window.innerHeight
+        })()
+      JS
+    ensure
+      page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
     end
 
     # The participation ends while the page listens. The signal still arrives
