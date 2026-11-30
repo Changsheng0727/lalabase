@@ -152,7 +152,9 @@ Directory overview (selection):
   `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
   `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
   posts a page at a time, by position) and `recipients.rb` (whom somebody may write to);
-  `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content). Price versions (`publish_price_list` here, `withdraw_price_list` in the
+  `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content).
+  What follows the commit of a conversation write never raises into the actor
+  (`notifications/announce_rows.rb`, `LiveSignal#deliver`): a written message is answered as written. Price versions (`publish_price_list` here, `withdraw_price_list` in the
   `gboyke/lalabase-operator` engine since S3.2; `publish_price_list` remains because the core owns the rule and
   the console calls it) —
   **both WITHOUT `current_user`**, because the admin operator is a `Beuser` and `Current.user`

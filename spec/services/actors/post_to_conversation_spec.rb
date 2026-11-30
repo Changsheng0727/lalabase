@@ -115,6 +115,31 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(sent).to eq([reader.id])
   end
 
+  # Telling the others is a hint, sent after the commit. Until 2026-11-30 a
+  # broadcast that failed there (the queue database away for a moment) raised
+  # into the actor: the written message came back "not sent", its author sent
+  # it again and it stood twice, and the live signal behind the broadcasts
+  # never ran. Answered here as production answers an unexpected error.
+  it 'answers a written message as written when telling the readers fails, and still signals the open pages' do
+    allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
+    allow(Notifications::BroadcastService).to receive(:new).and_wrap_original do |original, row, **options|
+      original.call(row, **options).tap do |service|
+        allow(service).to receive(:broadcast_creation).and_raise(ActiveRecord::ConnectionNotEstablished, 'queue database away')
+      end
+    end
+    allow(Rails.error).to receive(:report)
+    allow(Conversations::LiveSignal).to receive(:call)
+
+    result = post
+
+    expect(result).to be_success
+    expect(result.resource).to eq(posts.sole)
+    expect(rows.map(&:recipient_id)).to eq([reader.id])
+    expect(Conversations::LiveSignal).to have_received(:call).with(conversation_id: conversation.id, position: 1)
+    expect(Rails.error).to have_received(:report)
+      .with(an_instance_of(ActiveRecord::ConnectionNotEstablished), hash_including(handled: true))
+  end
+
   it "reads the author's own row up to the message the caller showed, so the next post starts from there" do
     shown = post(as: reader).resource
     own_row = Notification.find_by!(notifiable: conversation, recipient_id: author.id)

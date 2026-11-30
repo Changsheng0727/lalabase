@@ -427,6 +427,15 @@ guard stood before the first reader did.
     back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
+  * ⚠️ **Nothing after the commit turns a written message into "not sent".** The rows that are new
+    to their reader are announced after the commit by `Notifications::AnnounceRows`, and the open
+    pages by `Conversations::LiveSignal`. Both report a failure and never raise, and neither
+    keeps the other from being sent. Until 2026-11-30 the row broadcasts ran bare in the actor:
+    one that raised (the queue database away for a moment) came back as an unexpected error
+    after the commit, the reply was answered "not sent" with its text kept, the author sent it
+    again, and the live signal behind it never ran. A started conversation failed the same way.
+    A new step after the commit of a conversation write does the same, in a service: an actor
+    does not rescue `StandardError` itself.
   * **The order of a conversation's posts is `position`**, never a time (since 2026-11-30): 1, 2, 3
     in each conversation, taken when a post is created from the counter on the conversation row
     (`Conversation.take_post_position!`, `conversations.last_post_position`; unique per conversation

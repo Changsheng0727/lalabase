@@ -21,7 +21,10 @@ module Actors
   # (Actors::MarkConversationRead, in this transaction). The notifier writes the
   # rows of the others in the same transaction; the rows that are new to their
   # reader are broadcast after the commit, and so is the live signal of the
-  # conversation (a stamp, never the post: Conversations::LiveSignal).
+  # conversation (a stamp, never the post: Conversations::LiveSignal). Both are
+  # hints about a message that is written: neither raises (each reports a
+  # failure of its own), so nothing after the commit turns the answer into
+  # "not sent", and one does not keep the other from being sent.
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()
@@ -54,16 +57,13 @@ module Actors
 
     private
 
-    # After the commit, under the tenant of the conversation: the badge count is
-    # read inside it, and the commit may come after the caller's tenant ended.
+    # After the commit, under the tenant of the conversation
+    # (Notifications::AnnounceRows: the badge count is read inside it, and the
+    # commit may come after the caller's tenant ended).
     def enqueue_jobs
       rows = @rows
       organisation = @conversation.organisation
-      enqueue_after_commit do
-        ActsAsTenant.with_tenant(organisation) do
-          rows.each { |row| Notifications::BroadcastService.new(row).broadcast_creation }
-        end
-      end
+      enqueue_after_commit { Notifications::AnnounceRows.call(rows: rows, organisation: organisation) }
       signal_open_pages
     end
 
