@@ -18,11 +18,72 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-11-30
+
+<!-- drafted from e1d64af2d0cbb08034e051e2c1c1f0ca9e66f7ed -->
+
+### Added
+
+- A Tags section in the management area, for account admins: every tag of the organisation
+  with how many tickets, notes, documents and time entries carry it, with search, sorting and
+  pages. A tag is renamed, merged into another or deleted from there. Renaming and merging
+  rewrite the saved filters on that tag in the same step; a rename used to leave them empty.
+  On a phone it is under More → Management (#272).
+- Error pages. A wrong address, an expired form, a server error and a browser that is too old
+  get a page with the code, one sentence in German and English and a link home. `public/` was
+  never shipped, so an instance answered all of them with an empty page. An error answered to
+  a request for a part of a page replaces the whole page (#280), (#286).
+- `ROADMAP.md` names what is in progress and what comes next, linked from the README (#253).
+
 ### Changed
 
 - Customer descriptions of time sessions are written by `gpt-6-luna` instead of
   `gpt-5-nano`, which OpenAI shuts down on 11 December 2026. Nothing to change on an
-  instance: the model is fixed in the code, not chosen in the admin area (#282).
+  instance: the model is fixed in the code, not chosen in the admin area (#282), (#291).
+- Every inbox and every list of notifications orders a row by its latest event, no longer by
+  the moment the row was created. The row shows that time, and the period filter and the
+  headings Today, Yesterday, This week and Older count it there. The token inbox (REST, MCP)
+  already did. A notification that reaches its row late, because a job was delayed or
+  retried, stands at the moment it arrived: it no longer hides between older rows, and a
+  client that polls the token inbox with `since` no longer misses it (#273), (#278).
+- A saved set of filter conditions is called a filter everywhere ("Filter", "Gespeicherte
+  Filter"). It went by five names, among them view, folder and smart folder (#271).
+- Only account admins rename and delete tags; the person who created a tag could do so
+  before. A tag still comes into being by tagging something. The four old tag pages, which
+  nothing linked to, are gone (#272).
+- On a phone a page is named once, in the fixed head at the top. The page's own head below it
+  keeps its buttons and drops the title it repeated. The start page is "Overview"
+  ("Übersicht") everywhere. The settings, ticket exceptions and statistics of the inbox and the
+  full-page forms of a saved filter take the head of their section, with a crumb line back
+  (#269), (#270).
+- The pages before sign-in set their headings in Geist, shipped with the application under
+  `public/fonts/lalabase/` (SIL Open Font License). On a phone, sign-in and sign-up show only
+  the form. On the other pages a panel that states a fact, such as how long a reset link is
+  valid, stays below the form (#255), (#256).
+
+### Fixed
+
+- "Create ticket" in the empty list of a project without tickets opens the ticket form. It did
+  nothing in every release up to 2026.11.1 (#259), (#260).
+- A double click on the "+" that opens the ticket form opens it, and a double click on a link to
+  a ticket, note, document or time page opens that page. Both did nothing (#262), (#265).
+- On a phone the pencil of a booking in the time list opens its edit form instead of "Content
+  missing" (#263), (#267).
+- Two job runs that notify about the same record at the same moment fold their notifications
+  into one row again instead of writing two. Two such runs that waited for each other no longer
+  fail and retry a minute later. An earlier event that reaches a row late no longer moves the
+  row's time back (#274), (#281).
+- The "Usage (30d)" tile of an AI credential in the admin area shows the usage. It showed 0 for
+  every credential (#254).
+
+### Security
+
+- `/api/view_states` checks the CSRF token for JSON requests as well. It skipped the check for
+  them, so a page on another host under the same domain could write into the saved list
+  settings of a signed-in person (#249).
+- Puma 8.1.2, for two advisories against 8.1.1. GHSA-rhww-p99c-hgj9 concerns the JRuby parser
+  and does not reach Lalabase; GHSA-4v6q-hvv7-49h9 concerns only an instance where Puma itself
+  terminates TLS (#264).
 
 ### Upgrade notes
 
@@ -42,7 +103,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   members of an organisation. Nothing reads or writes them while the feature is off, and it
   is off unless `LALABASE_CONVERSATIONS` is set. Do not set it: this release supports no part
   of the feature, and its data may change shape before it does (#276), (#287), (#290), (#292),
-  (#293), (#294), (#295).
+  (#293), (#294), (#295), (#296).
 
 ## [2026.11.1] - 2026-11-19
 
