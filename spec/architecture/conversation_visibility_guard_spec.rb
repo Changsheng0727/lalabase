@@ -48,7 +48,15 @@ require 'tmpdir'
 #      stream reaches everybody who listens to it, and no rule is asked on the way.
 #   5. The assistant, the embeddings, the chats, the assistant's tools and the
 #      admin area (CLOSED_DIRECTORIES) do not name a model at all.
-#   OWNERS exempts a file from refusals 1 and 2, never from 3, 4 or 5.
+#   6. The live signal of a conversation has ONE owner, LIVE_SIGNAL_OWNER
+#      (Conversations::LiveSignal): it sends a stamp on the stream of the
+#      conversation and names none of the three models, so it has no row to send.
+#      Every other file of the conversations (CONVERSATION_PATH: a file or a
+#      directory under app/ that carries the word) sends no Turbo broadcast,
+#      whether or not it names a model, and subscribes to no stream but the one
+#      the owner names (`turbo_stream_from Conversations::LiveSignal.stream(...)`).
+#      What the owner sends is read by spec/services/conversations/live_signal_spec.rb.
+#   OWNERS exempts a file from refusals 1 and 2, never from 3, 4, 5 or 6.
 #   A template is read as the Ruby of its tags. A file that does not parse raises.
 # A tripwire against accidental readers, not a proof. Not seen:
 #   * a read built at run time: `'Conversation'.constantize`, `send`, a class held
@@ -154,6 +162,18 @@ module ConversationVisibilityGuard
   BROADCAST_STEMS = %w[append prepend replace update before after remove action refresh render stream].freeze
   BROADCAST = /\Abroadcast_(?:#{BROADCAST_STEMS.join('|')})(?:_later)?(?:_to)?\z/
   BROADCAST_DECLARATIONS = %i[broadcasts broadcasts_to broadcasts_refreshes broadcasts_refreshes_to].freeze
+
+  # The one file that sends a broadcast about a conversation: a stamp on the
+  # stream of the conversation, never a post, a title or a name. Not an allow
+  # list: one file, pinned by name, and what it sends is read by its own spec.
+  LIVE_SIGNAL_OWNER = 'app/services/conversations/live_signal.rb'
+  # How a page names the stream it subscribes to: only through the owner.
+  LIVE_STREAM = 'Conversations::LiveSignal'
+
+  # A file of the conversations, by its path: a file or a directory that
+  # carries the word (conversations/, conversation_posts_controller.rb,
+  # post_to_conversation.rb, conversation_notifier.rb).
+  CONVERSATION_PATH = %r{(?:\A|/)[^/]*conversation[^/]*(?:/|\z)}i
 
   # The tag pattern of Erubi, the template compiler of Rails: an opening mark
   # (`=`, `==`, `-`, `#` for a comment, `%` for a literal tag), the code, a closing mark
@@ -366,6 +386,35 @@ module ConversationVisibilityGuard
     BROADCAST_DECLARATIONS.include?(method) || method.to_s.match?(BROADCAST)
   end
 
+  # Refusal 6: [line, call] of every Turbo broadcast in a source, whether or
+  # not it names a model, and of every stream subscription that does not take
+  # its name from the owner of the live signal
+  def self.signals(source, erb: false, name: 'sample')
+    found = []
+    walk(parse(source, erb: erb, name: name).value) do |node, _above|
+      next unless node.is_a?(Prism::CallNode)
+
+      found << [call_line(node), node.name.to_s] if broadcast?(node.name)
+      found << [call_line(node), "turbo_stream_from without #{LIVE_STREAM}.stream"] if foreign_subscription?(node)
+    end
+    found.sort
+  end
+
+  # A subscription whose one argument is not `Conversations::LiveSignal.stream(...)`
+  def self.foreign_subscription?(node)
+    return false unless node.name == :turbo_stream_from
+
+    arguments = node.arguments&.arguments.to_a
+    name = arguments.first
+    !(arguments.one? && name.is_a?(Prism::CallNode) && name.name == :stream &&
+      name.receiver.is_a?(Prism::ConstantPathNode) && name.receiver.full_name.delete_prefix('::') == LIVE_STREAM)
+  end
+
+  # Every file refusal 6 reads: the files of the conversations under app/
+  def self.conversation_files(root: Rails.root)
+    files(%w[app], root: root).grep(CONVERSATION_PATH)
+  end
+
   # Refusal 5, and "names a model" for refusal 4: [line, name] of every mention
   # of a model constant, in any position
   def self.mentions(source, erb: false, name: 'sample')
@@ -476,6 +525,33 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
     MSG
   end
 
+  it 'finds no Turbo broadcast and no stream of its own in a file of the conversations, but in the one owner of the live signal' do
+    files = ConversationVisibilityGuard.conversation_files - [ConversationVisibilityGuard::LIVE_SIGNAL_OWNER]
+    found = files.flat_map { |file| ConversationVisibilityGuard.in_file(:signals, file) }
+
+    expect(found).to be_empty, <<~MSG
+      These files of the conversations send a Turbo broadcast, or listen to a stream of their own:
+      #{found.join("\n")}
+
+      One file tells the open pages of a conversation that something was posted:
+      #{ConversationVisibilityGuard::LIVE_SIGNAL_OWNER}. It sends a stamp and nothing else, and a page
+      subscribes with `turbo_stream_from #{ConversationVisibilityGuard::LIVE_STREAM}.stream(...)`.
+      A post, a title or a name never travels on a stream: the page asks for it through the read rule.
+    MSG
+  end
+
+  # The owner can send only what it is handed (an id and a position): it names
+  # no model, so it reads no row, and it broadcasts in one place.
+  it 'has one owner of the live signal, which names none of the three models and broadcasts once' do
+    owner = ConversationVisibilityGuard::LIVE_SIGNAL_OWNER
+
+    expect(Rails.root.join(owner)).to exist
+    expect(ConversationVisibilityGuard.in_file(:mentions, owner)).to eq([])
+    expect(ConversationVisibilityGuard.in_file(:signals, owner).map { |finding| finding.split(': ').last })
+      .to eq(['broadcast_replace_to'])
+    expect(ConversationVisibilityGuard.conversation_files).to include(owner)
+  end
+
   it 'finds none of the three models where they must not be known' do
     found = ConversationVisibilityGuard.files(ConversationVisibilityGuard::CLOSED_DIRECTORIES).flat_map do |file|
       ConversationVisibilityGuard.in_file(:mentions, file)
@@ -535,6 +611,21 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
       expect(files).to include('app/models/user.rb', 'app/views/layouts/application.html.erb')
       expect(naming).to include('app/models/conversation.rb', 'app/models/conversation_post.rb',
                                 'app/services/user_data_exports/registry.rb')
+    end
+
+    it 'reads the files of the conversations for refusal 6, and no other' do
+      files = ConversationVisibilityGuard.conversation_files
+
+      expect(files).to include('app/controllers/organisations/conversations_controller.rb',
+                               'app/controllers/organisations/conversation_posts_controller.rb',
+                               'app/views/organisations/conversations/show.html.erb',
+                               'app/views/organisations/conversation_posts/create.turbo_stream.erb',
+                               'app/services/actors/post_to_conversation.rb',
+                               'app/services/notifications/conversation_notifier.rb',
+                               'app/services/conversations/timeline.rb', 'app/models/conversation_post.rb')
+      expect(files).not_to include('app/models/user.rb', 'app/services/notifications/broadcast_service.rb',
+                                   'app/views/layouts/application.html.erb')
+      expect(files.size).to be_between(20, 80)
     end
 
     it 'reads files in each of the closed directories' do
@@ -961,6 +1052,54 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
       expect(calls("Conversation.new\nrow.rebroadcast_append_to(stream)\n")).to be_empty
       expect(calls("Conversation.new\n# row.broadcast_append_to(stream)\nnote = 'broadcasts_to :conversation'\n")).to be_empty
       expect(calls("class Conversation < ApplicationRecord\n  def broadcast_update_to(stream); end\nend\n")).to be_empty
+    end
+  end
+
+  # Refusal 6 on samples: in a file of the conversations a broadcast counts
+  # with or without a model in sight, and a page listens only to the stream the
+  # owner of the live signal names.
+  describe 'what counts as a signal of its own in a file of the conversations' do
+    def found(source, **options)
+      ConversationVisibilityGuard.signals(source, **options).map(&:last)
+    end
+
+    it 'flags a Turbo broadcast although the source names no model' do
+      aggregate_failures do
+        expect(found('Turbo::StreamsChannel.broadcast_append_to(stream, target: "conversation_posts", html: body)'))
+          .to eq(['broadcast_append_to'])
+        expect(found("row.broadcast_replace_later_to(stream)\nbroadcasts_to :conversation\n"))
+          .to eq(%w[broadcast_replace_later_to broadcasts_to])
+        expect(found('<%= turbo_stream.append "conversation_posts" do %><% end %>', erb: true)).to be_empty
+      end
+    end
+
+    it 'takes a subscription only with the stream the owner names' do
+      aggregate_failures do
+        expect(found('<%= turbo_stream_from Conversations::LiveSignal.stream(@conversation.id) %>', erb: true)).to be_empty
+        expect(found('<%= turbo_stream_from ::Conversations::LiveSignal.stream(conversation.id) %>', erb: true)).to be_empty
+        ['<%= turbo_stream_from @conversation %>', '<%= turbo_stream_from "conversation:" + @conversation.id %>',
+         '<%= turbo_stream_from @conversation, :posts %>', '<%= turbo_stream_from Other::LiveSignal.stream(1) %>',
+         '<%= turbo_stream_from Conversations::LiveSignal.stream(1), :posts %>',
+         '<%= turbo_stream_from Conversations::LiveSignal.stamp(1) %>'].each do |subscription|
+          expect(found(subscription, erb: true)).to eq(['turbo_stream_from without Conversations::LiveSignal.stream']),
+                                                    "passed: #{subscription}"
+        end
+      end
+    end
+
+    it 'knows a file of the conversations by its path' do
+      path = ConversationVisibilityGuard::CONVERSATION_PATH
+
+      aggregate_failures do
+        %w[app/services/conversations/live_signal.rb app/controllers/organisations/conversation_posts_controller.rb
+           app/views/organisations/conversations/_post.html.erb app/services/actors/post_to_conversation.rb
+           app/jobs/conversation_digest_job.rb app/services/conversations.rb].each do |file|
+          expect(file).to match(path), "not seen: #{file}"
+        end
+        %w[app/models/user.rb app/services/notifications/broadcast_service.rb app/views/layouts/application.html.erb].each do |file|
+          expect(file).not_to match(path), "seen: #{file}"
+        end
+      end
     end
   end
 
