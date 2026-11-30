@@ -18,6 +18,24 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-11-30
+
+<!-- drafted from d7b4800c30907b7036a43d14c45602f7e6cbffd0 -->
+
+### Security
+
+- The form of a new saved filter looks the project named in its address up as an id. It
+  handed the value to a database query as the condition itself, so a signed-in member of an
+  organisation could put SQL of their own into that query, before the form asked for any
+  right, and read what the database holds with it, other organisations included. Every
+  release up to 2026.12.0 is affected: update now. A request for
+  `/org/.../smart_folders/new` with `project_id[]` in its address in your logs was an
+  attempt (#299).
+
+### Upgrade notes
+
+- None.
+
 ## [2026.12.0] - 2026-11-30
 
 <!-- drafted from e1d64af2d0cbb08034e051e2c1c1f0ca9e66f7ed -->
