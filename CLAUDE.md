@@ -341,6 +341,9 @@ guard stood before the first reader did.
     visible tab for `ConversationsHelper::READ_AFTER_MS`. A reply carries `seen_up_to` (the newest
     post its page drew) and `after` (that post's position); the answer appends what stands behind
     that position, so two people who write at once each get the other's post in order.
+    It also carries `viewport`, the page it stands on: the answer draws a fresh reply field, and
+    a phone's (Enter is a new line) must come back as a phone's. Until 2026-11-30 the answer
+    drew the desk's, and the next Enter on the phone sent half a message.
   * **No stream carries a post.** An open conversation follows new posts through the live
     signal (since 2026-11-30): after a post commits, `Conversations::LiveSignal` replaces one hidden
     element on the stream of the conversation with an opaque stamp (a keyed digest of conversation
@@ -368,27 +371,47 @@ guard stood before the first reader did.
       them (`conversation-read:read`). No answer of the server writes the line. The count lives
       in the controller alone: a page that comes back from Turbo's cache starts with the line empty.
       On a phone the line stands above the bottom bar (`--mobile-bar-row`,
-      `components/mobile_app.css`); behind it nobody could see or tap it.
+      `components/mobile_app.css`); behind it nobody could see or tap it. A click on the line
+      scrolls (`conversation-live#showArrived`) and leaves the address alone: followed as a link
+      to `#conversation_post_<id>`, the jump stood in the history (Back only scrolled) and put the
+      message under the fixed head of a phone. The controller measures that head and keeps the
+      message below it. The strip around the pill takes no click (`pointer-events-none`).
     * ⚠️ **That holds for every reply, not only the first.** The answer to a reply names its
       newest post as shown only when the reader's read mark has reached the position the answer
       continues from; else the fresh reply field keeps what the form named
       (`ConversationPostsController#shown_after_reply`). Until 2026-11-30 it named the newest
       post whatever stood in between, and the second reply booked a read past messages that had
       only arrived.
-    * **A live load is the page's question, not the person's.** It does not move the session's
-      `last_request_at` and not `last_seen_at` (`devise.skip_trackable`, as
+    * **What an open conversation sends by itself is the page's, not the person's**: the live
+      load, and the read of a post a live load drew (`PATCH read?live=1`). Neither moves the
+      session's `last_request_at` nor `last_seen_at` (`devise.skip_trackable`, as
       `SessionTouchController` does it); Devise still ends a session that timed out. Otherwise an
       abandoned page stayed signed in for as long as others wrote. The flag has to stand before
       the user is first loaded: Rack::Attack's bucket loads them in front of every controller
       and sets it (`Rack::Attack.conversation_live_user`), the controller sets it for a request
-      that reaches it unloaded. One answer to "is this a live load":
-      `Rack::Attack.conversation_live_load?`, asked by the buckets and by the controller.
+      that reaches it unloaded. One answer to "did the page send this by itself":
+      `Rack::Attack.conversation_live_request?` (`conversation_live_load?` or
+      `conversation_live_read?`), asked by the buckets and by the controller.
       (The live redraw of the combined inbox still counts as activity.)
+    * ⚠️ **The read of what arrived is the other half.** A post that arrives in view of a visible
+      tab is booked as read once it stood there, by a request of its own. Until 2026-11-30 that
+      was an ordinary request: the load kept no session alive, and the read five seconds later
+      did. The page marks what a live answer drew (`markArrived`, `data-conversation-arrived`),
+      and `conversation-read` says `live=1` in the address when the post it names carries the
+      mark. The word decides the session clock and the bucket, nothing else: the read is booked
+      and checked like every read. What the reader opened or asked for (the page, a reply's
+      answer, "load new") is read as theirs; a post an answer of theirs draws again loses the mark.
     * **The page asks as a script and follows no redirect** (`X-Requested-With`,
-      `redirect: "manual"`). A session that ended answers 401; that and a redirect from anywhere
-      are no answer, and nothing is asked again until the next signal. Followed, the sign-in
-      walk of an organisation host (`/session/start`, then the main host) ended as a
-      cross-origin failure that the page took for the network and asked again without end.
+      `redirect: "manual"`). A session that ended answers 401; that is no answer, and nothing is
+      asked again until the next signal. Followed, the sign-in walk of an organisation host
+      (`/session/start`, then the main host) ended as a cross-origin failure that the page took
+      for the network and asked again without end.
+    * ⚠️ **A redirect makes the page leave**, like a 404: it is not drawn, and the visit takes it
+      as a page does. A member who is deactivated is answered that way, to the organisation
+      picker, in front of every controller of an organisation
+      (`Organisations::BaseController#set_current_membership`), never with the 404 of an ended
+      participation. Until 2026-11-30 a redirect was "no answer": such a page kept its messages,
+      its reply field and its stream until the tab was closed.
     * Posts go into the list by position from every answer (a reply's, a live one, "load new"):
       Turbo's append moved a late post behind newer ones.
     * A signal can be missed, so the page also asks when the stream (re)connects (also before the
@@ -402,11 +425,12 @@ guard stood before the first reader did.
       A transport that fails is reported and never raised: the signal is sent after the commit,
       and raised it turned a written reply into "not sent". Guards:
       `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
-    * **Live loads count per person** (Rack::Attack `conversation_live/user`, the numbers of
-      `requests/ip`), not in the bucket of the address: every post makes each open page ask once,
-      and an office behind one NAT would otherwise throttle itself. By address in the public demo,
+    * **What the page sends by itself counts per person** (Rack::Attack `conversation_live/user`,
+      the numbers of `requests/ip`, one bucket for the load and the read of what it drew), not in
+      the bucket of the address: every post makes each open page ask once and book one read, and
+      an office behind one NAT would otherwise throttle itself. By address in the public demo,
       where every visitor is the same person. Guard:
-      `spec/requests/conversation_live_throttle_spec.rb`.
+      `spec/requests/conversation_live_throttle_spec.rb` (`:ci_guard`).
     * ⚠️ **A bucket that loads the user catches Warden's throw** (`Rack::Attack.signed_in_user_id`,
       also behind `direct_uploads/user` and `meetings/detect_participants/user`). A hook ends a
       session by throwing `:warden` (Devise's timeout, a deactivated account, the session

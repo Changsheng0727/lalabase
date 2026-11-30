@@ -8,7 +8,10 @@
 //   loaded one page only, a reply's own echo fetched, and a line that counted
 //   the last answer only. A second review found a redirect that was followed
 //   to another host and asked again without end, and a line that came back
-//   from Turbo's cache with a count the controller no longer held.
+//   from Turbo's cache with a count the controller no longer held. A third
+//   found a redirect taken for "no answer" (a deactivated member kept the
+//   page), a line that jumped under the phone's fixed head and into the
+//   history, and the read of an arrived post booked as the person's own.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -21,6 +24,10 @@ const source = readFileSync(new URL("../../../app/javascript/controllers/convers
   .replace("export default class", "class LiveController")
 
 const STREAM = "text/vnd.turbo-stream.html"
+
+// An object the controller made inside the vm, as one of this realm (deepEqual
+// compares prototypes, and the vm has its own Object).
+const plain = (value) => JSON.parse(JSON.stringify(value))
 
 function events(attributes = {}) {
   const listeners = new Map()
@@ -36,13 +43,20 @@ function events(attributes = {}) {
 function post(position, { own = false } = {}) {
   const dataset = { conversationPost: "message", position: String(position), conversationLiveStamp: `s${position}` }
   if (own) dataset.conversationPostOwn = "true"
+  const attributes = {}
   return {
-    id: `conversation_post_${position}`, dataset,
+    id: `conversation_post_${position}`, dataset, style: {}, attributes, jumps: [], focused: [],
     replaceWith(other) {
       const siblings = this.parent.children
       siblings.splice(siblings.indexOf(this), 1, other)
       other.parent = this.parent
-    }
+    },
+    scrollIntoView(options) { this.jumps.push(options) },
+    hasAttribute(name) { return name in attributes },
+    setAttribute(name, value) { attributes[name] = value },
+    removeAttribute(name) { delete attributes[name] },
+    addEventListener(name, listener) { this[`on${name}`] = listener },
+    focus(options) { this.focused.push(options) }
   }
 }
 
@@ -72,13 +86,15 @@ function respond(body, { status = 200, type = STREAM, responseType = "basic", ne
   }
 }
 
-async function fixture({ connected = false, posts = [post(1)], signal = "s1", notice: shown = {} } = {}) {
+async function fixture({ connected = false, posts = [post(1)], signal = "s1", notice: shown = {}, head = null } = {}) {
   const requests = [], timers = [], visits = [], answers = new Map()
   let list = postList(...posts)
   const document = events({
     visibilityState: "visible",
     documentElement: { hasAttribute: () => false },
-    getElementById: (id) => (id === "conversation_posts" ? list : null),
+    getElementById: (id) => (id === "conversation_posts" ? list : list.children.find((item) => item.id === id) || null),
+    // The fixed head of the phone shell, when the fixture has one.
+    querySelector: (selector) => (selector === ".mobile-page-head" ? head : null),
     createElement: () => ({
       content: { querySelectorAll: () => [] },
       set innerHTML(key) {
@@ -114,7 +130,7 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
   }
   controller.element = events({
     isConnected: true,
-    contains: (element) => element === list,
+    contains: (element) => element === list || list.children.includes(element),
     querySelector: () => (connected ? {} : null)
   })
   controller.urlValue = "/org/o/conversations/c/timeline"
@@ -193,17 +209,37 @@ test("an answer for a list that another page replaced is not applied", async () 
 })
 
 // Finding: a sign-in page after a redirect was rendered as a stream.
-test("a redirect and an answer that is no Turbo stream are not applied", async () => {
+test("an answer that is no Turbo stream is not applied", async () => {
+  const f = await fixture()
+  f.answers.set("two", answer(post(2)))
+
+  f.signal("s2")
+  await f.answer(0, respond("two", { type: "text/html; charset=utf-8" }))
+
+  assert.deepEqual(f.shown(), ["1"])
+  assert.equal(f.timers.length, 0, "and it is not asked again on its own")
+  assert.equal(f.visits.length, 0)
+})
+
+// Finding: a member who was deactivated while their page was open is answered
+// with the way to the organisation picker, not with a 404. Taken for "no
+// answer", the page stayed: its messages, its reply field and its stream.
+test("a redirect is neither followed nor drawn: the page leaves, and asks nothing more", async () => {
   const f = await fixture()
   f.answers.set("two", answer(post(2)))
 
   f.signal("s2")
   await f.answer(0, respond("two", REDIRECT))
-  f.signal("s3")
-  await f.answer(1, respond("two", { type: "text/html; charset=utf-8" }))
 
   assert.deepEqual(f.shown(), ["1"])
-  assert.equal(f.timers.length, 0, "neither is asked again on its own")
+  assert.equal(f.visits.length, 1)
+  assert.equal(f.visits[0].url, "https://lalabase.test/org/o/conversations/c")
+  assert.equal(f.visits[0].options.action, "replace")
+  assert.equal(f.timers.length, 0, "no pause runs: this is no failure of the network")
+
+  f.signal("s3")
+  f.document.emit("visibilitychange")
+  assert.equal(f.requests.length, 1, "a page that is leaving asks nothing more")
 })
 
 // Finding: on an organisation host the sign-in redirect of an ended session
@@ -220,21 +256,19 @@ test("asks as a script and follows no redirect", async () => {
 })
 
 test("a session that ended is no answer, and is not asked again until the next signal", async () => {
-  for (const ended of [respond("", { status: 401, type: STREAM }), respond("", REDIRECT)]) {
-    const f = await fixture()
-    f.signal("s2")
+  const f = await fixture()
+  f.signal("s2")
 
-    await f.answer(0, ended)
-    f.document.emit("visibilitychange")
+  await f.answer(0, respond("", { status: 401, type: STREAM }))
+  f.document.emit("visibilitychange")
 
-    assert.deepEqual(f.shown(), ["1"])
-    assert.equal(f.timers.length, 0, "no pause runs: this is no failure of the network")
-    assert.equal(f.requests.length, 1)
-    assert.equal(f.visits.length, 0, "and the page stays")
+  assert.deepEqual(f.shown(), ["1"])
+  assert.equal(f.timers.length, 0, "no pause runs: this is no failure of the network")
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.visits.length, 0, "and the page stays")
 
-    f.signal("s3")
-    assert.equal(f.requests.length, 2, "the next signal asks once more")
-  }
+  f.signal("s3")
+  assert.equal(f.requests.length, 2, "the next signal asks once more")
 })
 
 test("a 404 leaves the page", async () => {
@@ -426,6 +460,88 @@ test("the line counts the messages of others across answers and goes with the re
 
   f.controller.read({ detail: { position: 4 } })
   assert.equal(f.notice.hidden, true)
+})
+
+// Finding: the line was a plain link to "#conversation_post_<id>". The browser
+// put the message at the very top of the window, under the fixed head of the
+// phone shell, and the jump stood in the history: Back only scrolled.
+test("a click on the line scrolls to the first new message, below the fixed head, and leaves the address alone", async () => {
+  const f = await fixture({ head: { getBoundingClientRect: () => ({ bottom: 88 }) } })
+  f.signal("s3")
+  f.answers.set("two", answer(post(2), post(3)))
+  await f.answer(0, respond("two"))
+  const [, first, second] = f.list.children
+  let prevented = 0
+
+  f.controller.showArrived({ preventDefault() { prevented += 1 } })
+
+  assert.equal(prevented, 1, "the link is not followed: no entry in the history, no hash")
+  assert.deepEqual(plain(first.jumps), [{ block: "start" }])
+  assert.equal(first.style.scrollMarginTop, "96px", "the head's 88 px and a gap")
+  assert.deepEqual(plain(first.focused), [{ preventScroll: true }], "the keyboard goes on from the message")
+  assert.equal(first.attributes.tabindex, "-1")
+  first.onblur()
+  assert.equal("tabindex" in first.attributes, false, "focusable for this jump only")
+  assert.deepEqual(second.jumps, [])
+})
+
+test("on a desk nothing covers the top: the jump keeps its gap alone", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+
+  f.controller.showArrived({ preventDefault() {} })
+
+  assert.equal(f.list.children[1].style.scrollMarginTop, "8px")
+  assert.deepEqual(plain(f.list.children[1].jumps), [{ block: "start" }])
+})
+
+test("a click on a line that counts nothing goes nowhere", async () => {
+  const f = await fixture()
+  let prevented = 0
+
+  f.controller.showArrived({ preventDefault() { prevented += 1 } })
+
+  assert.equal(prevented, 1)
+  assert.deepEqual(f.list.children[0].jumps, [])
+})
+
+// Finding: the read of a post that only arrived was an ordinary request. It
+// kept the session of a page nobody sat at alive, and counted by address.
+// The page marks what arrived by itself; conversation_read_controller says so.
+test("a post a live answer drew is marked as arrived by itself, and a post an answer of the reader drew is not", async () => {
+  const f = await fixture()
+  f.signal("s3")
+  f.answers.set("two", answer(post(2), post(3, { own: true })))
+  await f.answer(0, respond("two"))
+
+  assert.deepEqual(f.list.children.map((item) => rules.arrivedByItself(item)), [false, true, true])
+
+  // Turbo renders the answer to a click on "load new" or to a reply.
+  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  f.document.emit("turbo:before-stream-render", event)
+  event.detail.render({ templateContent: { children: [post(4)] } })
+
+  assert.deepEqual(f.shown(), ["1", "2", "3", "4"])
+  assert.equal(rules.arrivedByItself(f.list.children[3]), false, "the reader asked for this one")
+})
+
+// A post can come twice: with the signal, and with an answer of the reader's
+// own. What the reader's own answer draws is theirs, wherever it stood before.
+test("a post that arrived and is then drawn again by an answer of the reader is no longer marked", async () => {
+  const f = await fixture()
+  f.signal("s2")
+  f.answers.set("two", answer(post(2)))
+  await f.answer(0, respond("two"))
+  assert.equal(rules.arrivedByItself(f.list.children[1]), true)
+
+  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  f.document.emit("turbo:before-stream-render", event)
+  event.detail.render({ templateContent: { children: [post(2)] } })
+
+  assert.deepEqual(f.shown(), ["1", "2"])
+  assert.equal(rules.arrivedByItself(f.list.children[1]), false)
 })
 
 // Finding: after Back, Turbo's snapshot showed "3 new messages" while the

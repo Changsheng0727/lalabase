@@ -6,6 +6,7 @@
 // (its place in the conversation), and data-conversation-post-own on the
 // reader's own posts. The list may also hold the "Neu" divider
 // (data-conversation-new-divider), which belongs right in front of a post.
+// A post a live answer brought carries data-conversation-arrived (markArrived).
 
 const isPost = (element) => Boolean(element?.dataset && "conversationPost" in element.dataset)
 const isDivider = (element) => Boolean(element?.dataset && "conversationNewDivider" in element.dataset)
@@ -70,6 +71,22 @@ export function announce(announced, arrived) {
   const byId = new Map(announced.map((entry) => [entry.id, entry]))
   for (const entry of arrived) byId.set(entry.id, entry)
   return Array.from(byId.values()).sort((a, b) => a.position - b.position)
+}
+
+// Marks the posts a live answer brought: they arrived by themselves, nobody
+// asked for them. The mark is on the element, so it goes when an answer of
+// the reader's own draws the post again (mergePosts replaces it where it
+// stands). Returns the posts.
+export function markArrived(posts) {
+  for (const post of posts) if (isPost(post)) post.dataset.conversationArrived = "true"
+  return posts
+}
+
+// Whether a post arrived by itself. conversation_read_controller asks this
+// when it books the read of the newest post: showing what arrived is the
+// page's doing, and says nothing about a person being there.
+export function arrivedByItself(post) {
+  return isPost(post) && "conversationArrived" in post.dataset
 }
 
 // What stays announced once the read is booked up to `position`.

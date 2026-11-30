@@ -530,6 +530,50 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(written).to eq(before)
     end
 
+    # A page drawn for a phone has a reply field where Enter is a new line. The
+    # answer to a reply draws a fresh field, from what the reply sent: until
+    # 2026-11-30 the form did not say which page it stood on, the fresh field
+    # was the desk's, and the next Enter on the phone sent half a message.
+    describe 'from a page drawn for a phone' do
+      def composer(html = response.body) = Nokogiri::HTML(html).at_css('#conversation_composer')
+      def enter_sends?(html = response.body) = composer(html).at_css('textarea')['data-action'].include?('submitOnEnter')
+      def hint(html = response.body) = composer(html).at_css('#conversation-composer-hint').text.strip
+
+      # What a browser sends with the form: its hidden fields, as the page drew them.
+      def form_fields(html = response.body)
+        composer(html).css('form input[type="hidden"]').to_h { |field| [field['name'], field['value']] }
+                      .slice('seen_up_to', 'after', 'viewport')
+      end
+
+      it 'keeps the field of a phone after a reply and after a refusal' do
+        as(ben).get conversation_path(viewport: 'mobile')
+        expect(enter_sends?).to be(false)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_button'))
+
+        reply(ben, 'Vom Telefon', **form_fields.symbolize_keys)
+        expect(response).to have_http_status(:ok)
+        expect(enter_sends?).to be(false)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_button'))
+
+        # And the reply after that one, from the field the answer drew.
+        reply(ben, '   ', **form_fields.symbolize_keys)
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(enter_sends?).to be(false)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_button'))
+        expect(form_fields).to include('viewport' => 'mobile')
+      end
+
+      it 'keeps the field of a desk on a desk, where Enter sends' do
+        as(ben).get conversation_path
+        expect(enter_sends?).to be(true)
+
+        reply(ben, 'Vom Schreibtisch', **form_fields.symbolize_keys)
+
+        expect(enter_sends?).to be(true)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_enter'))
+      end
+    end
+
     it 'refuses a reply that names a post of another conversation as shown, and writes nothing' do
       elsewhere = in_org do
         Actors::StartConversation.call(organisation: organisation, current_user: ada,
@@ -648,6 +692,24 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response.body).not_to include('Vertraulich-Okapi')
 
       expect(written).to eq(before)
+    end
+
+    # What the open page asks at the next signal. A deactivated member is sent
+    # to the organisation picker in front of every controller of an
+    # organisation, so this is a redirect and not the 404 of an ended
+    # participation. The page does not follow it and does not draw it: it
+    # leaves (conversation_live_controller, spec/system/conversations_spec.rb).
+    it 'answers the live load of a member who was deactivated with the way out, and nothing of the conversation' do
+      as(ben).get conversation_path
+      write(ada, 'Nach der Sperre geschrieben')
+      Membership.where(user_id: ben.id, organisation_id: organisation.id).update_all(active: false)
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1),
+                  headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+
+      expect(response).to redirect_to(select_organisation_path)
+      expect(response.body).not_to include('Nach der Sperre geschrieben')
+      expect(controller.instance_variable_get(:@page)).to be_nil
     end
   end
 
@@ -857,6 +919,55 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1),
           headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
       expect(response).to have_http_status(:unauthorized)
+    end
+
+    # A post a live load drew stands on screen, and the page books the read:
+    # the page's request as well, said by the page (live=1). Until 2026-11-30
+    # it was an ordinary request, and an open page nobody sat at stayed signed
+    # in, and its person shown as being there, for as long as others wrote.
+    it 'leaves the session and the presence alone for the read of a post that arrived by itself, and books the read' do
+      as(ben).get conversation_path
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expires_at = response.parsed_body.fetch('expires_at')
+      seen = ben.reload.last_seen_at
+      arrived = write(ada, 'Kam von selbst')
+
+      travel 20.minutes
+      patch read_organisation_conversation_path(organisation, conversation, live: 1),
+            params: { up_to: arrived.id }, headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(ben)).to eq(arrived.position)
+      expect(row_of(ben).state).to eq('read')
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
+      expect(ben.reload.last_seen_at).to eq(seen)
+
+      # The read of what the person opened or asked for is theirs, and counts.
+      patch read_organisation_conversation_path(organisation, conversation),
+            params: { up_to: arrived.id }, headers: stream_headers
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+      expect(ben.reload.last_seen_at).to be > seen
+
+      travel ben.timeout_in + 1.second
+      patch read_organisation_conversation_path(organisation, conversation, live: 1),
+            params: { up_to: arrived.id }, headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    # The page's word decides the session clock and nothing else: who reads,
+    # and up to where, is asked as for every read.
+    it 'checks the read of a post that arrived by itself like every read' do
+      first = posts.first
+
+      as(dora).patch read_organisation_conversation_path(organisation, conversation, live: 1),
+                     params: { up_to: first.id }, headers: stream_headers
+      expect(response).to have_http_status(:not_found)
+
+      as(ben).patch read_organisation_conversation_path(organisation, conversation, live: 1),
+                    params: { up_to: SecureRandom.uuid }, headers: stream_headers
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(read_mark(ben)).to eq(0)
     end
 
     # On a host of its own an organisation sends a page without a session to

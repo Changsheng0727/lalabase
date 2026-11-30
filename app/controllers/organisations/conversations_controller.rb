@@ -33,16 +33,18 @@ module Organisations
       head :not_found
     end
 
-    # A live load is the page's question, not the person's: it keeps no session
-    # alive and does not say the person was here. Otherwise colleagues who
-    # write now and then would hold an abandoned page signed in for good, and
-    # the warning before the timeout would never come. Said before anything
-    # loads the user (the locale does), as in SessionTouchController: Devise
-    # still ends a session that timed out, and leaves last_request_at alone.
-    # With Rack::Attack in front its bucket loads the user even earlier and
-    # says the same (Rack::Attack.conversation_live_user).
-    prepend_before_action :leave_session_untouched, if: :live_load?
-    skip_before_action :touch_last_seen, if: :live_load?
+    # What an open conversation sends by itself is the page's, not the
+    # person's: the live load, and the read of a post a live load drew
+    # (PATCH read?live=1). Neither keeps a session alive nor says the person
+    # was here. Otherwise colleagues who write now and then would hold an
+    # abandoned page signed in for good, and the warning before the timeout
+    # would never come. Said before anything loads the user (the locale does),
+    # as in SessionTouchController: Devise still ends a session that timed out,
+    # and leaves last_request_at alone. With Rack::Attack in front its bucket
+    # loads the user even earlier and says the same
+    # (Rack::Attack.conversation_live_user).
+    prepend_before_action :leave_session_untouched, if: :sent_by_the_page?
+    skip_before_action :touch_last_seen, if: :sent_by_the_page?
 
     before_action :set_viewport_mode
     before_action :set_conversation, only: %i[show timeline read]
@@ -98,7 +100,9 @@ module Organisations
     end
 
     # Books the read up to the post the page showed (up_to). Nothing is read
-    # without it, and nothing behind it.
+    # without it, and nothing behind it. The page says when that post arrived
+    # by itself (live=1): the read is booked the same, and is not the person's
+    # activity (sent_by_the_page?).
     def read
       authorize @conversation, :read?
       result = Actors::MarkConversationRead.call(conversation: @conversation, current_user: current_user,
@@ -116,10 +120,15 @@ module Organisations
 
     private
 
-    # Asked for by the live signal, not by a click. One answer for the buckets
-    # of Rack::Attack, the session and what the answer leaves alone.
+    # Asked for by the live signal, not by a click: what the answer leaves alone.
     def live_load?
       Rack::Attack.conversation_live_load?(request)
+    end
+
+    # A live load, or the read of a post a live load drew. One answer for the
+    # buckets of Rack::Attack and for the session.
+    def sent_by_the_page?
+      Rack::Attack.conversation_live_request?(request)
     end
 
     def leave_session_untouched

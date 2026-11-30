@@ -59,15 +59,21 @@ class Rack::Attack
     %r{\A/org/[^/]+/time_session_groups/[^/]+/generate_customer_descriptions#{FORMAT_SUFFIX}\z}
   ].freeze
   DEMO_ASK_AI_POSTS_PATH = %r{\A/org/[^/]+/projects/[^/]+/tickets/[^/]+/posts#{FORMAT_SUFFIX}\z}
-  # What an open conversation asks when its live signal says something came
-  # (conversation_live_controller: GET timeline?after=...&live=1).
+  # What an open conversation sends by itself: the question it asks when its
+  # live signal says something came (conversation_live_controller: GET
+  # timeline?after=...&live=1), and the read it books once a post such an
+  # answer drew has stood on screen (conversation_read_controller: PATCH
+  # read?live=1).
   CONVERSATION_LIVE_PATH = %r{\A/org/[^/]+/conversations/[^/]+/timeline#{FORMAT_SUFFIX}\z}
+  CONVERSATION_LIVE_READ_PATH = %r{\A/org/[^/]+/conversations/[^/]+/read#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIVE_QUERY = /(?:\A|&)live=1(?:&|\z)/
   # Per person, not per address: every post makes each open page of the
-  # conversation ask once, and ten people behind one office NAT who follow a
-  # busy conversation would spend the shared requests/ip budget of the whole
-  # office on that alone (300 per 5 minutes, the throttle that answered the
-  # ticket list with 429 in the avatar incident). The same numbers, for one person.
+  # conversation ask once and book one read, and ten people behind one office
+  # NAT who follow a busy conversation would spend the shared requests/ip
+  # budget of the whole office on that alone (300 per 5 minutes, the throttle
+  # that answered the ticket list with 429 in the avatar incident). The same
+  # numbers, for one person and both requests: a post every two seconds, for
+  # five minutes, before a page is told to wait.
   CONVERSATION_LIVE_LIMIT = 300
   CONVERSATION_LIVE_PERIOD = 5.minutes
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
@@ -321,13 +327,15 @@ class Rack::Attack
               req.content_length.to_i > Lalabase::Demo::LARGE_BODY_BYTES
   end
 
-  ### The live loads of an open conversation, per person ###
+  ### What an open conversation sends by itself, per person ###
+  # The live load and the read of what it drew, in one bucket.
   throttle('conversation_live/user', limit: CONVERSATION_LIVE_LIMIT, period: CONVERSATION_LIVE_PERIOD) do |req|
     conversation_live_user(req)
   end
 
   ### General throttling per IP (all requests) ###
-  # Not the live loads of a signed-in person: they count in their own bucket above.
+  # Not what the open conversation of a signed-in person sends by itself: that
+  # counts in its own bucket above.
   throttle('requests/ip', limit: 300, period: 5.minutes) do |req|
     req.ip unless normalized_path(req).start_with?('/assets') || conversation_live_user(req)
   end
@@ -413,8 +421,8 @@ class Rack::Attack
 
   # A live load: what an open conversation asks by itself when its live signal
   # says something came (GET timeline?after=...&live=1). The ONE answer to that
-  # question: the buckets ask it here, and the controller asks it for what its
-  # answer leaves alone and for the session
+  # question: conversation_live_request? asks it here for the buckets and the
+  # session, and the controller asks it for what its answer leaves alone
   # (Organisations::ConversationsController#live_load?). The query is matched
   # as text: parsing it here would raise on one Rack cannot decode, inside the
   # middleware.
@@ -422,14 +430,36 @@ class Rack::Attack
     get_or_head_to?(req, CONVERSATION_LIVE_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
   end
 
-  # The signed-in person behind a live load of an open conversation, nil for
-  # any other request and for a request without a session (that one stays in
-  # requests/ip). Nil in the public demo too: every visitor is the same person
-  # there (Lalabase::Demo), so a bucket per person would be one bucket for all
-  # of them, and the loads of one visitor would answer everybody else's page
-  # with 429. There a live load counts by address.
+  # The read of a post that arrived by itself: a live answer drew it, it stood
+  # on screen, and the page books the read (PATCH read?live=1,
+  # conversation_read_controller). The page says so, as it does for the load.
+  # A read of what the person opened or asked for carries no `live` and is
+  # theirs. The word of the page decides nothing but the bucket and the
+  # session clock: the read is checked like every read.
+  def self.conversation_live_read?(req)
+    req.patch? && normalized_path(req).match?(CONVERSATION_LIVE_READ_PATH) &&
+      req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+  end
+
+  # What an open conversation sends by itself: a live load, or the read of
+  # what a live load drew. The ONE answer for both buckets and for the session
+  # (Organisations::ConversationsController#sent_by_the_page?). Until
+  # 2026-11-30 only the load was the page's. The read that followed it counted
+  # as the person being there and by address: a page nobody sat at stayed
+  # signed in for as long as others wrote, and an office behind one address
+  # still spent its shared budget on one busy conversation.
+  def self.conversation_live_request?(req)
+    conversation_live_load?(req) || conversation_live_read?(req)
+  end
+
+  # The signed-in person behind what an open conversation sends by itself, nil
+  # for any other request and for a request without a session (that one stays
+  # in requests/ip). Nil in the public demo too: every visitor is the same
+  # person there (Lalabase::Demo), so a bucket per person would be one bucket
+  # for all of them, and the loads of one visitor would answer everybody
+  # else's page with 429. There these requests count by address.
   def self.conversation_live_user(req)
-    return unless conversation_live_load?(req) && !Lalabase::Demo.enabled?
+    return unless conversation_live_request?(req) && !Lalabase::Demo.enabled?
 
     # The page asks, not the person. This bucket loads the user before any
     # controller does, and loading is what moves a session's last_request_at:

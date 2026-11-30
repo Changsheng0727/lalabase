@@ -3,11 +3,16 @@
     Shift+Enter is a new line (never while a character is being composed); on
     a phone Enter is a new line and the button sends. The button shows once
     there is text. A reply that was refused comes back with its text and the
-    reason beside it. %>
+    reason beside it.
+
+    The form says which page it stands on (viewport): the answer to a reply
+    draws this field again, from what the reply sent, and a phone's field
+    must come back as a phone's. %>
 <div id="conversation_composer">
   <%= form_with url: organisation_conversation_posts_path(current_organisation, conversation), scope: :post,
                 class: 'people-form', data: { controller: 'neo-chat-composer' } do |form| %>
     <%= render 'organisations/conversations/shown', seen_up_to: seen_up_to, after: after %>
+    <%= hidden_field_tag :viewport, viewport_mode, id: nil %>
     <% if error.present? %>
       <p id="conversation-composer-error" class="people-callout people-callout--danger" role="alert">
         <%= t('views.organisations.conversations.composer.not_sent') %> <%= error %>

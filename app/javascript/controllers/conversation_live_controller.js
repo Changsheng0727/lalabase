@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { announce, arrivals, mergePosts, newestPost, noticeText, retryable, unseenAfter } from "conversation_live"
+import { announce, arrivals, markArrived, mergePosts, newestPost, noticeText, retryable, unseenAfter } from "conversation_live"
 
 // Keeps an open conversation up to date without a post ever travelling on a
 // stream. The stream of the conversation (Conversations::LiveChannel, which
@@ -19,12 +19,17 @@ import { announce, arrivals, mergePosts, newestPost, noticeText, retryable, unse
 //   else. An answer computed from a page that has moved on meanwhile is
 //   dropped and asked again.
 // * The page asks as a script (X-Requested-With) and follows no redirect. A
-//   session that ended is answered 401, and that, like a redirect from
-//   anywhere, is no answer: nothing is drawn and nothing is asked again
-//   until the next signal. Followed, the way to the sign-in page of an
-//   organisation host (session/start, then the main host) ended as a
-//   cross-origin failure that looked like a network error, and was asked again
-//   without end, each round with a new hand-off cookie.
+//   session that ended is answered 401, and that is no answer: nothing is
+//   drawn and nothing is asked again until the next signal. Followed, the way
+//   to the sign-in page of an organisation host (session/start, then the main
+//   host) ended as a cross-origin failure that looked like a network error,
+//   and was asked again without end, each round with a new hand-off cookie.
+// * A redirect is not drawn either, and it means this page is no longer what
+//   the server shows here: the page leaves, as for a 404, and the visit takes
+//   the redirect as a page does. A member who was deactivated is answered
+//   that way (to the organisation picker, in front of every controller of an
+//   organisation); until 2026-11-30 a redirect was "no answer", and such a
+//   page kept its messages, its reply field and its stream.
 // * Posts go into the list by position, from every answer (also a reply's and
 //   "load new"): Turbo's append would put a late one behind newer posts.
 // * While a reply is on its way, signals wait for its answer: the signal of
@@ -41,7 +46,10 @@ import { announce, arrivals, mergePosts, newestPost, noticeText, retryable, unse
 //   the read is booked up to them (conversation-read:read). The count lives in
 //   this controller alone, so a page that comes back (Turbo's cached snapshot
 //   after Back, a preview) starts with the line empty, whatever it showed when
-//   the snapshot was taken.
+//   the snapshot was taken. A click scrolls (showArrived): the address stays.
+// * What a live answer drew arrived by itself, and is marked so (markArrived).
+//   The read of such a post is the page's, not the person's
+//   (conversation_read_controller says live=1): it keeps no session alive.
 //
 // A 404 means this person does not read the conversation any more: the page
 // leaves, and shows what the server shows for a conversation that is not there.
@@ -53,6 +61,16 @@ const FIRST_RETRY_MS = 1000
 const LAST_RETRY_MS = 30_000
 // How long a sent reply holds signals back while its answer is on the way
 const ANSWER_WAIT_MS = 3000
+// The room a message keeps above itself when the line leads to it
+const JUMP_GAP_PX = 8
+
+// How much of the top of the window the fixed head of the phone shell covers
+// (layouts/_mobile_header, pinned there below 1024 px). Nothing on a desk,
+// where that head is not drawn and has no box.
+function coveredAbove() {
+  const head = document.querySelector(".mobile-page-head")
+  return head ? Math.max(head.getBoundingClientRect().bottom, 0) : 0
+}
 
 export default class extends Controller {
   static targets = ["signal", "notice"]
@@ -153,9 +171,11 @@ export default class extends Controller {
         headers: { Accept: STREAM, "X-Requested-With": "XMLHttpRequest" }
       })
       if (!this.current(request)) return
-      // A redirect is no answer, and it was not followed. (A session that ended
-      // answers 401, which is no answer either: not ok, and not asked again.)
-      if (response.type === "opaqueredirect") return
+      // A redirect was not followed and is nothing to draw: the server shows
+      // something else at this address now, so the page leaves. (A session
+      // that ended answers 401 instead: not ok, no reason to leave, and not
+      // asked again.)
+      if (response.type === "opaqueredirect") return this.leave()
       if (response.status === 404) return this.leave()
       if (!response.ok) {
         failed = retryable(response.status)
@@ -231,6 +251,8 @@ export default class extends Controller {
       if (action === "remove") element.remove()
       else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
     }
+    // Nobody asked for these: the read of one is the page's (conversation-read).
+    markArrived(added)
     this.announced = announce(this.announced, arrivals(added))
     this.showNotice()
     return added.length
@@ -287,6 +309,29 @@ export default class extends Controller {
     link.textContent = noticeText(this.announced.length, { one: this.arrivedOneValue, other: this.arrivedOtherValue })
     link.setAttribute("href", `#${first.id}`)
     link.hidden = false
+  }
+
+  // A click on the line: to the first message it counts, by scrolling, and
+  // the address stays as it is. As a plain link to "#conversation_post_<id>"
+  // the jump stood in the history (Back then scrolled, and did not leave the
+  // conversation), and the browser put the message at the very top of the
+  // window, where the fixed head of the phone shell covered its first lines.
+  showArrived(event) {
+    event.preventDefault()
+    const first = this.announced[0]
+    const post = first ? document.getElementById(first.id) : null
+    if (!post || !this.element.contains(post)) return
+
+    post.style.scrollMarginTop = `${coveredAbove() + JUMP_GAP_PX}px`
+    post.scrollIntoView({ block: "start" })
+    // The keyboard and a screen reader go on from the message, as they did
+    // from the target of the link. Focusable for this jump only: left in
+    // place, the message would take the focus of every click inside it.
+    if (!post.hasAttribute("tabindex")) {
+      post.setAttribute("tabindex", "-1")
+      post.addEventListener("blur", () => post.removeAttribute("tabindex"), { once: true })
+    }
+    post.focus({ preventScroll: true })
   }
 
   list() {

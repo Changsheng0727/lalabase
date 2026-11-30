@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { arrivedByItself } from "conversation_live"
 
 // Says what a page of a conversation showed. Opening a conversation reads
 // nothing: the server books a read only up to the post this controller names
@@ -13,6 +14,16 @@ import { Controller } from "@hotwired/stimulus"
 // watch starts again for the post that is the newest then. `read` holds the id
 // that was said last, so the same post is never said twice. A booked read is
 // announced as `conversation-read:read` (detail: id, position).
+//
+// The read of a post that arrived by itself (a live answer drew it,
+// conversation_live_controller marks it) is the page's request, and says so
+// in its address (live=1): the page showed the post, which does not say that
+// anybody sat in front of it. The server books that read like every read, and
+// leaves the session clock and the presence alone for it, and counts it per
+// person instead of per address. Until 2026-11-30 it was an ordinary request:
+// a conversation left open in a visible tab stayed signed in for as long as
+// others wrote. The read of what the reader opened or asked for (the page, a
+// reply's answer, "load new") is theirs, as before.
 export default class extends Controller {
   static targets = ["post"]
   static values = { url: String, delay: { type: Number, default: 5000 }, read: String }
@@ -77,7 +88,7 @@ export default class extends Controller {
 
     const id = post.dataset.postId
     const token = document.querySelector('meta[name="csrf-token"]')?.content
-    const response = await fetch(this.urlValue, {
+    const response = await fetch(this.address(post), {
       method: "PATCH",
       credentials: "same-origin",
       headers: { "X-CSRF-Token": token || "", Accept: "text/vnd.turbo-stream.html" },
@@ -91,5 +102,14 @@ export default class extends Controller {
     this.dispatch("read", { detail: { id, position: Number(post.dataset.position) } })
     const stream = await response.text()
     if (stream && window.Turbo) window.Turbo.renderStreamMessage(stream)
+  }
+
+  // Where the read up to this post is booked: the page's own request when the
+  // post arrived by itself. In the address, not in the body: the throttle
+  // reads it there without parsing anything.
+  address(post) {
+    const url = new URL(this.urlValue, window.location.origin)
+    if (arrivedByItself(post)) url.searchParams.set("live", "1")
+    return url
   }
 }

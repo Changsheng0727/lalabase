@@ -12,7 +12,10 @@ require 'rails_helper'
 #   screen (the conversation-read controller), not by opening the page;
 # * Enter sends a reply, and the other's open page shows it without a click
 #   (the live signal carries a stamp; the page asks for the message);
-# * a page that is open when the participation ends can send nothing more.
+# * the read of a message that arrived by itself is sent as the page's own
+#   request, and the read of what the reader asked for as theirs;
+# * a page that is open when the participation ends, or when the membership is
+#   deactivated, can send nothing more and leaves.
 RSpec.describe 'A conversation between two people', :conversations_on, type: :system do
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
   let(:role) { create(:role, organisation: organisation, title: Role::ACCOUNT_ADMIN_TITLE) }
@@ -202,6 +205,16 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       JS
     end
 
+    # The reads this page has sent, each as what it said about itself: '1' for
+    # the read of a post that arrived by itself, nil for the reader's own.
+    def reads_sent
+      page.evaluate_script(<<~JS)
+        performance.getEntriesByType('resource').map((entry) => new URL(entry.name))
+                   .filter((address) => address.pathname.endsWith('/read'))
+                   .map((address) => address.searchParams.get('live'))
+      JS
+    end
+
     # A page asks once by itself when its stream connects. An example that
     # needs the page NOT to know of a post waits for that answer first.
     def wait_for_live_loads(count)
@@ -229,8 +242,12 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(draft_state).to eq(['Ich schreibe gerade', true, 4, 4])
 
       # The message stands on screen: the read is booked, and the line goes.
+      # Nobody asked for that message, so the page says the read is its own:
+      # it keeps no session alive (spec/requests/conversation_live_throttle_spec.rb).
       expect_said_shown(arrived)
       expect(page).to have_no_css('#conversation_live_notice a')
+      expect(reads_sent.last).to eq('1')
+      expect(read_mark_in(started, ben)).to eq(arrived.position)
 
       # The reply goes out with what the page shows now.
       field.send_keys([:end], ' und sende', :enter)
@@ -255,6 +272,23 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 2))
       expect(find('#conversation_live_notice a')[:href]).to end_with("#conversation_post_#{first.id}")
       expect(shown_texts.last(2)).to eq(['Erste neue Nachricht', 'Zweite neue Nachricht'])
+      # The line is a pill in the middle of a strip as wide as the column. Only
+      # the pill takes a click: what stands under the strip beside it can still
+      # be clicked and selected.
+      beside, on_pill = page.evaluate_script(<<~JS)
+        (() => {
+          const strip = document.getElementById('conversation_live_notice')
+          const link = strip.querySelector('a')
+          const band = strip.getBoundingClientRect()
+          const pill = link.getBoundingClientRect()
+          const middle = pill.top + pill.height / 2
+          const hit = document.elementFromPoint(band.left + 4, middle)
+          return [band.left + 4 < pill.left && hit !== null && !strip.contains(hit),
+                  document.elementFromPoint(pill.left + pill.width / 2, middle) === link]
+        })()
+      JS
+      expect(beside).to be(true)
+      expect(on_pill).to be(true)
       # Below the fold, so the read controller has nothing to book.
       expect(page.evaluate_script(<<~JS)).to be(true)
         document.getElementById('conversation_post_#{second.id}').getBoundingClientRect().top > window.innerHeight
@@ -289,6 +323,9 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       # What the reader asked for is no news to them: the line stays empty.
       expect(page).to have_no_css('#conversation_live_notice a')
       expect(live_loads.size).to eq(1)
+      # And the read of it is theirs: they asked, so they are there.
+      expect_said_shown(newest)
+      expect(reads_sent.last).to be_nil
 
       # The reply continues from there.
       reply_with('Danke euch')
@@ -320,7 +357,10 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
     # On a phone the bottom bar of the shell is pinned to the foot of the
     # window, above everything else. The line stands above it: behind it,
     # nobody saw it and nobody could tap it, in exactly the case it is for.
-    it 'shows the line above the bottom bar on a phone, where it can be tapped' do
+    # A tap leads to the first new message, below the head that is pinned to
+    # the top of the window, and leaves the address alone: as a plain link the
+    # message landed under that head, and Back only scrolled.
+    it 'shows the line above the bottom bar on a phone, and a tap leads to the first new message below the fixed head' do
       Array.new(14) { |index| post_by(cleo, "Ältere Nachricht #{index + 1}: #{'ein langer Satz ' * 40}") }
       sign_in ben
       page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
@@ -344,16 +384,50 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(line).to be <= bar
       expect(on_top).to be(true)
 
-      # A tap leads to the first of them.
+      # More than a window of messages behind the first, so a jump can put it
+      # anywhere, the very top of the window included.
+      3.times { |index| post_by(cleo, "Noch eine #{index + 1}: #{'ein langer Satz ' * 60}") }
+      expect(page).to have_css('#conversation_live_notice a', text: I18n.t('views.organisations.conversations.show.arrived', count: 4))
+      address_before, entries_before = page.evaluate_script('[location.href, history.length]')
+
       find('#conversation_live_notice a').click
-      expect(page.evaluate_script(<<~JS)).to be(true)
-        (() => {
-          const box = document.getElementById('conversation_post_#{first.id}').getBoundingClientRect()
-          return box.top >= 0 && box.top < window.innerHeight
-        })()
-      JS
+
+      top, head_bottom = page.document.synchronize(5) do
+        top, head_bottom = page.evaluate_script(<<~JS)
+          [document.getElementById('conversation_post_#{first.id}').getBoundingClientRect().top,
+           document.querySelector('.mobile-page-head').getBoundingClientRect().bottom]
+        JS
+        top < 400 or raise Capybara::ExpectationNotMet, "the first new message stands at #{top}"
+        [top, head_bottom]
+      end
+      expect(head_bottom).to be > 40
+      expect(top).to be >= head_bottom
+      expect(top).to be < head_bottom + 40
+      # No entry in the history, no hash: Back still leaves the conversation.
+      expect(page.evaluate_script('[location.href, history.length]')).to eq([address_before, entries_before])
     ensure
       page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
+    end
+
+    # The membership is deactivated while the page listens. The signal still
+    # arrives. The page's question is answered with the way to the organisation
+    # picker (in front of every controller of an organisation), which is no
+    # 404: until 2026-11-30 the page took a redirect for "no answer" and stayed,
+    # with its messages, its reply field and its stream.
+    it 'leaves the page of a member who was deactivated, and never shows them the next message' do
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      expect(page).to have_css('turbo-cable-stream-source[connected]', visible: :all)
+      expect(shown_texts).to eq(['Guten Morgen'])
+
+      Membership.where(user_id: ben.id, organisation_id: organisation.id).update_all(active: false)
+      post_by(ada, 'Nur noch fuer Cleo')
+
+      expect(page).to have_no_css('#conversation_posts', wait: 10)
+      expect(page).to have_current_path(select_organisation_path)
+      expect(page).to have_no_css('#conversation_reply')
+      expect(page).to have_no_text('Guten Morgen')
+      expect(page).to have_no_text('Nur noch fuer Cleo')
     end
 
     # The participation ends while the page listens. The signal still arrives

@@ -3,11 +3,13 @@
 //   messages of others across answers, and which failures are asked again.
 // Type: node:test unit spec, with a list of plain objects for the DOM.
 // Why: Turbo's append moved a late post behind newer ones (1, 2, 4, 3), and the
-//   line said only what the last answer brought.
+//   line said only what the last answer brought. And the read of a post that
+//   only arrived was booked like the read of a page somebody opened, which
+//   kept the session of a page nobody sat at alive.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  announce, arrivals, mergePosts, newestPost, noticeText, placeFor, retryable, unseenAfter
+  announce, arrivals, arrivedByItself, markArrived, mergePosts, newestPost, noticeText, placeFor, retryable, unseenAfter
 } from "../../../app/javascript/lib/conversation_live.js"
 
 function list(...children) {
@@ -129,6 +131,21 @@ test("a read booked up to a post takes what is announced up to it", () => {
 
   assert.deepEqual(unseenAfter(announced, 6), [{ id: "c", position: 7 }])
   assert.deepEqual(unseenAfter(announced, 9), [])
+})
+
+// What a live answer brought arrived by itself: nobody asked for it. The read
+// controller says so when it books the read of such a post.
+test("the posts of a live answer are marked as arrived by themselves, and no other post is", () => {
+  const brought = [post(2), post(3, { own: true }), divider()]
+
+  assert.equal(markArrived(brought), brought)
+
+  assert.equal(arrivedByItself(brought[0]), true)
+  assert.equal(arrivedByItself(brought[1]), true, "one's own post from another tab arrived as well")
+  assert.equal(arrivedByItself(brought[2]), false, "the divider is no post")
+  assert.equal(arrivedByItself(post(4)), false, "a post the reader's own request drew")
+  assert.equal(arrivedByItself(null), false)
+  assert.equal(arrivedByItself(undefined), false)
 })
 
 test("the words for one and for more", () => {
