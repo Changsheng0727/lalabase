@@ -323,7 +323,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       as(ben).get conversation_path
 
-      expect(page.at_css('[data-controller="conversation-read"]')['data-conversation-read-read-value']).to eq(posts.first.id)
+      expect(page.at_css('[data-controller~="conversation-read"]')['data-conversation-read-read-value']).to eq(posts.first.id)
       expect(page.at_css('[data-conversation-new-divider]')).to be_nil
     end
   end
@@ -519,6 +519,23 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row_of(ben).payload['post_ids']).to eq([posts[1].id])
     end
 
+    # After a long gap the answer is one page of posts and stops before the
+    # reply; a live answer draws the rest. The page then took its own reply
+    # for a post that arrived by itself, and booked its read as the page's.
+    it 'names the post it wrote, also when the answer stops before it' do
+      stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
+      first = posts.first
+      Prosopite.pause { 3.times { |index| write(ada, "Nachricht #{index + 2}") } }
+
+      reply(ben, 'Endlich', seen_up_to: first.id, after: first.position)
+
+      written_post = posts.last
+      expect(written_post).to have_attributes(user_id: ben.id, position: 5)
+      expect(response.headers['X-Conversation-Sent']).to eq(written_post.id)
+      stream = Nokogiri::HTML(response.body)
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3])
+    end
+
     it 'keeps the text and says why when the reply is refused' do
       before = written
 
@@ -528,6 +545,51 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(Nokogiri::HTML(response.body).at_css('#conversation-composer-error').text)
         .to include(I18n.t('views.organisations.conversations.composer.not_sent'))
       expect(written).to eq(before)
+      expect(response.headers['X-Conversation-Sent']).to be_nil
+    end
+
+    # A page drawn for a phone has a reply field where Enter is a new line. The
+    # answer to a reply draws a fresh field, from what the reply sent: until
+    # 2026-11-30 the form did not say which page it stood on, the fresh field
+    # was the desk's, and the next Enter on the phone sent half a message.
+    describe 'from a page drawn for a phone' do
+      def composer(html = response.body) = Nokogiri::HTML(html).at_css('#conversation_composer')
+      def enter_sends?(html = response.body) = composer(html).at_css('textarea')['data-action'].include?('submitOnEnter')
+      def hint(html = response.body) = composer(html).at_css('#conversation-composer-hint').text.strip
+
+      # What a browser sends with the form: its hidden fields, as the page drew them.
+      def form_fields(html = response.body)
+        composer(html).css('form input[type="hidden"]').to_h { |field| [field['name'], field['value']] }
+                      .slice('seen_up_to', 'after', 'viewport')
+      end
+
+      it 'keeps the field of a phone after a reply and after a refusal' do
+        as(ben).get conversation_path(viewport: 'mobile')
+        expect(enter_sends?).to be(false)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_button'))
+
+        reply(ben, 'Vom Telefon', **form_fields.symbolize_keys)
+        expect(response).to have_http_status(:ok)
+        expect(enter_sends?).to be(false)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_button'))
+
+        # And the reply after that one, from the field the answer drew.
+        reply(ben, '   ', **form_fields.symbolize_keys)
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(enter_sends?).to be(false)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_button'))
+        expect(form_fields).to include('viewport' => 'mobile')
+      end
+
+      it 'keeps the field of a desk on a desk, where Enter sends' do
+        as(ben).get conversation_path
+        expect(enter_sends?).to be(true)
+
+        reply(ben, 'Vom Schreibtisch', **form_fields.symbolize_keys)
+
+        expect(enter_sends?).to be(true)
+        expect(hint).to eq(I18n.t('views.organisations.conversations.composer.hint_enter'))
+      end
     end
 
     it 'refuses a reply that names a post of another conversation as shown, and writes nothing' do
@@ -648,6 +710,357 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response.body).not_to include('Vertraulich-Okapi')
 
       expect(written).to eq(before)
+    end
+
+    # What the open page asks at the next signal. A deactivated member is sent
+    # to the organisation picker in front of every controller of an
+    # organisation, so this is a redirect and not the 404 of an ended
+    # participation. The page does not follow it and does not draw it: it
+    # leaves (conversation_live_controller, spec/system/conversations_spec.rb).
+    it 'answers the live load of a member who was deactivated with the way out, and nothing of the conversation' do
+      as(ben).get conversation_path
+      write(ada, 'Nach der Sperre geschrieben')
+      Membership.where(user_id: ben.id, organisation_id: organisation.id).update_all(active: false)
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1),
+                  headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+
+      expect(response).to redirect_to(select_organisation_path)
+      expect(response.body).not_to include('Nach der Sperre geschrieben')
+      expect(controller.instance_variable_get(:@page)).to be_nil
+    end
+  end
+
+  # The page listens to the stream of the conversation, which carries a stamp
+  # and nothing else (Conversations::LiveSignal, its own spec reads the payload),
+  # through the channel that asks the read rule (Conversations::LiveChannel, its
+  # own spec). Every post carries the stamp of its position, so the newest post
+  # on the page is the stamp of what the page shows, whichever answer drew it.
+  describe 'the live signal', :conversations_on do
+    def stamp_at(position) = Conversations::LiveSignal.stamp(conversation_id: conversation.id, position: position)
+    def stream(html = response.body) = Nokogiri::HTML(html)
+    def seen_up_to_field(html = response.body) = stream(html).at_css('input[name="seen_up_to"]')
+    def after_field(html = response.body) = stream(html).at_css('input[name="after"]')
+
+    it 'draws the page with a stream source of the channel, the stamp of the newest post and the stamp on every post' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).get conversation_path
+
+      live = page.at_css('[data-controller~="conversation-live"]')
+      expect(live['data-conversation-live-url-value']).to eq(timeline_organisation_conversation_path(organisation, conversation))
+      expect(live['data-conversation-live-empty-stamp-value']).to eq(stamp_at(0))
+      expect(live['data-action']).to include('conversation-read:read->conversation-live#read')
+      source = live.at_css('turbo-cable-stream-source')
+      expect(source['channel']).to eq('Conversations::LiveChannel')
+      expect(source['data-conversation-id']).to eq(conversation.id)
+      expect(page.at_css('#conversation_live_signal')['data-stamp']).to eq(stamp_at(2))
+      expect(page.css('[data-conversation-post]').to_h { |item| [item['data-position'].to_i, item['data-conversation-live-stamp']] })
+        .to eq(1 => stamp_at(1), 2 => stamp_at(2))
+      expect(page.at_css('#conversation_live_notice')['role']).to eq('status')
+      expect(page.at_css('#conversation_live_notice a[data-conversation-live-target="notice"]')['hidden']).not_to be_nil
+    end
+
+    # Until 2026-11-30 the page carried a stream name signed by Turbo, which
+    # opened the stream through Turbo::StreamsChannel without the rule, for
+    # good, to whoever copied it.
+    it 'hands out no signed name of the stream of the conversation' do
+      as(ben).get conversation_path
+
+      sources = page.at_css('[data-controller~="conversation-live"]').css('turbo-cable-stream-source')
+      expect(sources.size).to eq(1)
+      expect(sources.first['signed-stream-name']).to be_nil
+      # The layout's own streams (the badge) are signed; none of them names this one.
+      names = page.css('turbo-cable-stream-source[signed-stream-name]')
+                  .map { |item| Turbo.signed_stream_verifier.verified(item['signed-stream-name']) }
+      expect(names).not_to include(Conversations::LiveSignal.stream(conversation.id))
+      expect(response.body).not_to include(Conversations::LiveSignal.stream(conversation.id))
+    end
+
+    it 'gives the line its words for one and for more, in the language of the page' do
+      as(ben).get conversation_path
+
+      live = page.at_css('[data-controller~="conversation-live"]')
+      expect(live['data-conversation-live-arrived-one-value']).to eq(I18n.t('views.organisations.conversations.show.arrived.one'))
+      expect(live['data-conversation-live-arrived-other-value']).to eq(I18n.t('views.organisations.conversations.show.arrived.other'))
+      # The template keeps its placeholder: the controller fills in the count.
+      expect(live['data-conversation-live-arrived-other-value']).to match(/%\{count\}/)
+    end
+
+    it "marks the reader's own posts, which are no news to them" do
+      write(ben, 'Eigene Antwort')
+      write(ada, 'Dritte Nachricht')
+
+      as(ben).get conversation_path
+
+      own = page.css('[data-conversation-post]').to_h { |item| [item['data-position'].to_i, item.key?('data-conversation-post-own')] }
+      expect(own).to eq(1 => false, 2 => true, 3 => false)
+    end
+
+    it 'answers the question of the signal with what came since, and moves only where a reply continues from' do
+      write(ada, 'Zweite Nachricht')
+      write(ben, 'Eigene Antwort')
+      write(ada, 'Dritte Nachricht')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3, 4])
+      expect(stream.css('[data-conversation-post]').last['data-conversation-live-stamp']).to eq(stamp_at(4))
+      expect(response.body).to include('action="replace" target="conversation_after"')
+      expect(after_field['value']).to eq('4')
+      expect(response.headers['X-Conversation-Newer']).to be_nil
+      # The line is the page's: no answer writes it.
+      expect(response.body).not_to include('conversation_live_notice')
+    end
+
+    # A post that arrived by itself was drawn, not seen. A reply books a read up
+    # to seen_up_to, so a live answer must not move it: a reader who scrolled
+    # up and replied would have read what stood below the fold.
+    it 'leaves seen_up_to alone in a live answer, and moves it for a click on "load new"' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(seen_up_to_field).to be_nil
+      expect(response.body).not_to include('target="conversation_shown"')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(response.body).to include('action="replace" target="conversation_shown"')
+      expect(seen_up_to_field['value']).to eq(posts.last.id)
+    end
+
+    it 'books no read for a message that only arrived: the reply names what the reader had seen' do
+      first = posts.first
+      arrived = write(ada, 'Unter dem Rand angekommen')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      # The page's reply form still names the first post, as the live answer left it.
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Antwort von oben' }, seen_up_to: first.id, after: after_field['value'] },
+                   headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(ben)).to eq(first.position)
+      expect(read_mark(ben)).to be < arrived.position
+      expect(row_of(ben)).to be_unread
+    end
+
+    # "Drawn, not seen" has to hold for every reply, not only for the first.
+    # Until 2026-11-30 the answer to a reply named its own newest post as shown,
+    # whatever stood between: the SECOND reply from a page that had only drawn
+    # two messages booked a read past both.
+    it 'keeps what the reader had seen in the reply field after a reply, so the next reply reads no more either' do
+      first = posts.first
+      arrived = write(ada, 'Unter dem Rand angekommen')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Erste Antwort von oben' }, seen_up_to: first.id, after: after_field['value'] },
+                   headers: stream_headers
+
+      expect(seen_up_to_field['value']).to eq(first.id)
+      expect(after_field['value']).to eq('3')
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Zweite Antwort von oben' }, seen_up_to: seen_up_to_field['value'],
+                             after: after_field['value'] },
+                   headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(ben)).to eq(first.position)
+      expect(read_mark(ben)).to be < arrived.position
+      expect(row_of(ben)).to be_unread
+      expect(seen_up_to_field['value']).to eq(first.id)
+    end
+
+    # The page said it showed the message (conversation-read booked the read),
+    # and the reply field still names the older post, because no answer of the
+    # server moves it for a live arrival. The read mark is what counts.
+    it 'names the newest post of the answer again once the read is booked up to what the page showed' do
+      first = posts.first
+      arrived = write(ada, 'Angekommen und gesehen')
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      live_after = after_field['value']
+      as(ben).patch read_organisation_conversation_path(organisation, conversation), params: { up_to: arrived.id }
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Antwort nach dem Lesen' }, seen_up_to: first.id, after: live_after },
+                   headers: stream_headers
+
+      expect(seen_up_to_field['value']).to eq(posts.last.id)
+      expect(read_mark(ben)).to eq(arrived.position)
+    end
+
+    it 'names the newest post of the answer when the page had shown everything, as a reply always did' do
+      first = posts.first
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Passt so.' }, seen_up_to: first.id, after: first.position }, headers: stream_headers
+
+      expect(seen_up_to_field['value']).to eq(posts.last.id)
+      expect(after_field['value']).to eq('2')
+    end
+
+    it 'names nothing as shown after a reply that said nothing about what its page showed' do
+      write(ada, 'Zweite Nachricht')
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Von Hand geschickt' } }, headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(seen_up_to_field['value']).to be_blank
+      expect(read_mark(ben)).to eq(0)
+    end
+
+    # A live load is the page's question, not the person's: it keeps no session
+    # alive and does not say the person was here. (With Rack::Attack in front,
+    # which loads the user first: spec/requests/conversation_live_throttle_spec.rb.)
+    it 'leaves the session and the presence alone for a live load, and ends a session that timed out' do
+      as(ben).get conversation_path
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expires_at = response.parsed_body.fetch('expires_at')
+      seen = ben.reload.last_seen_at
+
+      travel 20.minutes
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
+      expect(ben.reload.last_seen_at).to eq(seen)
+
+      # A click is the person's own, and counts.
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+      expect(ben.reload.last_seen_at).to be > seen
+
+      travel ben.timeout_in + 1.second
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1),
+          headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    # A post a live load drew stands on screen, and the page books the read:
+    # the page's request as well, said by the page (live=1). Until 2026-11-30
+    # it was an ordinary request, and an open page nobody sat at stayed signed
+    # in, and its person shown as being there, for as long as others wrote.
+    it 'leaves the session and the presence alone for the read of a post that arrived by itself, and books the read' do
+      as(ben).get conversation_path
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expires_at = response.parsed_body.fetch('expires_at')
+      seen = ben.reload.last_seen_at
+      arrived = write(ada, 'Kam von selbst')
+
+      travel 20.minutes
+      patch read_organisation_conversation_path(organisation, conversation, live: 1),
+            params: { up_to: arrived.id }, headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(ben)).to eq(arrived.position)
+      expect(row_of(ben).state).to eq('read')
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
+      expect(ben.reload.last_seen_at).to eq(seen)
+
+      # The read of what the person opened or asked for is theirs, and counts.
+      patch read_organisation_conversation_path(organisation, conversation),
+            params: { up_to: arrived.id }, headers: stream_headers
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+      expect(ben.reload.last_seen_at).to be > seen
+
+      travel ben.timeout_in + 1.second
+      patch read_organisation_conversation_path(organisation, conversation, live: 1),
+            params: { up_to: arrived.id }, headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    # The page's word decides the session clock and nothing else: who reads,
+    # and up to where, is asked as for every read.
+    it 'checks the read of a post that arrived by itself like every read' do
+      first = posts.first
+
+      as(dora).patch read_organisation_conversation_path(organisation, conversation, live: 1),
+                     params: { up_to: first.id }, headers: stream_headers
+      expect(response).to have_http_status(:not_found)
+
+      as(ben).patch read_organisation_conversation_path(organisation, conversation, live: 1),
+                    params: { up_to: SecureRandom.uuid }, headers: stream_headers
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(read_mark(ben)).to eq(0)
+    end
+
+    # On a host of its own an organisation sends a page without a session to
+    # the login hand-off: session/start, then the main host. A live load that
+    # followed that walk ended on another host, failed like the network does,
+    # and was asked again without end, each round with a new hand-off cookie.
+    # The page asks as a script, and a script gets a plain 401.
+    it 'answers a live load without a session 401 on an organisation host, and starts no hand-off' do
+      allow(Organisations::Hosts).to receive(:parent_domain).and_return('example.test')
+      OrganisationSubdomain.create!(organisation: organisation, subdomain: 'kunde')
+      host! 'kunde.example.test'
+      live = timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1)
+
+      get live, headers: stream_headers.merge('X-Requested-With' => 'XMLHttpRequest')
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.location).to be_nil
+
+      # The same address without the word of a script is a page, and takes the walk.
+      get live, headers: stream_headers
+      expect(response.location).to eq("http://kunde.example.test#{session_handoff_start_path(to: live)}")
+    end
+
+    it 'says when more posts stand behind a live answer, and only then' do
+      stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
+      Prosopite.pause { 3.times { |index| write(ada, "Nachricht #{index + 2}") } }
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3])
+      expect(response.headers['X-Conversation-Newer']).to eq('1')
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 3, live: 1), headers: stream_headers
+      expect(response.headers['X-Conversation-Newer']).to be_nil
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(response.headers['X-Conversation-Newer']).to be_nil
+    end
+
+    it 'answers nothing when nothing came' do
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+      expect(response.body.strip).to eq('')
+    end
+
+    it 'stamps the posts of the answer to a reply, and leaves the line to the page' do
+      first = posts.first
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Passt so.' }, seen_up_to: first.id, after: first.position }, headers: stream_headers
+
+      expect(stream.css('[data-conversation-post]').map { |item| item['data-conversation-live-stamp'] }).to eq([stamp_at(2)])
+      expect(response.body).not_to include('conversation_live_notice')
+    end
+
+    it 'sends the signal after a reply, with the stamp of the new post' do
+      ActionCable.server.pubsub.clear
+
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Passt so.' } }, headers: stream_headers
+
+      sent = ActionCable.server.pubsub.broadcasts(Conversations::LiveSignal.stream(conversation.id))
+      expect(sent.size).to eq(1)
+      expect(sent.first).to include(stamp_at(2))
+      expect(sent.first).not_to include('Passt so')
+    end
+
+    it 'answers the question of somebody whose participation ended 404' do
+      write(ada, 'Nach dem Ausscheiden geschrieben')
+      in_org { ConversationParticipant.where(conversation_id: conversation.id, user_id: ben.id).delete_all }
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+
+      expect(response).to have_http_status(:not_found)
+      expect(controller.instance_variable_get(:@page)).to be_nil
     end
   end
 

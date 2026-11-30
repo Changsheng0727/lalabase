@@ -34,6 +34,13 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`notifications/_new_notifications_banner`, shared with the combined inbox) REPLACES the empty
   placeholder, in the recipient's language; until 13 November 2026, the text ended up inside the hidden
   placeholder and was never visible.
+* `announce_rows.rb` — `broadcast_creation` for rows a write just made, after its commit, under
+  the rows' tenant. Reports a row that cannot be announced (database or queue away) and never
+  raises it: raised after the commit, a failure turned a written reply to a conversation into
+  "not sent" (until 2026-11-30). Any other error is a bug: raised outside production
+  (`config.x.actors.reraise_unexpected`), reported in production.
+  An actor calls it inside `enqueue_after_commit`; it lives here because an actor does not rescue
+  `StandardError` itself.
 * `streams.rb` — the Turbo Stream names (`user:<id>:org:<org_id>:badge|notifications`).
   Publishers and subscribers build the name ONLY here; until
   29 September 2026, a name without an organisation caused org B's inbox count to appear on an open page of org A.

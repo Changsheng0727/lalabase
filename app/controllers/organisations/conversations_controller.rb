@@ -23,11 +23,28 @@ module Organisations
     include Pageable
     include ViewportSwitchable
 
+    # On a live answer: more posts stand behind the page it brings
+    # (conversation_live_controller asks again).
+    LIVE_NEWER_HEADER = 'X-Conversation-Newer'
+
     # A cursor that is no position: the address does not exist.
     rescue_from Conversations::Timeline::InvalidCursor do
       skip_authorization
       head :not_found
     end
+
+    # What an open conversation sends by itself is the page's, not the
+    # person's: the live load, and the read of a post a live load drew
+    # (PATCH read?live=1). Neither keeps a session alive nor says the person
+    # was here. Otherwise colleagues who write now and then would hold an
+    # abandoned page signed in for good, and the warning before the timeout
+    # would never come. Said before anything loads the user (the locale does),
+    # as in SessionTouchController: Devise still ends a session that timed out,
+    # and leaves last_request_at alone. With Rack::Attack in front its bucket
+    # loads the user even earlier and says the same
+    # (Rack::Attack.conversation_live_user).
+    prepend_before_action :leave_session_untouched, if: :sent_by_the_page?
+    skip_before_action :touch_last_seen, if: :sent_by_the_page?
 
     before_action :set_viewport_mode
     before_action :set_conversation, only: %i[show timeline read]
@@ -53,6 +70,11 @@ module Organisations
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user,
                                            before: params[:before], after: params[:after])
       @older = params[:before].present?
+      # Asked for by the live signal, not by a click: the answer leaves
+      # seen_up_to alone, and says when more posts stand behind this page, so
+      # the page asks on until it has them.
+      @live = live_load? && !@older
+      response.set_header(LIVE_NEWER_HEADER, '1') if @live && @page.newer?
       respond_to do |format|
         format.turbo_stream
         format.html { redirect_to organisation_conversation_path(current_organisation, @conversation) }
@@ -78,7 +100,9 @@ module Organisations
     end
 
     # Books the read up to the post the page showed (up_to). Nothing is read
-    # without it, and nothing behind it.
+    # without it, and nothing behind it. The page says when that post arrived
+    # by itself (live=1): the read is booked the same, and is not the person's
+    # activity (sent_by_the_page?).
     def read
       authorize @conversation, :read?
       result = Actors::MarkConversationRead.call(conversation: @conversation, current_user: current_user,
@@ -95,6 +119,21 @@ module Organisations
     end
 
     private
+
+    # Asked for by the live signal, not by a click: what the answer leaves alone.
+    def live_load?
+      Rack::Attack.conversation_live_load?(request)
+    end
+
+    # A live load, or the read of a post a live load drew. One answer for the
+    # buckets of Rack::Attack and for the session.
+    def sent_by_the_page?
+      Rack::Attack.conversation_live_request?(request)
+    end
+
+    def leave_session_untouched
+      request.env['devise.skip_trackable'] = true
+    end
 
     # Through the rule: somebody who does not read the conversation gets the 404
     # of a conversation that does not exist.

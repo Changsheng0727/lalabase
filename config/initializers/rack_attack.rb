@@ -59,6 +59,27 @@ class Rack::Attack
     %r{\A/org/[^/]+/time_session_groups/[^/]+/generate_customer_descriptions#{FORMAT_SUFFIX}\z}
   ].freeze
   DEMO_ASK_AI_POSTS_PATH = %r{\A/org/[^/]+/projects/[^/]+/tickets/[^/]+/posts#{FORMAT_SUFFIX}\z}
+  # What an open conversation sends by itself: the question it asks when its
+  # live signal says something came (conversation_live_controller: GET
+  # timeline?after=...&live=1), and the read it books once a post such an
+  # answer drew has stood on screen (conversation_read_controller: PATCH
+  # read?live=1).
+  CONVERSATION_LIVE_PATH = %r{\A/org/[^/]+/conversations/[^/]+/timeline#{FORMAT_SUFFIX}\z}
+  CONVERSATION_LIVE_READ_PATH = %r{\A/org/[^/]+/conversations/[^/]+/read#{FORMAT_SUFFIX}\z}
+  CONVERSATION_LIVE_QUERY = /(?:\A|&)live=1(?:&|\z)/
+  # Per person, not per address: every post makes each open page of the
+  # conversation ask once and book one read, and ten people behind one office
+  # NAT who follow a busy conversation would spend the shared requests/ip
+  # budget of the whole office on that alone (300 per 5 minutes, the throttle
+  # that answered the ticket list with 429 in the avatar incident). The same
+  # numbers, for one person and both requests: a post every two seconds, for
+  # five minutes, before a page is told to wait.
+  CONVERSATION_LIVE_LIMIT = 300
+  CONVERSATION_LIVE_PERIOD = 5.minutes
+  # Where signed_in_user_id keeps its answer for the other buckets of a request.
+  SIGNED_IN_USER_ID = 'rack.attack.signed_in_user_id'
+  # What loading the user returns when no hook threw (a throw may carry nil).
+  NOTHING_THROWN = Object.new.freeze
 
   # Signup allowance per IP. Deliberately generous: a whole invited team can sit
   # behind one office NAT and accept their invitations within the hour (the
@@ -265,13 +286,14 @@ class Rack::Attack
   # bound per user so a single account cannot burn the org's AI quota by
   # hammering detection. Warden::Manager runs BEFORE Rack::Attack in the
   # middleware stack, so the authenticated user is available here; IP is the
-  # fallback for the unauthenticated edge.
+  # fallback for the unauthenticated edge, and for a session that ends with
+  # this request (signed_in_user_id).
   #
   # Matched format-tolerantly like every other path here (DETECT_PARTICIPANTS_PATH
   # at the top of this file) — this endpoint is where the bypass class was first
   # found (#244).
   throttle('meetings/detect_participants/user', limit: 10, period: 60.seconds) do |req|
-    req.env['warden']&.user&.id || req.ip if post_to?(req, DETECT_PARTICIPANTS_PATH)
+    signed_in_user_id(req) || req.ip if post_to?(req, DETECT_PARTICIPANTS_PATH)
   end
 
   ### Throttle direct uploads per user ###
@@ -280,7 +302,7 @@ class Rack::Attack
   # unauthenticated edge. Generous enough for someone pasting screenshots into a text
   # (one request per image), far below what fills a disk in an afternoon.
   throttle('direct_uploads/user', limit: 60, period: 60.seconds) do |req|
-    req.env['warden']&.user&.id || req.ip if post_to?(req, DIRECT_UPLOADS_PATH)
+    signed_in_user_id(req) || req.ip if post_to?(req, DIRECT_UPLOADS_PATH)
   end
 
   ### Throttle the byte channel of direct uploads per IP ###
@@ -307,9 +329,17 @@ class Rack::Attack
               req.content_length.to_i > Lalabase::Demo::LARGE_BODY_BYTES
   end
 
+  ### What an open conversation sends by itself, per person ###
+  # The live load and the read of what it drew, in one bucket.
+  throttle('conversation_live/user', limit: CONVERSATION_LIVE_LIMIT, period: CONVERSATION_LIVE_PERIOD) do |req|
+    conversation_live_user(req)
+  end
+
   ### General throttling per IP (all requests) ###
+  # Not what the open conversation of a signed-in person sends by itself: that
+  # counts in its own bucket above.
   throttle('requests/ip', limit: 300, period: 5.minutes) do |req|
-    req.ip unless normalized_path(req).start_with?('/assets')
+    req.ip unless normalized_path(req).start_with?('/assets') || conversation_live_user(req)
   end
 
   # req.path verbatim, with repeated and trailing slashes squeezed out, so the
@@ -389,6 +419,82 @@ class Rack::Attack
     return true if DEMO_MODEL_CALL_PATHS.any? { |pattern| path.match?(pattern) }
 
     path.match?(DEMO_ASK_AI_POSTS_PATH) && req.params['ask_ai'] == '1'
+  end
+
+  # A live load: what an open conversation asks by itself when its live signal
+  # says something came (GET timeline?after=...&live=1). The ONE answer to that
+  # question: conversation_live_request? asks it here for the buckets and the
+  # session, and the controller asks it for what its answer leaves alone
+  # (Organisations::ConversationsController#live_load?). The query is matched
+  # as text: parsing it here would raise on one Rack cannot decode, inside the
+  # middleware.
+  def self.conversation_live_load?(req)
+    get_or_head_to?(req, CONVERSATION_LIVE_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+  end
+
+  # The read of a post that arrived by itself: a live answer drew it, it stood
+  # on screen, and the page books the read (PATCH read?live=1,
+  # conversation_read_controller). The page says so, as it does for the load.
+  # A read of what the person opened or asked for carries no `live` and is
+  # theirs. The word of the page decides nothing but the bucket and the
+  # session clock: the read is checked like every read.
+  def self.conversation_live_read?(req)
+    req.patch? && normalized_path(req).match?(CONVERSATION_LIVE_READ_PATH) &&
+      req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+  end
+
+  # What an open conversation sends by itself: a live load, or the read of
+  # what a live load drew. The ONE answer for both buckets and for the session
+  # (Organisations::ConversationsController#sent_by_the_page?). Until
+  # 2026-11-30 only the load was the page's. The read that followed it counted
+  # as the person being there and by address: a page nobody sat at stayed
+  # signed in for as long as others wrote, and an office behind one address
+  # still spent its shared budget on one busy conversation.
+  def self.conversation_live_request?(req)
+    conversation_live_load?(req) || conversation_live_read?(req)
+  end
+
+  # The signed-in person behind what an open conversation sends by itself, nil
+  # for any other request and for a request without a session (that one stays
+  # in requests/ip). Nil in the public demo too: every visitor is the same
+  # person there (Lalabase::Demo), so a bucket per person would be one bucket
+  # for all of them, and the loads of one visitor would answer everybody
+  # else's page with 429. There these requests count by address.
+  def self.conversation_live_user(req)
+    return unless conversation_live_request?(req) && !Lalabase::Demo.enabled?
+
+    # The page asks, not the person. This bucket loads the user before any
+    # controller does, and loading is what moves a session's last_request_at:
+    # said here first, Devise still ends a session that timed out and does not
+    # count the load as activity. The controller says the same for a request
+    # that reaches it with the user not loaded yet (the demo, this middleware
+    # switched off).
+    req.env['devise.skip_trackable'] = true
+    signed_in_user_id(req)
+  end
+
+  # The id of the signed-in user, nil without a session. Loading the user runs
+  # Warden's hooks, and a hook ENDS a session by throwing :warden: Devise's
+  # timeout, an account that was deactivated, a sign-out on another host
+  # (config/initializers/session_version.rb). Thrown out of a discriminator,
+  # that unwound past this middleware to Warden::Manager, and the request was
+  # counted in no bucket at all, requests/ip (defined last) included: the
+  # cookie of an ended session could be replayed without a limit, each request
+  # a lookup of the user. Caught here, the request is what it is, one without
+  # a session: it counts by address. What the hook threw is kept, and
+  # Lalabase::SessionEndAfterCount throws it again once the buckets have
+  # counted, so the answer still gives the hook's reason ("your session
+  # expired"). Memoised in the Rack env, because several buckets ask.
+  def self.signed_in_user_id(req)
+    return req.env[SIGNED_IN_USER_ID] if req.env.key?(SIGNED_IN_USER_ID)
+
+    id = nil
+    thrown = catch(:warden) do
+      id = req.env['warden']&.user&.id
+      NOTHING_THROWN
+    end
+    req.env[Lalabase::SessionEndAfterCount::THROWN] = thrown || {} unless thrown.equal?(NOTHING_THROWN)
+    req.env[SIGNED_IN_USER_ID] = id
   end
 
   def self.put_to?(req, pattern)

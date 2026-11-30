@@ -260,7 +260,7 @@ guard stood before the first reader did.
   the invitation of a post and the conversation of a participant or a post are held to the row's
   organisation by the model, also where no tenant is set (the tenant stamps a new row as its own,
   whatever the row names).
-* **The guard refuses five things:**
+* **The guard refuses six things:**
   1. Everywhere under `app/` outside `app/models` and `app/policies` (controllers, channels,
      services, queries, mailers, components, views, presenters, jobs, helpers, and a directory
      that is added later):
@@ -274,12 +274,26 @@ guard stood before the first reader did.
      `visible_participants`, `ConversationPost.visible_to`) and anywhere in
      `app/policies/conversation_policy.rb`, comments left out.
   4. A Turbo broadcast in any file under `app/` that names one of the three models: a stream
-     carries content to whoever listens. The one owner of a live signal comes with a later change.
+     carries content to whoever listens. The one owner of the live signal names none (refusal 6).
      ⚠️ It goes by the name of the method, so the application's own
      `Notifications::BroadcastService#broadcast_update` counts in such a file as well.
   5. One of the three models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
      `app/controllers/admin` and `app/views/admin`: a conversation is not searched, not read by
      the assistant and not shown in the admin area.
+  6. A Turbo broadcast in any file of the conversations (a file or directory under `app/` that
+     carries the word), whether or not it names a model, except the one owner of the live signal
+     (`Conversations::LiveSignal`); a name signed by Turbo there (`turbo_stream_from`,
+     `signed_stream_name`); and a channel stream (`stream_from`, `stream_for`) anywhere but
+     `Conversations::LiveChannel`, and there anything but `stream_from
+     Conversations::LiveSignal.stream(...)`. Owner and channel are pinned by name, not an allow
+     list: the owner has to exist, name no model and broadcast in exactly one place; the channel
+     has to exist, ask `Conversation.visible_to` once and stream in exactly one place.
+     ⚠️ The NAME of the owner's stream is asked for in every file under `app/`, not only in the
+     files of the conversations: `Conversations::LiveSignal.stream` (also the bare
+     `LiveSignal.stream`) and a string literal that spells `conversation:<id>:live` stand in the
+     owner and the channel and nowhere else. A signed name in a pane of the inbox or a
+     `stream_from` in another channel would open the stream without the rule just the same. Not
+     seen: a name put together from parts, the owner behind a variable.
 * The guard knows the models by their constants, not by the word: the module `Conversations`
   (the switch) and `ConversationPolicy` are not models.
 * The allow list `OWNERS` (a file and its reason) only shrinks; an entry without a finding or
@@ -327,8 +341,125 @@ guard stood before the first reader did.
     visible tab for `ConversationsHelper::READ_AFTER_MS`. A reply carries `seen_up_to` (the newest
     post its page drew) and `after` (that post's position); the answer appends what stands behind
     that position, so two people who write at once each get the other's post in order.
-  * **No stream carries a post** (refusal 4 below): what others wrote comes with one's own reply
-    or with "Neue Nachrichten laden". A live signal is a later change.
+    It also carries `viewport`, the page it stands on: the answer draws a fresh reply field, and
+    a phone's (Enter is a new line) must come back as a phone's. Until 2026-11-30 the answer
+    drew the desk's, and the next Enter on the phone sent half a message.
+  * **No stream carries a post.** An open conversation follows new posts through the live
+    signal (since 2026-11-30): after a post commits, `Conversations::LiveSignal` replaces one hidden
+    element on the stream of the conversation with an opaque stamp (a keyed digest of conversation
+    and position: no text, no title, no name, no id, no count). Every post on a page carries the
+    stamp of its own position, so the newest post is the stamp of what the page shows, whichever
+    answer drew it; a signal with another stamp makes the `conversation-live` controller ask for
+    what came since through `timeline?after=&live=1`, where the read rule is asked again. The reply
+    field is no part of that answer, so a draft and the caret stay.
+    * **The signal travels, the content never.** The stream says that something was posted, and
+      nothing else; the page asks for the post through the read rule (404 for somebody who no
+      longer reads the conversation, and the page leaves).
+    * ⚠️ **One ear, and it asks the rule.** A page listens through `Conversations::LiveChannel`
+      (`ConversationsHelper#conversation_live_source`: the channel and the conversation's id, no
+      signed name). The channel streams only to a person `Conversation.visible_to` lets read the
+      conversation, in a session not signed out since the connection was made (`session_version`),
+      while conversations are switched on. It asks that again for every signal and stops the
+      stream once the answer is no: until 2026-11-30 it asked at the subscription only, and a tab
+      left open in the background (it asks nothing while hidden, so it never met the 404) kept
+      hearing when and how often the conversation was written in. Never `turbo_stream_from` for a
+      conversation: `Turbo::StreamsChannel` checks a signed name's signature alone, so a name once
+      copied from a page opened the stream for good, without the rule (the first cut of this
+      feature did that). Guard: `spec/channels/conversations/live_channel_spec.rb`.
+    * **A live answer is drawn, not seen.** It moves `after` in the reply form
+      (`conversation_after`), never `seen_up_to`, and a reply books a read up to `seen_up_to`
+      only; a click on "Neue Nachrichten laden" is the reader's own and moves both. The line
+      "n neue Nachrichten" is the page's: the controller counts the messages of others that live
+      answers brought, across answers, and drops them once `conversation-read` books the read up to
+      them (`conversation-read:read`). No answer of the server writes the line. The count lives
+      in the controller alone: a page that comes back from Turbo's cache starts with the line empty.
+      On a phone the line stands above the bottom bar (`--mobile-bar-row`,
+      `components/mobile_app.css`); behind it nobody could see or tap it. A click on the line
+      scrolls (`conversation-live#showArrived`) and leaves the address alone: followed as a link
+      to `#conversation_post_<id>`, the jump stood in the history (Back only scrolled) and put the
+      message under the fixed head of a phone. The controller measures that head and keeps the
+      message below it. The strip around the pill takes no click (`pointer-events-none`).
+    * ⚠️ **That holds for every reply, not only the first.** The answer to a reply names its
+      newest post as shown only when the reader's read mark has reached the position the answer
+      continues from; else the fresh reply field keeps what the form named
+      (`ConversationPostsController#shown_after_reply`). Until 2026-11-30 it named the newest
+      post whatever stood in between, and the second reply booked a read past messages that had
+      only arrived.
+    * **What an open conversation sends by itself is the page's, not the person's**: the live
+      load, and the read of a post a live load drew (`PATCH read?live=1`). Neither moves the
+      session's `last_request_at` nor `last_seen_at` (`devise.skip_trackable`, as
+      `SessionTouchController` does it); Devise still ends a session that timed out. Otherwise an
+      abandoned page stayed signed in for as long as others wrote. The flag has to stand before
+      the user is first loaded: Rack::Attack's bucket loads them in front of every controller
+      and sets it (`Rack::Attack.conversation_live_user`), the controller sets it for a request
+      that reaches it unloaded. One answer to "did the page send this by itself":
+      `Rack::Attack.conversation_live_request?` (`conversation_live_load?` or
+      `conversation_live_read?`), asked by the buckets and by the controller.
+      (The live redraw of the combined inbox still counts as activity.)
+    * ⚠️ **The read of what arrived is the other half.** A post that arrives in view of a visible
+      tab is booked as read once it stood there, by a request of its own. Until 2026-11-30 that
+      was an ordinary request: the load kept no session alive, and the read five seconds later
+      did. The page marks what a live answer drew (`markArrived`, `data-conversation-arrived`),
+      and `conversation-read` says `live=1` in the address when the post it names carries the
+      mark. The word decides the session clock and the bucket, nothing else: the read is booked
+      and checked like every read. What the reader opened or asked for (the page, a reply's
+      answer, "load new") is read as theirs; a post an answer of theirs draws again loses the mark.
+      So does the reply the page itself sent, whichever answer draws it: the reply's answer names
+      it (`X-Conversation-Sent`), because after a long gap that answer is one page of posts and
+      stops before the reply, and a live answer draws the rest.
+    * **The page asks as a script and follows no redirect** (`X-Requested-With`,
+      `redirect: "manual"`), for the live load and for the read alike. A session that ended
+      answers 401; that is no answer, and nothing is asked again until the next signal. Followed,
+      the sign-in walk of an organisation host (`/session/start`, then the main host) ended as a
+      cross-origin failure that the page took for the network and asked again without end. A
+      read counts as booked only for a 2xx Turbo stream: until 2026-11-30 the read followed the
+      redirect, and on the main host took the sign-in page for a booked read (the line of new
+      messages went, nothing was booked, and the sign-in markup was rendered into the page).
+    * ⚠️ **A redirect makes the page leave**, like a 404: it is not drawn, and the visit takes it
+      as a page does. A member who is deactivated is answered that way, to the organisation
+      picker, in front of every controller of an organisation
+      (`Organisations::BaseController#set_current_membership`), never with the 404 of an ended
+      participation. Until 2026-11-30 a redirect was "no answer": such a page kept its messages,
+      its reply field and its stream until the tab was closed.
+    * Posts go into the list by position from every answer (a reply's, a live one, "load new"):
+      Turbo's append moved a late post behind newer ones.
+    * A signal can be missed (a socket that was down) or lost on its way (a broadcast that failed
+      is reported, and nothing more is sent), so the page also asks, whatever the stamps say, when
+      the stream (re)connects (also before the controller connected), when the browser is back
+      online, and when the tab is looked at again; not after an answer that refused (the 401 of an
+      ended session), so switching tabs does not ask for it again and again. A hidden tab asks
+      nothing. A failed request is asked again with a growing pause; back online, a pause the
+      network grew ends at once, one a throttle or a server error grew holds. An error of the page's
+      own code is reported (`reportError`) and not asked again: taken for the network, it was asked
+      again without end. An answer with `X-Conversation-Newer` is followed until the page has
+      every post, and an answer for a list that was swapped meanwhile is dropped and asked again.
+      A read that failed on the way is said again with a growing pause while its post stands on
+      screen (`conversation-read`); a 401, a redirect or another refusal is not.
+    * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
+      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the three
+      models and reads no row: it sends what it is handed, an id and a position. A second thing to
+      signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
+      A transport that fails is reported and never raised: the signal is sent after the commit,
+      and raised it turned a written reply into "not sent". A signal that cannot be drawn (a bug)
+      raises outside production and is reported in production, for the same reason. Guards:
+      `spec/services/conversations/live_signal_spec.rb` reads the whole payload.
+    * **What the page sends by itself counts per person** (Rack::Attack `conversation_live/user`,
+      the numbers of `requests/ip`, one bucket for the load and the read of what it drew), not in
+      the bucket of the address: every post makes each open page ask once and book one read, and
+      an office behind one NAT would otherwise throttle itself. By address in the public demo,
+      where every visitor is the same person. Guard:
+      `spec/requests/conversation_live_throttle_spec.rb` (`:ci_guard`).
+    * ⚠️ **A bucket that loads the user catches Warden's throw** (`Rack::Attack.signed_in_user_id`,
+      also behind `direct_uploads/user` and `meetings/detect_participants/user`). A hook ends a
+      session by throwing `:warden` (Devise's timeout, a deactivated account, the session
+      version); thrown out of a discriminator it unwound past Rack::Attack, and the request was
+      counted in NO bucket, `requests/ip` included. Caught, it is a request without a session
+      and counts by address. What the hook threw is kept, and `Lalabase::SessionEndAfterCount`,
+      right behind Rack::Attack, throws it again once the buckets counted: the failure app gives
+      the hook's reason. Dropped (until 2026-11-30), the application found the session already
+      signed out and answered "unauthenticated" where a timeout had said "your session expired".
+      A double for `env['warden']` does not throw: the guard sends real requests through the
+      stack with Rack::Attack switched on.
   * **Whom a conversation can be started with** is `Conversations::Recipients`: the active members
     the person may see (`MembershipPolicy::Scope`) and the active account admins, never the whole
     organisation. The form offers them, and `Actors::StartConversation` looks every recipient up
@@ -348,6 +479,18 @@ guard stood before the first reader did.
     back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
+  * ⚠️ **Nothing after the commit turns a written message into "not sent".** The rows that are new
+    to their reader are announced after the commit by `Notifications::AnnounceRows`, and the open
+    pages by `Conversations::LiveSignal`. Both report a failed transport and never raise it, and
+    neither keeps the other from being sent. A bug is no transport: `LiveSignal` raises a signal
+    it cannot draw, and `AnnounceRows` raises anything but a lost database or queue connection
+    outside production (`config.x.actors.reraise_unexpected`, as an actor does) and reports it in
+    production. Until 2026-11-30 it swallowed every error, and no spec could see a broken banner. Until 2026-11-30 the row broadcasts ran bare in the actor:
+    one that raised (the queue database away for a moment) came back as an unexpected error
+    after the commit, the reply was answered "not sent" with its text kept, the author sent it
+    again, and the live signal behind it never ran. A started conversation failed the same way.
+    A new step after the commit of a conversation write does the same, in a service: an actor
+    does not rescue `StandardError` itself.
   * **The order of a conversation's posts is `position`**, never a time (since 2026-11-30): 1, 2, 3
     in each conversation, taken when a post is created from the counter on the conversation row
     (`Conversation.take_post_position!`, `conversations.last_post_position`; unique per conversation

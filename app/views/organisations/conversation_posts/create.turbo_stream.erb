@@ -1,7 +1,13 @@
-<%# The answer to a reply: what stands behind the newest post the page had
-    shown (the reply, and whatever others wrote meanwhile, in the order of the
-    conversation), and a fresh reply field that names the newest post now on
-    the page. %>
+<%# The answer to a reply: what stands behind the newest post on the page (the
+    reply, and whatever others wrote meanwhile, in the order of the
+    conversation; the conversation-live controller puts them in by position),
+    and a fresh reply field. The field continues from the newest post now on
+    the page (`after`). As shown (seen_up_to) it names that post only when the
+    reader had seen everything the page held; otherwise it keeps what the form
+    named, so the next reply reads no more than this one did
+    (ConversationPostsController#shown_after_reply). The line "n new messages"
+    is not this answer's: it goes once the read is booked up to the messages
+    it counts. %>
 <%= turbo_stream.append 'conversation_posts' do %>
   <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
 <% end %>
@@ -10,7 +16,7 @@
   <%= render 'organisations/conversations/newer', conversation: @conversation, position: @page.last_position.to_i %>
 <% end %>
 <%= turbo_stream.replace 'conversation_composer' do %>
-  <%= render 'organisations/conversations/composer', conversation: @conversation, seen_up_to: @page.items.last&.id,
+  <%= render 'organisations/conversations/composer', conversation: @conversation, seen_up_to: @seen_up_to,
                                                       after: @page.last_position, body: '', error: nil,
                                                       viewport_mode: @viewport_mode %>
 <% end %>

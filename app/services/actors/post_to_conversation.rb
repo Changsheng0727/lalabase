@@ -20,7 +20,12 @@ module Actors
   # showed (seen_up_to:, a post id); the author has read up to that one
   # (Actors::MarkConversationRead, in this transaction). The notifier writes the
   # rows of the others in the same transaction; the rows that are new to their
-  # reader are broadcast after the commit.
+  # reader are broadcast after the commit, and so is the live signal of the
+  # conversation (a stamp, never the post: Conversations::LiveSignal). Both are
+  # hints about a message that is written: neither raises in production (each
+  # reports a failure of its own, a bug included), so nothing after the commit
+  # turns the answer into "not sent", and one does not keep the other from
+  # being sent. Outside production a bug in either raises, so a spec shows it.
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()
@@ -53,16 +58,23 @@ module Actors
 
     private
 
-    # After the commit, under the tenant of the conversation: the badge count is
-    # read inside it, and the commit may come after the caller's tenant ended.
+    # After the commit, under the tenant of the conversation
+    # (Notifications::AnnounceRows: the badge count is read inside it, and the
+    # commit may come after the caller's tenant ended).
     def enqueue_jobs
       rows = @rows
       organisation = @conversation.organisation
-      enqueue_after_commit do
-        ActsAsTenant.with_tenant(organisation) do
-          rows.each { |row| Notifications::BroadcastService.new(row).broadcast_creation }
-        end
-      end
+      enqueue_after_commit { Notifications::AnnounceRows.call(rows: rows, organisation: organisation) }
+      signal_open_pages
+    end
+
+    # After the commit: the pages that show this conversation learn that
+    # something was posted, by a stamp and nothing else
+    # (Conversations::LiveSignal). Each asks for the post through the read rule.
+    def signal_open_pages
+      conversation_id = @conversation.id
+      position = @post.position
+      enqueue_after_commit { Conversations::LiveSignal.call(conversation_id: conversation_id, position: position) }
     end
 
     def write_post

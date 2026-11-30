@@ -65,7 +65,7 @@ RSpec.describe Conversations, :ci_guard do
 
   # Until the first screen nothing asked the switch. Since then the doors do,
   # and only they: the routes, the two controllers (through the concern), the
-  # navigation and the way from a notification. A caller among the models, the
+  # navigation, the way from a notification, the live signal and its channel. A caller among the models, the
   # policies or the services would make a rule of the data hang on the
   # environment; a new door joins this list.
   it 'is asked by the doors of the conversations and by nothing else' do
@@ -80,6 +80,8 @@ RSpec.describe Conversations, :ci_guard do
         config/routes.rb
         app/controllers/concerns/conversations_switch.rb
         app/controllers/organisations/notifications_controller.rb
+        app/channels/conversations/live_channel.rb
+        app/services/conversations/live_signal.rb
         app/views/common/_navigation_application.html.erb
         app/views/organisations/mobile_navigation/more.html.erb
       ]

@@ -68,6 +68,29 @@ RSpec.describe Actors::StartConversation, :ci_guard, type: :service do
       .to contain_exactly(first_reader.id, second_reader.id)
   end
 
+  # The first message is written inside this actor's transaction, so what it
+  # registers for after the commit runs when this transaction commits. A
+  # broadcast that failed there raised out of the commit: the conversation
+  # stood, the form said it did not, and its creator started it a second time.
+  # Answered here as production answers an unexpected error.
+  it 'answers a started conversation as started when telling the recipients fails' do
+    allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
+    allow(Notifications::BroadcastService).to receive(:new).and_wrap_original do |original, row, **options|
+      original.call(row, **options).tap do |service|
+        allow(service).to receive(:broadcast_creation).and_raise(ActiveRecord::ConnectionNotEstablished, 'queue database away')
+      end
+    end
+    allow(Rails.error).to receive(:report)
+    allow(Conversations::LiveSignal).to receive(:call)
+
+    result = start_conversation
+
+    expect(result).to be_success
+    expect(result.resource.conversation_posts.count).to eq(1)
+    expect(Conversations::LiveSignal).to have_received(:call).with(conversation_id: result.resource.id, position: 1)
+    expect(Rails.error).to have_received(:report).twice
+  end
+
   it 'names a project the creator can see, as a label' do
     result = start_conversation(project_id: project.id)
 

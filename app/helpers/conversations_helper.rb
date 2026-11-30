@@ -28,6 +28,24 @@ module ConversationsHelper
       t('views.organisations.conversations.shared.untitled')
   end
 
+  # The stamp of a conversation whose newest post stands at `position`, 0 for
+  # none (Conversations::LiveSignal.stamp). Every post on a page carries the
+  # stamp of its own position, so the newest post on the page is the stamp of
+  # what the page shows, whichever answer drew it; the live signal carries the
+  # stamp of the newest post of the conversation.
+  def conversation_live_stamp(conversation_id, position)
+    Conversations::LiveSignal.stamp(conversation_id: conversation_id, position: position.to_i)
+  end
+
+  # Where a page of a conversation listens for its live signal: the channel
+  # that asks the read rule before it streams (Conversations::LiveChannel). The
+  # page names the conversation and carries no signed stream name: one signed
+  # by Turbo would open the stream without the rule, for good, to whoever
+  # copied it.
+  def conversation_live_source(conversation)
+    tag.turbo_cable_stream_source(channel: Conversations::LiveChannel.name, data: { conversation_id: conversation.id })
+  end
+
   # Whether Enter sends: on a desk it does (Shift+Enter is a new line), on a
   # phone Enter is a new line and the button sends.
   def conversation_enter_sends?(viewport_mode)
