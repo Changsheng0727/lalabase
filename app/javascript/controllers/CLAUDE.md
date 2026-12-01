@@ -62,9 +62,11 @@ Conventions:
   load frame, write URL, open lane; narrow: full view within the organisation).
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
-  replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕ or a `target="_top"` link (Turbo
-  does not follow those, so no visit is announced), a GET form outside the lane (search, filters,
-  before Turbo sends it), every Turbo visit (`turbo:before-visit`: tabs, chips, the sidebar) and
+  replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
+  (`href=""`, the word of the new-rows banner) or one Turbo does not follow (`target="_top"`,
+  `data-turbo="false"`: no visit is announced), a GET form or a `data-turbo="false"` form outside the
+  lane (search, filters, the global search, before it is sent), every Turbo visit
+  (`turbo:before-visit`: tabs, chips, the sidebar) and
   Escape (it answers `ownsEscape()` while a draft stands and asks `escapeOwned` of the others). "Yes"
   empties the fields. Not Back, a reload (a visit of the current address, also `leave()` of an ended
   conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about.

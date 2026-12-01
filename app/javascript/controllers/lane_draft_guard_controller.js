@@ -9,11 +9,14 @@ import { escapeOwned } from "escape_owner"
 // text and lets the action go on:
 //
 // - a click that loads another thing into the lane (a row, "+ Nachricht"), shuts it (the
-//   ✕) or leaves the page past Turbo (a link with target="_top", such as the way to the
-//   full view: Turbo does not follow it, so no visit is announced): heard in the capture
-//   phase on the page, before Turbo and the lane's own controllers see the click;
-// - a form outside the lane that loads the list or the page (the search, a filter): heard
-//   as its submit, in the capture phase, before Turbo sends it;
+//   ✕), loads the address the page stands on again (href="", the word of the banner that
+//   announces new rows) or leaves the page past Turbo (target="_top", such as the way to
+//   the full view, and data-turbo="false", such as the organisation switcher: Turbo does
+//   not follow them, so no visit is announced): heard in the capture phase on the page,
+//   before Turbo and the lane's own controllers see the click;
+// - a form outside the lane that loads the list or the page (the search, a filter) or that
+//   Turbo does not send (data-turbo="false", the global search): heard as its submit, in
+//   the capture phase, before it is sent;
 // - every visit of a whole page Turbo makes (a status tab, the type chip, a row that
 //   leaves for its full view, the sidebar): turbo:before-visit;
 // - Escape, which shuts the lane (layout-toggle): while the lane holds a draft, Escape is
@@ -32,7 +35,10 @@ export default class extends Controller {
 
   // What loads another thing into the lane, shuts it, or leaves the page past Turbo, when
   // clicked. Visits of a whole page that Turbo makes are heard as turbo:before-visit.
-  static LEAVES = ['a[data-turbo-frame="ticket_pane"]', "[data-lane-close]", 'a[target="_top"]'].join(", ")
+  static LEAVES = [
+    'a[data-turbo-frame="ticket_pane"]', "[data-lane-close]", 'a[target="_top"]', 'a[href=""]',
+    'a[data-turbo="false"]', '[data-turbo="false"] a[href]'
+  ].join(", ")
 
   // How long a form sent from the lane may take before its visit is asked about again.
   static SENT_FOR_MS = 10000
@@ -80,12 +86,14 @@ export default class extends Controller {
     this.stopUnlessDiscarded(event)
   }
 
-  // A form that loads the list or the page (method get), outside the lane: asked before
-  // it is sent, since what it loads is drawn before Turbo announces the visit.
+  // A form outside the lane that loads the list or the page (method get) or that Turbo
+  // does not send (data-turbo="false"): asked before it is sent, since what it loads is
+  // drawn before Turbo announces a visit, or no visit is announced at all.
   submit(event) {
     const form = event.target
     if (!form || typeof form.closest !== "function" || form.closest("#ticket_pane")) return
-    if (String(form.method || "").toLowerCase() !== "get") return
+    const loads = String(form.method || "").toLowerCase() === "get" || form.closest('[data-turbo="false"]')
+    if (!loads) return
     this.stopUnlessDiscarded(event)
   }
 

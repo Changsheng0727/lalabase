@@ -233,6 +233,40 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
     expect(find_by_id('conversation_reply').value).to eq('')
   end
 
+  it 'asks before "Aktualisieren" of the banner or a link past Turbo reload or leave the page with a draft' do
+    conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    row = row_of(ben, conversation)
+    login_as(ben, scope: :user)
+    question = I18n.t('views.organisations.notifications.pane.discard_draft')
+
+    visit_org_inbox
+    open_row(row)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    find_by_id('conversation_reply').send_keys('Ein halber Gedanke')
+
+    # The banner that announces new rows, as the inbox draws it: its word loads this
+    # address again, the whole page.
+    banner = ApplicationController.render(partial: 'notifications/new_notifications_banner',
+                                          locals: { id: 'new_notifications_banner' })
+    page.execute_script('document.getElementById("new_notifications_banner").outerHTML = arguments[0]', banner)
+    refresh = find('#new_notifications_banner a', text: I18n.t('views.organisations.notifications.new_banner.refresh'))
+    expect(dismiss_confirm { refresh.click }).to eq(question)
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+
+    # A link that Turbo does not follow (data-turbo="false", as the organisation switcher's).
+    page.execute_script(<<~JS)
+      const away = document.createElement('a')
+      away.href = '/'
+      away.id = 'away_without_turbo'
+      away.dataset.turbo = 'false'
+      away.textContent = 'Weg'
+      document.querySelector('.people-head').appendChild(away)
+    JS
+    expect(dismiss_confirm { find_by_id('away_without_turbo').click }).to eq(question)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+  end
+
   describe 'above the organisations' do
     let(:south) { create(:organisation, name: 'Suedhang AG') }
     # A member of the first organisation only.

@@ -204,3 +204,21 @@ test('asks nothing without a draft, and nothing for a click that leaves the lane
   assert.deepEqual(drafted.asked, [])
   assert.equal(elsewhere.prevented, false)
 })
+
+test('asks before a link reloads the address (href="", the banner) or leaves past Turbo (data-turbo="false")', () => {
+  for (const selector of ['a[href=""]', 'a[data-turbo="false"]', '[data-turbo="false"] a[href]']) {
+    const { controller, asked } = build({ drafts: ['Text'] })
+    const away = click(selector)
+    controller.guard(away)
+    assert.equal(asked.length, 1, selector)
+    assert.equal(away.prevented, true, selector)
+  }
+})
+
+test('asks before a form that Turbo does not send, whatever its method', () => {
+  const { controller, asked } = build({ drafts: ['Text'] })
+  const search = event({ target: { method: 'post', closest: (selector) => (selector === '[data-turbo="false"]' ? {} : null) } })
+  controller.submit(search)
+  assert.equal(asked.length, 1)
+  assert.equal(search.prevented, true)
+})
