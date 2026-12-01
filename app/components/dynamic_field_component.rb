@@ -184,8 +184,17 @@ class DynamicFieldComponent < ViewComponent::Base
       id: field_id,
       class: field_classes,
       required: required?,
-      include_blank: !required?
+      include_blank: include_blank?
     )
+  end
+
+  # An empty first option unless the field is required. A saved ticket without a value gets
+  # one for a required field as well, selected: without it the browser selects the first
+  # option and the next save writes it, though nobody chose it. With the field's `required`
+  # the browser asks for a choice. A new ticket keeps the first option preselected, which is
+  # how it gets its status.
+  def include_blank?
+    !required? || (ticket.persisted? && value.blank?)
   end
 
   def render_multiselect_field

@@ -711,7 +711,7 @@ class Organisations::TicketsController < Organisations::BaseController
   def update
     authorize @ticket, :update?
 
-    actor = Actors::SaveTicket.new(project: @project, params: ticket_params, id: params[:id], current_user: current_user)
+    actor = Actors::SaveTicket.new(project: @project, params: ticket_update_params, id: params[:id], current_user: current_user)
     result = actor.call
     @ticket = result.resource
 
@@ -1137,6 +1137,19 @@ class Organisations::TicketsController < Organisations::BaseController
     permitted << { custom_attributes: params[:ticket][:custom_attributes].keys } if params[:ticket][:custom_attributes].present?
 
     params.require(:ticket).permit(permitted)
+  end
+
+  # The ticket form posts the custom attributes of the fields it rendered for this ticket
+  # (visible_attribute_definitions), and SaveTicket assigns custom_attributes as a whole. The
+  # values of every other field (hidden by its rules, inactive, or no field any more) are kept,
+  # so a save from the form never drops what the form did not show. A rendered field that posts
+  # nothing (an unticked box) is removed, as before. Other writers (REST, MCP) are unchanged.
+  def ticket_update_params
+    permitted = ticket_params
+    return permitted unless permitted.key?(:custom_attributes)
+
+    rendered = @ticket.visible_attribute_definitions.map(&:name)
+    permitted.merge(custom_attributes: @ticket.custom_attributes.except(*rendered).merge(permitted[:custom_attributes].to_h))
   end
 
   def search_params
