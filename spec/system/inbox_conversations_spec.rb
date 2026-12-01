@@ -1,0 +1,314 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# A conversation in the lane of an inbox, clicked for real at desktop width (the lane is
+# hidden below 1024 px). What the request specs cannot click:
+# * a row about a conversation opens the conversation beside the list; Enter answers
+#   there, and once the conversation booked its read the row turns read in place
+#   (inbox-row-refresh), without a reload of the page;
+# * text typed in the lane is not lost without a question when another row would
+#   replace it (lane-draft-guard): "no" keeps the lane and the text, "yes" moves on;
+# * above the organisations "+ Nachricht" opens the form in the lane, "In" is chosen
+#   first and loads the people of that organisation only, and the message goes to that
+#   organisation's own route: the session stays in the organisation it was in;
+# * a message written in another browser shows in the open lane by itself.
+RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type: :system, inbox_e2e: true do
+  let(:organisation) { create(:organisation, name: 'Nordlicht GmbH') }
+  let(:ada) { create(:user, first_name: 'Ada', last_name: 'Autorin') }
+  let(:ben) { create(:user, first_name: 'Ben', last_name: 'Leser') }
+
+  before do
+    # The full-page renders repeat reads per row; not the scope of this spec.
+    Prosopite.pause
+    [ada, ben].each { |person| member_of(organisation, person) }
+    # The newest message counts as shown after a moment on screen; a short one here.
+    stub_const('ConversationsHelper::READ_AFTER_MS', 400)
+    page.current_window.resize_to(1440, 900)
+  end
+
+  after { Prosopite.resume }
+
+  # The display the lane holds (the conversation's own frame).
+  def lane = '#ticket_pane #ticket_display_frame'
+
+  def member_of(org, person)
+    ActsAsTenant.with_tenant(org) do
+      role = Role.find_by(organisation_id: org.id, title: Role::ACCOUNT_ADMIN_TITLE) || create(:admin_role, organisation: org)
+      create(:membership, user: person, organisation: org, role: role, active: true)
+    end
+  end
+
+  def start_conversation(author:, title:, body:, recipients:, org: organisation)
+    ActsAsTenant.with_tenant(org) do
+      result = Actors::StartConversation.call(organisation: org, current_user: author,
+                                              params: { title: title, body: body, recipient_ids: recipients.map(&:id) })
+      result.success? ? result.resource : raise(result.errors.to_s)
+    end
+  end
+
+  # The row the writer of a conversation made for this reader.
+  def row_of(user, conversation)
+    ActsAsTenant.with_tenant(conversation.organisation) do
+      Notification.find_by!(recipient_id: user.id, notifiable_type: 'Conversation', notifiable_id: conversation.id)
+    end
+  end
+
+  def org_inbox_path
+    organisation_notifications_path(organisation, state_filters: %w[read unread])
+  end
+
+  # The inbox of the organisation as a person sees it. In the test environment the
+  # layout also mounts the notification dropdown (layouts/application.html.erb), whose
+  # items carry the ids of this list's rows (notification_<id>) and stand before them in
+  # the page: a stream that replaces a row by its id replaces the dropdown's copy, and
+  # the row of the list stays as it was. No other environment draws that copy, so it is
+  # taken out here.
+  def visit_org_inbox
+    visit org_inbox_path
+    expect(page).to have_css('#inbox_master_list')
+    page.execute_script("document.getElementById('test-notification-dropdown-mount')?.remove()")
+  end
+
+  # The row's id names one element of the page: the row of the list.
+  def expect_row_id_once(row)
+    expect(page.evaluate_script("document.querySelectorAll('[id=\"#{ActionView::RecordIdentifier.dom_id(row)}\"]').length")).to eq(1)
+  end
+
+  def row_css(row) = "[data-notification-item='#{row.id}']"
+
+  def open_row(row)
+    wait_for_stimulus("#{row_css(row)} a.inbox-row__link", 'inbox-master-item')
+    find("#{row_css(row)} a.inbox-row__link").click
+  end
+
+  # Read in one step inside the browser: a post that arrives twice (with the reader's
+  # own answer and with the live signal) is replaced in place.
+  def shown_texts
+    page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll('#conversation_posts [data-conversation-post-body]'))
+           .map((body) => body.innerText.trim())
+    JS
+  end
+
+  def reply_with(text)
+    field = find_by_id('conversation_reply')
+    field.set(text)
+    field.send_keys(:enter)
+  end
+
+  # A reload, a Turbo visit included, takes both marks away: the window's on a reload,
+  # the body's whenever the body is drawn again.
+  def mark_page
+    page.execute_script("window.inboxSpecMark = 'kept'; document.body.dataset.inboxSpecMark = 'kept'")
+    expect(page_marks).to eq(%w[kept kept])
+  end
+
+  def page_marks
+    page.evaluate_script('[window.inboxSpecMark, document.body.dataset.inboxSpecMark]')
+  end
+
+  # Every stream of the page is connected: no request of the page is still on its way
+  # when the next test sign-in (which belongs to the next request) is made.
+  def wait_for_streams
+    page.document.synchronize do
+      pending = page.evaluate_script("document.querySelectorAll('turbo-cable-stream-source:not([connected])').length")
+      raise Capybara::ExpectationNotMet, "#{pending} streams are not connected yet" unless pending.zero?
+    end
+  end
+
+  it 'opens an unread conversation row in the lane, answers with Enter, and the row turns read without a reload' do
+    conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    row = row_of(ben, conversation)
+    login_as(ben, scope: :user)
+
+    visit_org_inbox
+    # The row names the conversation and its last message, and it is unread.
+    expect(page).to have_css("#{row_css(row)} .inbox-row--unread .inbox-row__title", text: 'Messestand')
+    expect(page).to have_css("#{row_css(row)} .inbox-row__meta-text", text: 'Wer baut am Montag auf?')
+    expect(page).to have_css('.layout.hide-content')
+    expect_row_id_once(row)
+    mark_page
+
+    open_row(row)
+
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(page).to have_css('.layout.show-content')
+    expect(page).to have_css('#ticket_pane .inbox-lane-head__project', text: 'Nordlicht GmbH'.upcase)
+    expect(page).to have_current_path(/notification=#{row.id}/)
+    expect(page).to have_css("#{lane} turbo-cable-stream-source[connected]", visible: :all)
+    expect(shown_texts).to eq(['Wer baut am Montag auf?'])
+
+    # Enter sends the answer; it shows in the lane and the field is empty again.
+    reply_with('Ich bin um acht da')
+    expect(page).to have_css("#{lane} #conversation_posts [data-conversation-post]", count: 2)
+    expect(shown_texts).to eq(['Wer baut am Montag auf?', 'Ich bin um acht da'])
+    expect(find_by_id('conversation_reply').value).to eq('')
+
+    # The conversation booked its read; the row of the list follows in place.
+    expect(page).to have_no_css("#{row_css(row)} .inbox-row--unread", wait: 10)
+    expect(page).to have_css("#{row_css(row)} .inbox-row .inbox-row__title", text: 'Messestand')
+    expect(row.reload.state).to eq('read')
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(page).to have_current_path(/notification=#{row.id}/)
+    expect(page_marks).to eq(%w[kept kept])
+  end
+
+  it 'asks before another row replaces a typed reply: "no" keeps lane and text, "yes" opens the other row' do
+    first = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    second = start_conversation(author: ada, title: 'Katalog', body: 'Die Druckdaten sind da.', recipients: [ben])
+    first_row = row_of(ben, first)
+    second_row = row_of(ben, second)
+    login_as(ben, scope: :user)
+
+    visit_org_inbox
+    expect(page).to have_css("#{row_css(second_row)} .inbox-row__title", text: 'Katalog')
+    open_row(first_row)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(page).to have_css("#{row_css(first_row)} .inbox-row.selected-row")
+
+    field = find_by_id('conversation_reply')
+    field.send_keys('Ein halber Gedanke')
+    expect(field.value).to eq('Ein halber Gedanke')
+
+    # The question is asked, in the words of the page.
+    question = dismiss_confirm { find("#{row_css(second_row)} a.inbox-row__link").click }
+    expect(question).to eq(I18n.t('views.organisations.notifications.pane.discard_draft'))
+
+    # "No": the lane, the text and the address stay; the other row is not opened.
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+    expect(page).to have_current_path(/notification=#{first_row.id}/)
+    expect(page).to have_css("#{row_css(first_row)} .inbox-row.selected-row")
+    expect(page).to have_no_css("#{row_css(second_row)} .inbox-row.selected-row")
+    expect(page).to have_no_css("#{lane} [data-lane-title]", text: 'Katalog')
+
+    # "Yes": the other row opens, and its reply field is empty.
+    accept_confirm(I18n.t('views.organisations.notifications.pane.discard_draft')) do
+      find("#{row_css(second_row)} a.inbox-row__link").click
+    end
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Katalog')
+    expect(page).to have_current_path(/notification=#{second_row.id}/)
+    expect(page).to have_css("#{row_css(second_row)} .inbox-row.selected-row")
+    expect(page).to have_no_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(find_by_id('conversation_reply').value).to eq('')
+  end
+
+  describe 'above the organisations' do
+    let(:south) { create(:organisation, name: 'Suedhang AG') }
+    # A member of the first organisation only.
+    let(:dora) { create(:user, first_name: 'Dora', last_name: 'Nordmann') }
+    # A member of the second organisation only.
+    let(:cleo) { create(:user, first_name: 'Cleo', last_name: 'Suedberg') }
+
+    before do
+      member_of(organisation, dora)
+      member_of(south, ben)
+      member_of(south, cleo)
+    end
+
+    def compose_fields
+      page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll('#ticket_pane #new_conversation_form :is(select, textarea, input:not([type="hidden"]))'))
+             .map((field) => field.id)
+      JS
+    end
+
+    it 'starts a conversation in the second organisation from the lane, and the session stays in the first' do
+      prompt = I18n.t('views.organisations.conversations.new.in_prompt')
+      submit = I18n.t('views.organisations.conversations.new.submit')
+      login_as(ben, scope: :user)
+
+      # The session works in the first organisation.
+      visit org_inbox_path
+      expect(page).to have_css('#sidebar [data-sidebar-header] summary', text: 'Nordlicht GmbH')
+
+      visit all_inboxes_path(state_filters: %w[read unread])
+      wait_for_inbox_live_at_rest
+      wait_for_stimulus('a[data-inbox-new-message]', 'inbox-master-item')
+      find('a[data-inbox-new-message]').click
+
+      expect(page).to have_css('#ticket_pane #new_conversation_form')
+      expect(page).to have_css('.layout.show-content')
+      expect(page).to have_current_path(%r{\A/inbox\?.*new=conversation})
+      # "In" comes first, and nothing is chosen: no people, "Senden" waits.
+      expect(compose_fields).to eq(%w[conversation_in conversation_body conversation_title])
+      expect(page).to have_select('conversation_in', selected: prompt, options: [prompt, 'Nordlicht GmbH', 'Suedhang AG'])
+      expect(find_by_id('conversation_in').value).to eq('')
+      within('#new_conversation_form') { expect(page).to have_button(submit, disabled: true) }
+      expect(page).to have_css('#new_conversation_form turbo-frame#conversation_recipients', visible: :all)
+      expect(page).to have_no_css('#conversation_recipients input[type="checkbox"]')
+
+      # The first organisation offers its member, and not the member of the second.
+      select 'Nordlicht GmbH', from: 'conversation_in'
+      expect(page).to have_css("#conversation_recipient_#{dora.id}")
+      expect(page).to have_no_css("#conversation_recipient_#{cleo.id}")
+
+      # The second organisation offers its member, and not the member of the first.
+      select 'Suedhang AG', from: 'conversation_in'
+      expect(page).to have_css("#conversation_recipient_#{cleo.id}")
+      expect(page).to have_no_css("#conversation_recipient_#{dora.id}")
+      within('#new_conversation_form') { expect(page).to have_button(submit, disabled: false) }
+
+      fill_in 'conversation_body', with: 'Ab Juni gilt die neue Lieferadresse.'
+      fill_in 'conversation_title', with: 'Lieferadresse'
+      check "conversation_recipient_#{cleo.id}"
+      within('#new_conversation_form') { click_button submit }
+
+      # The lane shows the new conversation, and the address names it.
+      expect(page).to have_css("#{lane} [data-lane-title]", text: 'Lieferadresse')
+      expect(shown_texts).to eq(['Ab Juni gilt die neue Lieferadresse.'])
+      started, people = ActsAsTenant.with_tenant(south) do
+        found = Conversation.find_by!(title: 'Lieferadresse')
+        [found, found.people.map(&:id)]
+      end
+      expect(people).to contain_exactly(ben.id, cleo.id)
+      expect(page).to have_current_path(%r{\A/inbox\?.*conversation=#{started.id}})
+      expect(page).to have_css('#ticket_pane .inbox-lane-head__project', text: 'Suedhang AG'.upcase)
+
+      # The session never left the first organisation.
+      # The help restores the session's organisation (HelpController); its header names it.
+      visit help_path
+      expect(page).to have_css('#sidebar [data-sidebar-header] summary', text: 'Nordlicht GmbH')
+      expect(page).to have_no_css('#sidebar [data-sidebar-header] summary', text: 'Suedhang AG')
+    end
+  end
+
+  it 'shows a message written in another browser in the open lane, without a reload' do
+    conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    row = row_of(ben, conversation)
+
+    # Both sign in on quiet pages first: the test sign-in belongs to the next request.
+    login_as(ben, scope: :user)
+    visit organisation_conversations_path(organisation)
+    expect(page).to have_css("[data-conversation-row='#{conversation.id}']")
+    wait_for_streams
+    Capybara.using_session(:ada) do
+      page.current_window.resize_to(1440, 900)
+      login_as(ada, scope: :user)
+      visit organisation_conversations_path(organisation)
+      expect(page).to have_css("[data-conversation-row='#{conversation.id}']")
+      wait_for_streams
+    end
+
+    visit_org_inbox
+    mark_page
+    open_row(row)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(page).to have_css("#{lane} turbo-cable-stream-source[connected]", visible: :all)
+    expect(shown_texts).to eq(['Wer baut am Montag auf?'])
+
+    Capybara.using_session(:ada) do
+      visit organisation_conversation_path(organisation, conversation)
+      expect(page).to have_css('turbo-cable-stream-source[connected]', visible: :all)
+      reply_with('Ich bringe den Akkuschrauber mit')
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 2)
+    end
+
+    expect(page).to have_css("#{lane} #conversation_posts [data-conversation-post]", count: 2)
+    expect(shown_texts).to eq(['Wer baut am Montag auf?', 'Ich bringe den Akkuschrauber mit'])
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(page).to have_current_path(/notification=#{row.id}/)
+    expect(page_marks).to eq(%w[kept kept])
+  end
+end
