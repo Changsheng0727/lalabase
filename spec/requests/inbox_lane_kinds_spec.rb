@@ -614,9 +614,30 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(list.at_css("[data-notification-id='#{row.id}'] .inbox-row__title").text.strip).to eq(conversation.title)
       expect(list.at_css("[data-notification-id='#{row.id}']")['class']).to include('selected-row')
       expect(answer.at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
-      expect(answer.at_css('turbo-stream[action="replace"][target="inbox_pane_status_pills"] template #inbox_pane_status_pills')).to be_present
+      expect(answer.at_css('turbo-stream[action="replace"][targets] template #inbox_pane_status_pills')).to be_present
       expect(row.reload.attributes).to eq(before)
       expect(list.to_html).not_to include(conversation.id)
+    end
+
+    it 'retains all already-loaded list pages after reading a conversation' do
+      stub_const('Inbox::MasterListPresenter::PAGE_SIZE', 2)
+      rows = Array.new(3) do |index|
+        conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Conversation #{index}").first
+      end
+      rows.last.update!(state: :read, read_at: Time.current)
+      get row_organisation_notification_path(organisation, rows.last, state_filters: %w[read unread], view_mode: 'chronological', page: 1, through_page: 2),
+          headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+      expect(response).to have_http_status(:ok)
+      answer = Nokogiri::HTML(response.body)
+      list = answer.at_css('turbo-stream[target="inbox_master_list"] template')
+      expect(list.css('[data-notification-item]').pluck('data-notification-item')).to match_array(rows.map(&:id))
+      scroller = list.at_css('#inbox_master_list')
+      expect(scroller['data-neo-endless-scroll-first-page-value']).to eq('1')
+      expect(scroller['data-neo-endless-scroll-page-value']).to eq('2')
+      expect(list.at_css(".inbox-row[data-notification-id='#{rows.last.id}']")['class']).not_to include('inbox-row--unread')
+      expect(answer.at_css('#inbox_unread_count').text.strip).to eq('2')
+      head_stream = answer.at_css('turbo-stream[targets]')
+      expect(head_stream['targets']).to eq("#inbox_pane_status_pills[data-notification-id='#{rows.last.id}']")
     end
 
     it 'takes a row that turned read out of the view of the unread, and the count and the head follow' do
@@ -632,7 +653,7 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(list.at_css("[data-notification-id='#{row.id}']")).to be_nil
       expect(list.at_css("[data-notification-id='#{other.id}']")).to be_present
       expect(answer.at_css('turbo-stream[target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
-      head = answer.at_css('turbo-stream[target="inbox_pane_status_pills"] template #inbox_pane_status_pills')
+      head = answer.at_css('turbo-stream[targets] template #inbox_pane_status_pills')
       expect(head.text).to include(words(:mark_unread))
       expect(head.text).not_to include(words(:mark_read))
     end

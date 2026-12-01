@@ -17,7 +17,7 @@
 <%= render 'notifications/unread_count_streams', unread_count: @unread_count.to_i %>
 
 <% if @lane_kind %>
-  <%= turbo_stream.replace 'inbox_pane_status_pills' do %>
+  <%= turbo_stream.replace_all "#inbox_pane_status_pills[data-notification-id='#{@notification.id}']" do %>
     <%= render 'organisations/notifications/pane_status_pills', notification: @notification, kind: @lane_kind %>
   <% end %>
 <% end %>

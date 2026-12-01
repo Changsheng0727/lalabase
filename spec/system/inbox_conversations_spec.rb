@@ -344,6 +344,23 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     expect(page).to have_css('#sidebar [data-sidebar-header] summary', text: 'Suedhang AG')
   end
 
+  it 'ignores a delayed read refresh after opening another conversation' do
+    first = start_conversation(author: ada, title: 'Erstes Gespraech', body: 'Hallo A', recipients: [ben])
+    second = start_conversation(author: ada, title: 'Zweites Gespraech', body: 'Hallo B', recipients: [ben])
+    first_row, second_row = [first, second].map { |conversation| row_of(ben, conversation) }
+    login_as(ben, scope: :user)
+    visit_org_inbox
+    hold_answer(row_organisation_notification_path(organisation, first_row))
+    open_row(first_row)
+    wait_for_held_answer
+    open_row(second_row)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: second.title)
+    expect(page).to have_no_css("#{row_css(second_row)} .inbox-row--unread")
+    release_answer
+    expect(find('#ticket_pane #inbox_pane_status_pills')['data-notification-id']).to eq(second_row.id)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: second.title)
+  end
+
   [false, true].each do |across_organisations|
     it "keeps the next reply with its visible recipients after a delayed reply#{' across organisations' if across_organisations}" do
       second_org = across_organisations ? create(:organisation, name: 'Suedhang AG') : organisation

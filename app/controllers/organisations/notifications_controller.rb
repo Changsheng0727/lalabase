@@ -878,6 +878,7 @@ class Organisations::NotificationsController < Organisations::BaseController
       page: params[:page],
       scope: base_scope,
       params: merged,
+      through_page: (params[:through_page] if action_name == 'row'),
       time_zone: current_user.time_zone
     ).conversation_facts_for(current_user)
   end

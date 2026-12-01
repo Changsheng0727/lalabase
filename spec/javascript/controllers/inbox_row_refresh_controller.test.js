@@ -14,7 +14,7 @@ const source = readFileSync(new URL('../../../app/javascript/controllers/inbox_r
 const { listActionAddress } = await import('../../../app/javascript/lib/inbox_live.js')
 const PAGE = 'http://x.test/org/o/inbox?state_filters%5B%5D=unread&search=Budget&notification=n'
 
-function answer({ ok = true, type = 'basic', contentType = 'text/vnd.turbo-stream.html; charset=utf-8', body = '<turbo-stream></turbo-stream>' } = {}) {
+function answer({ ok = true, type = 'basic', contentType = 'text/vnd.turbo-stream.html; charset=utf-8', body = '<turbo-stream action="replace"></turbo-stream>' } = {}) {
   return { ok, type, headers: { get: () => contentType }, text: async () => body }
 }
 
@@ -22,18 +22,25 @@ function build(response, { arrived = [], list = { dataset: {} } } = {}) {
   const fetched = []
   const rendered = []
   const dispatched = []
-  const window = { Turbo: { renderStreamMessage: (stream) => rendered.push(stream) }, location: { href: PAGE } }
+  const window = { Turbo: { StreamActions: { replace() { rendered.push(this.html) } } }, location: { href: PAGE } }
   const fetch = async (url, options) => { fetched.push({ url, options }); if (response instanceof Error) throw response; return response }
-  const document = { getElementById: (id) => (id === 'inbox_master_list' ? list : { id, arrived: arrived.includes(id) }) }
+  const document = {
+    getElementById: (id) => (id === 'inbox_master_list' ? list : { id, arrived: arrived.includes(id) }),
+    importNode: (stream) => stream,
+    createElement: () => ({
+      set innerHTML(html) { this.content = { querySelectorAll: () => [{ action: html.match(/action="(.*?)"/)?.[1], html }] } }
+    })
+  }
   const arrivedByItself = (post) => Boolean(post?.arrived)
   const Controller = runInNewContext(`${source}\nInboxRowRefreshController`, {
-    Controller: class {}, window, fetch, String, document, arrivedByItself, listActionAddress
+    Controller: class {}, window, fetch, String, document, arrivedByItself, listActionAddress, AbortController
   })
   const controller = new Controller()
   controller.urlValue = '/org/o/inbox/n/row?state_filters%5B%5D=read'
   controller.hasUrlValue = true
+  controller.element = { isConnected: true }
   controller.dispatch = (name) => dispatched.push(name)
-  return { controller, fetched, rendered, dispatched, Controller }
+  return { controller, fetched, rendered, dispatched, Controller, window, document, list }
 }
 
 test('asks once for the redraw as a stream, following no redirect, and puts it in place', async () => {
@@ -43,7 +50,7 @@ test('asks once for the redraw as a stream, following no redirect, and puts it i
   assert.equal(fetched.length, 1)
   assert.equal(fetched[0].options.redirect, 'manual')
   assert.equal(fetched[0].options.headers.Accept, 'text/vnd.turbo-stream.html')
-  assert.deepEqual(rendered, ['<turbo-stream></turbo-stream>'])
+  assert.deepEqual(rendered, ['<turbo-stream action="replace"></turbo-stream>'])
   assert.deepEqual(dispatched, [])
 })
 
@@ -93,4 +100,78 @@ test('asks nothing after the read of a message that arrived by itself, and asks 
   const own = build(answer(), { arrived: ['conversation_post_p2'] })
   await own.controller.refresh({ detail: { id: 'p1' } })
   assert.equal(own.fetched.length, 1)
+})
+
+
+function deferred() {
+  let resolve
+  const promise = new Promise((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+test('disconnect aborts an outstanding refresh and its eventual answer is ignored', async () => {
+  const held = deferred()
+  const f = build(held.promise)
+  const pending = f.controller.refresh()
+  f.controller.disconnect()
+  assert.equal(f.fetched[0].options.signal.aborted, true)
+  held.resolve(answer())
+  await pending
+  assert.deepEqual(f.rendered, [])
+})
+
+test('a delayed response body cannot overwrite a changed lane, list or filter', async () => {
+  for (const change of [
+    (f) => { f.controller.element.isConnected = false },
+    (f) => { f.window.location.href = PAGE + '&type=conversation' },
+    (f) => { f.document.getElementById = () => ({ dataset: {} }) },
+    (f) => { f.controller.urlValue = '/org/o/inbox/other/row' }
+  ]) {
+    const held = deferred()
+    const read = deferred()
+    const f = build({ ...answer(), text: () => { read.resolve(); return held.promise } })
+    const pending = f.controller.refresh()
+    await read.promise
+    change(f)
+    held.resolve('<turbo-stream action="replace"></turbo-stream>')
+    await pending
+    assert.deepEqual(f.rendered, [])
+  }
+})
+
+test('retries the read refresh with the expanded range when scrolling loads another page', async () => {
+  for (const stage of ['response', 'body']) {
+    const held = deferred()
+    const read = deferred()
+    const response = stage === 'response' ? held.promise : { ...answer(), text: () => { read.resolve(); return held.promise } }
+    const f = build(response, { list: { dataset: { neoEndlessScrollFirstPageValue: '1', neoEndlessScrollPageValue: '1' } } })
+    const pending = f.controller.refresh()
+    if (stage === 'body') await read.promise
+    f.list.dataset.neoEndlessScrollPageValue = '2'
+    held.resolve(stage === 'response' ? answer() : '<turbo-stream action="replace"></turbo-stream>')
+    await pending
+
+    assert.equal(f.fetched.length, 2)
+    assert.equal(new URL(f.fetched[0].url).searchParams.get('through_page'), '1')
+    assert.equal(new URL(f.fetched[1].url).searchParams.get('through_page'), '2')
+    assert.equal(f.rendered.length, 1, 'only the answer for both pages updates the read state')
+    assert.equal(f.controller.request, null)
+  }
+})
+
+test('a newer read supersedes an older refresh even when the context stays the same', async () => {
+  const held = deferred()
+  const f = build(held.promise)
+  const first = f.controller.refresh()
+  const second = f.controller.refresh()
+  assert.equal(f.fetched[0].options.signal.aborted, true)
+  held.resolve(answer())
+  await Promise.all([first, second])
+  assert.equal(f.rendered.length, 1)
+})
+
+test('rejects a response batch with non-replacement actions', async () => {
+  const f = build(answer({ body: '<turbo-stream action="append"></turbo-stream>' }))
+  await f.controller.refresh()
+  assert.deepEqual(f.rendered, [])
 })

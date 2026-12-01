@@ -30,6 +30,11 @@ import { listActionAddress } from "inbox_live"
 export default class extends Controller {
   static values = { url: String }
 
+  disconnect() {
+    this.request?.abort.abort()
+    this.request = null
+  }
+
   async refresh(event) {
     if (this.constructor.byItself(event?.detail?.id, document)) return
     if (!this.hasUrlValue || !this.urlValue) {
@@ -37,20 +42,48 @@ export default class extends Controller {
       return
     }
 
-    let response
+    this.disconnect()
+    const request = this.request = {
+      abort: new AbortController(), page: window.location.href,
+      list: document.getElementById("inbox_master_list"), row: this.urlValue, address: this.address()
+    }
     try {
-      response = await fetch(this.address(), {
+      const response = await fetch(request.address, {
+        signal: request.abort.signal,
         credentials: "same-origin",
         redirect: "manual",
         headers: { Accept: "text/vnd.turbo-stream.html", "X-Requested-With": "XMLHttpRequest" }
       })
+      if (!this.current(request) || !this.constructor.isStream(response)) return
+
+      const html = await response.text()
+      if (!this.current(request)) return
+      // Apply the checked batch synchronously: Turbo's render queue would
+      // leave another window for a lane or filter change after this check.
+      const template = document.createElement("template")
+      template.innerHTML = html
+      const streams = Array.from(template.content.querySelectorAll("turbo-stream"), stream => document.importNode(stream, true))
+      if (streams.some(stream => stream.action !== "replace")) return
+      for (const stream of streams) window.Turbo.StreamActions.replace.call(stream)
     } catch {
       return
+    } finally {
+      if (this.request === request) {
+        this.request = null
+        if (request.retry) await this.refresh()
+      }
     }
-    if (!this.constructor.isStream(response)) return
+  }
 
-    const stream = await response.text()
-    if (stream && window.Turbo) window.Turbo.renderStreamMessage(stream)
+  current(request) {
+    if (this.request !== request || !this.element.isConnected || this.urlValue !== request.row ||
+        window.location.href !== request.page || document.getElementById("inbox_master_list") !== request.list) return false
+    if (this.address() === request.address) return true
+
+    // Endless scrolling advanced within the same lane and list. The read is
+    // already booked and will emit no second event: ask for the new range.
+    request.retry = true
+    return false
   }
 
   // The row's address with the list state of the page as it stands now.

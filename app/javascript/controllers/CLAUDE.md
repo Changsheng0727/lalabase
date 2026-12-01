@@ -84,6 +84,10 @@ Conventions:
   dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears. Never after the read
   of a message that arrived by itself (`arrivedByItself`): that read is the page's, and a request
   would keep the session alive and count in the bucket of the address.
+  Disconnect or a newer refresh aborts its request. Before applying the replace batch
+  synchronously, it checks the lane element, page URL, list identity and loaded page range.
+  If only endless scrolling advanced, it asks again with the expanded range so the read update is retained.
+  The organisation's row presenter preserves `through_page`; the head selector names its notification.
 * `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
   sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
   and `from`); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
