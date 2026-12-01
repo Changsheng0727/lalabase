@@ -275,7 +275,7 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       expect(page).to have_css('.inbox-row__title', text: 'Budget Nord GmbH', exact_text: true)
       expect(page).to have_css('.inbox-row__meta-text', text: 'Nina Beispiel: Der Termin steht.', exact_text: true)
       expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 2))
-      expect(page.find('.inbox-row__new')[:title]).to be_nil
+      expect(page.find('.inbox-row__new')[:title]).to eq(I18n.t('views.organisations.notifications.item.conversation_badge_title', count: 2))
       expect(html).not_to include(conversation.id)
       expect(html).not_to include('/conversations')
     end
@@ -292,6 +292,54 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       you = I18n.t('views.organisations.conversations.shared.you')
       expect(page).to have_css('.inbox-row__title', text: 'Nina Beispiel', exact_text: true)
       expect(page).to have_css('.inbox-row__meta-text', text: "Nordwind GmbH · #{you}: Passt so.", exact_text: true)
+    end
+
+    # Review of PR 308 (finding 7): an erased account is hidden from its posts' author (User's
+    # soft-delete scope); the conversation's own page names such an author as unknown, and so
+    # does the row, instead of ": Termin steht".
+    it 'names the author of the last message as unknown once that account was erased' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:conversation_post, conversation: conversation, organisation: organisation, user: author, body: 'Termin steht')
+      end
+      author.soft_delete!
+      facts = Conversations::RowFacts.call(user: user, notifications: [row])
+
+      render_inline(described_class.new(notification: row, conversation_facts: facts, organisation_name: 'Nordwind GmbH'))
+
+      unknown = I18n.t('views.helpers.application.unknown_user')
+      expect(page).to have_css('.inbox-row__meta-text', text: "Nordwind GmbH · #{unknown}: Termin steht", exact_text: true)
+    end
+
+    # Review of PR 308 (finding 8): "3 neu" on a conversation counts its new messages, and its
+    # title says that, not "1 Aktualisierung zu diesem Ticket" from the bundle of the list.
+    it 'titles "n neu" of a conversation with its new messages' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+      ActsAsTenant.with_tenant(organisation) { row.update!(group_count: 3) }
+      facts = Conversations::RowFacts.call(user: user, notifications: [row])
+
+      render_inline(described_class.new(notification: row, conversation_facts: facts, group_count: 1))
+
+      title = I18n.t('views.organisations.notifications.item.conversation_badge_title', count: 3)
+      expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 3))
+      expect(page.find('.inbox-row__new')[:title]).to eq(title)
+    end
+
+    # Review of PR 308 (finding 14): the names in the row are spelled as the reader chose, as the
+    # lane and the conversation's page spell them (viewer_display_name).
+    it 'spells the people of the row as the reader chose' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author, title: nil)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:conversation_post, conversation: conversation, organisation: organisation, user: author, body: 'Hallo')
+      end
+      user.preference_store.set!('name_display', 'first_last_initial')
+      allow_any_instance_of(ApplicationController).to receive(:current_user).and_return(user)
+      facts = Conversations::RowFacts.call(user: user, notifications: [row])
+
+      render_inline(described_class.new(notification: row, conversation_facts: facts))
+
+      expect(page).to have_css('.inbox-row__title', text: 'Nina B.', exact_text: true)
+      expect(page).to have_css('.inbox-row__meta-text', text: 'Nina B.: Hallo', exact_text: true)
     end
 
     it 'draws a conversation row without a fact by its event, as before' do

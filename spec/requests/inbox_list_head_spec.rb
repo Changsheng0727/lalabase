@@ -306,6 +306,25 @@ RSpec.describe 'Inbox list head', type: :request do
       expect(head.index('data-inbox-new-message')).to be > head.index('more-menu__trigger')
     end
 
+    # Review of PR 308 (finding 9): the search reloads the list frame alone. The button and the
+    # list state of a form open in the lane come along in its answer with the search: drawn at
+    # page load they led back to the list without it.
+    it 'comes along in the answer of the search with the search, and so does the list state of an open form', :conversations_on do
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], search: 'Budget', new: 'conversation'),
+          headers: { 'Turbo-Frame' => 'notifications_list_frame' }
+
+      frame = Nokogiri::HTML(response.body).at_css('turbo-frame#notifications_list_frame')
+      button = frame.at_css('turbo-stream[action="replace"][target="inbox_new_message"] template a[data-inbox-new-message]')
+      expect(Rack::Utils.parse_nested_query(URI(button['href']).query))
+        .to include('new' => 'conversation', 'search' => 'Budget', 'state_filters' => %w[read unread])
+      fields = frame.at_css('turbo-stream[action="replace"][target="conversation_compose_list"] template #conversation_compose_list')
+      expect(fields.at_css('input[name="list[search]"]')['value']).to eq('Budget')
+      expect(fields.css('input[name="list[state_filters][]"]').map { |field| field['value'] }).to eq(%w[read unread])
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], search: 'Budget')
+      expect(response.body).not_to include('target="inbox_new_message"')
+    end
+
     it 'is not drawn for a person the policy does not let start one', :conversations_on do
       expect(new_message(doc_for(state_filters: %w[read unread]))).to be_present
 
@@ -350,6 +369,16 @@ RSpec.describe 'Inbox list head', type: :request do
         expect(link['data-inbox-master-item-fullview-url-value']).to eq(new_organisation_conversation_path(second))
         expect(Rack::Utils.parse_nested_query(URI(link['href']).query)).to include('new' => 'conversation', 'org' => second.id)
         expect(link['class'].to_s.split).not_to include('hidden')
+      end
+
+      it 'comes along in the answer of the search with the search' do
+        get all_inboxes_path(state_filters: %w[read unread], search: 'Budget'), headers: { 'Turbo-Frame' => 'notifications_list_frame' }
+
+        frame = Nokogiri::HTML(response.body).at_css('turbo-frame#notifications_list_frame')
+        button = frame.at_css('turbo-stream[action="replace"][target="inbox_new_message"] template a[data-inbox-new-message]')
+        expect(URI(button['href']).path).to eq(all_inboxes_path)
+        expect(Rack::Utils.parse_nested_query(URI(button['href']).query)).to include('new' => 'conversation', 'search' => 'Budget')
+        expect(frame.at_css('turbo-stream[target="conversation_compose_list"] template input[name="list[search]"]')['value']).to eq('Budget')
       end
 
       it 'is not drawn for a person without an organisation to write in' do

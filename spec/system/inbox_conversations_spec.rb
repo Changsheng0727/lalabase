@@ -6,7 +6,8 @@ require 'rails_helper'
 # hidden below 1024 px). What the request specs cannot click:
 # * a row about a conversation opens the conversation beside the list; Enter answers
 #   there, and once the conversation booked its read the row turns read in place
-#   (inbox-row-refresh), without a reload of the page;
+#   (inbox-row-refresh) with the count at "Ungelesen", without a reload of the page, in
+#   the inbox of an organisation and above the organisations;
 # * text typed in the lane is not lost without a question when another row would
 #   replace it (lane-draft-guard): "no" keeps the lane and the text, "yes" moves on;
 # * above the organisations "+ Nachricht" opens the form in the lane, "In" is chosen
@@ -128,6 +129,7 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
     expect(page).to have_css("#{row_css(row)} .inbox-row__meta-text", text: 'Wer baut am Montag auf?')
     expect(page).to have_css('.layout.hide-content')
     expect_row_id_once(row)
+    expect(find('#inbox_unread_count', visible: :all).text(:all)).to eq('1')
     mark_page
 
     open_row(row)
@@ -145,9 +147,11 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
     expect(shown_texts).to eq(['Wer baut am Montag auf?', 'Ich bin um acht da'])
     expect(find_by_id('conversation_reply').value).to eq('')
 
-    # The conversation booked its read; the row of the list follows in place.
+    # The conversation booked its read; the row of the list follows in place, and so does
+    # the count at "Ungelesen" (review of PR 308, finding 4).
     expect(page).to have_no_css("#{row_css(row)} .inbox-row--unread", wait: 10)
     expect(page).to have_css("#{row_css(row)} .inbox-row .inbox-row__title", text: 'Messestand')
+    expect(page).to have_css('#inbox_unread_count', exact_text: '', visible: :all)
     expect(row.reload.state).to eq('read')
     expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
     expect(page).to have_current_path(/notification=#{row.id}/)
@@ -285,6 +289,27 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
         Array.from(document.querySelectorAll('#ticket_pane #new_conversation_form :is(select, textarea, input:not([type="hidden"]))'))
              .map((field) => field.id)
       JS
+    end
+
+    # Review of PR 308 (finding 3): above the organisations the row stayed bold with "n neu"
+    # until a click on "Aktualisieren"; the live signal only showed the banner.
+    it 'turns the row read once the conversation in the lane booked its read, without the banner' do
+      conversation = start_conversation(author: cleo, title: 'Lieferadresse', body: 'Ab Juni neu.', recipients: [ben], org: south)
+      row = row_of(ben, conversation)
+      login_as(ben, scope: :user)
+
+      visit all_inboxes_path(state_filters: %w[read unread])
+      page.execute_script("document.getElementById('test-notification-dropdown-mount')?.remove()")
+      wait_for_inbox_live_at_rest
+      expect(page).to have_css("#{row_css(row)} .inbox-row--unread .inbox-row__title", text: 'Lieferadresse')
+      open_row(row)
+      expect(page).to have_css("#{lane} [data-lane-title]", text: 'Lieferadresse')
+
+      expect(page).to have_no_css("#{row_css(row)} .inbox-row--unread", wait: 10)
+      expect(page).to have_css("#{row_css(row)} .inbox-row__title", text: 'Lieferadresse')
+      expect(page).to have_css('#all_inboxes_banner.hidden', visible: :all)
+      expect(page).to have_css("#{lane} [data-lane-title]", text: 'Lieferadresse')
+      expect(row.reload.state).to eq('read')
     end
 
     it 'starts a conversation in the second organisation from the lane, and the session stays in the first' do

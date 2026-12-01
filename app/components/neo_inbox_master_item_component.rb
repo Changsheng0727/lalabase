@@ -59,6 +59,16 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
     count > 1 ? count : 0
   end
 
+  # The title of "n neu": the new messages of a conversation, else the updates the list
+  # bundles into the row.
+  def new_count_title
+    if conversation_fact
+      t('views.organisations.notifications.item.conversation_badge_title', count: new_count)
+    else
+      t('views.organisations.notifications.item.bundle_badge_title', count: group_count)
+    end
+  end
+
   # The facts of the conversation this row reports, or nil.
   def conversation_fact
     return @conversation_fact if defined?(@conversation_fact)
@@ -67,20 +77,26 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
       (@conversation_facts[notification.notifiable_id] if notification.notifiable_type == Notification::CONVERSATION_TYPE)
   end
 
-  # What a conversation is called for the reader: its title, else the others in it (the
-  # names the row gives an actor, User#display_name).
+  # What a conversation is called for the reader: its title, else the others in it, spelled
+  # as the reader chose (viewer_display_name), as the lane and the conversation's page call it.
   def conversation_title
     conversation_fact.title ||
-      conversation_fact.others.map(&:display_name).to_sentence.presence ||
+      conversation_fact.others.map { |person| helpers.viewer_display_name(person) }.to_sentence.presence ||
       t('views.organisations.conversations.shared.untitled')
   end
 
-  # "Du: ..." or "<Name>: ...", the newest message; nil when there is none yet.
+  # "Du: ..." or "<Name>: ...", the newest message; nil when there is none yet. An author
+  # whose account was erased is no longer loaded: viewer_display_name names them as unknown,
+  # as the conversation's page does.
   def conversation_last_line
     return unless conversation_fact.last_line
 
-    author = conversation_fact.own ? t('views.organisations.conversations.shared.you') : conversation_fact.last_author&.display_name
-    t('views.organisations.notifications.item.conversation_last_line', author: author.to_s, text: conversation_fact.last_line)
+    author = if conversation_fact.own
+               t('views.organisations.conversations.shared.you')
+             else
+               helpers.viewer_display_name(conversation_fact.last_author)
+             end
+    t('views.organisations.notifications.item.conversation_last_line', author: author, text: conversation_fact.last_line)
   end
 
   # The kind icon before the title (Inbox::RowKind), drawn while conversations are switched

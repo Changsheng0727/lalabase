@@ -24,16 +24,7 @@
         the page names one (inbox_new_message_addresses). %>
     <% if new_message %>
       <% box.with_title_action do %>
-        <%= render Neo::Buttons::ButtonComponent.new(
-              variant: :primary, size: :medium, tag: :a, icon: 'plus-lg', url: new_message[:lane],
-              class: ('hidden lg:inline-flex' unless new_message[:page]),
-              title: t('views.organisations.notifications.index.new_message_title'),
-              data: { inbox_new_message: true, turbo_frame: 'ticket_pane', controller: 'inbox-master-item',
-                      action: 'click->inbox-master-item#handleClick',
-                      inbox_master_item_fullview_url_value: new_message[:page] }.compact
-            ) do %>
-          <%= t('views.organisations.notifications.index.new_message') %>
-        <% end %>
+        <%= render 'organisations/notifications/new_message', addresses: new_message %>
       <% end %>
     <% end %>
     <% box.with_right_content do %>

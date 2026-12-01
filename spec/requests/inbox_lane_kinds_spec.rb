@@ -597,7 +597,11 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(JSON.parse(page['data-lane-params'])).to include('selection' => %w[notification], 'form' => [])
     end
 
-    it 'draws the row again as a stream and changes nothing' do
+    # Review of PR 308 (finding 4): the read of a conversation in the lane redraws what the 5 s
+    # timer of another row redraws (update.turbo_stream.erb): the list through the presenter,
+    # the count at "Ungelesen" and the head of the lane. The row alone left the count and the
+    # head unread, and kept a read row in the view of the unread.
+    it 'draws the list again as a stream, with the count and the head of the lane, and changes nothing' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
       before = row.reload.attributes
 
@@ -606,13 +610,51 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
 
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq('text/vnd.turbo-stream.html')
-      template = Nokogiri::HTML(response.body).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
-      expect(template.at_css('.inbox-row__title').text.strip).to eq(conversation.title)
-      expect(template.at_css('.selected-row')).to be_present
-      pill = Nokogiri::HTML(response.body).at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template')
-      expect(pill.text).to include(user.unread_notifications_count(organisation).to_s)
+      answer = Nokogiri::HTML(response.body)
+      list = answer.at_css('turbo-stream[action="replace"][target="inbox_master_list"] template')
+      expect(list.at_css("[data-notification-id='#{row.id}'] .inbox-row__title").text.strip).to eq(conversation.title)
+      expect(list.at_css("[data-notification-id='#{row.id}']")['class']).to include('selected-row')
+      expect(answer.at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
+      expect(answer.at_css('turbo-stream[action="replace"][target="inbox_pane_status_pills"] template #inbox_pane_status_pills')).to be_present
       expect(row.reload.attributes).to eq(before)
-      expect(response.body).not_to include(conversation.id)
+      expect(list.to_html).not_to include(conversation.id)
+    end
+
+    it 'takes a row that turned read out of the view of the unread, and the count and the head follow' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      other, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: 'Zweite')
+      row.update!(state: :read, read_at: Time.current)
+
+      get row_organisation_notification_path(organisation, row, state_filters: %w[unread]),
+          headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      answer = Nokogiri::HTML(response.body)
+      list = answer.at_css('turbo-stream[action="replace"][target="inbox_master_list"] template')
+      expect(list.at_css("[data-notification-id='#{row.id}']")).to be_nil
+      expect(list.at_css("[data-notification-id='#{other.id}']")).to be_present
+      expect(answer.at_css('turbo-stream[target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
+      head = answer.at_css('turbo-stream[target="inbox_pane_status_pills"] template #inbox_pane_status_pills')
+      expect(head.text).to include(words(:mark_unread))
+      expect(head.text).not_to include(words(:mark_read))
+    end
+
+    # Review of PR 308 (finding 10): what the list says of its conversation rows is read where a
+    # list is drawn, never for a request that builds the list and draws none (the lane, JSON).
+    it 'reads what the list says of its conversations only where a list is drawn' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: 'Zweite')
+      allow(Conversations::RowFacts).to receive(:call).and_call_original
+
+      lane(row, view_mode: 'chronological')
+      expect(Conversations::RowFacts).to have_received(:call).once
+      expect(Conversations::RowFacts).to have_received(:call).with(user: user, notifications: [row])
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], format: :json)
+      expect(response).to have_http_status(:ok)
+      expect(Conversations::RowFacts).to have_received(:call).once
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], view_mode: 'chronological')
+      expect(Conversations::RowFacts).to have_received(:call).twice
     end
 
     it 'answers the row redraw with 404 while conversations are switched off' do

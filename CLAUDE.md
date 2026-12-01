@@ -533,9 +533,13 @@ guard stood before the first reader did.
     the switch is on): `NeoInboxMasterItemComponent` in the inbox of an organisation and above the
     organisations shows the title or the people in it and the last message ("Du: ..." or
     "<Name>: ..."), read when the list is drawn through `Conversations::RowFacts` (the reader of the
-    table above), once per organisation and never per row; the count "N neu" is the row's own fold
-    count. A conversation the reader no longer reads has no fact, and its row is drawn by its event.
-    Nothing of the conversation is stored on the row.
+    table above), once per organisation and never per row, and in the inbox of an organisation only
+    when a row is drawn (`MasterListPresenter#conversation_facts_for`: a lane or JSON reads none);
+    the count "N neu" is the row's own fold count. Names are spelled as the reader chose
+    (`viewer_display_name`; an erased author is unknown). A conversation the reader no longer
+    reads has no fact, and its row is drawn by its event. Nothing of the conversation is stored on
+    the row. Once the lane books a read the reader did, the list is drawn again with its counts
+    (`inbox_row_refresh`: the `row` answer in an organisation, the page's own redraw above them).
   * **Every other surface names such a row by its event**, never by the conversation's title: the
     bell, the cockpit, the overview widgets, the broadcast card, the token inbox, the mail, the
     inbox search. The preferences page leaves the type out

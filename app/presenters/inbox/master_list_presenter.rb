@@ -142,15 +142,28 @@ module Inbox
     end
 
     # What the conversation rows of this page say about their conversation
-    # (Conversations::RowFacts, by conversation id): {} until loaded, and {} while
-    # conversations are switched off. Loaded once for the page by its caller, inside the
-    # tenant-free read above the organisations (RowFacts sets each organisation's tenant).
+    # (Conversations::RowFacts, by conversation id), and {} while conversations are switched
+    # off. Read once for the page, in one of two ways:
+    # - load_conversation_facts!(user): now, by the caller, inside the tenant-free read above
+    #   the organisations (RowFacts sets each organisation's tenant);
+    # - conversation_facts_for(user): when a row first asks, so a request that builds the
+    #   presenter and draws no list (the lane, the badge) reads nothing for it.
+    # Without either, {}.
     def conversation_facts
-      @conversation_facts || {}
+      return @conversation_facts if @conversation_facts
+      return {} unless @facts_reader
+
+      @conversation_facts = Conversations::RowFacts.call(user: @facts_reader, notifications: notifications)
     end
 
     def load_conversation_facts!(user)
       @conversation_facts = Conversations::RowFacts.call(user: user, notifications: notifications)
+      self
+    end
+
+    def conversation_facts_for(user)
+      @facts_reader = user
+      @conversation_facts = nil
       self
     end
 

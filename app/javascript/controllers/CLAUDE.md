@@ -69,15 +69,22 @@ Conventions:
   (`turbo:before-visit`: tabs, chips, the sidebar) and
   Escape (it answers `ownsEscape()` while a draft stands and asks `escapeOwned` of the others). "Yes"
   empties the fields. Not Back, a reload (a visit of the current address, also `leave()` of an ended
-  conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about.
-* `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, one GET of
-  the row's `row` address (a stream, changes nothing), so the row turns read in the organisation
-  inbox; above the organisations the live signal redraws the list. Never after the read of a message
-  that arrived by itself (`arrivedByItself`): that read is the page's, and a GET would keep the
-  session alive and count in the bucket of the address.
+  conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about,
+  until the lane loaded its answer or the send failed (`turbo:submit-end` without success,
+  `turbo:frame-missing`). ⚠️ The search asks although it loads the list frame alone: the replace
+  visit it proposes fires `turbo:before-cache`, and `turbo_cache` empties every `*_display_frame`
+  of the live page, the lane's included.
+* `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, the list
+  is drawn again. In the organisation inbox one GET of the row's `row` address with the page's list
+  state (`listActionAddress`): a stream that changes nothing and redraws what the 5 s timer redraws
+  (the list, the count at "Ungelesen", the lane head). Above the organisations (no address) it
+  dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears. Never after the read
+  of a message that arrived by itself (`arrivedByItself`): that read is the page's, and a request
+  would keep the session alive and count in the bucket of the address.
 * `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
   sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
-  and `from`). Pure parts are static methods, tested from source
+  and `from`); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
+  people of the organisation chosen before. Pure parts are static methods, tested from source
   (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit

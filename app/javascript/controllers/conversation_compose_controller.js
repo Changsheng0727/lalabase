@@ -9,7 +9,10 @@ import { Controller } from "@hotwired/stimulus"
 //   projects) into the frame conversation_recipients from its `recipients` route, with
 //   the people chosen so far and the organisation they were chosen in (`from`): the
 //   answer keeps those who are recipients there too and names the others as removed;
-// - lets "Senden" go and hides the sentence that says why it waited.
+// - lets "Senden" go once that part stands in the form (turbo:frame-load of the frame for
+//   the address asked last), and hides the sentence that says why it waited. Until then
+//   the frame still holds the people and the projects of the organisation chosen before,
+//   and a quick "Senden" would send them to the new organisation's route.
 //
 // The message typed so far stays where it is: it is not part of the frame. Nothing is
 // guessed: without a choice the form has no address and "Senden" stays off.
@@ -27,7 +30,8 @@ export default class extends Controller {
     this.current = chosen ? chosen.value : null
 
     this.element.action = chosen ? chosen.dataset.createUrl : ""
-    if (this.hasSubmitTarget) this.submitTarget.disabled = !chosen
+    this.loading = null
+    if (this.hasSubmitTarget) this.submitTarget.disabled = !chosen || this.hasRecipientsTarget
     if (this.hasHintTarget) this.hintTarget.classList.toggle("hidden", Boolean(chosen))
     if (this.hasReasonTarget) this.reasonTarget.classList.toggle("hidden", Boolean(chosen))
     if (!this.hasRecipientsTarget) return
@@ -37,12 +41,35 @@ export default class extends Controller {
       this.recipientsTarget.replaceChildren()
       return
     }
-    this.recipientsTarget.src = this.constructor.recipientsAddress(chosen.dataset.recipientsUrl, this.chosenIds(), from)
+    this.loading = this.constructor.recipientsAddress(chosen.dataset.recipientsUrl, this.chosenIds(), from)
+    this.recipientsTarget.src = this.loading
+  }
+
+  // The frame of the recipients loaded: "Senden" goes once it holds the part of the
+  // organisation chosen last (an answer for one chosen before is not it).
+  loaded(event) {
+    if (!this.loading || event?.target !== this.recipientsTarget) return
+    if (!this.constructor.sameAddress(this.recipientsTarget.src, this.loading)) return
+
+    this.loading = null
+    if (this.hasSubmitTarget) this.submitTarget.disabled = false
   }
 
   chosenIds() {
     const boxes = this.recipientsTarget.querySelectorAll('input[name="conversation[recipient_ids][]"]:checked')
     return Array.from(boxes, (box) => box.value)
+  }
+
+  // Whether the frame loaded the address that was asked for: the same path and every
+  // parameter asked with the same values. The frame keeps the address of its answer, with
+  // the host and what the page adds to every request (items). Pure, for node:test.
+  static sameAddress(loaded, asked) {
+    if (!loaded || !asked) return false
+    const a = new URL(loaded, "http://lane.invalid")
+    const b = new URL(asked, "http://lane.invalid")
+    if (a.pathname !== b.pathname) return false
+    return [...new Set(b.searchParams.keys())].every((key) =>
+      a.searchParams.getAll(key).join("\u0000") === b.searchParams.getAll(key).join("\u0000"))
   }
 
   // The address of an organisation's part of the form, with the people chosen so far and

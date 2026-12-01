@@ -222,3 +222,33 @@ test('asks before a form that Turbo does not send, whatever its method', () => {
   assert.equal(asked.length, 1)
   assert.equal(search.prevented, true)
 })
+
+// Review of PR 308 (finding 12): a send that failed keeps its text in the form, so the next
+// visit asks again at once, not only after the pause of a send.
+test('asks again at once when the form sent from the lane failed or found no lane in its answer', () => {
+  const advance = { matches: (selector) => selector.includes('advance') }
+
+  const refused = build({ drafts: ['Text'] })
+  refused.controller.submitStart({ target: advance })
+  refused.controller.submitEnd({ target: advance, detail: { success: false } })
+  refused.controller.visit(event())
+  assert.equal(refused.asked.length, 1)
+
+  const missing = build({ drafts: ['Text'] })
+  missing.controller.submitStart({ target: advance })
+  missing.controller.frameMissing({ target: { id: 'ticket_pane' } })
+  missing.controller.visit(event())
+  assert.equal(missing.asked.length, 1)
+
+  const sent = build({ drafts: ['Text'] })
+  sent.controller.submitStart({ target: advance })
+  sent.controller.submitEnd({ target: advance, detail: { success: true } })
+  sent.controller.visit(event())
+  assert.deepEqual(sent.asked, [])
+
+  const reply = build({ drafts: ['Text'] })
+  reply.controller.submitStart({ target: advance })
+  reply.controller.submitEnd({ target: { matches: () => false }, detail: { success: false } })
+  reply.controller.visit(event())
+  assert.deepEqual(reply.asked, [])
+})

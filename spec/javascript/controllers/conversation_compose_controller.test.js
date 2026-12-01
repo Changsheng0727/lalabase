@@ -6,7 +6,8 @@ import { runInNewContext } from 'node:vm'
 // The form that starts a conversation above the organisations: "In" chooses the
 // organisation. The choice points the form at that organisation's route, loads its part of
 // the form with the people chosen so far and the organisation they came from, and lets
-// "Senden" go. Without a choice the form has no address and waits.
+// "Senden" go once that part stands in the form. Without a choice the form has no address
+// and waits.
 
 const source = readFileSync(new URL('../../../app/javascript/controllers/conversation_compose_controller.js', import.meta.url), 'utf8')
   .replace(/^import .*\n/gm, '')
@@ -59,13 +60,15 @@ test('builds the address of the recipients with the chosen people and where they
   )
 })
 
-test('choosing an organisation points the form at it, loads its recipients and lets the form go', () => {
+test('choosing an organisation points the form at it, loads its recipients and lets the form go once they stand', () => {
   const { controller, select, frame } = build()
   select.value = 'south'
   controller.choose()
 
   assert.equal(controller.element.action, '/org/south/conversations')
   assert.equal(frame.src, '/org/south/conversations/recipients')
+  assert.equal(controller.submitTarget.disabled, true)
+  controller.loaded({ target: frame })
   assert.equal(controller.submitTarget.disabled, false)
   assert.equal(controller.hintTarget.classList.has('hidden'), true)
   assert.equal(controller.reasonTarget.classList.has('hidden'), true)
@@ -89,4 +92,31 @@ test('taking the choice back leaves the form without an address and waiting', ()
   assert.equal(frame.emptied, true)
   assert.equal(controller.submitTarget.disabled, true)
   assert.equal(controller.reasonTarget.classList.has('hidden'), false)
+})
+
+// Review of PR 308 (finding 13): until the recipients of the chosen organisation stand in the
+// form, the checkboxes and the project of the one chosen before do, and a quick "Senden" sent
+// them to the other organisation's route.
+test('"Senden" waits for the recipients of the organisation chosen last', () => {
+  const { controller, select, frame } = build({ value: 'north' })
+  controller.submitTarget.disabled = false
+  select.value = 'south'
+  controller.choose()
+  assert.equal(controller.submitTarget.disabled, true)
+
+  frame.src = 'http://x.test/org/north/conversations/recipients'
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, true)
+
+  frame.src = 'http://x.test/org/south/conversations/recipients?items=20'
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, true)
+
+  // What the page adds to every request (items) does not make it another address.
+  frame.src = 'http://x.test/org/south/conversations/recipients?from=north&items=20'
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, false)
+
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, false)
 })

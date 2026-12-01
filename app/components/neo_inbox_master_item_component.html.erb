@@ -33,9 +33,8 @@
       <% if archived? %>
         <span class="inbox-row__archived"><%= t('views.organisations.notifications.item.archived_badge') %></span>
       <% elsif new_count.positive? %>
-        <%# The title counts a bundle of a ticket; a conversation's count is its new messages. %>
-        <span class="inbox-row__new"
-              <%= tag.attributes(title: (t('views.organisations.notifications.item.bundle_badge_title', count: group_count) unless conversation_fact)) %>>
+        <%# The title of "n neu": a ticket's bundle counts its updates, a conversation its new messages. %>
+        <span class="inbox-row__new" title="<%= new_count_title %>">
           <%= t('views.organisations.notifications.item.new_count', count: new_count) %>
         </span>
       <% end %>

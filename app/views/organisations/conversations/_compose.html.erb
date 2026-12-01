@@ -10,7 +10,8 @@
     can be written before. The people and the projects belong to the organisation and stand
     in one frame (conversation_recipients): drawn at once when the organisation is known,
     loaded from its `recipients` route when "In" is chosen (conversation-compose), which
-    keeps the people chosen before who are recipients there too and names the others.
+    keeps the people chosen before who are recipients there too and names the others;
+    "Senden" waits until that frame has loaded.
 
     The form posts to the chosen organisation's own route: a write from the inbox above the
     organisations leaves the session's organisation alone. In a lane (lane:) its answer
@@ -23,12 +24,7 @@
               data: { controller: 'conversation-compose', turbo_action: ('advance' if lane) } do |form| %>
   <% if lane %>
     <%= hidden_field_tag :lane, lane, id: nil %>
-    <%# The list state of the inbox, so that the address the answer leads to keeps it. %>
-    <% list.each do |key, value| %>
-      <% Array(value).each do |item| %>
-        <%= hidden_field_tag(value.is_a?(Array) ? "list[#{key}][]" : "list[#{key}]", item, id: nil) %>
-      <% end %>
-    <% end %>
+    <%= render 'organisations/conversations/compose_list', list: list %>
   <% end %>
   <% if error.present? %>
     <p id="conversation-form-error" class="people-callout people-callout--danger" role="alert"><%= error %></p>
@@ -56,7 +52,8 @@
   </div>
 
   <%= turbo_frame_tag 'conversation_recipients', src: (recipients_organisation_conversations_path(organisation) if organisation && recipients.nil?),
-                                                 data: { conversation_compose_target: 'recipients' } do %>
+                                                 data: { conversation_compose_target: 'recipients',
+                                                         action: 'turbo:frame-load->conversation-compose#loaded' } do %>
     <% if recipients %>
       <%= render 'organisations/conversations/recipients_fields',
                  recipients: recipients, projects: projects, values: values, dropped: [], error: error.present? %>

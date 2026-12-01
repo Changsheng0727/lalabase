@@ -87,6 +87,9 @@ en:
           bundle_badge_title:
             one: "%{count} update on this ticket"
             other: "%{count} updates on this ticket"
+          conversation_badge_title:
+            one: "%{count} new message in this conversation"
+            other: "%{count} new messages in this conversation"
         event_short:
           ticket_commented: commented
           ticket_assigned: assigned this to you

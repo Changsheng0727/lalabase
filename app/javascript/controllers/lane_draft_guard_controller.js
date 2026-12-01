@@ -27,7 +27,9 @@ import { escapeOwned } from "escape_owner"
 // Discarding empties the fields: the ✕ only hides the lane, and a hidden draft would ask
 // again at the next click. A form sent from the lane is no loss: the address it leads to
 // (the form's answer is a visit, turbo-action advance) is not asked about, until the lane
-// has loaded that answer. Not covered, on purpose: Back, a reload (a visit of the address
+// has loaded that answer, or the send failed (refused, an error of the server, the
+// network, an answer without the lane): the text is still in the form then. Not covered,
+// on purpose: Back, a reload (a visit of the address
 // the page stands on, which is also how a conversation whose participation ended leaves)
 // and closing the tab.
 export default class extends Controller {
@@ -47,12 +49,16 @@ export default class extends Controller {
     this.onVisit = this.visit.bind(this)
     this.onKeydown = this.escape.bind(this)
     this.onSubmitStart = this.submitStart.bind(this)
+    this.onSubmitEnd = this.submitEnd.bind(this)
     this.onFrameLoad = this.frameLoad.bind(this)
+    this.onFrameMissing = this.frameMissing.bind(this)
     this.onSubmit = this.submit.bind(this)
     document.addEventListener("turbo:before-visit", this.onVisit)
     window.addEventListener("keydown", this.onKeydown, true)
     this.element.addEventListener("turbo:submit-start", this.onSubmitStart)
+    this.element.addEventListener("turbo:submit-end", this.onSubmitEnd)
     this.element.addEventListener("turbo:frame-load", this.onFrameLoad)
+    this.element.addEventListener("turbo:frame-missing", this.onFrameMissing)
     this.element.addEventListener("submit", this.onSubmit, true)
   }
 
@@ -60,7 +66,9 @@ export default class extends Controller {
     document.removeEventListener("turbo:before-visit", this.onVisit)
     window.removeEventListener("keydown", this.onKeydown, true)
     this.element.removeEventListener("turbo:submit-start", this.onSubmitStart)
+    this.element.removeEventListener("turbo:submit-end", this.onSubmitEnd)
     this.element.removeEventListener("turbo:frame-load", this.onFrameLoad)
+    this.element.removeEventListener("turbo:frame-missing", this.onFrameMissing)
     this.element.removeEventListener("submit", this.onSubmit, true)
     clearTimeout(this.sentTimer)
   }
@@ -68,16 +76,35 @@ export default class extends Controller {
   // A form of the lane whose answer is a visit was sent (the form that starts a
   // conversation): that answer, and the visit it proposes, are no loss.
   submitStart(event) {
-    if (!event.target?.matches?.('#ticket_pane form[data-turbo-action="advance"]')) return
+    if (!this.constructor.sentFromLane(event.target)) return
     this.sent = true
     clearTimeout(this.sentTimer)
     this.sentTimer = setTimeout(() => { this.sent = false }, this.constructor.SENT_FOR_MS)
+  }
+
+  // The send failed (refused, an error of the server, the network): the text is still in
+  // the form, so the next visit asks again at once. A refused form comes back in the lane,
+  // and its answer proposes no visit.
+  submitEnd(event) {
+    if (!this.constructor.sentFromLane(event.target) || event.detail?.success) return
+    this.unsent()
   }
 
   // The lane loaded the answer: from the next tick on, a visit is asked about again.
   frameLoad(event) {
     if (event.target?.id !== "ticket_pane" || !this.sent) return
     setTimeout(() => { this.sent = false }, 0)
+  }
+
+  // The answer of a form sent from the lane has no lane (a page of the server's error):
+  // nothing was sent that the lane shows, and the text may still stand.
+  frameMissing(event) {
+    if (event.target?.id === "ticket_pane") this.unsent()
+  }
+
+  unsent() {
+    this.sent = false
+    clearTimeout(this.sentTimer)
   }
 
   guard(event) {
@@ -139,6 +166,11 @@ export default class extends Controller {
   otherEscapeOwner() {
     const others = (this.application?.controllers || []).filter((controller) => controller !== this)
     return escapeOwned(others, document)
+  }
+
+  // A form of the lane whose answer is a visit (the form that starts a conversation).
+  static sentFromLane(form) {
+    return Boolean(form?.matches?.('#ticket_pane form[data-turbo-action="advance"]'))
   }
 
   // Whether one of the fields holds text. Pure, for node:test.
