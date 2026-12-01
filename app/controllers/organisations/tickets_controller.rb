@@ -1144,12 +1144,14 @@ class Organisations::TicketsController < Organisations::BaseController
   # inactive, or no field any more) are kept, so a save from the form never drops what the form
   # did not show. A rendered field that posts nothing (an unticked box) is removed, as before.
   # Other writers (REST, MCP) are unchanged.
+  # A form whose only rendered field is an unticked box posts no custom attribute at all; its
+  # list of rendered fields still says the box was there.
   def ticket_update_params
     permitted = ticket_params
-    return permitted unless permitted.key?(:custom_attributes)
+    return permitted unless permitted.key?(:custom_attributes) || params[:rendered_custom_attributes].is_a?(Array)
 
-    rendered = rendered_custom_attribute_names
-    permitted.merge(custom_attributes: @ticket.custom_attributes.except(*rendered).merge(permitted[:custom_attributes].to_h))
+    posted = permitted.key?(:custom_attributes) ? permitted[:custom_attributes].to_h : {}
+    permitted.merge(custom_attributes: @ticket.custom_attributes.except(*rendered_custom_attribute_names).merge(posted))
   end
 
   # The fields the form rendered, as the form names them (`rendered_custom_attributes[]`): after

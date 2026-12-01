@@ -693,6 +693,7 @@ en:
           validations_heading: Validations
           required_pending_hint: "Not in effect yet: this box was ticked in an earlier version of this form and has not been checked so far. Once you save, the field becomes required on every ticket; untick it to keep it optional."
           required_condition: "Required if %{field} = %{value}"
+          required_condition_inactive: "Once ticked: required if %{field} = %{value}"
           remove_condition_label: Remove condition
           condition_empty_value: empty
           required_field: Required

@@ -102,8 +102,14 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
             definition = build(:ticket_attribute_definition, project: project, column => { key => shape })
 
             expect(definition).not_to be_valid
-            expect(definition.errors.details[column.to_sym]).to eq([{ error: :invalid_shape }])
             expect(definition.errors.details[other_column(column).to_sym]).to be_empty
+            if TicketAttributeDefinition::RuleShape::NUMBER_KEYS.include?(key) && shape.is_a?(String)
+              # What a number input of the form can send: the message names the input.
+              expect(definition.errors.details[column.to_sym]).to be_empty
+              expect(definition.errors.details[:base].pluck(:error, :value)).to eq([[:rule_not_a_number, shape]])
+            else
+              expect(definition.errors.details[column.to_sym]).to eq([{ error: :invalid_shape }])
+            end
           end
         end
       end

@@ -112,6 +112,20 @@ RSpec.describe 'Ticket form: custom attributes', :ci_guard, type: :request do
       expect(stored(ticket)).to eq('shown' => 'b', 'bug_only' => 'kept', 'retired' => 'kept too', 'gone' => 'kept as well')
     end
 
+    it 'removes an unticked box also when the form posts no other custom attribute' do
+      ticket = ticket_with({ 'flag' => '1', 'bug_only' => 'kept' }, ticket_type: 'feature')
+      ActsAsTenant.with_tenant(organisation) do
+        TicketAttributeDefinition.where(project: project, name: 'shown').update_all(active: false)
+      end
+      expect(edit_form(ticket).css('[name^="ticket[custom_attributes]"]').map { |input| input['name'] }.uniq)
+        .to eq(['ticket[custom_attributes][flag]'])
+
+      patch organisation_project_ticket_path(organisation, project, ticket),
+            params: { ticket: { title: 'Changed title' }, rendered_custom_attributes: ['', 'flag'] }, headers: stream_headers
+
+      expect(stored(ticket)).to eq('bug_only' => 'kept')
+    end
+
     it 'keeps them after a change of the ticket type hides a field' do
       ticket = ticket_with(values, ticket_type: 'bug')
       ActsAsTenant.with_tenant(organisation) { ticket.update!(ticket_type: 'feature') }

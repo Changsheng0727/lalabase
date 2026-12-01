@@ -433,8 +433,19 @@ class TicketAttributeDefinition < ApplicationRecord
     errors.add(:visibility_rules, :invalid_shape) unless RuleShape.valid_column?(:visibility_rules, visibility_rules)
   end
 
+  # A number input of the field form that sent no number is named with what it sent, so the
+  # form says which input to correct; any other rule of another shape gets the column's message.
   def validate_rule_shape_of_validation_rules
-    errors.add(:validation_rules, :invalid_shape) unless RuleShape.valid_column?(:validation_rules, validation_rules)
+    return if RuleShape.valid_column?(:validation_rules, validation_rules)
+
+    texts = RuleShape.number_texts_of_another_shape(validation_rules)
+    only_texts = texts.any? && RuleShape.valid_column?(:validation_rules, validation_rules.except(*texts))
+    return errors.add(:validation_rules, :invalid_shape) unless only_texts
+
+    texts.each do |key|
+      errors.add(:base, :rule_not_a_number, rule: self.class.human_attribute_name("validation_rule_#{key}"),
+                                            value: validation_rules[key])
+    end
   end
 
   # The filter bar reads these keys as its waiting states (Tickets::WaitingStateFilter), never

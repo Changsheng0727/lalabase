@@ -84,7 +84,8 @@
                                                        .join(', ').presence ||
                                  t('views.organisations.ticket_attribute_definitions.form.condition_empty_value') %>
             <div class="-mt-2 mb-4 ml-6 text-sm text-cream-700" data-required-condition>
-              <p><%= t('views.organisations.ticket_attribute_definitions.form.required_condition',
+              <%# with the box unticked the condition asks nothing yet: it says what ticking the box asks %>
+              <p><%= t(attribute.required_flag? ? 'views.organisations.ticket_attribute_definitions.form.required_condition' : 'views.organisations.ticket_attribute_definitions.form.required_condition_inactive',
                        field: condition_field&.label_for || condition['attribute'], value: condition_value) %></p>
               <div class="flex items-center mt-1">
                 <%= check_box_tag "ticket_attribute_definition[remove_required_if]", "1", false,

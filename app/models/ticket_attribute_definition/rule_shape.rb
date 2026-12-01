@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'bigdecimal'
+
 class TicketAttributeDefinition
   # The shape of the two rule columns of a ticket field, `visibility_rules` and
   # `validation_rules`: what may be saved. The model validates a changed column here; the
@@ -19,7 +21,7 @@ class TicketAttributeDefinition
   #   form's number inputs send it: `12`, `-1.5`, `.5`, `1e3`) or nothing (an empty input).
   # Keys the code does not read are left alone.
   #
-  # Entry point: .valid_column?, .readable, .normalized_number
+  # Entry point: .valid_column?, .readable, .normalized_number, .number_texts_of_another_shape
   module RuleShape
     SCALAR = ->(value) { value.is_a?(String) || value.is_a?(Numeric) || value == true || value == false }
     TEXT = ->(value) { value.is_a?(String) }
@@ -27,7 +29,6 @@ class TicketAttributeDefinition
     # A valid floating-point number of HTML, which a number input may send: optionally
     # negative, digits with or without a fraction or a fraction alone, optionally an exponent.
     NUMBER_TEXT = /\A-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?\z/
-    WHOLE_NUMBER_TEXT = /\A-?\d+\z/
     NUMBER = lambda do |value|
       value.nil? || value.is_a?(Integer) || (value.is_a?(Float) && value.finite?) ||
         (value.is_a?(String) && (value.empty? || value.match?(NUMBER_TEXT)))
@@ -70,18 +71,22 @@ class TicketAttributeDefinition
     end
 
     # A number text as a number (a whole one as an Integer), so a rule saved from the form
-    # holds the number it showed. Anything else is returned as it came: an empty text stays
-    # empty, a text too large for a Float stays a text, and a text of another shape is left
-    # for the validation to refuse.
+    # holds the number it showed. Read exactly (BigDecimal): through a Float, a whole number
+    # above 2**53 or an exponent like 1e23 would change. Anything else is returned as it came:
+    # an empty text stays empty, and a text of another shape is left for the validation.
     def self.normalized_number(value)
       return value unless value.is_a?(String) && value.match?(NUMBER_TEXT)
-      # A whole number is read as one: through a Float, one above 2**53 would change.
-      return Integer(value, 10) if value.match?(WHOLE_NUMBER_TEXT)
 
-      number = Float(value)
-      return value unless number.finite?
+      number = BigDecimal(value)
+      number == number.truncate ? number.to_i : number.to_f
+    end
 
-      number == number.truncate ? number.to_i : number
+    # The number keys of a validation column that hold a text which is no number: what a
+    # number input of the field form can send and the save refuses.
+    def self.number_texts_of_another_shape(rules)
+      return [] unless rules.is_a?(Hash)
+
+      NUMBER_KEYS.select { |key| rules[key].is_a?(String) && !NUMBER.call(rules[key]) }
     end
 
     def self.fits?(column, key, value)

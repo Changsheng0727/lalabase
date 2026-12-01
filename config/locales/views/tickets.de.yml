@@ -693,6 +693,7 @@ de:
           validations_heading: Validierungen
           required_pending_hint: "Noch nicht wirksam: Der Haken stammt aus einer früheren Version dieses Formulars und wurde bisher nicht geprüft. Mit dem Speichern wird das Feld auf jedem Ticket Pflicht; ohne Haken bleibt es optional."
           required_condition: "Pflicht, wenn %{field} = %{value}"
+          required_condition_inactive: "Erst mit Haken: Pflicht, wenn %{field} = %{value}"
           remove_condition_label: Bedingung entfernen
           condition_empty_value: leer
           required_field: Pflichtfeld

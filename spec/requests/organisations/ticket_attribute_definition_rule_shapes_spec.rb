@@ -100,7 +100,7 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
     end
 
     { '1e3' => 1000, '.5' => 0.5, '-2' => -2, '2.50' => 2.5, '12' => 12,
-      '9007199254740993' => 9_007_199_254_740_993 }.each do |typed, number|
+      '9007199254740993' => 9_007_199_254_740_993, '1e23' => 10**23 }.each do |typed, number|
       it "stores #{typed} typed into a number input as #{number}" do
         save_field(validation_rules: { required: 'false', min_length: typed, max_length: '' })
 
@@ -109,12 +109,18 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
       end
     end
 
-    it 'shows a refused number again in the form' do
+    it 'shows a refused number again in the form, and names its input' do
       save_field(validation_rules: { required: 'false', min_length: '1.', max_length: '' })
 
       expect(response).to have_http_status(:unprocessable_content)
-      input = Nokogiri::HTML(response.body).at_css("input[name='ticket_attribute_definition[validation_rules][min_length]']")
+      page = Nokogiri::HTML(response.body)
+      input = page.at_css("input[name='ticket_attribute_definition[validation_rules][min_length]']")
       expect(input['value']).to eq('1.')
+      message = TicketAttributeDefinition.new.errors.generate_message(
+        :base, :rule_not_a_number, rule: TicketAttributeDefinition.human_attribute_name(:validation_rule_min_length), value: '1.'
+      )
+      expect(message).to include('Min. Länge')
+      expect(CGI.unescapeHTML(page.text)).to include(message)
     end
 
     it 'stores an unticked box as false' do
@@ -322,10 +328,12 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
       end
     end
 
-    it 'is shown with an unticked box, so ticking the box asks no more than the form shows' do
-      definition.update_columns(validation_rules: { 'required' => false, 'required_if' => condition })
+    { 'de' => 'Erst mit Haken: Pflicht, wenn Art = Extern', 'en' => 'Once ticked: required if Kind = External' }.each do |locale, text|
+      it "is shown with an unticked box as what ticking it asks, in #{locale}" do
+        definition.update_columns(validation_rules: { 'required' => false, 'required_if' => condition })
 
-      expect(condition_text('de')).to eq('Pflicht, wenn Art = Extern')
+        expect(condition_text(locale)).to eq(text)
+      end
     end
 
     it 'names an empty value as empty' do

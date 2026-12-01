@@ -5,6 +5,12 @@ de:
       ticket_attribute_definition:
         visibility_rules: "Sichtbarkeitsregeln"
         validation_rules: "Prüfregeln"
+        validation_rule_min: "Min."
+        validation_rule_max: "Max."
+        validation_rule_min_value: "Min. Wert"
+        validation_rule_max_value: "Max. Wert"
+        validation_rule_min_length: "Min. Länge"
+        validation_rule_max_length: "Max. Länge"
       glossary_term:
         term: "Begriff"
         category: "Kategorie"
@@ -435,6 +441,7 @@ de:
               invalid_shape: "sind nicht in der erwarteten Form: ticket_type und has_attribute sind ein Text, attribute_equals nennt attribute (ein Text) und value (null oder weggelassen, ein einzelner Wert oder eine Liste einzelner Werte)"
             validation_rules:
               invalid_shape: "sind nicht in der erwarteten Form: required ist true oder false, required_if nennt attribute (ein Text) und value (null oder weggelassen, ein einzelner Wert oder eine Liste einzelner Werte), min, max, min_value, max_value, min_length und max_length sind je eine Zahl, auch als Text, oder leer"
+          rule_not_a_number: "%{rule} ist keine Zahl: %{value}"
           source_equals_target: "Quell- und Zielwert dürfen nicht identisch sein"
           source_not_found: "Quellwert '%{value}' existiert nicht"
           target_not_found: "Zielwert '%{value}' existiert nicht"
