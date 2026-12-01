@@ -306,6 +306,13 @@ RSpec.describe 'Inbox list head', type: :request do
       expect(head.index('data-inbox-new-message')).to be > head.index('more-menu__trigger')
     end
 
+    it 'is not drawn for a person the policy does not let start one', :conversations_on do
+      expect(new_message(doc_for(state_filters: %w[read unread]))).to be_present
+
+      allow_any_instance_of(ConversationPolicy).to receive(:create?).and_return(false)
+      expect(new_message(doc_for(state_filters: %w[read unread]))).to be_nil
+    end
+
     it 'is not drawn while conversations are switched off' do
       switch_conversations(on: true)
       expect(new_message(doc_for(state_filters: %w[read unread]))).to be_present
