@@ -584,7 +584,6 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       get organisation_notifications_path(organisation, state_filters: %w[read unread])
       page = Nokogiri::HTML(response.body).at_css('.inbox-page')
       expect(page['data-controller'].split).to include('lane-draft-guard')
-      expect(page['data-action']).to eq('click->lane-draft-guard#guard:capture')
       expect(page['data-lane-draft-guard-question-value']).to eq(I18n.t('views.organisations.notifications.pane.discard_draft'))
 
       lane_params = JSON.parse(page['data-lane-params'])

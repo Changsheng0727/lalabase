@@ -22,7 +22,14 @@ function build({ answer = false, drafts = [], otherOwner = false, location = 'ht
     removeEventListener() {},
     location: { href: location }
   }
-  const document = { addEventListener() {}, removeEventListener() {} }
+  const listeners = new Map()
+  const document = {
+    addEventListener(name, callback, capture) { listeners.set(name, { callback, capture }) },
+    removeEventListener(name, callback, capture) {
+      const registered = listeners.get(name)
+      if (registered?.callback === callback && registered.capture === capture) listeners.delete(name)
+    }
+  }
   const escapeOwned = (controllers) => otherOwner && controllers.length > 0
   const setTimeout = (callback) => { timers.push(callback); return timers.length }
   const clearTimeout = () => {}
@@ -48,7 +55,7 @@ function build({ answer = false, drafts = [], otherOwner = false, location = 'ht
     }
   })
   controller.connect()
-  return { controller, asked, fields, timers, Controller, get closed() { return state.closed } }
+  return { controller, asked, fields, timers, Controller, listeners, get closed() { return state.closed } }
 }
 
 function event(extra = {}) {
@@ -251,4 +258,40 @@ test('asks again at once when the form sent from the lane failed or found no lan
   reply.controller.submitEnd({ target: { matches: () => false }, detail: { success: false } })
   reply.controller.visit(event())
   assert.deepEqual(reply.asked, [])
+})
+
+
+test('captures outside clicks and form submissions on document and cleans both listeners up', () => {
+  const f = build({ drafts: ['Text'] })
+  for (const name of ['click', 'submit']) assert.equal(f.listeners.get(name).capture, true)
+  const away = click('a[data-turbo="false"]')
+  f.listeners.get('click').callback(away)
+  assert.equal(away.prevented, true)
+  const search = event({ target: { method: 'post', closest: (selector) => selector === '[data-turbo="false"]' ? {} : null } })
+  f.listeners.get('submit').callback(search)
+  assert.equal(search.prevented, true)
+  assert.equal(f.fields[0].value, 'Text')
+  f.controller.disconnect()
+  assert.equal(f.listeners.size, 0)
+})
+
+test('leaves a draft alone when a link opens elsewhere or downloads', () => {
+  for (const options of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }, { target: '_blank' }, { download: true }]) {
+    const f = build({ drafts: ['Text'] })
+    const link = { target: options.target || '', hasAttribute: (name) => name === 'download' && options.download }
+    const clicked = event({ ...options, target: { closest: () => link } })
+    f.controller.guard(clicked)
+    assert.equal(clicked.prevented, false)
+    assert.equal(f.asked.length, 0)
+    assert.equal(f.fields[0].value, 'Text')
+  }
+})
+
+test('a modifier on the close button still asks before discarding the draft', () => {
+  const f = build({ drafts: ['Text'] })
+  const close = click('[data-lane-close]')
+  close.shiftKey = true
+  f.controller.guard(close)
+  assert.equal(close.prevented, true)
+  assert.equal(f.fields[0].value, 'Text')
 })

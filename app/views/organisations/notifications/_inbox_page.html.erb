@@ -30,7 +30,7 @@
                    lane_params_json(selection: 'notification', preview: KnowledgeFilterHelper::PREVIEW_PARAM)
                  end %>
 <% page_data = if Conversations.enabled?
-                { controller: 'layout-toggle index-page lane-draft-guard', action: 'click->lane-draft-guard#guard:capture',
+                { controller: 'layout-toggle index-page lane-draft-guard',
                   lane_draft_guard_question_value: t('views.organisations.notifications.pane.discard_draft') }
               else
                 { controller: 'layout-toggle index-page' }

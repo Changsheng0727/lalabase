@@ -53,13 +53,15 @@ export default class extends Controller {
     this.onFrameLoad = this.frameLoad.bind(this)
     this.onFrameMissing = this.frameMissing.bind(this)
     this.onSubmit = this.submit.bind(this)
+    this.onClick = this.guard.bind(this)
     document.addEventListener("turbo:before-visit", this.onVisit)
     window.addEventListener("keydown", this.onKeydown, true)
     this.element.addEventListener("turbo:submit-start", this.onSubmitStart)
     this.element.addEventListener("turbo:submit-end", this.onSubmitEnd)
     this.element.addEventListener("turbo:frame-load", this.onFrameLoad)
     this.element.addEventListener("turbo:frame-missing", this.onFrameMissing)
-    this.element.addEventListener("submit", this.onSubmit, true)
+    document.addEventListener("submit", this.onSubmit, true)
+    document.addEventListener("click", this.onClick, true)
   }
 
   disconnect() {
@@ -69,7 +71,8 @@ export default class extends Controller {
     this.element.removeEventListener("turbo:submit-end", this.onSubmitEnd)
     this.element.removeEventListener("turbo:frame-load", this.onFrameLoad)
     this.element.removeEventListener("turbo:frame-missing", this.onFrameMissing)
-    this.element.removeEventListener("submit", this.onSubmit, true)
+    document.removeEventListener("submit", this.onSubmit, true)
+    document.removeEventListener("click", this.onClick, true)
     clearTimeout(this.sentTimer)
   }
 
@@ -108,8 +111,12 @@ export default class extends Controller {
   }
 
   guard(event) {
+    if (event.defaultPrevented || event.button > 0) return
     const target = event.target
     if (!target || typeof target.closest !== "function" || !target.closest(this.constructor.LEAVES)) return
+    const link = target.closest("a")
+    if (link && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute("download") ||
+        (link.target && !["_self", "_top"].includes(link.target)))) return
     this.stopUnlessDiscarded(event)
   }
 

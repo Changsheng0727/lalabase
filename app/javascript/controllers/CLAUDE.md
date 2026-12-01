@@ -60,6 +60,7 @@ Conventions:
 * `inbox_master_item` (click on an inbox row): since S3 (14 November 2026), also opens the lane in the
   combined inbox; the `lane` value has been deleted, both pages behave identically (wide:
   load frame, write URL, open lane; narrow: full view within the organisation).
+  Modified clicks and links that open elsewhere leave this tab's URL, selection and lane alone.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
   replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
@@ -68,7 +69,9 @@ Conventions:
   lane (search, filters, the global search, before it is sent), every Turbo visit
   (`turbo:before-visit`: tabs, chips, the sidebar) and
   Escape (it answers `ownsEscape()` while a draft stands and asks `escapeOwned` of the others). "Yes"
-  empties the fields. Not Back, a reload (a visit of the current address, also `leave()` of an ended
+  empties the fields. Clicks and submits are captured on `document`, since the sidebar and
+  global search sit outside the inbox wrapper; both listeners are removed on disconnect.
+  Not Back, a reload (a visit of the current address, also `leave()` of an ended
   conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about,
   until the lane loaded its answer or the send failed (`turbo:submit-end` without success,
   `turbo:frame-missing`). ⚠️ The search asks although it loads the list frame alone: the replace

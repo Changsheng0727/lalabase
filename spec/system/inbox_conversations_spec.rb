@@ -215,6 +215,22 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     field.send_keys('Ein halber Gedanke')
     expect(field.value).to eq('Ein halber Gedanke')
 
+    # These clicks open elsewhere. Exercise both real controllers, then
+    # suppress only the browser's default action so no extra window is needed.
+    wait_for_stimulus("#{row_css(second_row)} a.inbox-row__link", 'inbox-master-item')
+    %w[metaKey ctrlKey shiftKey].each do |modifier|
+      page.execute_script(<<~JS, "#{row_css(second_row)} a.inbox-row__link", modifier)
+        window.addEventListener('click', event => event.preventDefault(), { once: true })
+        document.querySelector(arguments[0]).dispatchEvent(new MouseEvent('click', {
+          bubbles: true, cancelable: true, button: 0, [arguments[1]]: true
+        }))
+      JS
+      expect(page).to have_current_path(/notification=#{first_row.id}/)
+      expect(page).to have_css("#{row_css(first_row)} .inbox-row.selected-row")
+      expect(page).to have_no_css("#{row_css(second_row)} .inbox-row.selected-row")
+      expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+    end
+
     # The question is asked, in the words of the page.
     question = dismiss_confirm { find("#{row_css(second_row)} a.inbox-row__link").click }
     expect(question).to eq(I18n.t('views.organisations.notifications.pane.discard_draft'))
@@ -277,7 +293,7 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     expect(find_by_id('conversation_reply').value).to eq('')
   end
 
-  it 'asks before "Aktualisieren" of the banner or a link past Turbo reload or leave the page with a draft' do
+  it 'asks before "Aktualisieren" of the banner reloads the page with a draft' do
     conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
     row = row_of(ben, conversation)
     login_as(ben, scope: :user)
@@ -296,19 +312,36 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     refresh = find('#new_notifications_banner a', text: I18n.t('views.organisations.notifications.new_banner.refresh'))
     expect(dismiss_confirm { refresh.click }).to eq(question)
     expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+  end
 
-    # A link that Turbo does not follow (data-turbo="false", as the organisation switcher's).
-    page.execute_script(<<~JS)
-      const away = document.createElement('a')
-      away.href = '/'
-      away.id = 'away_without_turbo'
-      away.dataset.turbo = 'false'
-      away.textContent = 'Weg'
-      document.querySelector('.people-head').appendChild(away)
-    JS
-    expect(dismiss_confirm { find_by_id('away_without_turbo').click }).to eq(question)
+  it 'protects a draft from the real sidebar switcher and global search outside the inbox' do
+    south = create(:organisation, name: 'Suedhang AG')
+    member_of(south, ben)
+    conversation = start_conversation(author: ada, title: 'Messestand', body: 'Hallo', recipients: [ben])
+    login_as(ben, scope: :user)
+    visit_org_inbox
+    open_row(row_of(ben, conversation))
     expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    find_by_id('conversation_reply').set('Ein halber Gedanke')
+    question = I18n.t('views.organisations.notifications.pane.discard_draft')
+
+    find('#sidebar [data-sidebar-header] summary').click
+    expect(dismiss_confirm { find("#sidebar a[data-switcher-org='#{south.id}']").click }).to eq(question)
     expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+    find('#sidebar [data-sidebar-header] summary').click
+
+    find('#sidebar [data-action="search-overlay#open"]').click
+    within('[data-search-overlay-target="panel"]') do
+      fill_in 'power_search_query', with: 'Messestand'
+      expect(dismiss_confirm { find('button[type="submit"]').click }).to eq(question)
+    end
+    find('[data-action="click->search-overlay#close"]').click
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+
+    find('#sidebar [data-sidebar-header] summary').click
+    expect(accept_confirm { find("#sidebar a[data-switcher-org='#{south.id}']").click }).to eq(question)
+    expect(page).to have_css('#sidebar [data-sidebar-header] summary', text: 'Suedhang AG')
   end
 
   [false, true].each do |across_organisations|
