@@ -137,6 +137,17 @@ module InboxLane
     @pane_state = :kind
   end
 
+  # The kind of a row whose head is drawn again after an action on it (the answer of a
+  # row action, in the tenant of the row). A conversation is linked to only once it was
+  # found through the read rule; one the person no longer reads has no head to redraw.
+  def lane_kind_for_head(notification)
+    kind = Inbox::LaneKind.for(notification)
+    return kind unless kind&.conversation?
+
+    conversation = policy_scope(Conversation).find_by(id: kind.conversation_id)
+    kind.resolve!(conversation) if conversation
+  end
+
   # ?new=conversation inside an organisation: the form, for a person who may start one.
   def load_compose_lane
     return unless policy(Conversation).create?

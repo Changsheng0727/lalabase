@@ -84,6 +84,8 @@ RSpec.describe Conversations, :ci_guard do
         app/services/conversations/live_signal.rb
         app/views/common/_navigation_application.html.erb
         app/views/organisations/mobile_navigation/more.html.erb
+        app/services/inbox/lane_kind.rb
+        app/controllers/concerns/inbox_lane.rb
       ]
     )
   end

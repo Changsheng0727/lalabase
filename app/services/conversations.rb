@@ -30,4 +30,14 @@ module Conversations
   def self.enabled?(env = ENV)
     env[ENV_FLAG].to_s.strip == ENABLED_VALUE
   end
+
+  # The organisations a person may write in above them (the inbox at /inbox: "In" of the
+  # form, "+ Nachricht", Conversations::Locate): their active organisations, by name. The
+  # one place a later switch per organisation narrows. Who may write to whom inside one is
+  # Conversations::Recipients and ConversationPolicy.
+  def self.organisations_for(user)
+    return Organisation.none if user.nil?
+
+    user.active_organisations.order(:name, :id)
+  end
 end

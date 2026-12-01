@@ -974,4 +974,140 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       ActiveSupport::Notifications.unsubscribe(sub)
     end
   end
+
+  # Switched on, a row about a conversation opens the conversation in this lane, for the
+  # organisation of the row, found per organisation under its own tenant and through the
+  # read rule; ?conversation= without a row the same way (Conversations::Locate). Every
+  # refusal is the one missing body, and the session stays in the organisation it was in.
+  describe 'a conversation of another organisation, switched on', :conversations_on do
+    let(:colleague) { create(:user, first_name: 'Kai', last_name: 'Kollege') }
+    let(:conversation_row_and_record) do
+      Prosopite.pause { conversation_notification_row(organisation: south, recipient: user, author: colleague) }
+    end
+    let(:conversation_row) { conversation_row_and_record.first }
+    let(:conversation) { conversation_row_and_record.last }
+
+    def conversation_frame_of(body)
+      doc(body).at_css('turbo-frame#ticket_display_frame')
+    end
+
+    def conversation_lane(id)
+      get all_inboxes_path(**list_state, conversation: id), headers: frame
+      expect(response).to have_http_status(:ok)
+      response.body
+    end
+
+    def expect_conversation_opens
+      expect(conversation_frame_of(lane(conversation_row.id))['src']).to start_with("/org/#{south.id}/conversations/#{conversation.id}")
+    end
+
+    it 'opens the conversation in the frame under its organisation, names it in the head, and the session stays' do
+      body = lane(conversation_row.id)
+
+      expect(body).not_to include('<html', 'id="inbox_master_list"')
+      expect(conversation_frame_of(body)['src'])
+        .to eq(organisation_conversation_path(south, conversation, frame: 'content', frame_id: 'ticket_display_frame'))
+      expect(doc(body).at_css('.inbox-lane-head__project').text.strip).to eq('Suedhang AG')
+      expect(doc(body).at_css('[data-controller~="pane-mark-read-delay"]')).to be_nil
+      expect(session[:current_organisation_id]).to eq(north.id)
+      expect(ActsAsTenant.current_tenant).to be_nil
+    end
+
+    it 'loads the conversation in its frame through its own controller, and the session stays' do
+      expect_conversation_opens
+      get organisation_conversation_path(south, conversation, frame: 'content', frame_id: 'ticket_display_frame'),
+          headers: { 'Turbo-Frame' => 'ticket_display_frame', 'Referer' => "http://www.example.com#{all_inboxes_path}" }
+
+      expect(response).to have_http_status(:ok)
+      expect(doc.at_css('turbo-frame#ticket_display_frame [data-lane-title]').text).to include(conversation.title)
+      expect(session[:current_organisation_id]).to eq(north.id)
+    end
+
+    it 'answers every refusal with the one missing body' do
+      expect_conversation_opens
+      expected = missing_body
+      expect(expected).to include('id="ticket_pane"')
+
+      # Another person's row about a conversation of south.
+      theirs, = Prosopite.pause { conversation_notification_row(organisation: south, recipient: colleague, author: colleague, title: 'Andere') }
+      expect(lane(theirs.id)).to eq(expected)
+      # A malformed id, and ?conversation= of the same kinds.
+      expect(lane('not-an-id')).to eq(expected)
+      expect(conversation_lane('not-an-id')).to eq(expected)
+      expect(conversation_lane(theirs.notifiable_id)).to eq(expected)
+      expect(conversation_lane(SecureRandom.uuid)).to eq(expected)
+
+      # The participation ended.
+      ActsAsTenant.with_tenant(south) { ConversationParticipant.where(conversation_id: conversation.id, user_id: user.id).delete_all }
+      expect(lane(conversation_row.id)).to eq(expected)
+      expect(conversation_lane(conversation.id)).to eq(expected)
+    end
+
+    it 'answers a deactivated member with the one missing body' do
+      expect_conversation_opens
+      expected = missing_body
+
+      Membership.find_by(user: user, organisation: south).update!(active: false)
+
+      expect(lane(conversation_row.id)).to eq(expected)
+      expect(conversation_lane(conversation.id)).to eq(expected)
+    end
+
+    it 'answers what it answered before once conversations are switched off' do
+      expect_conversation_opens
+      expected = missing_body
+
+      switch_conversations(on: false)
+
+      expect(lane(conversation_row.id)).to eq(expected)
+      get all_inboxes_path(**list_state, conversation: conversation.id), headers: frame
+      expect(response.body).not_to include(conversation.id)
+    end
+
+    it 'opens ?conversation= of the own conversation without a row through Locate, and the session stays' do
+      _row, own = Prosopite.pause { conversation_notification_row(organisation: south, recipient: colleague, author: user, title: 'Eigene') }
+      expect(ActsAsTenant.with_tenant(south) { Notification.where(recipient_id: user.id, notifiable_id: own.id).to_a }).to be_empty
+      allow(Conversations::Locate).to receive(:call).and_call_original
+
+      body = conversation_lane(own.id)
+
+      expect(Conversations::Locate).to have_received(:call).with(user: user, id: own.id)
+      expect(conversation_frame_of(body)['src']).to start_with("/org/#{south.id}/conversations/#{own.id}")
+      expect(doc(body).at_css('.inbox-lane-head__project').text.strip).to eq('Suedhang AG')
+      expect(doc(body).at_css('#inbox_pane_status_pills')).to be_nil
+      expect(session[:current_organisation_id]).to eq(north.id)
+    end
+
+    it 'reads conversations and notifications only under the tenant of an organisation of the person' do
+      conversation_row
+      reads = []
+      sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+        table = payload[:sql][/FROM "(notifications|conversations|conversation_participants|conversation_posts)"/, 1]
+        reads << [table, ActsAsTenant.current_tenant] if table
+      end
+      allow(ActsAsTenant).to receive(:without_tenant).and_call_original
+
+      lane(conversation_row.id)
+      conversation_lane(conversation.id)
+
+      expect(reads.map(&:first)).to include('notifications', 'conversations')
+      expect(reads.map(&:last)).to all(be_present)
+      expect(reads.select { |table, _| table.start_with?('conversation') }.map(&:last).uniq - [north, south, west]).to eq([])
+      expect(ActsAsTenant).not_to have_received(:without_tenant)
+    ensure
+      ActiveSupport::Notifications.unsubscribe(sub)
+    end
+
+    it 'redraws the head of the open conversation after a row action with its way to the conversation' do
+      expect_conversation_opens
+
+      patch all_inbox_mark_read_path(conversation_row, **list_state, open: true, quiet: true),
+            headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      expect(response).to have_http_status(:ok)
+      head = doc.at_css(%(turbo-stream[targets="#inbox_pane_status_pills[data-notification-id='#{conversation_row.id}']"] template))
+      expect(head.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(south, conversation))
+      expect(session[:current_organisation_id]).to eq(north.id)
+    end
+  end
 end

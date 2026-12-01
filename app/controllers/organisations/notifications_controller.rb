@@ -933,7 +933,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     @selected_notification = open_notification_from_referrer
     # What the lane shows for the acted row, when it is the open one (Inbox::LaneKind):
     # the head of a ticket, of a note or of an event card gets its new buttons alike.
-    if @selected_notification&.id == @notification.id && (kind = Inbox::LaneKind.for(@notification))
+    if @selected_notification&.id == @notification.id && (kind = lane_kind_for_head(@notification))
       @lane_kind = kind
       @pane_state = LANE_STATES.fetch(kind.body)
     end
