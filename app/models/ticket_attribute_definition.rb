@@ -206,39 +206,18 @@ class TicketAttributeDefinition < ApplicationRecord
       options['help_texts'][I18n.default_locale.to_s]
   end
 
-  # Check if attribute should be visible for given ticket. A rule of another shape is a
-  # condition that cannot hold (RuleShape): the field is hidden, never shown (and then
-  # required) on more tickets than its rules name.
+  # Check if attribute should be visible for given ticket, reading the stored rules as they
+  # have always been read (StoredRules).
   def visible_for?(ticket)
-    rules, whole = rule_reading(:visibility_rules)
-    return false unless whole
-    return true if rules.blank?
-
-    rules.all? do |key, value|
-      case key
-      when 'ticket_type'
-        ticket.ticket_type == value
-      when 'has_attribute'
-        ticket.custom_attributes[value].present?
-      when 'attribute_equals'
-        ticket.custom_attributes[value['attribute']] == value['value']
-      else
-        true
-      end
-    end
+    StoredRules.visible?(visibility_rules, ticket)
   end
 
-  # Check if attribute is required for given ticket (#requirement).
+  # Check if attribute is required for given ticket (StoredRules). A checkbox field never is:
+  # a box that is not ticked sends nothing, so a required one could never be "no".
   def required_for?(ticket)
-    case requirement
-    when :always
-      true
-    when :conditional
-      condition = readable_validation_rules['required_if']
-      ticket.custom_attributes[condition['attribute']] == condition['value']
-    else
-      false
-    end
+    return false if field_type == 'checkbox'
+
+    StoredRules.required?(validation_rules, ticket)
   end
 
   # Required for every ticket, with no condition. The `required` flag alone is
@@ -246,25 +225,17 @@ class TicketAttributeDefinition < ApplicationRecord
   # test on the flag alone would be misleadingly true; a conditional
   # requirement depends on the ticket and is not strict.
   def strictly_required?
-    requirement == :always
+    return false if field_type == 'checkbox'
+
+    StoredRules.strictly_required?(validation_rules)
   end
 
-  # What the `required` rule asks of the tickets (RuleShape), one of:
-  # * :always: the flag true, without a condition;
-  # * :conditional: the flag (true or the text "true") with a required_if of its shape;
-  # * :pending: the text "true", without a condition. Until 2026-12 the field form stored
-  #   a ticked box as that text, and the readers never took it as a requirement for every
-  #   ticket. It stays without effect until the field is saved in its form, which stores
-  #   true; the form and the list of fields say so;
-  # * :none: no flag, or a required_if stored in another shape (anything but null): a
-  #   condition that cannot hold.
+  # What the `required` rule asks of the tickets: :always, :conditional, :pending or :none
+  # (StoredRules.requirement). The field form and the list of fields show it.
   def requirement
-    rules = readable_validation_rules
-    return :none unless RuleShape.flag_set?(rules['required'])
-    return :conditional if rules.key?('required_if')
-    return :none if required_if_stored?
+    return :none if field_type == 'checkbox'
 
-    rules['required'] == true ? :always : :pending
+    StoredRules.requirement(validation_rules)
   end
 
   # The form's box and the list's badge: ticked whenever the field asks for anything, or
@@ -278,10 +249,24 @@ class TicketAttributeDefinition < ApplicationRecord
     requirement == :pending
   end
 
-  # The validation rules as the readers take them (RuleShape.readable). They are read per
-  # ticket and field, so the column is filtered once per value it holds.
+  # The condition of a conditional requirement ({ 'attribute' => ..., 'value' => ... }), shown
+  # in the field form and kept by its save; nil for any other requirement.
+  def required_condition
+    validation_rules['required_if'] if requirement == :conditional
+  end
+
+  # The validation rules in their saved shape only (RuleShape.readable): what the number
+  # inputs of a ticket and the list of fields show. Read per ticket and field, so the column
+  # is filtered once per value it holds.
   def readable_validation_rules
-    rule_reading(:validation_rules).first
+    rule_reading(:validation_rules)
+  end
+
+  # What a number input of the field form shows for a rule: the stored number or text, also
+  # one the save refused, so the form shows what was typed. Nothing for another value.
+  def validation_rule_input(key)
+    value = validation_rules.is_a?(Hash) ? validation_rules[key] : nil
+    value if value.is_a?(String) || value.is_a?(Numeric)
   end
 
   # Validate a value according to the rules
@@ -413,23 +398,18 @@ class TicketAttributeDefinition < ApplicationRecord
     self.visibility_rules ||= {}
   end
 
-  # A column as the readers take it: its readable rules (RuleShape.readable) and whether it
-  # held nothing else (RuleShape.whole?). Kept with a copy of the value it came from and
-  # read again once the column holds another value: assigned, reloaded or changed in place.
+  # A column's rules in their saved shape (RuleShape.readable). Kept with a copy of the value
+  # it came from and read again once the column holds another value: assigned, reloaded or
+  # changed in place.
   def rule_reading(column)
     value = self[column]
     @rule_readings ||= {}
     source, reading = @rule_readings[column]
     return reading if reading && source == value
 
-    reading = [RuleShape.readable(column, value).freeze, RuleShape.whole?(column, value)].freeze
+    reading = RuleShape.readable(column, value).freeze
     @rule_readings[column] = [value.deep_dup, reading]
     reading
-  end
-
-  # Whether a required_if is stored, in whatever shape. Null is none.
-  def required_if_stored?
-    validation_rules.is_a?(Hash) && !validation_rules['required_if'].nil?
   end
 
   # One error per column, whatever the number of rules of another shape in it.
