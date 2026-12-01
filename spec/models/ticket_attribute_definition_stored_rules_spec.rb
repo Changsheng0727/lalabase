@@ -176,6 +176,16 @@ RSpec.describe TicketAttributeDefinition, 'stored rules', :ci_guard do
     end
   end
 
+  # The field form shows a stored condition and keeps it, so a ticked box asks what it shows.
+  it 'names a stored condition whatever the flag, but not for a checkbox field' do
+    condition = { 'attribute' => 'kind', 'value' => 'x' }
+    unticked = stored(:validation_rules, { 'required' => false, 'required_if' => condition })
+    checkbox = stored(:validation_rules, { 'required' => true, 'required_if' => condition }, field_type: 'checkbox')
+
+    expect([unticked.requirement, unticked.required_condition]).to eq([:none, condition])
+    expect(checkbox.required_condition).to be_nil
+  end
+
   describe 'a checkbox field' do
     [{ 'required' => true }, { 'required' => true, 'required_if' => {} }, { 'required' => 'true' },
      { 'required' => true, 'required_if' => { 'attribute' => 'kind', 'value' => 'x' } }].each do |rules|

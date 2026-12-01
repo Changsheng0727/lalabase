@@ -1139,17 +1139,28 @@ class Organisations::TicketsController < Organisations::BaseController
     params.require(:ticket).permit(permitted)
   end
 
-  # The ticket form posts the custom attributes of the fields it rendered for this ticket
-  # (visible_attribute_definitions), and SaveTicket assigns custom_attributes as a whole. The
-  # values of every other field (hidden by its rules, inactive, or no field any more) are kept,
-  # so a save from the form never drops what the form did not show. A rendered field that posts
-  # nothing (an unticked box) is removed, as before. Other writers (REST, MCP) are unchanged.
+  # The ticket form posts the custom attributes of the fields it rendered, and SaveTicket
+  # assigns custom_attributes as a whole. The values of every other field (hidden by its rules,
+  # inactive, or no field any more) are kept, so a save from the form never drops what the form
+  # did not show. A rendered field that posts nothing (an unticked box) is removed, as before.
+  # Other writers (REST, MCP) are unchanged.
   def ticket_update_params
     permitted = ticket_params
     return permitted unless permitted.key?(:custom_attributes)
 
-    rendered = @ticket.visible_attribute_definitions.map(&:name)
+    rendered = rendered_custom_attribute_names
     permitted.merge(custom_attributes: @ticket.custom_attributes.except(*rendered).merge(permitted[:custom_attributes].to_h))
+  end
+
+  # The fields the form rendered, as the form names them (`rendered_custom_attributes[]`): after
+  # a refused save it was drawn from the refused values, and another writer may have changed
+  # the ticket since. A request without the list (a form loaded before it existed) falls back
+  # to the fields the stored ticket shows.
+  def rendered_custom_attribute_names
+    names = params[:rendered_custom_attributes]
+    return @ticket.visible_attribute_definitions.map(&:name) unless names.is_a?(Array)
+
+    names.grep(String).compact_blank
   end
 
   def search_params

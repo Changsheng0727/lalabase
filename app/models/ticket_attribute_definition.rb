@@ -249,10 +249,26 @@ class TicketAttributeDefinition < ApplicationRecord
     requirement == :pending
   end
 
-  # The condition of a conditional requirement ({ 'attribute' => ..., 'value' => ... }), shown
-  # in the field form and kept by its save; nil for any other requirement.
+  # The stored condition of the `required` rule in its saved shape ({ 'attribute' => ...,
+  # 'value' => ... }), whatever the flag: the field form shows it and its save keeps it, so a
+  # ticked box asks what the form shows (:conditional). nil without one, and for a checkbox
+  # field, which is never required.
   def required_condition
-    validation_rules['required_if'] if requirement == :conditional
+    return if field_type == 'checkbox' || !validation_rules.is_a?(Hash)
+
+    condition = validation_rules['required_if']
+    condition if condition.is_a?(Hash) && RuleShape::CONDITION.call(condition)
+  end
+
+  # Whether the values of a refused save no longer hold the stored condition: its box removed
+  # it. The form drawn from those values shows no condition and carries the removal to the
+  # next save, which would otherwise keep the stored one.
+  def required_condition_removed?
+    stored = attribute_in_database(:validation_rules)
+    return false unless persisted? && stored.is_a?(Hash) && stored['required_if'].is_a?(Hash)
+    return false unless RuleShape::CONDITION.call(stored['required_if'])
+
+    !(validation_rules.is_a?(Hash) && validation_rules.key?('required_if'))
   end
 
   # The validation rules in their saved shape only (RuleShape.readable): what the number

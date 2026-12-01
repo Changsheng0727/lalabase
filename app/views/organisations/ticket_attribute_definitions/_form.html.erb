@@ -77,14 +77,12 @@
               <%= t('views.organisations.ticket_attribute_definitions.form.required_pending_hint') %>
             </p>
           <% end %>
-          <%# A stored condition (no form writes one): shown so the box does not claim more than it asks, kept by the save unless removed %>
+          <%# A stored condition (no form writes one): shown, ticked or not, so the box never asks more than the form shows; kept by the save unless removed %>
           <% if (condition = attribute.required_condition) %>
             <% condition_field = Array(@all_attributes).find { |other| other.name == condition['attribute'] } %>
-            <% condition_value = if condition['value'].nil?
-                                   t('views.organisations.ticket_attribute_definitions.form.condition_empty_value')
-                                 else
-                                   Array(condition['value']).map { |value| condition_field ? condition_field.display_value(value) : value }.join(', ')
-                                 end %>
+            <% condition_value = Array(condition['value']).map { |value| condition_field ? condition_field.display_value(value) : value }
+                                                       .join(', ').presence ||
+                                 t('views.organisations.ticket_attribute_definitions.form.condition_empty_value') %>
             <div class="-mt-2 mb-4 ml-6 text-sm text-cream-700" data-required-condition>
               <p><%= t('views.organisations.ticket_attribute_definitions.form.required_condition',
                        field: condition_field&.label_for || condition['attribute'], value: condition_value) %></p>
@@ -94,6 +92,9 @@
                 <%= label_tag "ticket_attribute_definition[remove_required_if]", t('views.organisations.ticket_attribute_definitions.form.remove_condition_label'), class: "ml-2 text-sm text-cream-800" %>
               </div>
             </div>
+          <% elsif attribute.required_condition_removed? %>
+            <%# a refused save removed it: the next save removes it too %>
+            <%= hidden_field_tag "ticket_attribute_definition[remove_required_if]", "1", id: nil %>
           <% end %>
         </div>
 

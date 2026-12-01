@@ -122,6 +122,38 @@ RSpec.describe 'Ticket form: custom attributes', :ci_guard, type: :request do
     end
   end
 
+  # Which fields the form rendered is what the form says, not what the stored ticket would
+  # show now: after a refused save the form is drawn from the refused values, and another
+  # writer may change the ticket between the form and the save.
+  describe 'the fields the form rendered' do
+    before do
+      field('kind')
+      field('kind_x_only', visibility_rules: { 'attribute_equals' => { 'attribute' => 'kind', 'value' => 'x' } })
+    end
+
+    it 'are named by the form, also after a refused save that hides a field' do
+      ticket = ticket_with({ 'kind' => 'x', 'kind_x_only' => 'keep' })
+      names = ->(form) { form.css("input[name='rendered_custom_attributes[]']").map { |input| input['value'] }.compact_blank }
+      expect(names.call(edit_form(ticket))).to contain_exactly('kind', 'kind_x_only')
+
+      patch organisation_project_ticket_path(organisation, project, ticket),
+            params: { ticket: { title: '', custom_attributes: { 'kind' => 'y' } } }, headers: stream_headers
+
+      form = Nokogiri::HTML.fragment(response.body).at_css('form')
+      expect(names.call(form)).to eq(['kind'])
+    end
+
+    it 'decide what a save keeps' do
+      ticket = ticket_with({ 'kind' => 'x', 'kind_x_only' => 'keep' })
+
+      patch organisation_project_ticket_path(organisation, project, ticket),
+            params: { ticket: { title: 'Changed title', custom_attributes: { 'kind' => 'x' } },
+                      rendered_custom_attributes: ['', 'kind'] }, headers: stream_headers
+
+      expect(stored(ticket)).to eq('kind' => 'x', 'kind_x_only' => 'keep')
+    end
+  end
+
   # Before the rules had a checked shape, such a field showed on every ticket and was required.
   describe 'a field whose rules were stored in another shape' do
     let!(:legacy) do

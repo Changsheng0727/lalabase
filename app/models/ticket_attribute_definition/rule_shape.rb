@@ -27,6 +27,7 @@ class TicketAttributeDefinition
     # A valid floating-point number of HTML, which a number input may send: optionally
     # negative, digits with or without a fraction or a fraction alone, optionally an exponent.
     NUMBER_TEXT = /\A-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?\z/
+    WHOLE_NUMBER_TEXT = /\A-?\d+\z/
     NUMBER = lambda do |value|
       value.nil? || value.is_a?(Integer) || (value.is_a?(Float) && value.finite?) ||
         (value.is_a?(String) && (value.empty? || value.match?(NUMBER_TEXT)))
@@ -74,6 +75,8 @@ class TicketAttributeDefinition
     # for the validation to refuse.
     def self.normalized_number(value)
       return value unless value.is_a?(String) && value.match?(NUMBER_TEXT)
+      # A whole number is read as one: through a Float, one above 2**53 would change.
+      return Integer(value, 10) if value.match?(WHOLE_NUMBER_TEXT)
 
       number = Float(value)
       return value unless number.finite?

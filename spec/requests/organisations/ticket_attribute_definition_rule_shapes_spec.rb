@@ -99,7 +99,8 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
       expect(ticket_takes('')).to be(true)
     end
 
-    { '1e3' => 1000, '.5' => 0.5, '-2' => -2, '2.50' => 2.5, '12' => 12 }.each do |typed, number|
+    { '1e3' => 1000, '.5' => 0.5, '-2' => -2, '2.50' => 2.5, '12' => 12,
+      '9007199254740993' => 9_007_199_254_740_993 }.each do |typed, number|
       it "stores #{typed} typed into a number input as #{number}" do
         save_field(validation_rules: { required: 'false', min_length: typed, max_length: '' })
 
@@ -319,6 +320,32 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
         expect(Nokogiri::HTML(response.body).at_css('[data-required-badge=conditional]').text.squish)
           .to eq(I18n.t('views.organisations.ticket_attribute_definitions.index.required_conditional_badge', locale: locale))
       end
+    end
+
+    it 'is shown with an unticked box, so ticking the box asks no more than the form shows' do
+      definition.update_columns(validation_rules: { 'required' => false, 'required_if' => condition })
+
+      expect(condition_text('de')).to eq('Pflicht, wenn Art = Extern')
+    end
+
+    it 'names an empty value as empty' do
+      definition.update_columns(validation_rules: { 'required' => true, 'required_if' => condition.merge('value' => '') })
+
+      expect(condition_text('de')).to eq('Pflicht, wenn Art = leer')
+    end
+
+    # The form after a refused save is drawn from the values that were refused; the removal
+    # has to travel with it, or the next save brings the condition back.
+    it 'stays removed when the save that removes it is refused' do
+      definition.update_columns(validation_rules: { 'required' => true, 'required_if' => condition })
+
+      save_field(remove_required_if: '1', labels: { de: '', en: '' },
+                 validation_rules: { required: 'true', min_length: '', max_length: '' })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css('[data-required-condition]')).to be_nil
+      expect(page.at_css("input[type=hidden][name='ticket_attribute_definition[remove_required_if]']")&.[]('value')).to eq('1')
     end
 
     it 'is kept by a save and removed by its box' do

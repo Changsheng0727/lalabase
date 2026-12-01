@@ -203,20 +203,17 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
     end
 
     it 'reads the rules again once they change, in place, by assignment or in the database' do
-      definition = create(:ticket_attribute_definition, project: project, validation_rules: { 'required' => true })
-      expect(definition.strictly_required?).to be(true)
+      definition = create(:ticket_attribute_definition, project: project, validation_rules: { 'min' => '1' })
+      expect(definition.readable_validation_rules).to eq('min' => '1')
 
-      definition.validation_rules['required'] = false
-      expect(definition.strictly_required?).to be(false)
+      definition.validation_rules['min'] = '2'
+      expect(definition.readable_validation_rules).to eq('min' => '2')
 
-      definition.validation_rules = { 'required' => true, 'required_if' => { 'attribute' => 'kind', 'value' => 'bug' } }
-      expect(definition.strictly_required?).to be(false)
+      definition.validation_rules = { 'min' => '3', 'max' => ['x'] }
+      expect(definition.readable_validation_rules).to eq('min' => '3')
 
-      definition.validation_rules['required_if']['value'] = 'task'
-      expect(definition.required_for?(ticket)).to be(false)
-
-      definition.update_columns(validation_rules: { 'required' => true })
-      expect(definition.reload.strictly_required?).to be(true)
+      definition.update_columns(validation_rules: { 'max' => '9' })
+      expect(definition.reload.readable_validation_rules).to eq('max' => '9')
     end
   end
 end
