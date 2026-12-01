@@ -194,6 +194,39 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
     expect(find_by_id('conversation_reply').value).to eq('')
   end
 
+  it 'asks before a status tab, Escape or the close button drop a typed reply, and "yes" discards it' do
+    first = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    second = start_conversation(author: ada, title: 'Katalog', body: 'Die Druckdaten sind da.', recipients: [ben])
+    first_row = row_of(ben, first)
+    second_row = row_of(ben, second)
+    login_as(ben, scope: :user)
+    question = I18n.t('views.organisations.notifications.pane.discard_draft')
+
+    visit_org_inbox
+    open_row(first_row)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    find_by_id('conversation_reply').send_keys('Ein halber Gedanke')
+
+    # A status tab is a visit of the whole page: it asks, and "no" keeps lane and text.
+    tab = find('a[role="tab"]', text: I18n.t('views.organisations.notifications.filter.views.unread'))
+    expect(dismiss_confirm { tab.click }).to eq(question)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+    expect(page).to have_current_path(/notification=#{first_row.id}/)
+
+    # Escape shuts the lane: it asks, and "no" keeps it open.
+    expect(dismiss_confirm { find_by_id('conversation_reply').send_keys(:escape) }).to eq(question)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand', visible: true)
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+
+    # The close button: "yes" shuts the lane and discards the text, so the next row asks nothing.
+    expect(accept_confirm { find('#ticket_pane [data-lane-close]').click }).to eq(question)
+    expect(page).to have_no_current_path(/notification=/)
+    find("#{row_css(second_row)} a.inbox-row__link").click
+    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Katalog')
+    expect(find_by_id('conversation_reply').value).to eq('')
+  end
+
   describe 'above the organisations' do
     let(:south) { create(:organisation, name: 'Suedhang AG') }
     # A member of the first organisation only.
