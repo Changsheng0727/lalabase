@@ -161,10 +161,11 @@ class Rack::Attack
   # Mirrors 'logins/email' for the app login. IP-only throttling leaves
   # distributed credential stuffing against a single known admin email
   # (one attempt per rotating IP) unbounded -- and this is the most
-  # privileged login in the app. Admin login posts a top-level `email`
-  # param (Admin::SessionsController reads params[:email]), NOT user[email].
+  # privileged login in the app. The address comes from Admin::LoginAttempt,
+  # which the door (Admin::SessionsController#create) asks as well: the
+  # top-level `email` of the form body, NOT user[email].
   throttle('admin_logins/email', limit: 5, period: 60.seconds) do |req|
-    req.params['email']&.downcase&.strip if post_to?(req, ADMIN_LOG_IN_PATH)
+    Admin::LoginAttempt.call(env: req.env).bucket if post_to?(req, ADMIN_LOG_IN_PATH)
   end
 
   ### Throttle password reset per IP ###
