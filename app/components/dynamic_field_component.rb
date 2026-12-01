@@ -110,8 +110,8 @@ class DynamicFieldComponent < ViewComponent::Base
       class: field_classes,
       placeholder: placeholder_text,
       required: required?,
-      min: attribute_def.validation_rules['min'],
-      max: attribute_def.validation_rules['max'],
+      min: attribute_def.readable_validation_rules['min'],
+      max: attribute_def.readable_validation_rules['max'],
       step: attribute_def.options['step'] || 1
     )
   end
@@ -126,8 +126,8 @@ class DynamicFieldComponent < ViewComponent::Base
           class: field_classes + ' pl-8',
           placeholder: placeholder_text,
           required: required?,
-          min: attribute_def.validation_rules['min'],
-          max: attribute_def.validation_rules['max'],
+          min: attribute_def.readable_validation_rules['min'],
+          max: attribute_def.readable_validation_rules['max'],
           step: 0.01
         )
     end
@@ -142,8 +142,8 @@ class DynamicFieldComponent < ViewComponent::Base
         class: field_classes + ' pr-8',
         placeholder: placeholder_text,
         required: required?,
-        min: attribute_def.validation_rules['min'] || 0,
-        max: attribute_def.validation_rules['max'] || 100,
+        min: attribute_def.readable_validation_rules['min'] || 0,
+        max: attribute_def.readable_validation_rules['max'] || 100,
         step: attribute_def.options['step'] || 1
       ) +
         content_tag(:span, '%', class: 'absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500')

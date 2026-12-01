@@ -643,6 +643,8 @@ de:
           delete: Löschen
           min_length: Min. Länge
           max_length: Max. Länge
+          min_value: Min. Wert
+          max_value: Max. Wert
         new:
           title: Neues Attribut
           cancel: Abbrechen

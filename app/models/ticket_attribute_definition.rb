@@ -174,6 +174,8 @@ class TicketAttributeDefinition < ApplicationRecord
   # validations below see normalized values. The switch keeps at most one deadline per project.
   before_validation :normalize_deadline_marker, if: -> { field_type == 'date' }
   before_validation :normalize_option_levels, if: -> { %w[select multiselect].include?(field_type) }
+  # Only when the rules change, like their shape check below: a row stored earlier keeps its text.
+  before_validation :normalize_required_flag, if: :will_save_change_to_validation_rules?
   validate :validate_option_levels
   validate :validate_option_colors
   # Only when a rule column changes: a row stored earlier does not block an unrelated save.
@@ -212,7 +214,7 @@ class TicketAttributeDefinition < ApplicationRecord
   # Check if attribute should be visible for given ticket. A rule of another shape counts as
   # not set (RuleShape).
   def visible_for?(ticket)
-    rules = RuleShape.readable(:visibility_rules, visibility_rules)
+    rules = readable_visibility_rules
     return true if rules.blank?
 
     rules.all? do |key, value|
@@ -230,20 +232,16 @@ class TicketAttributeDefinition < ApplicationRecord
   end
 
   # Check if attribute is required for given ticket. A rule of another shape counts as not
-  # set (RuleShape), but for one: a required_if of another shape is a condition that cannot
-  # hold. Read as not set, it would make the field required for every ticket.
+  # set (RuleShape), but for one: a required_if stored in another shape (anything but
+  # null, an empty one included) is a condition that cannot hold. Read as not set, it would
+  # make the field required for every ticket.
   def required_for?(ticket)
-    rules = readable_validation_rules
-    return false unless rules['required']
+    return false unless required_flag?
 
-    # Check conditional requirements
-    if rules['required_if']
-      condition = rules['required_if']
-      return ticket.custom_attributes[condition['attribute']] == condition['value']
-    end
-    return false if stored_required_if.present?
+    condition = readable_validation_rules['required_if']
+    return ticket.custom_attributes[condition['attribute']] == condition['value'] if condition
 
-    rules['required'] == true
+    !required_if_stored?
   end
 
   # Required for every ticket, with no condition. The `required` flag alone is
@@ -251,7 +249,23 @@ class TicketAttributeDefinition < ApplicationRecord
   # test on the flag alone would be misleadingly true; a conditional
   # requirement depends on the ticket and is not strict.
   def strictly_required?
-    readable_validation_rules['required'] == true && stored_required_if.blank?
+    required_flag? && !required_if_stored?
+  end
+
+  # The `required` flag as the field's form and list show it. It is set on a conditional
+  # requirement too; whether a ticket needs the field is #required_for?.
+  def required_flag?
+    RuleShape.flag_set?(readable_validation_rules['required'])
+  end
+
+  # The rules of each column as the readers take them (RuleShape.readable). They are read
+  # per ticket and field, so each column is filtered once per value it holds.
+  def readable_visibility_rules
+    readable_rules(:visibility_rules)
+  end
+
+  def readable_validation_rules
+    readable_rules(:validation_rules)
   end
 
   # Validate a value according to the rules
@@ -383,13 +397,30 @@ class TicketAttributeDefinition < ApplicationRecord
     self.visibility_rules ||= {}
   end
 
-  def readable_validation_rules
-    RuleShape.readable(:validation_rules, validation_rules)
+  # The filtered rules are kept with a copy of the value they came from and filtered again
+  # once the column holds another value: assigned, reloaded or changed in place.
+  def readable_rules(column)
+    value = self[column]
+    @readable_rules ||= {}
+    source, readable = @readable_rules[column]
+    return readable if readable && source == value
+
+    readable = RuleShape.readable(column, value).freeze
+    @readable_rules[column] = [value.deep_dup, readable]
+    readable
   end
 
-  # The condition as it is stored, in whatever shape.
-  def stored_required_if
-    validation_rules['required_if'] if validation_rules.is_a?(Hash)
+  # Whether a required_if is stored, in whatever shape. Null is none.
+  def required_if_stored?
+    validation_rules.is_a?(Hash) && !validation_rules['required_if'].nil?
+  end
+
+  # The field form's checkbox posts "true", the hidden field before it "false". Stored as
+  # a real boolean, so every reader of the flag sees what the box said.
+  def normalize_required_flag
+    return unless validation_rules.is_a?(Hash) && %w[true false].include?(validation_rules['required'])
+
+    self.validation_rules = validation_rules.merge('required' => validation_rules['required'] == 'true')
   end
 
   # One error per column, whatever the number of rules of another shape in it.

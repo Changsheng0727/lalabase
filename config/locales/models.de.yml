@@ -432,9 +432,9 @@ de:
               immutable_when_in_use: "kann nicht geändert werden, da bereits Tickets dieses Feld verwenden"
               reserved: "ist reserviert (Filter der Ticketliste)"
             visibility_rules:
-              invalid_shape: "sind nicht in der erwarteten Form: ticket_type und has_attribute sind ein Text, attribute_equals nennt attribute (ein Text) und value (ein Text, eine Zahl, true oder false)"
+              invalid_shape: "sind nicht in der erwarteten Form: ticket_type und has_attribute sind ein Text, attribute_equals nennt attribute (ein Text) und value (null, ein einzelner Wert oder eine Liste einzelner Werte)"
             validation_rules:
-              invalid_shape: "sind nicht in der erwarteten Form: required ist true oder false, required_if nennt attribute (ein Text) und value (ein Text, eine Zahl, true oder false), min, max, min_value, max_value, min_length und max_length sind je ein einzelner Wert"
+              invalid_shape: "sind nicht in der erwarteten Form: required ist true oder false, required_if nennt attribute (ein Text) und value (null, ein einzelner Wert oder eine Liste einzelner Werte), min, max, min_value, max_value, min_length und max_length sind je ein einzelner Wert"
           source_equals_target: "Quell- und Zielwert dürfen nicht identisch sein"
           source_not_found: "Quellwert '%{value}' existiert nicht"
           target_not_found: "Zielwert '%{value}' existiert nicht"

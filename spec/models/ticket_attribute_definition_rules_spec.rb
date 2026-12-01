@@ -390,10 +390,13 @@ RSpec.describe TicketAttributeDefinition, 'rules' do
       expect(field_with('required' => true).strictly_required?).to be(true)
     end
 
-    # A form posts "true" as a string. Only a real true counts, "true" must not.
-    it 'does not treat the string "true" as required' do
-      expect(field_with('required' => 'true').required_for?(ticket)).to be(false)
-      expect(field_with('required' => 'true').strictly_required?).to be(false)
+    # The field form posts the flag as a text. A row stored before the model turned it into
+    # a boolean still holds the text: "true" is the flag set, "false" is the flag not set.
+    it 'reads the text the form sends as the flag it names' do
+      expect(field_with('required' => 'true').required_for?(ticket)).to be(true)
+      expect(field_with('required' => 'true').strictly_required?).to be(true)
+      expect(field_with('required' => 'false').required_for?(ticket)).to be(false)
+      expect(field_with('required' => 'false').strictly_required?).to be(false)
     end
 
     it 'follows the condition when one is set' do

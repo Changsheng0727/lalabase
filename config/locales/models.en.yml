@@ -424,9 +424,9 @@ en:
               immutable_when_in_use: "cannot be changed because tickets are already using this field"
               reserved: "is reserved (ticket list filter)"
             visibility_rules:
-              invalid_shape: "are not in the expected shape: ticket_type and has_attribute are a text, attribute_equals names attribute (a text) and value (a text, a number, true or false)"
+              invalid_shape: "are not in the expected shape: ticket_type and has_attribute are a text, attribute_equals names attribute (a text) and value (null, a single value or a list of single values)"
             validation_rules:
-              invalid_shape: "are not in the expected shape: required is true or false, required_if names attribute (a text) and value (a text, a number, true or false), min, max, min_value, max_value, min_length and max_length are each a single value"
+              invalid_shape: "are not in the expected shape: required is true or false, required_if names attribute (a text) and value (null, a single value or a list of single values), min, max, min_value, max_value, min_length and max_length are each a single value"
           source_equals_target: "Source and target value must not be identical"
           source_not_found: "Source value '%{value}' does not exist"
           target_not_found: "Target value '%{value}' does not exist"
