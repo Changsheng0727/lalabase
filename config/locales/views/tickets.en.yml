@@ -637,6 +637,7 @@ en:
           inactive_badge: Inactive
           required_badge: Required
           required_pending_badge: Required, not in effect yet
+          required_conditional_badge: Required under a condition
           values_label: Values
           move_up: Move up
           move_down: Move down
@@ -691,6 +692,9 @@ en:
           deadline_label: Mark as the due date (drives the overdue badge and sorting)
           validations_heading: Validations
           required_pending_hint: "Not in effect yet: this box was ticked in an earlier version of this form and has not been checked so far. Once you save, the field becomes required on every ticket; untick it to keep it optional."
+          required_condition: "Required if %{field} = %{value}"
+          remove_condition_label: Remove condition
+          condition_empty_value: empty
           required_field: Required
           min_length: Min. length
           max_length: Max. length

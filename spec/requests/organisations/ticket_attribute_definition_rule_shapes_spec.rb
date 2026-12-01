@@ -10,10 +10,13 @@ require 'rails_helper'
 # field.
 #
 # The form's "required" box and the readers agree: ticked, the flag is stored as true and
-# the tickets of the project need the field; unticked, it is stored as false. A save keeps
-# the stored rules the form does not render. The box and the list's badge read the flag as
-# the tickets do; a flag an earlier form stored as the text "true" was never in effect, and
-# the form and the list say that it applies once the field is saved.
+# the tickets of the project need the field; unticked (or not posted at all, by a form loaded
+# before the box had its hidden false), it is stored as false. A checkbox field offers no box
+# and is stored as not required. Number inputs are stored as numbers, and a refused one is
+# shown again. A save keeps the stored rules the form does not render; a stored condition is
+# shown with a box that removes it. The box and the list's badge read the flag as the tickets
+# do; a flag an earlier form stored as the text "true" was never in effect, and the form and
+# the list say that it applies once the field is saved.
 RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
   let(:project) { ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) } }
@@ -81,7 +84,36 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
       save_field(validation_rules: { required: 'true', min_length: '2', max_length: '40' })
 
       expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
-      expect(stored_rules['validation_rules']).to eq('required' => true, 'min_length' => '2', 'max_length' => '40')
+      expect(stored_rules['validation_rules']).to eq('required' => true, 'min_length' => 2, 'max_length' => 40)
+    end
+
+    # A form loaded before the box had its hidden false posts nothing for an unticked box.
+    it 'stores false when the form posts no box' do
+      definition.update_columns(validation_rules: { 'required' => true })
+      expect(ticket_takes('')).to be(false)
+
+      save_field(validation_rules: { min_length: '', max_length: '' })
+
+      expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
+      expect(stored_rules['validation_rules']).to include('required' => false)
+      expect(ticket_takes('')).to be(true)
+    end
+
+    { '1e3' => 1000, '.5' => 0.5, '-2' => -2, '2.50' => 2.5, '12' => 12 }.each do |typed, number|
+      it "stores #{typed} typed into a number input as #{number}" do
+        save_field(validation_rules: { required: 'false', min_length: typed, max_length: '' })
+
+        expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
+        expect(stored_rules['validation_rules']).to include('min_length' => number, 'max_length' => '')
+      end
+    end
+
+    it 'shows a refused number again in the form' do
+      save_field(validation_rules: { required: 'false', min_length: '1.', max_length: '' })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      input = Nokogiri::HTML(response.body).at_css("input[name='ticket_attribute_definition[validation_rules][min_length]']")
+      expect(input['value']).to eq('1.')
     end
 
     it 'stores an unticked box as false' do
@@ -160,7 +192,7 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
       Nokogiri::HTML(response.body)
     end
 
-    # The badge of the field's row: 'in_effect', 'pending' or nil.
+    # The badge of the field's row: 'in_effect', 'conditional', 'pending' or nil.
     def badge
       get organisation_project_ticket_attribute_definitions_path(organisation, project)
       expect(response).to have_http_status(:ok)
@@ -176,7 +208,9 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
 
     {
       'true' => [{ 'required' => true }, true, 'in_effect'],
-      'true with a condition' => [{ 'required' => true, 'required_if' => { 'attribute' => 'kind', 'value' => 'x' } }, true, 'in_effect'],
+      'true with a condition' => [{ 'required' => true, 'required_if' => { 'attribute' => 'kind', 'value' => 'x' } }, true,
+                                  'conditional'],
+      'true with an empty condition' => [{ 'required' => true, 'required_if' => {} }, true, 'in_effect'],
       'the text "true"' => [{ 'required' => 'true' }, true, 'pending'],
       'false' => [{ 'required' => false }, false, nil],
       'the text "false"' => [{ 'required' => 'false' }, false, nil],
@@ -254,6 +288,73 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
 
       expect(edit_page.at_css("input[name='ticket_attribute_definition[validation_rules][min_length]']")['value']).to eq('2')
       expect(edit_page.at_css("input[name='ticket_attribute_definition[validation_rules][max_length]']")['value']).to be_nil
+    end
+  end
+
+  # A condition no form writes: shown, so the box claims no more than it asks, and kept by the
+  # save unless its box is ticked.
+  describe 'a stored condition' do
+    let!(:kind) do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:ticket_attribute_definition, project: project, name: 'kind', field_type: 'select',
+                                             labels: { 'de' => 'Art', 'en' => 'Kind' },
+                                             options: { 'allowed_values' => [{ 'value' => 'external', 'labels' => { 'de' => 'Extern', 'en' => 'External' } }] })
+      end
+    end
+    let(:condition) { { 'attribute' => 'kind', 'value' => 'external' } }
+
+    def condition_text(locale)
+      get edit_organisation_project_ticket_attribute_definition_path(organisation, project, definition, locale: locale)
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).at_css('[data-required-condition] p')&.text&.squish
+    end
+
+    { 'de' => 'Pflicht, wenn Art = Extern', 'en' => 'Required if Kind = External' }.each do |locale, text|
+      it "is shown on the form and named by the badge, in #{locale}" do
+        expect(condition_text(locale)).to be_nil
+        definition.update_columns(validation_rules: { 'required' => true, 'required_if' => condition })
+
+        expect(condition_text(locale)).to eq(text)
+        get organisation_project_ticket_attribute_definitions_path(organisation, project, locale: locale)
+        expect(Nokogiri::HTML(response.body).at_css('[data-required-badge=conditional]').text.squish)
+          .to eq(I18n.t('views.organisations.ticket_attribute_definitions.index.required_conditional_badge', locale: locale))
+      end
+    end
+
+    it 'is kept by a save and removed by its box' do
+      definition.update_columns(validation_rules: { 'required' => true, 'required_if' => condition })
+
+      save_field(validation_rules: { required: 'true', min_length: '', max_length: '' })
+      expect(stored_rules['validation_rules']).to include('required_if' => condition)
+      expect(ticket_takes('')).to be(true)
+
+      save_field(remove_required_if: '1', validation_rules: { required: 'true', min_length: '', max_length: '' })
+      expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
+      expect(stored_rules['validation_rules']).not_to have_key('required_if')
+      # nil, not '' again: an unchanged value is not checked
+      expect(ticket_takes(nil)).to be(false)
+    end
+  end
+
+  # An unticked checkbox sends nothing, so a required one could never be "no".
+  describe 'a checkbox field' do
+    def required_section(field_type)
+      definition.update_columns(field_type: field_type)
+      get edit_organisation_project_ticket_attribute_definition_path(organisation, project, definition)
+      Nokogiri::HTML(response.body).at_css('[data-attribute-form-target=requiredSection]')
+    end
+
+    it 'offers no required box' do
+      expect(required_section('text')['class'].to_s.split).not_to include('hidden')
+      expect(required_section('checkbox')['class'].to_s.split).to include('hidden')
+    end
+
+    it 'is stored as not required whatever the box posts' do
+      save_field(field_type: 'checkbox', validation_rules: { required: 'true', min_length: '', max_length: '' })
+
+      expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
+      expect(stored_rules['validation_rules']).to include('required' => false)
+      expect(ticket_takes(nil)).to be(true)
     end
   end
 

@@ -141,7 +141,10 @@ module Organisations
         options: [], option_colors: []
       )
 
-      permitted[:validation_rules] = merged_validation_rules(permitted[:validation_rules]) if permitted.key?(:validation_rules)
+      if permitted.key?(:validation_rules)
+        permitted[:validation_rules] = merged_validation_rules(permitted[:validation_rules],
+                                                               permitted[:field_type] || @attribute_definition&.field_type)
+      end
 
       # Extract the arrays for options processing
       options_array = permitted.delete(:options) || []
@@ -197,17 +200,27 @@ module Organisations
       permitted
     end
 
-    # The form renders only `required`, `min_length` and `max_length`; the column holds more
-    # (a required_if, the number keys of other field types, keys no reader looks at). A save
-    # therefore replaces only what the form posted and keeps the stored rules the readers
-    # take. A stored rule of another shape is left out: it had no effect but to keep the
-    # field from applying (RuleShape), and the box showed it that way. The box is stored as
-    # a boolean, so a flag an earlier form stored as text (TicketAttributeDefinition#requirement,
-    # :pending) takes effect with the save the form announced.
-    def merged_validation_rules(posted)
+    # The form renders `required`, `min_length` and `max_length`, and shows a conditional
+    # requirement with a box that removes it (TicketAttributeDefinition#required_condition).
+    # The column holds more (the number keys of other field types, keys no reader looks at),
+    # so a save replaces only what the form posted and keeps the stored rules in their saved
+    # shape (RuleShape.readable). A stored rule of another shape is left out: the box showed
+    # what the field asked of the tickets (TicketAttributeDefinition#requirement), and the
+    # saved box asks the same.
+    # * The box is stored as a boolean, so a flag an earlier form stored as text (:pending)
+    #   takes effect with the save the form announced. A form without the box's hidden false
+    #   (loaded before it existed) posts nothing for an unticked box: false as well.
+    # * A checkbox field is never required (TicketAttributeDefinition#required_for?): false.
+    # * The number inputs post texts; a number text is stored as its number.
+    def merged_validation_rules(posted, field_type)
       posted = posted.to_h
-      posted['required'] = REQUIRED_BOX.fetch(posted['required'], posted['required']) if posted.key?('required')
+      posted['required'] = REQUIRED_BOX.fetch(posted.fetch('required', 'false'), posted['required'])
+      posted['required'] = false if field_type == 'checkbox'
+      TicketAttributeDefinition::RuleShape::NUMBER_KEYS.each do |key|
+        posted[key] = TicketAttributeDefinition::RuleShape.normalized_number(posted[key]) if posted.key?(key)
+      end
       stored = @attribute_definition&.persisted? ? @attribute_definition.readable_validation_rules.deep_dup : {}
+      stored.delete('required_if') if params.dig(:ticket_attribute_definition, :remove_required_if) == '1'
 
       stored.merge(posted)
     end
