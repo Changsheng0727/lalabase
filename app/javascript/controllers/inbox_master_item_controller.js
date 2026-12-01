@@ -32,10 +32,18 @@ export default class extends Controller {
   }
 
   handleClick(event) {
-    // Let the browser open another tab/window without changing this lane's
-    // address, selection or draft. Turbo ignores these clicks as well.
-    if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-        this.element.hasAttribute("download") || (this.element.target && !["_self", "_top"].includes(this.element.target))) return
+    if (event.defaultPrevented || this.element.hasAttribute("download") ||
+        (this.element.target && !["_self", "_top"].includes(this.element.target))) return
+    // Another tab or window: on a wide page the browser opens the link (the lane's
+    // address), and this page keeps its lane, address, selection and draft; Turbo
+    // ignores these clicks as well. A narrow page has no lane, and the lane's address
+    // would show the list alone: the other tab gets the full view instead.
+    if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      if (window.innerWidth >= this.constructor.LG_BREAKPOINT || !this.hasFullviewUrlValue || !this.fullviewUrlValue) return
+      event.preventDefault()
+      window.open(this.fullviewUrlValue, "_blank", "noopener")
+      return
+    }
 
     if (window.innerWidth >= this.constructor.LG_BREAKPOINT) {
       // Desktop: Turbo loads the pane frame; we mirror the URL (an entry of

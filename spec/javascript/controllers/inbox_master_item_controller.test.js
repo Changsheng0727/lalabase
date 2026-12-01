@@ -26,12 +26,14 @@ function build({ search = '', width = 1280, rowId = 'n1', rowClasses = [], other
   const pushed = []
   const visited = []
   const shown = []
+  const opened = []
   const row = { dataset: { notificationId: rowId }, classList: classList(rowClasses) }
   const page = {}
   const window = {
     innerWidth: width,
     location: { search },
-    history: { pushState: (state, _title, url) => pushed.push({ state, url }) }
+    history: { pushState: (state, _title, url) => pushed.push({ state, url }) },
+    open: (url, target, features) => opened.push({ url, target, features })
   }
   const document = { querySelectorAll: () => [row, ...otherRows].filter((r) => r.classList.has('selected-row')) }
   const Turbo = { visit: (url, options) => visited.push({ url, options }) }
@@ -47,7 +49,7 @@ function build({ search = '', width = 1280, rowId = 'n1', rowClasses = [], other
   controller.application = { getControllerForElementAndIdentifier: () => ({ showContent: () => shown.push(true) }) }
   controller.hasFullviewUrlValue = true
   controller.fullviewUrlValue = '/org/acme/projects/p/tickets/t'
-  return { controller, row, pushed, visited, shown }
+  return { controller, row, pushed, visited, shown, opened }
 }
 
 test('the row the address names marks itself as open', () => {
@@ -97,6 +99,8 @@ test('a click on a narrow page visits the full view of the ticket instead', () =
 test('modified clicks leave the current lane, address and selection intact on wide and narrow pages', () => {
   for (const width of [1280, 800]) {
     for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { defaultPrevented: true }]) {
+      // A narrow page sends a modified click to the full view in another tab (next test).
+      if (width < 1024 && !modifiers.defaultPrevented) continue
       const other = { dataset: { notificationId: 'n0' }, classList: classList(['selected-row']) }
       const f = build({ width, otherRows: [other] })
       let prevented = false
@@ -125,4 +129,21 @@ test('a row of the inbox above the organisations opens the lane the same way', (
   assert.equal(row.classList.has('selected-row'), true)
   assert.equal(shown.length, 1)
   assert.equal(visited.length, 0)
+})
+
+// A narrow page has no lane: the lane's address would show the list alone in the other
+// tab, so a modified click opens the full view there, and this page stays as it is.
+test('a modified click on a narrow page opens the full view in another tab and leaves this page alone', () => {
+  for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    const f = build({ width: 800 })
+    let prevented = false
+    f.controller.handleClick({ ...modifiers, preventDefault: () => { prevented = true } })
+    assert.equal(prevented, true)
+    assert.deepEqual(f.opened, [{ url: '/org/acme/projects/p/tickets/t', target: '_blank', features: 'noopener' }])
+    assert.deepEqual(f.visited, [])
+    assert.deepEqual(f.pushed, [])
+  }
+  const wide = build({ width: 1280 })
+  wide.controller.handleClick({ metaKey: true, preventDefault: () => {} })
+  assert.deepEqual(wide.opened, [])
 })
