@@ -14,12 +14,16 @@ function answer({ ok = true, type = 'basic', contentType = 'text/vnd.turbo-strea
   return { ok, type, headers: { get: () => contentType }, text: async () => body }
 }
 
-function build(response) {
+function build(response, { arrived = [] } = {}) {
   const fetched = []
   const rendered = []
   const window = { Turbo: { renderStreamMessage: (stream) => rendered.push(stream) } }
   const fetch = async (url, options) => { fetched.push({ url, options }); if (response instanceof Error) throw response; return response }
-  const Controller = runInNewContext(`${source}\nInboxRowRefreshController`, { Controller: class {}, window, fetch, String })
+  const document = { getElementById: (id) => ({ id, arrived: arrived.includes(id) }) }
+  const arrivedByItself = (post) => Boolean(post?.arrived)
+  const Controller = runInNewContext(`${source}\nInboxRowRefreshController`, {
+    Controller: class {}, window, fetch, String, document, arrivedByItself
+  })
   const controller = new Controller()
   controller.urlValue = '/org/o/inbox/n/row?state_filters%5B%5D=unread'
   return { controller, fetched, rendered, Controller }
@@ -49,4 +53,14 @@ test('asks nothing without an address', async () => {
   controller.urlValue = ''
   await controller.refresh()
   assert.deepEqual(fetched, [])
+})
+
+test('asks nothing after the read of a message that arrived by itself, and asks after the reader\'s own', async () => {
+  const live = build(answer(), { arrived: ['conversation_post_p2'] })
+  await live.controller.refresh({ detail: { id: 'p2' } })
+  assert.deepEqual(live.fetched, [])
+
+  const own = build(answer(), { arrived: ['conversation_post_p2'] })
+  await own.controller.refresh({ detail: { id: 'p1' } })
+  assert.equal(own.fetched.length, 1)
 })

@@ -13,23 +13,21 @@ const source = readFileSync(new URL('../../../app/javascript/controllers/lane_dr
   .replace(/^import .*\n/gm, '')
   .replace('export default class', 'class LaneDraftGuardController')
 
-function build({ answer = false, drafts = [], openMenu = false } = {}) {
+function build({ answer = false, drafts = [], otherOwner = false, location = 'http://x.test/org/o/inbox?notification=n1' } = {}) {
   const asked = []
   const timers = []
   const window = {
     confirm: (question) => { asked.push(question); return answer },
     addEventListener() {},
-    removeEventListener() {}
-  }
-  const document = {
-    addEventListener() {},
     removeEventListener() {},
-    querySelector: (selector) => (openMenu && selector.includes('details[open]') ? {} : null)
+    location: { href: location }
   }
+  const document = { addEventListener() {}, removeEventListener() {} }
+  const escapeOwned = (controllers) => otherOwner && controllers.length > 0
   const setTimeout = (callback) => { timers.push(callback); return timers.length }
   const clearTimeout = () => {}
   const Controller = runInNewContext(`${source}\nLaneDraftGuardController`, {
-    Controller: class {}, window, document, setTimeout, clearTimeout, Boolean, Array, String
+    Controller: class {}, window, document, setTimeout, clearTimeout, Boolean, Array, String, escapeOwned
   })
   const fields = drafts.map((value) => ({ value }))
   const lane = { querySelectorAll: (selector) => (selector === '[data-lane-draft]' ? fields : []) }
@@ -37,6 +35,7 @@ function build({ answer = false, drafts = [], openMenu = false } = {}) {
   const closeButton = { click: () => { state.closed += 1 } }
   const controller = new Controller()
   Object.assign(controller, {
+    application: { controllers: [{ identifier: 'other' }] },
     questionValue: 'Entwurf verwerfen?',
     element: {
       querySelector: (selector) => {
@@ -125,10 +124,12 @@ test('asks on Escape: "no" keeps lane and text, "yes" discards the text and shut
   assert.equal(shut.asked.length, 1)
 })
 
-test('leaves Escape to a menu that is open', () => {
-  const menu = build({ drafts: ['Text'], openMenu: true })
+test('leaves Escape to another owner (a menu, the search, the assistant)', () => {
+  const menu = build({ drafts: ['Text'], otherOwner: true })
   menu.controller.escape(event({ key: 'Escape' }))
   assert.deepEqual(menu.asked, [])
+  assert.equal(menu.fields[0].value, 'Text')
+  assert.equal(menu.closed, 0)
 })
 
 test('does not ask about the visit a form sent from the lane proposes, and asks again once the lane loaded it', () => {
@@ -137,9 +138,48 @@ test('does not ask about the visit a form sent from the lane proposes, and asks 
   controller.visit(event())
   assert.deepEqual(asked, [])
 
+  const before = timers.length
   controller.frameLoad({ target: { id: 'ticket_pane' } })
-  timers.at(-1)()
+  assert.equal(timers.length, before + 1)
+  timers[before]()
   controller.visit(event())
+  assert.equal(asked.length, 1)
+})
+
+test('asks before a link leaves past Turbo (target="_top", the way to the full view)', () => {
+  const { controller, asked } = build({ drafts: ['Text'] })
+  const full = click('a[target="_top"]')
+  controller.guard(full)
+  assert.equal(asked.length, 1)
+  assert.equal(full.prevented, true)
+})
+
+test('asks before a form outside the lane loads the list or the page, and leaves other forms alone', () => {
+  const form = (method, inLane = false) => ({ method, closest: (selector) => (inLane && selector === '#ticket_pane' ? {} : null) })
+  const { controller, asked } = build({ drafts: ['Text'] })
+
+  const search = event({ target: form('get') })
+  controller.submit(search)
+  assert.equal(asked.length, 1)
+  assert.equal(search.prevented, true)
+
+  controller.submit(event({ target: form('post') }))
+  controller.submit(event({ target: form('get', true) }))
+  assert.equal(asked.length, 1)
+})
+
+test('a "yes" to a filter discards, so the visit it leads to asks no second time', () => {
+  const { controller, asked } = build({ answer: true, drafts: ['Text'] })
+  controller.submit(event({ target: { method: 'get', closest: () => null } }))
+  controller.visit(event({ detail: { url: 'http://x.test/org/o/inbox?period=week' } }))
+  assert.equal(asked.length, 1)
+})
+
+test('a visit of the address the page stands on is a reload, not asked about (a conversation that leaves)', () => {
+  const { controller, asked } = build({ drafts: ['Text'], location: 'http://x.test/org/o/inbox?notification=n1' })
+  controller.visit(event({ detail: { url: 'http://x.test/org/o/inbox?notification=n1' } }))
+  assert.deepEqual(asked, [])
+  controller.visit(event({ detail: { url: 'http://x.test/org/o/inbox?state_filters%5B%5D=unread' } }))
   assert.equal(asked.length, 1)
 })
 

@@ -61,12 +61,18 @@ Conventions:
   combined inbox; the `lane` value has been deleted, both pages behave identically (wide:
   load frame, write URL, open lane; narrow: full view within the organisation).
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
-  (`window.confirm`, translated) before a click replaces or shuts the lane (a row, "+ Nachricht", the
-  ✕, the full-view link) while `#ticket_pane [data-lane-draft]` holds text; capture phase, so a "no"
-  reaches neither Turbo nor the lane's controllers. Not the sidebar, Back or closing the tab.
+  (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
+  replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕ or a `target="_top"` link (Turbo
+  does not follow those, so no visit is announced), a GET form outside the lane (search, filters,
+  before Turbo sends it), every Turbo visit (`turbo:before-visit`: tabs, chips, the sidebar) and
+  Escape (it answers `ownsEscape()` while a draft stands and asks `escapeOwned` of the others). "Yes"
+  empties the fields. Not Back, a reload (a visit of the current address, also `leave()` of an ended
+  conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about.
 * `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, one GET of
   the row's `row` address (a stream, changes nothing), so the row turns read in the organisation
-  inbox; above the organisations the live signal redraws the list.
+  inbox; above the organisations the live signal redraws the list. Never after the read of a message
+  that arrived by itself (`arrivedByItself`): that read is the page's, and a GET would keep the
+  session alive and count in the bucket of the address.
 * `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
   sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
   and `from`). Pure parts are static methods, tested from source

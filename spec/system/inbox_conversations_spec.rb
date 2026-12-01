@@ -219,6 +219,12 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
     expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand', visible: true)
     expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
 
+    # The way to the full view leaves past Turbo (target="_top"): it asks, and "no" stays.
+    full_view = find('#ticket_pane a.inbox-lane-actions__open')
+    expect(dismiss_confirm { full_view.click }).to eq(question)
+    expect(page).to have_current_path(/notification=#{first_row.id}/)
+    expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+
     # The close button: "yes" shuts the lane and discards the text, so the next row asks nothing.
     expect(accept_confirm { find('#ticket_pane [data-lane-close]').click }).to eq(question)
     expect(page).to have_no_current_path(/notification=/)

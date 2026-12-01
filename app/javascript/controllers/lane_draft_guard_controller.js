@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { escapeOwned } from "escape_owner"
 
 // The question before typed text is lost in the lane of an inbox (while conversations are
 // switched on). A field of the lane marked [data-lane-draft] (the form that starts a
@@ -7,26 +8,31 @@ import { Controller } from "@hotwired/stimulus"
 // translated sentence); "no" keeps the lane and the text as they are, "yes" discards the
 // text and lets the action go on:
 //
-// - a click that loads another thing into the lane (a row, "+ Nachricht") or shuts it
-//   (the ✕): heard in the capture phase on the page, before Turbo and the lane's own
-//   controllers see the click;
-// - every visit of a whole page (a status tab, a filter, the type chip, a row that leaves
-//   for its full view, the way to the full view, the sidebar): turbo:before-visit;
+// - a click that loads another thing into the lane (a row, "+ Nachricht"), shuts it (the
+//   ✕) or leaves the page past Turbo (a link with target="_top", such as the way to the
+//   full view: Turbo does not follow it, so no visit is announced): heard in the capture
+//   phase on the page, before Turbo and the lane's own controllers see the click;
+// - a form outside the lane that loads the list or the page (the search, a filter): heard
+//   as its submit, in the capture phase, before Turbo sends it;
+// - every visit of a whole page Turbo makes (a status tab, the type chip, a row that
+//   leaves for its full view, the sidebar): turbo:before-visit;
 // - Escape, which shuts the lane (layout-toggle): while the lane holds a draft, Escape is
 //   this controller's (ownsEscape, lib/escape_owner.js), so the lane does not shut by
-//   itself; this controller asks, and "yes" shuts the lane through its ✕. A menu or a
-//   dialog that is open takes Escape first.
+//   itself; this controller asks, and "yes" shuts the lane through its ✕. Another owner
+//   (a menu, a dialog, the search, the assistant) takes Escape first.
 //
 // Discarding empties the fields: the ✕ only hides the lane, and a hidden draft would ask
 // again at the next click. A form sent from the lane is no loss: the address it leads to
 // (the form's answer is a visit, turbo-action advance) is not asked about, until the lane
-// has loaded that answer. Not covered, on purpose: Back, a reload and closing the tab.
+// has loaded that answer. Not covered, on purpose: Back, a reload (a visit of the address
+// the page stands on, which is also how a conversation whose participation ended leaves)
+// and closing the tab.
 export default class extends Controller {
   static values = { question: String }
 
-  // What loads another thing into the lane or shuts it when clicked. Visits of a whole
-  // page are heard as turbo:before-visit.
-  static LEAVES = ['a[data-turbo-frame="ticket_pane"]', "[data-lane-close]"].join(", ")
+  // What loads another thing into the lane, shuts it, or leaves the page past Turbo, when
+  // clicked. Visits of a whole page that Turbo makes are heard as turbo:before-visit.
+  static LEAVES = ['a[data-turbo-frame="ticket_pane"]', "[data-lane-close]", 'a[target="_top"]'].join(", ")
 
   // How long a form sent from the lane may take before its visit is asked about again.
   static SENT_FOR_MS = 10000
@@ -36,10 +42,12 @@ export default class extends Controller {
     this.onKeydown = this.escape.bind(this)
     this.onSubmitStart = this.submitStart.bind(this)
     this.onFrameLoad = this.frameLoad.bind(this)
+    this.onSubmit = this.submit.bind(this)
     document.addEventListener("turbo:before-visit", this.onVisit)
     window.addEventListener("keydown", this.onKeydown, true)
     this.element.addEventListener("turbo:submit-start", this.onSubmitStart)
     this.element.addEventListener("turbo:frame-load", this.onFrameLoad)
+    this.element.addEventListener("submit", this.onSubmit, true)
   }
 
   disconnect() {
@@ -47,6 +55,7 @@ export default class extends Controller {
     window.removeEventListener("keydown", this.onKeydown, true)
     this.element.removeEventListener("turbo:submit-start", this.onSubmitStart)
     this.element.removeEventListener("turbo:frame-load", this.onFrameLoad)
+    this.element.removeEventListener("submit", this.onSubmit, true)
     clearTimeout(this.sentTimer)
   }
 
@@ -71,8 +80,17 @@ export default class extends Controller {
     this.stopUnlessDiscarded(event)
   }
 
+  // A form that loads the list or the page (method get), outside the lane: asked before
+  // it is sent, since what it loads is drawn before Turbo announces the visit.
+  submit(event) {
+    const form = event.target
+    if (!form || typeof form.closest !== "function" || form.closest("#ticket_pane")) return
+    if (String(form.method || "").toLowerCase() !== "get") return
+    this.stopUnlessDiscarded(event)
+  }
+
   visit(event) {
-    if (this.sent) return
+    if (this.sent || this.constructor.isReload(event.detail?.url, window.location.href)) return
     this.stopUnlessDiscarded(event)
   }
 
@@ -108,9 +126,11 @@ export default class extends Controller {
     return lane ? Array.from(lane.querySelectorAll("[data-lane-draft]")) : []
   }
 
-  // An open menu or dialog closes on Escape first: the lane is not what Escape shuts then.
+  // Another layer takes Escape first (lib/escape_owner.js): every other controller that
+  // reacts to Escape answers ownsEscape(), an open dialog or a marked layer owns it too.
   otherEscapeOwner() {
-    return Boolean(document.querySelector("details[open], dialog[open]"))
+    const others = (this.application?.controllers || []).filter((controller) => controller !== this)
+    return escapeOwned(others, document)
   }
 
   // Whether one of the fields holds text. Pure, for node:test.
@@ -120,5 +140,10 @@ export default class extends Controller {
 
   static discard(fields) {
     for (const field of fields) field.value = ""
+  }
+
+  // A visit of the address the page stands on: a reload, not a way away from the lane.
+  static isReload(url, current) {
+    return Boolean(url) && String(url) === String(current)
   }
 }
