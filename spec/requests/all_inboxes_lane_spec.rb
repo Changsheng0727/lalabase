@@ -1161,6 +1161,24 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       expect(session[:current_organisation_id]).to eq(north.id)
     end
 
+    it 'offers no organisation the person is deactivated in' do
+      expect(compose_lane.css('select#conversation_in option').map(&:text)).to include('Suedhang AG')
+
+      Membership.find_by(user: user, organisation: south).update!(active: false)
+
+      expect(compose_lane.css('select#conversation_in option').map(&:text)).not_to include('Suedhang AG')
+    end
+
+    it 'draws the page with the lane loading ?new=conversation and ?conversation= from this address' do
+      _row, own = Prosopite.pause { conversation_notification_row(organisation: south, recipient: user, author: user, title: 'Eigene') }
+
+      get all_inboxes_path(**list_state, new: 'conversation')
+      expect(doc.at_css('turbo-frame#ticket_pane')['src']).to include('new=conversation')
+      get all_inboxes_path(**list_state, conversation: own.id)
+      expect(doc.at_css('turbo-frame#ticket_pane')['src']).to include("conversation=#{own.id}")
+      expect(doc.at_css('.inbox-page')['class']).to include('show-content')
+    end
+
     it 'chooses the organisation the list is narrowed to, and loads its recipients from there' do
       form = compose_lane(org: south.id)
 

@@ -1,6 +1,7 @@
 <%# The answer of Organisations::NotificationsController#row: the open row, drawn again in
     its place as the list draws it, with what the list says of a conversation
-    (Conversations::RowFacts) and the list state of the page that asked. %>
+    (Conversations::RowFacts) and the list state of the page that asked; and the count in
+    the "Ungelesen" pill of the list head, which the read changed as well. %>
 <%= turbo_stream.replace dom_id(@notification) do %>
   <div id="<%= dom_id(@notification) %>" data-notification-item="<%= @notification.id %>">
     <%= render NeoInboxMasterItemComponent.new(notification: @notification, selected: true,
@@ -8,4 +9,7 @@
                                                query_context: inbox_list_query.presence,
                                                conversation_facts: @row_facts) %>
   </div>
+<% end %>
+<%= turbo_stream.replace 'inbox_unread_count' do %>
+  <%= render 'organisations/notifications/unread_count', count: current_user.unread_notifications_count(current_organisation) %>
 <% end %>

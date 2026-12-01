@@ -31,7 +31,7 @@ function build({ value = '', chosen = [] } = {}) {
     emptied: false,
     removeAttribute(name) { if (name === 'src') this.src = null },
     replaceChildren() { this.emptied = true },
-    querySelectorAll: () => chosen.map((id) => ({ value: id }))
+    querySelectorAll: (selector) => (selector.includes(':checked') ? chosen.map((id) => ({ value: id })) : [{ value: 'unchecked' }, ...chosen.map((id) => ({ value: id }))])
   }
   const controller = new Controller()
   Object.assign(controller, {

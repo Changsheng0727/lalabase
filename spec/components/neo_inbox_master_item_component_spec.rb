@@ -275,6 +275,7 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       expect(page).to have_css('.inbox-row__title', text: 'Budget Nord GmbH', exact_text: true)
       expect(page).to have_css('.inbox-row__meta-text', text: 'Nina Beispiel: Der Termin steht.', exact_text: true)
       expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 2))
+      expect(page.find('.inbox-row__new')[:title]).to be_nil
       expect(html).not_to include(conversation.id)
       expect(html).not_to include('/conversations')
     end

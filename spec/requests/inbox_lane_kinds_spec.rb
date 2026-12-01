@@ -609,6 +609,8 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       template = Nokogiri::HTML(response.body).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
       expect(template.at_css('.inbox-row__title').text.strip).to eq(conversation.title)
       expect(template.at_css('.selected-row')).to be_present
+      pill = Nokogiri::HTML(response.body).at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template')
+      expect(pill.text).to include(user.unread_notifications_count(organisation).to_s)
       expect(row.reload.attributes).to eq(before)
       expect(response.body).not_to include(conversation.id)
     end
