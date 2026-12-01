@@ -282,6 +282,7 @@ jobs:
           spec/requests/api/mcp_create_meeting_spec.rb
           spec/requests/api/mcp_get_meeting_spec.rb
           spec/requests/api/mcp_glossary_spec.rb
+          spec/requests/api/mcp_batch_spec.rb
           spec/requests/api/v1/projects_listing_spec.rb
           spec/requests/api/mcp_idempotency_key_bound_spec.rb
           spec/requests/api/ticket_list_search_private_comments_spec.rb
