@@ -5,7 +5,7 @@
 <div id="conversation_older" class="mb-2">
   <% if page.older? %>
     <%= link_to t('views.organisations.conversations.show.older'),
-                timeline_organisation_conversation_path(current_organisation, conversation, before: page.first_position),
+                timeline_organisation_conversation_path(current_organisation, conversation, before: page.first_position, conversation_view: conversation_view_token),
                 class: 'text-sm underline', data: { turbo_stream: true } %>
   <% end %>
 </div>

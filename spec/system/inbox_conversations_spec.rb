@@ -14,7 +14,7 @@ require 'rails_helper'
 #   first and loads the people of that organisation only, and the message goes to that
 #   organisation's own route: the session stays in the organisation it was in;
 # * a message written in another browser shows in the open lane by itself.
-RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type: :system, inbox_e2e: true do
+RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversations_on, type: :system, inbox_e2e: true do
   let(:organisation) { create(:organisation, name: 'Nordlicht GmbH') }
   let(:ada) { create(:user, first_name: 'Ada', last_name: 'Autorin') }
   let(:ben) { create(:user, first_name: 'Ben', last_name: 'Leser') }
@@ -116,6 +116,46 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
       pending = page.evaluate_script("document.querySelectorAll('turbo-cable-stream-source:not([connected])').length")
       raise Capybara::ExpectationNotMet, "#{pending} streams are not connected yet" unless pending.zero?
     end
+  end
+
+  # Buffer the real server answer before releasing it. Waiting for the body
+  # first models an answer that already arrived when the lane changed, even
+  # if the controller later aborts the original fetch.
+  def hold_answer(path, marker: false)
+    page.execute_script(<<~JS, path, marker)
+      const heldPath = arguments[0], mark = arguments[1]
+      const originalFetch = window.fetch.bind(window)
+      let release
+      const gate = new Promise(resolve => { release = resolve })
+      window.inboxAnswerReady = false
+      window.releaseInboxAnswer = release
+      window.fetch = (...args) => {
+        if (new URL(args[0], window.location.href).pathname !== heldPath) return originalFetch(...args)
+        window.fetch = originalFetch
+        return originalFetch(...args).then(async response => {
+          const body = await response.text()
+          window.inboxAnswerReady = true
+          await gate
+          const sentinel = mark ? '<turbo-stream action="append" target="ticket_pane"><template><span id="held-answer-rendered"></span></template></turbo-stream>' : ''
+          return new Response(body + sentinel, { status: response.status, headers: response.headers })
+        })
+      }
+    JS
+  end
+
+  def wait_for_held_answer
+    page.document.synchronize do
+      raise Capybara::ExpectationNotMet, 'the held answer is not ready' unless page.evaluate_script('window.inboxAnswerReady')
+    end
+  end
+
+  def release_answer(marker: false)
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1]
+      window.releaseInboxAnswer()
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))
+    JS
+    expect(page).to have_css('#held-answer-rendered', visible: :all) if marker
   end
 
   it 'opens an unread conversation row in the lane, answers with Enter, and the row turns read without a reload' do
@@ -269,6 +309,75 @@ RSpec.describe 'Conversations in the lane of the inbox', :conversations_on, type
     expect(dismiss_confirm { find_by_id('away_without_turbo').click }).to eq(question)
     expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
     expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+  end
+
+  [false, true].each do |across_organisations|
+    it "keeps the next reply with its visible recipients after a delayed reply#{' across organisations' if across_organisations}" do
+      second_org = across_organisations ? create(:organisation, name: 'Suedhang AG') : organisation
+      member_of(second_org, ben) if across_organisations
+      cleo = create(:user, first_name: 'Cleo', last_name: 'Empfaengerin')
+      member_of(second_org, cleo)
+      first = start_conversation(author: ada, title: 'Erstes Gespraech', body: 'Hallo A', recipients: [ben])
+      second = start_conversation(author: cleo, title: 'Zweites Gespraech', body: 'Hallo B', recipients: [ben], org: second_org)
+      login_as(ben, scope: :user)
+      visit_org_inbox
+      if across_organisations
+        visit all_inboxes_path(state_filters: %w[read unread])
+        wait_for_inbox_live_at_rest
+      end
+      open_row(row_of(ben, first))
+      expect(page).to have_css("#{lane} [data-lane-title]", text: first.title)
+      hold_answer(organisation_conversation_posts_path(organisation, first), marker: true)
+      reply_with('Antwort an Ada')
+      wait_for_held_answer
+      accept_confirm { open_row(row_of(ben, second)) }
+      expect(page).to have_css("#{lane} [data-lane-title]", text: second.title)
+      find_by_id('conversation_reply').set('Entwurf fuer Cleo')
+      release_answer(marker: true)
+
+      expect(find('#conversation_composer form')['action']).to end_with(organisation_conversation_posts_path(second_org, second))
+      expect(shown_texts).to eq(['Hallo B'])
+      expect(find_by_id('conversation_reply').value).to eq('Entwurf fuer Cleo')
+      reply_with('Nur fuer Cleo')
+      expect(page).to have_css('#conversation_posts [data-conversation-post-body]', text: 'Nur fuer Cleo')
+      written = ActsAsTenant.with_tenant(second_org) { ConversationPost.find_by!(plain_text_version: 'Nur fuer Cleo') }
+      expect(written.conversation_id).to eq(second.id)
+      expect(ActsAsTenant.with_tenant(organisation) { ConversationPost.where(conversation_id: first.id, plain_text_version: 'Nur fuer Cleo').exists? }).to be(false)
+    end
+  end
+
+  describe 'reopening a conversation' do
+    [false, true].each do |refused|
+      it "keeps a fresh draft after reopening the same conversation before #{refused ? 'a refused' : 'a successful'} reply arrives" do
+        first = start_conversation(author: ada, title: 'Erstes Gespraech', body: 'Hallo A', recipients: [ben])
+        second = start_conversation(author: ada, title: 'Zweites Gespraech', body: 'Hallo B', recipients: [ben])
+        login_as(ben, scope: :user)
+        visit_org_inbox
+        open_row(row_of(ben, first))
+        expect(page).to have_css("#{lane} [data-lane-title]", text: first.title)
+        old_token = find('[data-conversation-view]')['data-conversation-view']
+        hold_answer(organisation_conversation_posts_path(organisation, first), marker: true)
+        if refused
+          page.execute_script("document.querySelector('#conversation_composer form').requestSubmit()")
+        else
+          reply_with('Antwort aus der alten Ansicht')
+        end
+        wait_for_held_answer
+        if refused
+          open_row(row_of(ben, second))
+        else
+          accept_confirm { open_row(row_of(ben, second)) }
+        end
+        expect(page).to have_css("#{lane} [data-lane-title]", text: second.title)
+        open_row(row_of(ben, first))
+        expect(page).to have_css("#{lane} [data-lane-title]", text: first.title)
+        expect(find('[data-conversation-view]')['data-conversation-view']).not_to eq(old_token)
+        find_by_id('conversation_reply').set('Neuer Entwurf')
+        release_answer(marker: true)
+        expect(find_by_id('conversation_reply').value).to eq('Neuer Entwurf')
+        expect(page).to have_no_css('#conversation-composer-error')
+      end
+    end
   end
 
   describe 'above the organisations' do

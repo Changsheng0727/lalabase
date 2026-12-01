@@ -348,6 +348,9 @@ guard stood before the first reader did.
     It also carries `viewport`, the page it stands on: the answer draws a fresh reply field, and
     a phone's (Enter is a new line) must come back as a phone's. Until 2026-11-30 the answer
     drew the desk's, and the next Enter on the phone sent half a message.
+    Replies and timeline requests also carry `conversation_view`, a fresh token for every
+    opening. Their stream selectors require both the conversation id and that token: a late
+    answer cannot replace another lane's composer or a new draft after reopening the same one.
   * **No stream carries a post.** An open conversation follows new posts through the live
     signal (since 2026-11-30): after a post commits, `Conversations::LiveSignal` replaces one hidden
     element on the stream of the conversation with an opaque stamp (a keyed digest of conversation

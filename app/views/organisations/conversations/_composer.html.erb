@@ -13,6 +13,7 @@
                 class: 'people-form', data: { controller: 'neo-chat-composer' } do |form| %>
     <%= render 'organisations/conversations/shown', seen_up_to: seen_up_to, after: after %>
     <%= hidden_field_tag :viewport, viewport_mode, id: nil %>
+    <%= hidden_field_tag :conversation_view, conversation_view_token, id: nil %>
     <% if error.present? %>
       <p id="conversation-composer-error" class="people-callout people-callout--danger" role="alert">
         <%= t('views.organisations.conversations.composer.not_sent') %> <%= error %>

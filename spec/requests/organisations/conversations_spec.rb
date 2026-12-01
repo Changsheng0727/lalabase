@@ -586,6 +586,55 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     end
   end
 
+  describe 'ownership of replies and timeline answers', :conversations_on do
+    it 'gives each opening a new token and carries it on every request that can draw posts or a composer' do
+      as(ben).get conversation_path
+      first = page.at_css('[data-conversation-view]')['data-conversation-view']
+      as(ben).get conversation_path, params: { conversation_view: first }
+      opening = page.at_css('[data-conversation-view]')
+      token = opening['data-conversation-view']
+      expect(token).to match(/\A[0-9a-f]{32}\z/)
+      expect(token).not_to eq(first)
+      expect(opening['data-conversation-id']).to eq(conversation.id)
+      expect(page.at_css('#conversation_composer input[name="conversation_view"]')['value']).to eq(token)
+      [opening['data-conversation-live-url-value'], page.at_css('#conversation_newer a')['href']].each do |url|
+        expect(Rack::Utils.parse_nested_query(URI(url).query)['conversation_view']).to eq(token)
+      end
+    end
+
+    it 'scopes successful replies, refused replies and timeline pages to the conversation and the originating opening' do
+      token = 'a' * 32
+      prefix = "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{token}'] #conversation_"
+      ['Antwort', ''].each do |body|
+        as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                     params: { conversation_view: token, post: { body: body } }, headers: stream_headers
+        expect(response).to have_http_status(body.empty? ? :unprocessable_content : :ok)
+        streams = page.css('turbo-stream')
+        expect(streams).not_to be_empty
+        expect(streams.pluck('target')).to all(be_nil)
+        expect(streams.pluck('targets')).to all(start_with(prefix))
+        expect(page.at_css('#conversation_composer input[name="conversation_view"]')['value']).to eq(token)
+      end
+
+      [{ after: 0 }, { before: posts.last.position }, { after: 0, live: 1 }].each do |query|
+        as(ben).get timeline_organisation_conversation_path(organisation, conversation),
+                    params: query.merge(conversation_view: token), headers: stream_headers
+        expect(response).to have_http_status(:ok)
+        expect(page.css('turbo-stream')).not_to be_empty
+        expect(page.css('turbo-stream').pluck('targets')).to all(start_with(prefix))
+      end
+    end
+
+    it 'never uses missing or malformed opening tokens as selectors' do
+      [nil, "x'] #conversation_composer, [data-x='", ['a' * 32], { token: 'a' * 32 }].each do |token|
+        as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                     params: { conversation_view: token, post: { body: '' } }, headers: stream_headers
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page.at_css('turbo-stream')['targets']).to match(/\A\[data-conversation-id='#{conversation.id}'\]\[data-conversation-view='[0-9a-f]{32}'\] #conversation_composer\z/)
+      end
+    end
+  end
+
   describe 'the pages of the posts', :conversations_on do
     before do
       stub_const('Conversations::Timeline::DEFAULT_LIMIT', 3)
@@ -600,7 +649,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       as(ben).get conversation_path
 
       expect(shown_positions).to eq([5, 6, 7])
-      expect(page.at_css('#conversation_older a')['href']).to eq(timeline_organisation_conversation_path(organisation, conversation, before: 5))
+      expect(page.at_css('#conversation_older a')['href']).to eq(timeline_organisation_conversation_path(organisation, conversation, before: 5, conversation_view: page.at_css('[data-conversation-view]')['data-conversation-view']))
     end
 
     it 'gives the page before a position on top, and each post on one page' do
@@ -608,7 +657,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq('text/vnd.turbo-stream.html')
-      expect(response.body).to include('action="prepend" target="conversation_posts"')
+      expect(Nokogiri::HTML(response.body).css('turbo-stream[action="prepend"]').pluck('targets')).to include(end_with(' #conversation_posts'))
       expect(shown_positions).to eq([2, 3, 4])
 
       as(ben).get timeline_organisation_conversation_path(organisation, conversation, before: 2), headers: stream_headers
@@ -619,7 +668,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     it 'gives what came since a position at the foot and names the newest post in the reply form' do
       as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 5), headers: stream_headers
 
-      expect(response.body).to include('action="append" target="conversation_posts"')
+      expect(Nokogiri::HTML(response.body).css('turbo-stream[action="append"]').pluck('targets')).to include(end_with(' #conversation_posts'))
       expect(shown_positions).to eq([6, 7])
       expect(Nokogiri::HTML(response.body).at_css('#conversation_shown input[name="seen_up_to"]')['value']).to eq(posts.last.id)
     end
@@ -1006,7 +1055,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       as(ben).get conversation_path
 
       live = page.at_css('[data-controller~="conversation-live"]')
-      expect(live['data-conversation-live-url-value']).to eq(timeline_organisation_conversation_path(organisation, conversation))
+      expect(live['data-conversation-live-url-value']).to eq(timeline_organisation_conversation_path(organisation, conversation, conversation_view: live['data-conversation-view']))
       expect(live['data-conversation-live-empty-stamp-value']).to eq(stamp_at(0))
       expect(live['data-action']).to include('conversation-read:read->conversation-live#read')
       source = live.at_css('turbo-cable-stream-source')
@@ -1064,7 +1113,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       expect(stream.css('[data-conversation-post]').map { |item| item['data-position'].to_i }).to eq([2, 3, 4])
       expect(stream.css('[data-conversation-post]').last['data-conversation-live-stamp']).to eq(stamp_at(4))
-      expect(response.body).to include('action="replace" target="conversation_after"')
+      expect(Nokogiri::HTML(response.body).css('turbo-stream[action="replace"]').pluck('targets')).to include(end_with(' #conversation_after'))
       expect(after_field['value']).to eq('4')
       expect(response.headers['X-Conversation-Newer']).to be_nil
       # The line is the page's: no answer writes it.
@@ -1079,10 +1128,10 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
       expect(seen_up_to_field).to be_nil
-      expect(response.body).not_to include('target="conversation_shown"')
+      expect(Nokogiri::HTML(response.body).css('turbo-stream').pluck('targets')).not_to include(end_with(' #conversation_shown'))
 
       as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
-      expect(response.body).to include('action="replace" target="conversation_shown"')
+      expect(Nokogiri::HTML(response.body).css('turbo-stream[action="replace"]').pluck('targets')).to include(end_with(' #conversation_shown'))
       expect(seen_up_to_field['value']).to eq(posts.last.id)
     end
 

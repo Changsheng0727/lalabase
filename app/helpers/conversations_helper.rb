@@ -10,6 +10,24 @@ module ConversationsHelper
     READ_AFTER_MS
   end
 
+  # Every opening owns its replies and timeline pages. A late answer must not
+  # touch another conversation, or a fresh draft after reopening the same one.
+  # This is presentation identity only; the controllers still ask the read rule.
+  def conversation_view_token
+    @conversation_view_token ||= begin
+      token = params[:conversation_view]
+      if %w[create timeline].include?(action_name) && token.is_a?(String) && token.match?(/\A[0-9a-f]{32}\z/)
+        token
+      else
+        SecureRandom.hex(16)
+      end
+    end
+  end
+
+  def conversation_stream_target(conversation, id)
+    "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{conversation_view_token}'] ##{id}"
+  end
+
   # The others in a conversation, in the reader's spelling of names. Everybody
   # with a participant row: a conversation loaded with its people
   # (Conversation.with_people) costs no query here.

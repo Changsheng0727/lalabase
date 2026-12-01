@@ -318,18 +318,13 @@ export default class extends Controller {
     let added = []
     for (const stream of template.content.querySelectorAll("turbo-stream")) {
       const action = stream.getAttribute("action")
-      const target = stream.getAttribute("target")
       const content = stream.querySelector("template")?.content
-      if (action === "append" && target === POSTS) {
-        const list = this.list()
-        if (list && content) added = added.concat(mergePosts(list, Array.from(content.children)))
-        continue
+      for (const element of this.streamTargets(stream)) {
+        if (action === "append" && element === this.list() && content) {
+          added = added.concat(mergePosts(element, Array.from(content.children)))
+        } else if (action === "remove") element.remove()
+        else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
       }
-
-      const element = document.getElementById(target)
-      if (!element || !this.element.contains(element)) continue
-      if (action === "remove") element.remove()
-      else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
     }
     // Nobody asked for these: the read of one is the page's (conversation-read).
     // The reply this page sent is no such post, whichever answer draws it.
@@ -343,15 +338,23 @@ export default class extends Controller {
   // "load new"), goes in by position too.
   takeAppend(event) {
     const stream = event.target
-    if (stream?.getAttribute?.("action") !== "append" || stream.getAttribute("target") !== POSTS) return
+    if (stream?.getAttribute?.("action") !== "append" || !this.streamTargets(stream).includes(this.list())) return
 
     event.detail.render = (element) => {
+      // Turbo can queue this render across a lane replacement. Check ownership
+      // again at rendering time, including when the same conversation reopened.
+      if (!this.listening || !this.element.isConnected || !this.streamTargets(element).includes(this.list())) return
       const list = this.list()
       const drawn = list ? mergePosts(list, Array.from(element.templateContent.children)) : []
       // A reply this page sent that its own answer drew: nothing left to keep.
       for (const post of drawn) this.sent.delete(post.dataset.postId)
       this.drew()
     }
+  }
+
+  streamTargets(stream) {
+    const selector = stream.getAttribute("targets")
+    return selector ? Array.from(this.element.querySelectorAll(selector)) : []
   }
 
   // Posts were drawn by an answer Turbo rendered. A reply's answer ends the wait.

@@ -275,7 +275,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   asked again. It never touches
   the reply field, and holds signals back while a reply is on its way (its echo is drawn by the
   reply's answer). Every append to `conversation_posts`, also a reply's and "load new", goes in by
-  position (`lib/conversation_live.js`, `turbo:before-stream-render`). Failures (408, 429, 5xx,
+  position (`lib/conversation_live.js`, `turbo:before-stream-render`). Reply and timeline streams
+  use selectors scoped to the conversation and the opening's `conversation_view` token; the
+  append handler checks that ownership again when Turbo renders its queued answer.
+  Failures (408, 429, 5xx,
   network) are asked again with a growing pause; an error of the controller's own code (drawing an
   answer) is passed to `reportError` and not asked again. `X-Conversation-Newer` is followed. The line
   "n neue Nachrichten" (`notice` target) counts the messages of others across live answers and
