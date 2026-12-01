@@ -485,6 +485,25 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(missing?(Nokogiri::HTML(response.body))).to be(true)
     end
 
+    it 'names each conversation row of the list by its conversation, with as many statements for ten rows as for two' do
+      list = lambda do
+        capture_sql { get organisation_notifications_path(organisation, state_filters: %w[read unread], view_mode: 'chronological') }.size
+      end
+      rows = Array.new(2) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n}").first }
+      list.call # warm-up
+      with_two = list.call
+      titles = Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }
+      expect(titles).to include('Gespraech 0', 'Gespraech 1')
+
+      rows += Array.new(8) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n + 2}").first }
+      with_ten = list.call
+
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech 9')
+      expect(rows.size).to eq(10)
+      expect(with_ten).to eq(with_two)
+      rows.each { |row| expect(response.body).not_to include(row.notifiable_id) }
+    end
+
     it 'answers the frame of the conversation with the id the lane holds and its name, like the registry walk' do
       _row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
 

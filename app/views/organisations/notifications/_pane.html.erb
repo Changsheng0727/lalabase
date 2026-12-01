@@ -37,7 +37,8 @@
           (a bundle of a project's events is titled with the project). %>
       <%= render NeoInboxMasterItemComponent.new(notification: notification, selected: true,
                                                  group_count: @lane_row_bundle || 1,
-                                                 organisation_name: (@current_organisation.name if inbox_above_organisations?)) %>
+                                                 organisation_name: (@current_organisation.name if inbox_above_organisations?),
+                                                 conversation_facts: @lane_row_facts || {}) %>
     </div>
   <% end %>
 <% end %>

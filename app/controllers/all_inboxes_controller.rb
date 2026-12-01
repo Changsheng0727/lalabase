@@ -293,7 +293,7 @@ class AllInboxesController < ApplicationController
           scope: Inbox::MasterListPresenter.narrow(rows, filters, time_zone: current_user.time_zone),
           params: filters, time_zone: current_user.time_zone,
           through_page: redraw? ? params[:through_page] : nil
-        ).load!
+        ).load!.load_conversation_facts!(current_user)
       end
       @unread_count = shown_organisations.sum { |organisation| organisation[:unread] }
     end

@@ -24,6 +24,7 @@
       it is about), who did what and where stands small below it. %>
   <%= link_to link_url, class: 'inbox-row__link', data: link_data do %>
     <span class="inbox-row__line">
+      <% if (icon = kind_icon) %><i class="bi <%= icon %> inbox-row__kind" aria-hidden="true"></i><% end %>
       <span class="inbox-row__title"><%= notifiable_title.presence || event_label %></span>
       <span class="inbox-row__time"><%= time_ago %></span>
     </span>

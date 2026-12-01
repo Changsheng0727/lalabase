@@ -122,6 +122,8 @@ module InboxLane
     return unless lane_object_allowed?
 
     @lane_row_bundle, @lane_bundle_unread = lane_row_bundle(@selected_notification)
+    # The open row is drawn again at the top of the lane, with what the list says of it.
+    @lane_row_facts = Conversations::RowFacts.call(user: current_user, notifications: [@selected_notification])
     @pane_state = :kind
   end
 

@@ -75,6 +75,7 @@ en:
         activities:
           empty: No detailed activities available.
         item:
+          conversation_last_line: "%{author}: %{text}"
           system_actor: System
           unread_label: Unread
           archived_badge: Archived

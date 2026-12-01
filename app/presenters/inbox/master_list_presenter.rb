@@ -141,6 +141,19 @@ module Inbox
       self
     end
 
+    # What the conversation rows of this page say about their conversation
+    # (Conversations::RowFacts, by conversation id): {} until loaded, and {} while
+    # conversations are switched off. Loaded once for the page by its caller, inside the
+    # tenant-free read above the organisations (RowFacts sets each organisation's tenant).
+    def conversation_facts
+      @conversation_facts || {}
+    end
+
+    def load_conversation_facts!(user)
+      @conversation_facts = Conversations::RowFacts.call(user: user, notifications: notifications)
+      self
+    end
+
     # Number of notifications that belong to the same notifiable (ticket) as
     # the passed one — basis for the "N updates" badge. Minimum 1.
     def group_total(notification)

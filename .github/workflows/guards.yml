@@ -774,6 +774,7 @@ jobs:
           spec/services/conversations/recipients_spec.rb
           spec/services/conversations/live_signal_spec.rb
           spec/services/conversations/locate_spec.rb
+          spec/services/conversations/row_facts_spec.rb
           spec/channels/conversations/live_channel_spec.rb
           spec/requests/conversation_live_throttle_spec.rb
           spec/requests/organisations/conversations_spec.rb

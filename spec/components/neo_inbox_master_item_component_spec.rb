@@ -213,4 +213,95 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
     expect(page).to have_css('.inbox-row__meta-text', text: "Nina Beispiel #{label}", exact_text: true)
     expect(html).not_to include('Relaunch-Zebra')
   end
+
+  # Switched on, every row carries a kind icon (Inbox::RowKind), and a row about a
+  # conversation names the conversation and its last message from the facts the list
+  # read through the read rule (Conversations::RowFacts). Without a fact it is drawn as
+  # before; and the markup names no id and no address of a conversation either way.
+  describe 'switched on', :conversations_on do
+    let(:author) { create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel') }
+
+    def row_about(notifiable_type_object, **attributes)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:notification, recipient: user, organisation: organisation, project: project,
+                              notifiable: notifiable_type_object, channel: 'in_app', **attributes)
+      end
+    end
+
+    def kind_icon_of(row, **options)
+      render_inline(described_class.new(notification: row, **options))
+      page.find('.inbox-row__kind', visible: :all)[:class].split.find { |name| name.start_with?('bi-') }
+    end
+
+    it 'draws the kind icon of every kind of row, flat and hidden from screen readers' do
+      conversation_row, = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+      note = ActsAsTenant.with_tenant(organisation) { create(:note, project: project, creator: author, title: 'Protokoll') }
+      document = ActsAsTenant.with_tenant(organisation) { create(:document, project: project, title: 'Angebot') }
+
+      expect(kind_icon_of(conversation_row)).to eq('bi-chat')
+      expect(page).to have_css('i.bi.inbox-row__kind[aria-hidden="true"]', visible: :all)
+      expect(kind_icon_of(notification)).to eq('bi-hash')
+      expect(kind_icon_of(row_about(note))).to eq('bi-journal-text')
+      expect(kind_icon_of(row_about(document))).to eq('bi-file-earmark-text')
+      expect(kind_icon_of(row_about(project, payload: { 'action' => 'meeting_created', 'parameters' => { 'meeting_title' => 'Weekly' } }))).to eq('bi-camera-video')
+      expect(kind_icon_of(row_about(project, payload: { 'action' => 'note_created', 'parameters' => { 'note_title' => 'Protokoll' } }))).to eq('bi-journal-text')
+      expect(kind_icon_of(row_about(project, payload: { 'action' => 'note_created', 'parameters' => { 'note_title' => 'Protokoll' } }), group_count: 3)).to eq('bi-folder')
+      expect(kind_icon_of(row_about(project, payload: { 'action' => 'member_added', 'parameters' => {} }))).to eq('bi-folder')
+      group = ActsAsTenant.with_tenant(organisation) { create(:time_session_group, organisation: organisation) }
+      expect(kind_icon_of(row_about(group))).to eq('bi-clock')
+      expect(kind_icon_of(row_about(author))).to eq('bi-bell')
+    end
+
+    it 'draws no kind icon while conversations are switched off' do
+      render_inline(described_class.new(notification: notification))
+      expect(page).to have_css('.inbox-row__kind', visible: :all)
+
+      switch_conversations(on: false)
+      render_inline(described_class.new(notification: notification))
+      expect(page).not_to have_css('.inbox-row__kind', visible: :all)
+    end
+
+    it 'names the conversation, its last message and the new ones from the fact, and no address of it' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:conversation_post, conversation: conversation, organisation: organisation, user: author, body: 'Der Termin steht.')
+        row.update!(group_count: 2)
+      end
+      facts = Conversations::RowFacts.call(user: user, notifications: [row])
+      expect(facts).to have_key(conversation.id)
+
+      html = render_inline(described_class.new(notification: row, conversation_facts: facts)).to_html
+
+      expect(page).to have_css('.inbox-row__title', text: 'Budget Nord GmbH', exact_text: true)
+      expect(page).to have_css('.inbox-row__meta-text', text: 'Nina Beispiel: Der Termin steht.', exact_text: true)
+      expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 2))
+      expect(html).not_to include(conversation.id)
+      expect(html).not_to include('/conversations')
+    end
+
+    it 'says "Du" for the own last message and names the organisation first above the organisations' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author, title: nil)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:conversation_post, conversation: conversation, organisation: organisation, user: user, body: 'Passt so.')
+      end
+      facts = Conversations::RowFacts.call(user: user, notifications: [row])
+
+      render_inline(described_class.new(notification: row, conversation_facts: facts, organisation_name: 'Nordwind GmbH'))
+
+      you = I18n.t('views.organisations.conversations.shared.you')
+      expect(page).to have_css('.inbox-row__title', text: 'Nina Beispiel', exact_text: true)
+      expect(page).to have_css('.inbox-row__meta-text', text: "Nordwind GmbH · #{you}: Passt so.", exact_text: true)
+    end
+
+    it 'draws a conversation row without a fact by its event, as before' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+      expect(Conversations::RowFacts.call(user: user, notifications: [row])).to have_key(conversation.id)
+
+      html = render_inline(described_class.new(notification: row, conversation_facts: {})).to_html
+
+      label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
+      expect(page).to have_css('.inbox-row__title', text: label, exact_text: true)
+      expect_no_trace_of_conversation(html, conversation)
+    end
+  end
 end

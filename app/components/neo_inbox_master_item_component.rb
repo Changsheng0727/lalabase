@@ -12,8 +12,14 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
   include Notifications::Constants
 
   def initialize(notification:, selected: false, group_count: 1, group_unread: nil, query_context: nil,
-                 organisation_name: nil)
+                 organisation_name: nil, conversation_facts: {})
     @notification = notification
+    # What the list read about the conversations of its rows (Conversations::RowFacts, by
+    # conversation id), through the read rule, while conversations are switched on. A row
+    # about a conversation with a fact names the conversation and its last message;
+    # without one (switched off, or a conversation the reader no longer reads) it is
+    # titled by its event, as every other surface titles it.
+    @conversation_facts = conversation_facts || {}
     # Given on the inbox above the organisations (AllInboxesController), where a
     # row names its organisation and leaves for that organisation's inbox. Its
     # "···" menu and its bulk checkbox act in place there, on addresses of that
@@ -47,8 +53,42 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
   # two on (one unread is the dot and the bold title already). Chronological
   # rows (group_unread nil) are single notifications and never show it.
   def new_count
-    count = @group_unread.to_i
+    # A conversation folds its messages into ONE row while it is unread
+    # (Notifications::RowEvents): the row's own count is the number of new messages.
+    count = conversation_fact && unread? ? notification.group_count.to_i : @group_unread.to_i
     count > 1 ? count : 0
+  end
+
+  # The facts of the conversation this row reports, or nil.
+  def conversation_fact
+    return @conversation_fact if defined?(@conversation_fact)
+
+    @conversation_fact =
+      (@conversation_facts[notification.notifiable_id] if notification.notifiable_type == Notification::CONVERSATION_TYPE)
+  end
+
+  # What a conversation is called for the reader: its title, else the others in it (the
+  # names the row gives an actor, User#display_name).
+  def conversation_title
+    conversation_fact.title ||
+      conversation_fact.others.map(&:display_name).to_sentence.presence ||
+      t('views.organisations.conversations.shared.untitled')
+  end
+
+  # "Du: ..." or "<Name>: ...", the newest message; nil when there is none yet.
+  def conversation_last_line
+    return unless conversation_fact.last_line
+
+    author = conversation_fact.own ? t('views.organisations.conversations.shared.you') : conversation_fact.last_author&.display_name
+    t('views.organisations.notifications.item.conversation_last_line', author: author.to_s, text: conversation_fact.last_line)
+  end
+
+  # The kind icon before the title (Inbox::RowKind), drawn while conversations are switched
+  # on: switched off, the list looks as it did before the icons.
+  def kind_icon
+    return unless Conversations.enabled?
+
+    Inbox::RowKind.icon(notification, single: single_event?)
   end
 
   # The small line under the title: who did what, and in which project. A
@@ -56,6 +96,10 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
   # Above the organisations the organisation comes first: it is what tells two
   # rows of two customers apart.
   def meta_line
+    if conversation_fact && (last_line = conversation_last_line)
+      return [@organisation_name, last_line].compact_blank.join(' · ')
+    end
+
     what = notification.actor ? "#{actor_name} #{event_label}" : event_label
     [@organisation_name, what, project_name].compact_blank.join(' · ')
   end
@@ -108,6 +152,7 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
   # the payload; a bundle of events keeps the project's name, it is about several
   # things.
   def notifiable_title
+    return conversation_title if conversation_fact
     return activity_line.object_title.presence || subject_title if single_event?
 
     subject_title

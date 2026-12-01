@@ -861,7 +861,7 @@ class Organisations::NotificationsController < Organisations::BaseController
       scope: base_scope,
       params: merged,
       time_zone: current_user.time_zone
-    )
+    ).load_conversation_facts!(current_user)
   end
   helper_method :build_master_list_presenter
 
