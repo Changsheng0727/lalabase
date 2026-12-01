@@ -113,7 +113,8 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
 
     # A rule's number stays within 30 digits: reading a text with a large exponent exactly takes
     # a long time, and a larger number does not fit the database.
-    ['1e400', '1e999999999999999999', "#{'9' * 400}.5"].each do |typed|
+    # BigDecimal reads an exponent beyond its range as zero: 1e-99999999999999999999 would be 0.
+    ['1e400', '1e999999999999999999', '1e-99999999999999999999', "#{'9' * 400}.5"].each do |typed|
       it "refuses #{typed[0, 24]} typed into a number input with a message naming the input" do
         save_field(validation_rules: { required: 'false', min_length: typed, max_length: '' })
 

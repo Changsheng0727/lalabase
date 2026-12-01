@@ -79,7 +79,8 @@ class TicketAttributeDefinition
     end
 
     # Whether a text is a number a rule takes: the grammar of NUMBER_TEXT, short, and below
-    # NUMBER_LIMIT. The exponent is read as digits before the text is read as a number.
+    # NUMBER_LIMIT. The exponent is read as digits before the text is read as a number:
+    # BigDecimal reads an exponent beyond its own range as zero or infinity.
     def self.number_text?(value)
       return false unless value.length <= NUMBER_TEXT_LENGTH && value.match?(NUMBER_TEXT)
       return false if value[/[eE]([-+]?\d+)\z/, 1].to_i.abs > NUMBER_DIGITS
