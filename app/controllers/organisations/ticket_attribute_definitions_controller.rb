@@ -4,6 +4,10 @@ module Organisations
   class TicketAttributeDefinitionsController < Organisations::BaseController
     include ProjectController
 
+    # What the box of the form posts for the `required` flag: "true" ticked, "false" from the
+    # hidden field before it. Anything else is left for the model's shape check to refuse.
+    REQUIRED_BOX = { 'true' => true, 'false' => false }.freeze
+
     skip_before_action :authorize_project_access!
     before_action :set_attribute_definition, only: %i[edit update destroy toggle_active merge_option execute_merge]
     before_action :authorize_manage_attributes!
@@ -137,6 +141,8 @@ module Organisations
         options: [], option_colors: []
       )
 
+      permitted[:validation_rules] = merged_validation_rules(permitted[:validation_rules]) if permitted.key?(:validation_rules)
+
       # Extract the arrays for options processing
       options_array = permitted.delete(:options) || []
       colors_array = permitted.delete(:option_colors) || []
@@ -189,6 +195,21 @@ module Organisations
       end
 
       permitted
+    end
+
+    # The form renders only `required`, `min_length` and `max_length`; the column holds more
+    # (a required_if, the number keys of other field types, keys no reader looks at). A save
+    # therefore replaces only what the form posted and keeps the stored rules the readers
+    # take. A stored rule of another shape is left out: it had no effect but to keep the
+    # field from applying (RuleShape), and the box showed it that way. The box is stored as
+    # a boolean, so a flag an earlier form stored as text (TicketAttributeDefinition#requirement,
+    # :pending) takes effect with the save the form announced.
+    def merged_validation_rules(posted)
+      posted = posted.to_h
+      posted['required'] = REQUIRED_BOX.fetch(posted['required'], posted['required']) if posted.key?('required')
+      stored = @attribute_definition&.persisted? ? @attribute_definition.readable_validation_rules.deep_dup : {}
+
+      stored.merge(posted)
     end
 
     # The form posts an <input type="color">, which can only send a hex value; anything

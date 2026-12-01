@@ -1,6 +1,6 @@
 <%= form_with model: [@current_organisation, @project, attribute],
               local: true,
-              data: { controller: "attribute-form" } do |form| %>
+              data: { controller: "attribute-form", attribute_form_unsaved_value: attribute.required_pending? } do |form| %>
 
   <% if attribute.errors.any? %>
     <div class="bg-red-50 border border-red-200 rounded p-4 mb-6">
@@ -70,12 +70,18 @@
               class: "w-4 h-4 text-lime-600 border border-cream-300 rounded focus:ring-ink" %>
           <%= label_tag "ticket_attribute_definition[validation_rules][required]", t('views.organisations.ticket_attribute_definitions.form.required_label'), class: "ml-2 text-sm font-medium text-cream-800" %>
         </div>
+        <%# Ticked in an earlier form, which stored the box as text, and never in effect: this save makes it apply (TicketAttributeDefinition#requirement) %>
+        <% if attribute.required_pending? %>
+          <p class="-mt-2 mb-4 ml-6 text-sm text-cream-600" data-required-pending>
+            <%= t('views.organisations.ticket_attribute_definitions.form.required_pending_hint') %>
+          </p>
+        <% end %>
 
         <!-- Deadline marker (date fields only): marks this date as the project's "due date" -->
         <div data-attribute-form-target="deadlineSection"
              class="flex items-center mb-4 <%= 'hidden' unless attribute.field_type == 'date' %>">
-          <%# hidden 0 so unchecking actually clears the marker (check_box_tag sends nothing when off) %>
-          <%= hidden_field_tag "ticket_attribute_definition[deadline]", "0" %>
+          <%# hidden 0 so unchecking actually clears the marker (check_box_tag sends nothing when off); id: nil leaves the label on the box %>
+          <%= hidden_field_tag "ticket_attribute_definition[deadline]", "0", id: nil %>
           <%= check_box_tag "ticket_attribute_definition[deadline]", "1",
               attribute.respond_to?(:deadline?) && attribute.deadline?,
               class: "w-4 h-4 text-lime-600 border border-cream-300 rounded focus:ring-ink" %>
@@ -363,9 +369,10 @@
         <%= t('views.organisations.ticket_attribute_definitions.form.create') %>
       <% end %>
     <% else %>
-      <%# Submit stays dirty-gated (attribute_form#setSubmitEnabled controls disabled); P4-conformant look. %>
+      <%# Submit stays dirty-gated (attribute_form#setSubmitEnabled controls disabled); P4-conformant look.
+          A pending required flag is something to save already, so the button starts enabled. %>
       <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, tag: :button, type: 'submit',
-            disabled: true, data: { attribute_form_target: "submitButton" }) do %>
+            disabled: !attribute.required_pending?, data: { attribute_form_target: "submitButton" }) do %>
         <%= t('views.organisations.ticket_attribute_definitions.form.update') %>
       <% end %>
     <% end %>

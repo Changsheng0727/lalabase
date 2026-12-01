@@ -636,6 +636,7 @@ de:
           system_badge: System
           inactive_badge: Inaktiv
           required_badge: Pflichtfeld
+          required_pending_badge: Pflichtfeld, noch nicht wirksam
           values_label: Werte
           move_up: Nach oben
           move_down: Nach unten
@@ -689,6 +690,7 @@ de:
           merge: Zusammenführen
           deadline_label: Als Fälligkeit markieren (treibt Überfällig-Anzeige und Sortierung)
           validations_heading: Validierungen
+          required_pending_hint: "Noch nicht wirksam: Der Haken stammt aus einer früheren Version dieses Formulars und wurde bisher nicht geprüft. Mit dem Speichern wird das Feld auf jedem Ticket Pflicht; ohne Haken bleibt es optional."
           required_field: Pflichtfeld
           min_length: Min. Länge
           max_length: Max. Länge

@@ -4,16 +4,17 @@ require 'rails_helper'
 
 # The two rule columns of a ticket field have a shape. Each column is a hash; of the keys
 # the code reads, ticket_type and has_attribute are a text, attribute_equals and
-# required_if are a pair of `attribute` (a text) and `value` (null, a single value or a
-# list of single values), required is true or false (or the text the form sends for them,
-# stored as true or false), and the number keys are a single value. Keys the code does
-# not read are left alone.
+# required_if are a pair of `attribute` (a text) and `value` (null or left out, a single
+# value or a list of single values), required is true or false (or the text an earlier
+# form stored for them), and the number keys are a number, a text holding one or an empty
+# text. Keys the code does not read are left alone.
 #
-# A rule of another shape is not saved, and one stored anyway counts as not set:
-# visible_for?, required_for? and strictly_required? answer as for a row without it.
-# One exception: a required_if that is stored (anything but null) in another shape, an
-# empty one included, is a condition that cannot hold, so the field is not required. Read
-# as not set, it would make the field required for every ticket.
+# A rule of another shape is not saved. Stored anyway, it never makes a field apply to more
+# tickets: a visibility rule of another shape, and a visibility column that holds something
+# but no hash, hide the field; a required_if stored (anything but null) in another shape,
+# an empty one included, is a condition that cannot hold, so the field is not required.
+# Every other rule of another shape counts as not set: visible_for?, required_for? and
+# strictly_required? answer as for a row without it.
 module TicketFieldRuleShapes
   CONDITION = { 'attribute' => 'kind', 'value' => 'bug' }.freeze
 
@@ -26,6 +27,9 @@ module TicketFieldRuleShapes
     'an empty hash' => {},
     'a list of hashes' => [{ 'a' => 'x' }],
     'a number' => 1,
+    'a decimal' => 1.5,
+    'a number as text' => '12',
+    'a negative decimal as text' => '-1.5',
     'true' => true,
     'false' => false,
     'nil' => nil,
@@ -42,9 +46,10 @@ module TicketFieldRuleShapes
   }.freeze
 
   CONDITION_SHAPES = ['a condition', 'a condition with a number', 'a condition with false',
-                      'a condition comparing null', 'a condition comparing a list'].freeze
-  TEXT_SHAPES = ['a text', 'an empty text'].freeze
-  SCALAR_SHAPES = [*TEXT_SHAPES, 'a number', 'true', 'false'].freeze
+                      'a condition comparing null', 'a condition comparing a list',
+                      'a condition without a value'].freeze
+  TEXT_SHAPES = ['a text', 'an empty text', 'a number as text', 'a negative decimal as text'].freeze
+  NUMBER_SHAPES = ['a number', 'a decimal', 'a number as text', 'a negative decimal as text', 'an empty text'].freeze
 
   # Column, key, and the shapes that are saved. Every other shape of SHAPES is refused.
   KEYS = [
@@ -53,10 +58,16 @@ module TicketFieldRuleShapes
     ['visibility_rules', 'attribute_equals', CONDITION_SHAPES],
     ['validation_rules', 'required', %w[true false]],
     ['validation_rules', 'required_if', CONDITION_SHAPES],
-    *%w[min max min_value max_value min_length max_length].map { |key| ['validation_rules', key, SCALAR_SHAPES] },
+    *%w[min max min_value max_value min_length max_length].map { |key| ['validation_rules', key, NUMBER_SHAPES] },
     ['visibility_rules', 'an_older_key', SHAPES.keys],
     ['validation_rules', 'an_older_key', SHAPES.keys]
   ].freeze
+
+  # A whole column that is no hash. A text given to a jsonb column is read as JSON, so the
+  # text is written as JSON.
+  HOLDING_SOMETHING = { 'a text' => '"x"', 'a list' => ['x'], 'a list of hashes' => [{ 'a' => 'x' }], 'a number' => 1,
+                        'true' => true }.freeze
+  HOLDING_NOTHING = { 'null' => nil, 'an empty list' => [], 'false' => false }.freeze
 
   # What the rest of the column holds, so a rule that counts as not set changes an answer.
   BASES = {
@@ -97,8 +108,8 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
       end
     end
 
-    it 'saves required as the texts the form sends, and as false' do
-      %w[true false].push(false).each do |flag|
+    it 'saves required as true or false, and as the texts an earlier form stored for them' do
+      ['true', 'false', true, false].each do |flag|
         expect(build(:ticket_attribute_definition, project: project, validation_rules: { 'required' => flag })).to be_valid
       end
     end
@@ -183,13 +194,33 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
 
       TicketFieldRuleShapes::SHAPES.each do |shape_name, shape|
         next if saved.include?(shape_name)
-        next if key == 'required_if' && !shape.nil?
 
-        it "reads #{key} as #{shape_name} in #{column} as not set" do
-          base = column == 'validation_rules' ? TicketFieldRuleShapes::BASES.fetch(key, { 'required' => true }) : { 'ticket_type' => 'bug' }
+        if column == 'visibility_rules'
+          # Read as not set, the rule would show the field (and then require it) on tickets
+          # its rules leave out.
+          it "reads #{key} as #{shape_name} in #{column} as a condition that does not hold" do
+            base = { 'ticket_type' => 'bug' }
 
-          expect(answers(column, base.merge(key => shape))).to eq(answers_without(column, base))
+            expect(answers_without(column, base).first).to be(true)
+            expect(answers(column, base.merge(key => shape))).to eq([false, false, false])
+          end
+        elsif key != 'required_if' || shape.nil?
+          it "reads #{key} as #{shape_name} in #{column} as not set" do
+            base = TicketFieldRuleShapes::BASES.fetch(key, { 'required' => true })
+
+            expect(answers(column, base.merge(key => shape))).to eq(answers_without(column, base))
+          end
         end
+      end
+    end
+
+    it 'hides a required field whose visibility rule is of another shape, for a ticket of every type' do
+      definition = create(:ticket_attribute_definition, project: project)
+      definition.update_columns(visibility_rules: { 'ticket_type' => ['bug'] }, validation_rules: { 'required' => true })
+      definition.reload
+
+      %w[bug task].each do |type|
+        expect(definition.visible_for?(double('ticket', ticket_type: type, custom_attributes: {}))).to be(false)
       end
     end
 
@@ -201,13 +232,21 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
       end
     end
 
-    %w[visibility_rules validation_rules].each do |column|
-      # A text given to a jsonb column is read as JSON, so the text is written as JSON.
-      { 'a text' => '"x"', 'a list' => ['x'], 'a list of hashes' => [{ 'a' => 'x' }], 'a number' => 1, 'true' => true,
-        'null' => nil }.each do |shape_name, shape|
-        it "reads #{column} stored as #{shape_name} as empty" do
-          expect(answers(column, shape)).to eq(answers_without(column, {}))
-        end
+    TicketFieldRuleShapes::HOLDING_SOMETHING.merge(TicketFieldRuleShapes::HOLDING_NOTHING).each do |shape_name, shape|
+      it "reads validation_rules stored as #{shape_name} as empty" do
+        expect(answers('validation_rules', shape)).to eq(answers_without('validation_rules', {}))
+      end
+    end
+
+    TicketFieldRuleShapes::HOLDING_SOMETHING.each do |shape_name, shape|
+      it "reads visibility_rules stored as #{shape_name} as a condition that does not hold" do
+        expect(answers('visibility_rules', shape)).to eq([false, false, false])
+      end
+    end
+
+    TicketFieldRuleShapes::HOLDING_NOTHING.each do |shape_name, shape|
+      it "reads visibility_rules stored as #{shape_name} as empty" do
+        expect(answers('visibility_rules', shape)).to eq(answers_without('visibility_rules', {}))
       end
     end
 
@@ -224,6 +263,16 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
         .to eq([true, true, false])
     end
 
+    # Before the shape existed, the readers compared condition['value'], which is nil.
+    it 'reads a condition without a value as one comparing null' do
+      expect(answers('visibility_rules', { 'attribute_equals' => { 'attribute' => 'customer' } }).first).to be(true)
+      expect(answers('visibility_rules', { 'attribute_equals' => { 'attribute' => 'kind' } }).first).to be(false)
+      expect(answers('validation_rules', { 'required' => true, 'required_if' => { 'attribute' => 'customer' } }))
+        .to eq([true, true, false])
+      expect(answers('validation_rules', { 'required' => true, 'required_if' => { 'attribute' => 'kind' } }))
+        .to eq([true, false, false])
+    end
+
     it 'reads a condition comparing a list as the whole value of a multiselect' do
       expect(answers('validation_rules', { 'required' => true, 'required_if' => { 'attribute' => 'tags', 'value' => %w[urgent later] } }))
         .to eq([true, true, false])
@@ -234,11 +283,13 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
     end
   end
 
-  # The field form's checkbox posts the text "true", a hidden field before it "false". Both
-  # are stored as true and false; a row stored before that still holds the text, and the
-  # readers take the text as the flag it names, with or without a condition.
+  # The field form stored a ticked box as the text "true" until 2026-12, and the readers
+  # never took that text as a requirement for every ticket. It stays without effect until the
+  # field is saved in its form (:pending); the form and the list say so. The box and the
+  # badge (#required_flag?) follow what the tickets get, or will once the field is saved.
   describe 'the required flag' do
     let(:ticket) { double('ticket', ticket_type: 'bug', custom_attributes: { 'kind' => 'bug' }) }
+    let(:other_ticket) { double('ticket', ticket_type: 'bug', custom_attributes: { 'kind' => 'task' }) }
     let(:condition) { { 'attribute' => 'kind', 'value' => 'bug' } }
 
     def stored(rules)
@@ -247,33 +298,45 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
       definition.reload
     end
 
-    it 'reads the text "true" as set, with and without a condition' do
-      expect(stored('required' => 'true')).to have_attributes(required_flag?: true, strictly_required?: true)
-      expect(stored('required' => 'true').required_for?(ticket)).to be(true)
-      expect(stored('required' => 'true', 'required_if' => condition).required_for?(ticket)).to be(true)
+    def reading(definition)
+      [definition.requirement, definition.required_flag?, definition.required_pending?, definition.strictly_required?,
+       definition.required_for?(ticket), definition.required_for?(other_ticket)]
     end
 
-    it 'reads the text "false" as not set, with and without a condition' do
-      expect(stored('required' => 'false')).to have_attributes(required_flag?: false, strictly_required?: false)
-      expect(stored('required' => 'false').required_for?(ticket)).to be(false)
-      expect(stored('required' => 'false', 'required_if' => condition).required_for?(ticket)).to be(false)
-      expect(stored('required' => false, 'required_if' => condition).required_for?(ticket)).to be(false)
-    end
+    {
+      'true alone' => [{ 'required' => true }, [:always, true, false, true, true, true]],
+      'the text "true" alone' => [{ 'required' => 'true' }, [:pending, true, true, false, false, false]],
+      'true with a condition' => [{ 'required' => true, 'required_if' => :condition }, [:conditional, true, false, false, true, false]],
+      'the text "true" with a condition' => [{ 'required' => 'true', 'required_if' => :condition },
+                                             [:conditional, true, false, false, true, false]],
+      'true with a condition of another shape' => [{ 'required' => true, 'required_if' => ['x'] },
+                                                   [:none, false, false, false, false, false]],
+      'the text "true" with a condition of another shape' => [{ 'required' => 'true', 'required_if' => {} },
+                                                              [:none, false, false, false, false, false]],
+      'false' => [{ 'required' => false }, [:none, false, false, false, false, false]],
+      'the text "false"' => [{ 'required' => 'false' }, [:none, false, false, false, false, false]],
+      'the text "false" with a condition' => [{ 'required' => 'false', 'required_if' => :condition },
+                                              [:none, false, false, false, false, false]],
+      'a flag of another shape' => [{ 'required' => 'yes' }, [:none, false, false, false, false, false]]
+    }.each do |name, (rules, expected)|
+      it "reads #{name}" do
+        rules = rules.transform_values { |value| value == :condition ? condition : value }
 
-    { 'true' => true, 'false' => false }.each do |text, flag|
-      it "stores the text \"#{text}\" the form sends as #{flag}" do
-        definition = create(:ticket_attribute_definition, project: project,
-                                                          validation_rules: { 'required' => text, 'min_length' => '2' })
-
-        expect(definition.reload.validation_rules).to eq('required' => flag, 'min_length' => '2')
+        expect(reading(stored(rules))).to eq(expected)
       end
     end
 
-    it 'leaves a stored text alone on a save that does not change the rules' do
+    # Only the field form puts the flag into effect, with the save it announces. Another
+    # writer that changes the rules leaves the text as it is.
+    it 'keeps the text "true" as it is on a save, with or without a change of the rules' do
       definition = stored('required' => 'true', 'min' => ['x'])
 
       expect(definition.update(position: 3)).to be(true)
       expect(definition.reload.validation_rules).to eq('required' => 'true', 'min' => ['x'])
+
+      expect(definition.update(validation_rules: { 'required' => 'true', 'min_length' => '2' })).to be(true)
+      expect(definition.reload.validation_rules).to eq('required' => 'true', 'min_length' => '2')
+      expect(definition.requirement).to eq(:pending)
     end
   end
 
@@ -284,11 +347,14 @@ RSpec.describe TicketAttributeDefinition, 'rule shapes' do
       definition = create(:ticket_attribute_definition, project: project, visibility_rules: { 'ticket_type' => 'bug' },
                                                         validation_rules: { 'required' => true })
       allow(TicketAttributeDefinition::RuleShape).to receive(:readable).and_call_original
+      allow(TicketAttributeDefinition::RuleShape).to receive(:whole?).and_call_original
 
       3.times { [definition.visible_for?(ticket), definition.required_for?(ticket), definition.strictly_required?] }
 
-      expect(TicketAttributeDefinition::RuleShape).to have_received(:readable).with(:visibility_rules, anything).once
-      expect(TicketAttributeDefinition::RuleShape).to have_received(:readable).with(:validation_rules, anything).once
+      %i[visibility_rules validation_rules].each do |column|
+        expect(TicketAttributeDefinition::RuleShape).to have_received(:readable).with(column, anything).once
+        expect(TicketAttributeDefinition::RuleShape).to have_received(:whole?).with(column, anything).once
+      end
     end
 
     it 'reads the rules again once they change, in place, by assignment or in the database' do

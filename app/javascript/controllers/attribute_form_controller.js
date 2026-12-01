@@ -4,6 +4,9 @@ import I18n from "i18n"
 
 export default class extends Controller {
   static targets = ["optionsContainer", "optionsList", "lengthValidation", "deadlineSection", "systemFunctionsTemplate", "systemFunctionsToggle", "submitButton"]
+  // true when the field holds something the form saves without a change (a required flag an
+  // earlier form stored as text, TicketAttributeDefinition#requirement): the button stays enabled.
+  static values = { unsaved: Boolean }
 
   connect() {
     this.systemFunctionsVisible = false
@@ -47,7 +50,7 @@ export default class extends Controller {
 
   checkDirty() {
     if (!this.hasSubmitButtonTarget || this.initialFormState === undefined) return
-    const isDirty = this.serializeForm() !== this.initialFormState
+    const isDirty = this.unsavedValue || this.serializeForm() !== this.initialFormState
     this.setSubmitEnabled(isDirty)
   }
 

@@ -4,13 +4,16 @@ require 'rails_helper'
 
 # The rules of a ticket field have a shape (TicketAttributeDefinition::RuleShape). The
 # form of a field refuses a rule of another shape like any other invalid field: 422, the
-# edit form with the message, nothing stored. A rule stored in another shape anyway
-# counts as not set, so the tickets of the project still take a change of a custom
-# attribute and still render, and so do the list of fields and the form of a field.
+# edit form with the message, nothing stored. A rule stored in another shape anyway never
+# makes the field apply to more tickets, so the tickets of the project still take a change
+# of a custom attribute and still render, and so do the list of fields and the form of a
+# field.
 #
 # The form's "required" box and the readers agree: ticked, the flag is stored as true and
-# the tickets of the project need the field; unticked, it is stored as false. The box and
-# the list's badge read the flag as the tickets do.
+# the tickets of the project need the field; unticked, it is stored as false. A save keeps
+# the stored rules the form does not render. The box and the list's badge read the flag as
+# the tickets do; a flag an earlier form stored as the text "true" was never in effect, and
+# the form and the list say that it applies once the field is saved.
 RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
   let(:project) { ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) } }
@@ -37,6 +40,11 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
 
   def stored_rules
     definition.reload.attributes.slice('visibility_rules', 'validation_rules')
+  end
+
+  # Whether a ticket of the project takes this value of the field through the model.
+  def ticket_takes(value)
+    ActsAsTenant.with_tenant(organisation) { Ticket.find(ticket.id).update(custom_attributes: { 'probe_field' => value }) }
   end
 
   describe 'saving a field' do
@@ -88,9 +96,57 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
     it 'makes a field ticked in the form required on the tickets of the project' do
       save_field(validation_rules: { required: 'true', min_length: '', max_length: '' })
 
-      ActsAsTenant.with_tenant(organisation) do
-        expect(Ticket.find(ticket.id).update(custom_attributes: { 'probe_field' => '' })).to be(false)
-        expect(Ticket.find(ticket.id).update(custom_attributes: { 'probe_field' => 'value' })).to be(true)
+      expect(ticket_takes('')).to be(false)
+      expect(ticket_takes('value')).to be(true)
+    end
+
+    # The form renders required, min_length and max_length only. Replacing the whole column
+    # dropped a required_if, and a label renamed made a conditional field required for every
+    # ticket.
+    it 'keeps the stored rules the form does not render' do
+      kept = { 'required_if' => { 'attribute' => 'kind', 'value' => 'external' }, 'min_value' => '1', 'max' => 9,
+               'an_older_key' => ['x'] }
+      definition.update_columns(validation_rules: { 'required' => true, 'min_length' => '3' }.merge(kept))
+
+      save_field(labels: { de: 'Umbenannt', en: 'Renamed' },
+                 validation_rules: { required: 'true', min_length: '', max_length: '' })
+
+      expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
+      expect(stored_rules['validation_rules'])
+        .to eq({ 'required' => true, 'min_length' => '', 'max_length' => '' }.merge(kept))
+      expect(definition.reload.requirement).to eq(:conditional)
+      expect(ticket_takes('')).to be(true)
+    end
+
+    # The box showed such a field as not required, and the save stores what the box showed.
+    it 'leaves out a stored rule of another shape instead of refusing the save' do
+      definition.update_columns(validation_rules: { 'required' => true, 'required_if' => ['x'], 'min_value' => 'abc' })
+
+      save_field(validation_rules: { required: 'false', min_length: '', max_length: '' })
+
+      expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
+      expect(stored_rules['validation_rules']).to eq('required' => false, 'min_length' => '', 'max_length' => '')
+    end
+
+    describe 'a flag an earlier form stored as the text "true"' do
+      before { definition.update_columns(validation_rules: { 'required' => 'true', 'min_length' => '', 'max_length' => '' }) }
+
+      it 'asks nothing of the tickets until the field is saved in its form' do
+        expect(ticket_takes('')).to be(true)
+      end
+
+      it 'applies once the field is saved in its form, also when nothing else changed' do
+        save_field(validation_rules: { required: 'true', min_length: '', max_length: '' })
+
+        expect(stored_rules['validation_rules']).to eq('required' => true, 'min_length' => '', 'max_length' => '')
+        expect(ticket_takes('')).to be(false)
+      end
+
+      it 'is stored as false when the box is unticked' do
+        save_field(validation_rules: { required: 'false', min_length: '', max_length: '' })
+
+        expect(stored_rules['validation_rules']).to include('required' => false)
+        expect(ticket_takes('')).to be(true)
       end
     end
   end
@@ -104,23 +160,78 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
       Nokogiri::HTML(response.body)
     end
 
-    def badge_shown?
+    # The badge of the field's row: 'in_effect', 'pending' or nil.
+    def badge
       get organisation_project_ticket_attribute_definitions_path(organisation, project)
       expect(response).to have_http_status(:ok)
       row = Nokogiri::HTML(response.body).at_css("turbo-frame#attribute_#{definition.id}")
-      row.text.include?(I18n.t('views.organisations.ticket_attribute_definitions.index.required_badge'))
+      badges = row.css('[data-required-badge]')
+      expect(badges.size).to be <= 1
+      badges.first&.[]('data-required-badge')
     end
 
-    { 'true' => true, 'the text "true"' => 'true', 'false' => false, 'the text "false"' => 'false' }.each do |name, flag|
-      ticked = [true, 'true'].include?(flag)
+    def badge_shown?
+      !badge.nil?
+    end
 
-      it "#{ticked ? 'ticks' : 'leaves unticked'} the box and #{ticked ? 'shows' : 'leaves out'} the badge for #{name}" do
-        definition.update_columns(validation_rules: { 'required' => flag })
+    {
+      'true' => [{ 'required' => true }, true, 'in_effect'],
+      'true with a condition' => [{ 'required' => true, 'required_if' => { 'attribute' => 'kind', 'value' => 'x' } }, true, 'in_effect'],
+      'the text "true"' => [{ 'required' => 'true' }, true, 'pending'],
+      'false' => [{ 'required' => false }, false, nil],
+      'the text "false"' => [{ 'required' => 'false' }, false, nil],
+      # The field asks nothing of any ticket: the condition cannot hold.
+      'true with a condition of another shape' => [{ 'required' => true, 'required_if' => ['x'] }, false, nil]
+    }.each do |name, (rules, ticked, expected_badge)|
+      it "#{ticked ? 'ticks' : 'leaves unticked'} the box and shows #{expected_badge || 'no'} badge for #{name}" do
+        definition.update_columns(validation_rules: rules)
 
-        box = edit_page.at_css("input[type=checkbox][name='#{box_name}']")
-        expect(box['checked'].present?).to be(ticked)
-        expect(badge_shown?).to be(ticked)
+        page = edit_page
+        expect(page.at_css("input[type=checkbox][name='#{box_name}']")['checked'].present?).to be(ticked)
+        expect(page.at_css('[data-required-pending]').present?).to be(expected_badge == 'pending')
+        expect(badge).to eq(expected_badge)
       end
+    end
+
+    %w[de en].each do |locale|
+      it "says on the form and the list that a pending flag applies once saved, in #{locale}" do
+        definition.update_columns(validation_rules: { 'required' => 'true' })
+
+        get edit_organisation_project_ticket_attribute_definition_path(organisation, project, definition, locale: locale)
+        expect(Nokogiri::HTML(response.body).at_css('[data-required-pending]').text.squish)
+          .to eq(I18n.t('views.organisations.ticket_attribute_definitions.form.required_pending_hint', locale: locale))
+
+        get organisation_project_ticket_attribute_definitions_path(organisation, project, locale: locale)
+        expect(Nokogiri::HTML(response.body).at_css('[data-required-badge=pending]').text.squish)
+          .to eq(I18n.t('views.organisations.ticket_attribute_definitions.index.required_pending_badge', locale: locale))
+      end
+    end
+
+    # The save button waits for a change, and a pending flag is one already.
+    it 'enables the save button from the start for a pending flag only' do
+      button = ->(page) { page.at_css('[data-attribute-form-target=submitButton]') }
+      form = ->(page) { page.at_css('form[data-controller=attribute-form]') }
+
+      page = edit_page
+      expect(button.call(page)['disabled']).to be_present
+      expect(form.call(page)['data-attribute-form-unsaved-value']).to eq('false')
+
+      definition.update_columns(validation_rules: { 'required' => 'true' })
+      page = edit_page
+      expect(button.call(page)['disabled']).to be_nil
+      expect(form.call(page)['data-attribute-form-unsaved-value']).to eq('true')
+    end
+
+    # The hidden "0" before the box shared its id, and the label pointed at the hidden field.
+    it 'lets the deadline label point at its box' do
+      definition.update_columns(field_type: 'date')
+
+      page = edit_page
+      label = page.at_css("label[for='ticket_attribute_definition_deadline']")
+      expect(label).to be_present
+      expect(page.css('#ticket_attribute_definition_deadline').map { |field| field['type'] }).to eq(['checkbox'])
+      expect(page.css("input[name='ticket_attribute_definition[deadline]']").map { |field| field['type'] })
+        .to eq(%w[hidden checkbox])
     end
 
     it 'sends false for an unticked box, from a field the label does not point at' do
@@ -143,6 +254,32 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
 
       expect(edit_page.at_css("input[name='ticket_attribute_definition[validation_rules][min_length]']")['value']).to eq('2')
       expect(edit_page.at_css("input[name='ticket_attribute_definition[validation_rules][max_length]']")['value']).to be_nil
+    end
+  end
+
+  # Read as not set, the visibility rule showed the field on every ticket, and its flag made
+  # every ticket need it.
+  describe 'a required field whose visibility rule is of another shape' do
+    before do
+      definition.update_columns(visibility_rules: { 'ticket_type' => ['bug'] }, validation_rules: { 'required' => true })
+    end
+
+    %w[bug task].each do |type|
+      it "asks nothing of a ticket of type #{type}" do
+        changed = ActsAsTenant.with_tenant(organisation) do
+          Ticket.find(ticket.id).tap { |record| record.ticket_type = type }.update(custom_attributes: { 'probe_other' => 'x' })
+        end
+
+        expect(changed).to be(true)
+        expect(ticket.reload.ticket_type).to eq(type)
+      end
+    end
+
+    it 'leaves the field off the ticket page' do
+      get organisation_project_ticket_path(organisation, project, ticket)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('ticket[custom_attributes][probe_field]')
     end
   end
 
