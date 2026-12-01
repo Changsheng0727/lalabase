@@ -553,9 +553,14 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(page['data-action']).to eq('click->lane-draft-guard#guard:capture')
       expect(page['data-lane-draft-guard-question-value']).to eq(I18n.t('views.organisations.notifications.pane.discard_draft'))
 
+      lane_params = JSON.parse(page['data-lane-params'])
+      expect(lane_params).to include('selection' => %w[notification conversation], 'form' => %w[new])
+
       switch_conversations(on: false)
       get organisation_notifications_path(organisation, state_filters: %w[read unread])
-      expect(Nokogiri::HTML(response.body).at_css('.inbox-page')['data-controller'].split).not_to include('lane-draft-guard')
+      page = Nokogiri::HTML(response.body).at_css('.inbox-page')
+      expect(page['data-controller'].split).not_to include('lane-draft-guard')
+      expect(JSON.parse(page['data-lane-params'])).to include('selection' => %w[notification], 'form' => [])
     end
 
     it 'draws the row again as a stream and changes nothing' do
