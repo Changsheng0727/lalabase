@@ -395,10 +395,14 @@ class Rack::Attack
   # parameter type clash, an unreadable multipart body, a Content-Type that is
   # no media type) has no parameters here, and the throttle never raises. The
   # door raises the same error for the same request, before it reads anything.
+  # Rack::BadRequest is the mark Rack puts on what it refuses itself and Rails
+  # passes on unwrapped: a multipart body past Rack's limits (its boundary, its
+  # number of parts or files).
   UNREADABLE_PARAMETERS = [
     ActionController::BadRequest,
     ActionDispatch::Http::Parameters::ParseError,
-    Mime::Type::InvalidMimeType
+    Mime::Type::InvalidMimeType,
+    Rack::BadRequest
   ].freeze
 
   def self.rails_params(req)

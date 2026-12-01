@@ -238,6 +238,23 @@ RSpec.describe 'Auth endpoint throttling', type: :request do
                                         ))).to be_nil
       end
     end
+
+    # Rack refuses a multipart body past its own limits with an error Rails does
+    # not wrap. The sign-in answers that request with its error page and tries
+    # nobody, so the bucket reads no address from it either.
+    {
+      'a boundary longer than Rack takes' => ['x', "multipart/form-data; boundary=#{'b' * 200}"],
+      'more parts than Rack takes' => [
+        "#{(1..5000).map { |i| "--XX\r\nContent-Disposition: form-data; name=\"a#{i}\"\r\n\r\nx\r\n" }.join}--XX--\r\n",
+        'multipart/form-data; boundary=XX'
+      ]
+    }.each do |shape, (body, type)|
+      it "reads no address from a multipart body with #{shape}" do
+        env = Rack::MockRequest.env_for(user_session_path, method: 'POST', input: body, 'CONTENT_TYPE' => type)
+
+        expect(Rack::Attack.login_email(Rack::Attack::Request.new(env))).to be_nil
+      end
+    end
   end
 
   # The sign-in door of clients (POST /api/auth/v1/app_sessions) counts in the two
