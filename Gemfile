@@ -31,7 +31,7 @@ gem 'redcarpet'
 gem 'reverse_markdown'          # HTML → GFM-Markdown für die Wiki markdown_body-Projektion
 gem 'rouge'                     # Syntax highlighting for documentation code blocks
 # GHSA-8qw7-6phv-7q6p needs 4.14.0 or later; the pin holds one patch line.
-gem 'view_component', '~> 4.24.0'
+gem 'view_component', '~> 4.25.0'
 
 gem 'dotenv-rails' # Loads environment variables from .env
 # gem 'hiredis'
@@ -110,7 +110,7 @@ end
 # tenant_mismatch. Dependabot ignores it from 2 on.
 gem 'acts_as_tenant', '~> 1.0'  # Multi-tenancy support for Rails
 gem 'annotaterb'
-gem 'anthropic', '~> 2.12'      # Anthropic Claude API wrapper (official)
+gem 'anthropic', '~> 2.14'      # Anthropic Claude API wrapper (official)
 gem 'googleauth', '~> 1.17'     # Service-account OAuth2 token mint for Vertex AI (pure Ruby, no google-cloud SDK)
 gem 'mcp', '~> 1.11'            # Official Model Context Protocol SDK (MCP server, Claude Code -> Lalabase)
 gem 'parser', '~> 3.3'          # Ruby AST parser (M6 — Layer-1 code symbol extraction)
@@ -134,7 +134,7 @@ gem 'mission_control-jobs' # Job queue monitoring interface for Solid Queue
 gem 'pundit', '~> 2.5'
 gem 'pundit-matchers', '~> 4.0', groups: %i[development test]
 gem 'rack-attack', '~> 6.7' # Rate limiting and request throttling
-gem 'redis', '~> 6.0' # Cache store (staging/production); no longer a job backend
+gem 'redis', '~> 6.1' # Cache store (staging/production); no longer a job backend
 # image_processing 2 no longer depends on ruby-vips, so the app names it itself. Not
 # required by Bundler: Active Storage loads it at boot and switches vips off when
 # libvips is missing (a CI step before libvips is installed), as before
