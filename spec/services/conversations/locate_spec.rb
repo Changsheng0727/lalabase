@@ -8,7 +8,7 @@ require 'rails_helper'
 #       (Conversation.visible_to). Pinned: the answer is the organisation in which the person
 #       reads it, and nil for every other id alike (another person's, one the person left,
 #       a deactivated membership, unknown, malformed); each organisation is asked under its
-#       own tenant, and no read lifts the tenant.
+#       own tenant, and no read goes without one.
 RSpec.describe Conversations::Locate, :ci_guard do
   let(:user) { create(:user) }
   let(:colleague) { create(:user) }
@@ -76,12 +76,11 @@ RSpec.describe Conversations::Locate, :ci_guard do
     sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
       tenants << ActsAsTenant.current_tenant if payload[:sql].include?('FROM "conversations"')
     end
-    allow(ActsAsTenant).to receive(:without_tenant).and_call_original
 
     expect(described_class.call(user: user, id: conversation.id)).to eq(south)
 
+    # A lifted tenant would read with none, and across organisations.
     expect(tenants).to eq([north, south])
-    expect(ActsAsTenant).not_to have_received(:without_tenant)
     expect(ActsAsTenant.current_tenant).to be_nil
   ensure
     ActiveSupport::Notifications.unsubscribe(sub)

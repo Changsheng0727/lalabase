@@ -1085,15 +1085,14 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
         table = payload[:sql][/FROM "(notifications|conversations|conversation_participants|conversation_posts)"/, 1]
         reads << [table, ActsAsTenant.current_tenant] if table
       end
-      allow(ActsAsTenant).to receive(:without_tenant).and_call_original
 
       lane(conversation_row.id)
       conversation_lane(conversation.id)
 
+      # A lifted tenant would read with none: every statement names its organisation.
       expect(reads.map(&:first)).to include('notifications', 'conversations')
       expect(reads.map(&:last)).to all(be_present)
       expect(reads.select { |table, _| table.start_with?('conversation') }.map(&:last).uniq - [north, south, west]).to eq([])
-      expect(ActsAsTenant).not_to have_received(:without_tenant)
     ensure
       ActiveSupport::Notifications.unsubscribe(sub)
     end

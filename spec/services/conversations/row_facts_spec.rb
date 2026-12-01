@@ -112,7 +112,7 @@ RSpec.describe Conversations::RowFacts, :ci_guard, :conversations_on do
     south_row, south_conversation = conversation_row(south, title: 'Sued')
     tenants = []
     tables = []
-    sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+    record = lambda do |*, payload|
       table = payload[:sql][/FROM "(conversations|conversation_posts|conversation_participants|action_text_rich_texts)"/, 1]
       next unless table
 
@@ -120,14 +120,18 @@ RSpec.describe Conversations::RowFacts, :ci_guard, :conversations_on do
       tenants << ActsAsTenant.current_tenant if table.start_with?('conversation')
     end
 
-    answer = ActsAsTenant.without_tenant { facts([north_row, south_row]) }
+    # The inbox above the organisations reads its rows in one tenant-free read and asks for
+    # the facts inside it (AllInboxesController#load_list). Only the facts' own statements
+    # are recorded: the read's counts are its own.
+    answer = nil
+    Notifications::InboxQuery.reading(user: reader, reach: PersonalAccessToken::Reach.for_person(reader)) do
+      ActiveSupport::Notifications.subscribed(record, 'sql.active_record') { answer = facts([north_row, south_row]) }
+    end
 
     expect(answer.keys).to contain_exactly(north_conversation.id, south_conversation.id)
     expect(tenants.uniq).to contain_exactly(north, south)
     expect(tables).to include('conversations', 'conversation_posts', 'conversation_participants')
     expect(tables).not_to include('action_text_rich_texts')
-  ensure
-    ActiveSupport::Notifications.unsubscribe(sub)
   end
 
   it 'reads as many statements for ten rows as for two, and a fixed number more for a second organisation' do
