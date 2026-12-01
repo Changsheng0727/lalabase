@@ -537,6 +537,58 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(response.body).not_to include('new_conversation_form')
     end
 
+    it 'lets the lane ask for its row once the conversation booked its read, and the page guard a draft' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      content = lane(row).at_css('turbo-frame#ticket_pane .inbox-lane-content')
+      expect(content['data-controller']).to eq('inbox-row-refresh')
+      expect(content['data-action']).to eq('conversation-read:read->inbox-row-refresh#refresh')
+      address = URI(content['data-inbox-row-refresh-url-value'])
+      expect(address.path).to eq(row_organisation_notification_path(organisation, row))
+      expect(Rack::Utils.parse_nested_query(address.query)).to include('state_filters' => %w[read unread])
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread])
+      page = Nokogiri::HTML(response.body).at_css('.inbox-page')
+      expect(page['data-controller'].split).to include('lane-draft-guard')
+      expect(page['data-action']).to eq('click->lane-draft-guard#guard:capture')
+      expect(page['data-lane-draft-guard-question-value']).to eq(I18n.t('views.organisations.notifications.pane.discard_draft'))
+
+      switch_conversations(on: false)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread])
+      expect(Nokogiri::HTML(response.body).at_css('.inbox-page')['data-controller'].split).not_to include('lane-draft-guard')
+    end
+
+    it 'draws the row again as a stream and changes nothing' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      before = row.reload.attributes
+
+      get row_organisation_notification_path(organisation, row, state_filters: %w[read unread]),
+          headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+      template = Nokogiri::HTML(response.body).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
+      expect(template.at_css('.inbox-row__title').text.strip).to eq(conversation.title)
+      expect(template.at_css('.selected-row')).to be_present
+      expect(row.reload.attributes).to eq(before)
+      expect(response.body).not_to include(conversation.id)
+    end
+
+    it 'answers the row of somebody else, and a row the person no longer reads, like no row' do
+      own, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      theirs, = conversation_notification_row(organisation: organisation, recipient: colleague, author: colleague, title: 'Fremd')
+      stream = { 'Accept' => 'text/vnd.turbo-stream.html' }
+      get row_organisation_notification_path(organisation, own), headers: stream
+      expect(response).to have_http_status(:ok)
+
+      get row_organisation_notification_path(organisation, theirs), headers: stream
+      expect(response).to have_http_status(:not_found)
+
+      ActsAsTenant.with_tenant(organisation) { ConversationParticipant.where(conversation: conversation, user: user).delete_all }
+      get row_organisation_notification_path(organisation, own), headers: stream
+      expect(response).to have_http_status(:not_found)
+    end
+
     it 'answers the frame of the conversation with the id the lane holds and its name, like the registry walk' do
       _row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
 

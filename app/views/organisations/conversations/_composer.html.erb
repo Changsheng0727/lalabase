@@ -27,7 +27,7 @@
                                 class: 'people-input people-input--area',
                                 aria: { describedby: ['conversation-composer-hint', ('conversation-composer-error' if error.present?)].compact.join(' '),
                                         invalid: (error.present? || nil) },
-                                data: { neo_chat_composer_target: 'field', action: actions.join(' ') } %>
+                                data: { neo_chat_composer_target: 'field', action: actions.join(' '), lane_draft: true } %>
     </div>
     <div class="flex items-center justify-between gap-3">
       <p id="conversation-composer-hint" class="text-xs text-muted">

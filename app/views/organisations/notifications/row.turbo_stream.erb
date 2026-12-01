@@ -1,0 +1,11 @@
+<%# The answer of Organisations::NotificationsController#row: the open row, drawn again in
+    its place as the list draws it, with what the list says of a conversation
+    (Conversations::RowFacts) and the list state of the page that asked. %>
+<%= turbo_stream.replace dom_id(@notification) do %>
+  <div id="<%= dom_id(@notification) %>" data-notification-item="<%= @notification.id %>">
+    <%= render NeoInboxMasterItemComponent.new(notification: @notification, selected: true,
+                                               group_count: @row_bundle || 1,
+                                               query_context: inbox_list_query.presence,
+                                               conversation_facts: @row_facts) %>
+  </div>
+<% end %>

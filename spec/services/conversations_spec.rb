@@ -89,6 +89,7 @@ RSpec.describe Conversations, :ci_guard do
         app/services/conversations/row_facts.rb
         app/components/neo_inbox_master_item_component.rb
         app/helpers/inbox_helper.rb
+        app/views/organisations/notifications/_inbox_page.html.erb
       ]
     )
   end

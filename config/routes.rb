@@ -510,6 +510,10 @@ Rails.application.routes.draw do
         # Grouped notifications
         patch :mark_group_read
         get :activities
+
+        # The row of the list drawn again as a stream, changing nothing: the lane of a
+        # conversation asks for it once the read was booked (inbox-row-refresh).
+        get :row
       end
     end
 

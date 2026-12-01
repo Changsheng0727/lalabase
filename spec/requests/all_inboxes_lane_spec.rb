@@ -1098,6 +1098,27 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       ActiveSupport::Notifications.unsubscribe(sub)
     end
 
+    it 'leaves the row to the live signal of this page and writes no count of an organisation into it' do
+      body = lane(conversation_row.id)
+      expect(doc(body).at_css('turbo-frame#ticket_display_frame')).to be_present
+      expect(doc(body).at_css('[data-controller~="inbox-row-refresh"]')).to be_nil
+
+      # The answer of the conversation's read targets the count frames of an organisation's
+      # navigation. This page has none, so that answer writes nothing into it.
+      get all_inboxes_path(**list_state)
+      page = doc
+      expect(page.at_css('[data-controller~="all-inboxes-live"]')).to be_present
+      expect(page.at_css('#nav_notifications_count, #notification_count_data')).to be_nil
+
+      post_id = ActsAsTenant.with_tenant(south) { ConversationPost.where(conversation_id: conversation.id).pick(:id) }
+      patch read_organisation_conversation_path(south, conversation), params: { up_to: post_id },
+                                                                      headers: { 'Accept' => 'text/vnd.turbo-stream.html', 'Referer' => "http://www.example.com#{all_inboxes_path}" }
+      expect(response).to have_http_status(:ok)
+      targets = doc.css('turbo-stream').map { |stream| stream['target'] }
+      expect(targets).to contain_exactly('nav_notifications_count', 'notification_count_data')
+      expect(session[:current_organisation_id]).to eq(north.id)
+    end
+
     it 'redraws the head of the open conversation after a row action with its way to the conversation' do
       expect_conversation_opens
 

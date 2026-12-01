@@ -16,8 +16,17 @@
     Locals: head (the list head and what stands above the list frame), list
     (the content of the list frame), lane (the content of the lane),
     follow_address (inbox-bulk-select takes the list state from the address). %>
+<%# lane-draft-guard (while conversations are switched on): before a click replaces or shuts
+    the lane (another row, "+ Nachricht", the ✕, the way to the full view), it asks when the
+    form or the reply field of a conversation in the lane holds text that was not sent. %>
+<% page_data = if Conversations.enabled?
+                { controller: 'layout-toggle index-page lane-draft-guard', action: 'click->lane-draft-guard#guard:capture',
+                  lane_draft_guard_question_value: t('views.organisations.notifications.pane.discard_draft') }
+              else
+                { controller: 'layout-toggle index-page' }
+              end %>
 <div class="labor-layout-view people-page inbox-page <%= 'show-content' if lane_open %>"
-     data-controller="layout-toggle index-page"
+     <%= tag.attributes(data: page_data) %>
      data-lane-params="<%= lane_params_json(selection: 'notification', preview: KnowledgeFilterHelper::PREVIEW_PARAM) %>"
      data-lane-preview-url="<%= inbox_lane_preview_url %>"
      data-layout-toggle-detail-frame-id-value="ticket_pane"

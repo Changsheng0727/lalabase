@@ -9,7 +9,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   # Whitelist, because the value is reflected into a redirect URL.
   ALLOWED_VIEWPORT_MODES = %w[desktop mobile].freeze
 
-  before_action :set_notification, only: %i[show update destroy mark_read mark_unread archive unarchive mark_group_read activities]
+  before_action :set_notification, only: %i[show update destroy mark_read mark_unread archive unarchive mark_group_read activities row]
   before_action :set_notification_for_open, only: [:open]
 
   def index
@@ -61,6 +61,18 @@ class Organisations::NotificationsController < Organisations::BaseController
       end
       format.json { render json: @notifications }
     end
+  end
+
+  # One row of the list, drawn again as the list draws it, changing nothing. The lane of a
+  # conversation asks for it once its read is booked (inbox-row-refresh): the read changes
+  # the row's state on the server, and the list shows it without a reload. Found through
+  # the policy scope like every action on a row; the list state travels in the address, so
+  # the row keeps its bundle and its links. A stream only.
+  def row
+    authorize @notification, :show?
+    @row_bundle, = lane_row_bundle(@notification)
+    @row_facts = Conversations::RowFacts.call(user: current_user, notifications: [@notification])
+    respond_to { |format| format.turbo_stream }
   end
 
   def show

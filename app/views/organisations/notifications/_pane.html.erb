@@ -67,10 +67,21 @@
 
   <%# inbox-lane-content marks LOADED content for layout-toggle and index-page.
       ticket-pane-links (the ticket only): a link to another ticket leaves the pane, the
-      head here names this one. On this div, not on the frame: a frame load does not copy
-      the frame's own attributes. %>
-  <%= tag.div class: 'inbox-lane-content',
-              data: (kind.body == :inline ? { controller: 'ticket-pane-links', action: 'click->ticket-pane-links#leave' } : {}) do %>
+      head here names this one. inbox-row-refresh (a conversation with its row, in the inbox
+      of the organisation): once the conversation booked its read (conversation-read:read,
+      from the frame below), the row of the list is drawn again, so it turns read without a
+      reload; above the organisations the page's live signal does that. On this div, not on
+      the frame: a frame load does not copy the frame's own attributes. %>
+  <% lane_data = if kind.body == :inline
+                   { controller: 'ticket-pane-links', action: 'click->ticket-pane-links#leave' }
+                 elsif kind.conversation? && notification && !inbox_above_organisations?
+                   { controller: 'inbox-row-refresh', action: 'conversation-read:read->inbox-row-refresh#refresh',
+                     inbox_row_refresh_url_value: row_organisation_notification_path(@current_organisation, notification,
+                                                                                    inbox_list_query) }
+                 else
+                   {}
+                 end %>
+  <%= tag.div class: 'inbox-lane-content', data: lane_data do %>
 
     <%# Lane head: the project as eyebrow, the actions of the notification
         on the right (separate partial with a stable id, see there) and the
