@@ -443,14 +443,15 @@ class Rack::Attack
   end
 
   # Any method but GET and HEAD: an analysis is updated with PATCH, and a form can
-  # carry its method in _method.
+  # carry its method in _method. ask_ai is read from Rails' parameters, where the
+  # comment's controller reads it (Organisations::PostsController#create).
   def self.demo_model_call?(req)
     return false if req.get? || req.head?
 
     path = normalized_path(req)
     return true if DEMO_MODEL_CALL_PATHS.any? { |pattern| path.match?(pattern) }
 
-    path.match?(DEMO_ASK_AI_POSTS_PATH) && req.params['ask_ai'] == '1'
+    path.match?(DEMO_ASK_AI_POSTS_PATH) && rails_params(req)['ask_ai'] == '1'
   end
 
   # A live load: what an open conversation asks by itself when its live signal
