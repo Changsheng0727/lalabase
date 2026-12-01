@@ -711,7 +711,7 @@ class Organisations::TicketsController < Organisations::BaseController
   def update
     authorize @ticket, :update?
 
-    actor = Actors::SaveTicket.new(project: @project, params: ticket_params, id: params[:id], current_user: current_user)
+    actor = Actors::SaveTicket.new(project: @project, params: ticket_update_params, id: params[:id], current_user: current_user)
     result = actor.call
     @ticket = result.resource
 
@@ -1137,6 +1137,35 @@ class Organisations::TicketsController < Organisations::BaseController
     permitted << { custom_attributes: params[:ticket][:custom_attributes].keys } if params[:ticket][:custom_attributes].present?
 
     params.require(:ticket).permit(permitted)
+  end
+
+  # The ticket form posts the custom attributes of the fields it rendered, and SaveTicket
+  # assigns custom_attributes as a whole. The values of every other field (hidden by its rules,
+  # inactive, or no field any more) are kept, so a save from the form never drops what the form
+  # did not show. A rendered field that posts nothing (an unticked box) is removed, as before.
+  # Other writers (REST, MCP) are unchanged.
+  # A form whose only rendered field is an unticked box posts no custom attribute at all; its
+  # list of rendered fields still says the box was there.
+  def ticket_update_params
+    permitted = ticket_params
+    return permitted unless permitted.key?(:custom_attributes) || params[:rendered_custom_attributes].is_a?(Array)
+
+    posted = permitted.key?(:custom_attributes) ? permitted[:custom_attributes].to_h : {}
+    permitted.merge(custom_attributes: @ticket.custom_attributes.except(*rendered_custom_attribute_names).merge(posted))
+  end
+
+  # The fields the form rendered, as the form names them (`rendered_custom_attributes[]`): after
+  # a refused save it was drawn from the refused values, and a change by another writer since
+  # the form was drawn may show or hide a field. A request without the list (a form loaded
+  # before it existed) falls back to the fields the stored ticket shows. The kept values are
+  # read with the ticket at the start of the request, not under SaveTicket's lock: a write to a
+  # field the form did not render in that moment is undone (the form's save used to delete
+  # such values outright).
+  def rendered_custom_attribute_names
+    names = params[:rendered_custom_attributes]
+    return @ticket.visible_attribute_definitions.map(&:name) unless names.is_a?(Array)
+
+    names.grep(String).compact_blank
   end
 
   def search_params

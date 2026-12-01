@@ -2,6 +2,15 @@
 en:
   activerecord:
     attributes:
+      ticket_attribute_definition:
+        visibility_rules: "Visibility rules"
+        validation_rules: "Validation rules"
+        validation_rule_min: "Min."
+        validation_rule_max: "Max."
+        validation_rule_min_value: "Min. value"
+        validation_rule_max_value: "Max. value"
+        validation_rule_min_length: "Min. length"
+        validation_rule_max_length: "Max. length"
       glossary_term:
         term: "Term"
         category: "Category"
@@ -420,6 +429,11 @@ en:
               lowercase_underscore: "must be lowercase with underscores"
               immutable_when_in_use: "cannot be changed because tickets are already using this field"
               reserved: "is reserved (ticket list filter)"
+            visibility_rules:
+              invalid_shape: "are not in the expected shape: ticket_type and has_attribute are a text, attribute_equals names attribute (a text) and value (null or left out, a single value or a list of single values)"
+            validation_rules:
+              invalid_shape: "are not in the expected shape: required is true or false, required_if names attribute (a text) and value (null or left out, a single value or a list of single values), min, max, min_value, max_value, min_length and max_length are each a number, also as a text, or empty"
+          rule_not_a_number: "%{rule} is not a valid number: %{value}"
           source_equals_target: "Source and target value must not be identical"
           source_not_found: "Source value '%{value}' does not exist"
           target_not_found: "Target value '%{value}' does not exist"

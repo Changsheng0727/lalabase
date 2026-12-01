@@ -73,6 +73,11 @@
             <input type="hidden" name="ticket[assignee_ids][]" value="">
           </div>
 
+          <%# The fields this form renders: a save keeps the values of every other field (TicketsController#ticket_update_params). The empty first entry sends the list also when it is empty. %>
+          <%= hidden_field_tag 'rendered_custom_attributes[]', '', id: nil %>
+          <% ticket.visible_attribute_definitions.each do |attr_def| %>
+            <%= hidden_field_tag 'rendered_custom_attributes[]', attr_def.name, id: nil %>
+          <% end %>
           <% if ticket.visible_attribute_definitions.any? %>
             <div class="writing-surface__attributes">
               <% ticket.visible_attribute_definitions.each do |attr_def| %>

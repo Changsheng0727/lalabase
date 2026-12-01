@@ -636,6 +636,8 @@ de:
           system_badge: System
           inactive_badge: Inaktiv
           required_badge: Pflichtfeld
+          required_pending_badge: Pflichtfeld, noch nicht wirksam
+          required_conditional_badge: Pflichtfeld unter Bedingung
           values_label: Werte
           move_up: Nach oben
           move_down: Nach unten
@@ -643,6 +645,8 @@ de:
           delete: Löschen
           min_length: Min. Länge
           max_length: Max. Länge
+          min_value: Min. Wert
+          max_value: Max. Wert
         new:
           title: Neues Attribut
           cancel: Abbrechen
@@ -687,6 +691,11 @@ de:
           merge: Zusammenführen
           deadline_label: Als Fälligkeit markieren (treibt Überfällig-Anzeige und Sortierung)
           validations_heading: Validierungen
+          required_pending_hint: "Noch nicht wirksam: Der Haken stammt aus einer früheren Version dieses Formulars und wurde bisher nicht geprüft. Mit dem Speichern wird das Feld auf jedem Ticket Pflicht; ohne Haken bleibt es optional."
+          required_condition: "Pflicht, wenn %{field} = %{value}"
+          required_condition_inactive: "Erst mit Haken: Pflicht, wenn %{field} = %{value}"
+          remove_condition_label: Bedingung entfernen
+          condition_empty_value: leer
           required_field: Pflichtfeld
           min_length: Min. Länge
           max_length: Max. Länge

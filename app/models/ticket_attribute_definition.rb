@@ -99,9 +99,6 @@ class TicketAttributeDefinition < ApplicationRecord
 
   # Scopes
   scope :active, -> { where(active: true) }
-  scope :for_ticket_type, lambda { |type|
-    where("visibility_rules = '{}' OR visibility_rules @> ?", { ticket_type: type }.to_json)
-  }
   scope :ordered, -> { order(:position, :created_at) }
   scope :by_section, ->(section) { where(section: section) }
 
@@ -176,6 +173,9 @@ class TicketAttributeDefinition < ApplicationRecord
   before_validation :normalize_option_levels, if: -> { %w[select multiselect].include?(field_type) }
   validate :validate_option_levels
   validate :validate_option_colors
+  # Only when a rule column changes: a row stored earlier does not block an unrelated save.
+  validate :validate_rule_shape_of_visibility_rules, if: :will_save_change_to_visibility_rules?
+  validate :validate_rule_shape_of_validation_rules, if: :will_save_change_to_validation_rules?
   after_save :enforce_single_deadline_marker, if: -> { field_type == 'date' && deadline? && saved_change_to_options? }
 
   # Check if any tickets use this attribute's name as a key
@@ -206,35 +206,18 @@ class TicketAttributeDefinition < ApplicationRecord
       options['help_texts'][I18n.default_locale.to_s]
   end
 
-  # Check if attribute should be visible for given ticket
+  # Check if attribute should be visible for given ticket, reading the stored rules as they
+  # have always been read (StoredRules).
   def visible_for?(ticket)
-    return true if visibility_rules.blank?
-
-    visibility_rules.all? do |key, value|
-      case key
-      when 'ticket_type'
-        ticket.ticket_type == value
-      when 'has_attribute'
-        ticket.custom_attributes[value].present?
-      when 'attribute_equals'
-        ticket.custom_attributes[value['attribute']] == value['value']
-      else
-        true
-      end
-    end
+    StoredRules.visible?(visibility_rules, ticket)
   end
 
-  # Check if attribute is required for given ticket
+  # Check if attribute is required for given ticket (StoredRules). A checkbox field never is:
+  # a box that is not ticked sends nothing, so a required one could never be "no".
   def required_for?(ticket)
-    return false unless validation_rules['required']
+    return false if field_type == 'checkbox'
 
-    # Check conditional requirements
-    if validation_rules['required_if']
-      condition = validation_rules['required_if']
-      return ticket.custom_attributes[condition['attribute']] == condition['value']
-    end
-
-    validation_rules['required'] == true
+    StoredRules.required?(validation_rules, ticket)
   end
 
   # Required for every ticket, with no condition. The `required` flag alone is
@@ -242,7 +225,66 @@ class TicketAttributeDefinition < ApplicationRecord
   # test on the flag alone would be misleadingly true; a conditional
   # requirement depends on the ticket and is not strict.
   def strictly_required?
-    validation_rules['required'] == true && validation_rules['required_if'].blank?
+    return false if field_type == 'checkbox'
+
+    StoredRules.strictly_required?(validation_rules)
+  end
+
+  # What the `required` rule asks of the tickets: :always, :conditional, :pending or :none
+  # (StoredRules.requirement). The field form and the list of fields show it.
+  def requirement
+    return :none if field_type == 'checkbox'
+
+    StoredRules.requirement(validation_rules)
+  end
+
+  # The form's box and the list's badge: ticked whenever the field asks for anything, or
+  # will once saved (#required_pending?).
+  def required_flag?
+    requirement != :none
+  end
+
+  # Ticked in an earlier form and never in effect (#requirement, :pending).
+  def required_pending?
+    requirement == :pending
+  end
+
+  # The stored condition of the `required` rule in its saved shape ({ 'attribute' => ...,
+  # 'value' => ... }), whatever the flag: the field form shows it and its save keeps it, so a
+  # ticked box asks what the form shows (:conditional). nil without one, and for a checkbox
+  # field, which is never required.
+  def required_condition
+    return if field_type == 'checkbox' || !validation_rules.is_a?(Hash)
+
+    condition = validation_rules['required_if']
+    condition if condition.is_a?(Hash) && RuleShape::CONDITION.call(condition)
+  end
+
+  # The stored condition a refused save removed (its box was ticked), or nil. The form drawn
+  # from the refused values shows it with its removal box still ticked, so the removal travels
+  # to the next save and the choice stays visible.
+  def removed_required_condition
+    return unless persisted?
+
+    stored = attribute_in_database(:validation_rules)
+    condition = stored['required_if'] if stored.is_a?(Hash)
+    return unless condition.is_a?(Hash) && RuleShape::CONDITION.call(condition)
+
+    condition unless validation_rules.is_a?(Hash) && validation_rules.key?('required_if')
+  end
+
+  # The validation rules in their saved shape only (RuleShape.readable): what the number
+  # inputs of a ticket and the list of fields show. Read per ticket and field, so the column
+  # is filtered once per value it holds.
+  def readable_validation_rules
+    rule_reading(:validation_rules)
+  end
+
+  # What a number input of the field form shows for a rule: the stored number or text, also
+  # one the save refused, so the form shows what was typed. Nothing for another value.
+  def validation_rule_input(key)
+    value = validation_rules.is_a?(Hash) ? validation_rules[key] : nil
+    value if value.is_a?(String) || value.is_a?(Numeric)
   end
 
   # Validate a value according to the rules
@@ -372,6 +414,40 @@ class TicketAttributeDefinition < ApplicationRecord
     self.options ||= {}
     self.validation_rules ||= {}
     self.visibility_rules ||= {}
+  end
+
+  # A column's rules in their saved shape (RuleShape.readable). Kept with a copy of the value
+  # it came from and read again once the column holds another value: assigned, reloaded or
+  # changed in place.
+  def rule_reading(column)
+    value = self[column]
+    @rule_readings ||= {}
+    source, reading = @rule_readings[column]
+    return reading if reading && source == value
+
+    reading = RuleShape.readable(column, value).freeze
+    @rule_readings[column] = [value.deep_dup, reading]
+    reading
+  end
+
+  # One error per column, whatever the number of rules of another shape in it.
+  def validate_rule_shape_of_visibility_rules
+    errors.add(:visibility_rules, :invalid_shape) unless RuleShape.valid_column?(:visibility_rules, visibility_rules)
+  end
+
+  # A number input of the field form that sent no number is named with what it sent, so the
+  # form says which input to correct; any other rule of another shape gets the column's message.
+  def validate_rule_shape_of_validation_rules
+    return if RuleShape.valid_column?(:validation_rules, validation_rules)
+
+    texts = RuleShape.number_texts_of_another_shape(validation_rules)
+    only_texts = texts.any? && RuleShape.valid_column?(:validation_rules, validation_rules.except(*texts))
+    return errors.add(:validation_rules, :invalid_shape) unless only_texts
+
+    texts.each do |key|
+      errors.add(:base, :rule_not_a_number, rule: self.class.human_attribute_name("validation_rule_#{key}"),
+                                            value: validation_rules[key])
+    end
   end
 
   # The filter bar reads these keys as its waiting states (Tickets::WaitingStateFilter), never

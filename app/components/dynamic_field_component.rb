@@ -110,8 +110,8 @@ class DynamicFieldComponent < ViewComponent::Base
       class: field_classes,
       placeholder: placeholder_text,
       required: required?,
-      min: attribute_def.validation_rules['min'],
-      max: attribute_def.validation_rules['max'],
+      min: attribute_def.readable_validation_rules['min'],
+      max: attribute_def.readable_validation_rules['max'],
       step: attribute_def.options['step'] || 1
     )
   end
@@ -126,8 +126,8 @@ class DynamicFieldComponent < ViewComponent::Base
           class: field_classes + ' pl-8',
           placeholder: placeholder_text,
           required: required?,
-          min: attribute_def.validation_rules['min'],
-          max: attribute_def.validation_rules['max'],
+          min: attribute_def.readable_validation_rules['min'],
+          max: attribute_def.readable_validation_rules['max'],
           step: 0.01
         )
     end
@@ -142,8 +142,8 @@ class DynamicFieldComponent < ViewComponent::Base
         class: field_classes + ' pr-8',
         placeholder: placeholder_text,
         required: required?,
-        min: attribute_def.validation_rules['min'] || 0,
-        max: attribute_def.validation_rules['max'] || 100,
+        min: attribute_def.readable_validation_rules['min'] || 0,
+        max: attribute_def.readable_validation_rules['max'] || 100,
         step: attribute_def.options['step'] || 1
       ) +
         content_tag(:span, '%', class: 'absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500')
@@ -184,8 +184,17 @@ class DynamicFieldComponent < ViewComponent::Base
       id: field_id,
       class: field_classes,
       required: required?,
-      include_blank: !required?
+      include_blank: include_blank?
     )
+  end
+
+  # An empty first option unless the field is required. A saved ticket without a value gets
+  # one for a required field as well, selected: without it the browser selects the first
+  # option and the next save writes it, though nobody chose it. With the field's `required`
+  # the browser asks for a choice. A new ticket keeps the first option preselected, which is
+  # how it gets its status.
+  def include_blank?
+    !required? || (ticket.persisted? && value.blank?)
   end
 
   def render_multiselect_field

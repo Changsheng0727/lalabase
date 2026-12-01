@@ -3,7 +3,10 @@ import Sortable from "sortablejs"
 import I18n from "i18n"
 
 export default class extends Controller {
-  static targets = ["optionsContainer", "optionsList", "lengthValidation", "deadlineSection", "systemFunctionsTemplate", "systemFunctionsToggle", "submitButton"]
+  static targets = ["optionsContainer", "optionsList", "lengthValidation", "deadlineSection", "requiredSection", "systemFunctionsTemplate", "systemFunctionsToggle", "submitButton"]
+  // true when the field holds something the form saves without a change (a required flag an
+  // earlier form stored as text, TicketAttributeDefinition#requirement): the button stays enabled.
+  static values = { unsaved: Boolean }
 
   connect() {
     this.systemFunctionsVisible = false
@@ -47,7 +50,7 @@ export default class extends Controller {
 
   checkDirty() {
     if (!this.hasSubmitButtonTarget || this.initialFormState === undefined) return
-    const isDirty = this.serializeForm() !== this.initialFormState
+    const isDirty = this.unsavedValue || this.serializeForm() !== this.initialFormState
     this.setSubmitEnabled(isDirty)
   }
 
@@ -97,6 +100,12 @@ export default class extends Controller {
     // Show/hide the deadline marker (only for date fields)
     if (this.hasDeadlineSectionTarget) {
       this.deadlineSectionTarget.classList.toggle('hidden', fieldType !== 'date')
+    }
+
+    // A checkbox field is never required (an unticked box sends nothing): no required box.
+    // Its hidden "false" still posts, and the save stores false whatever the box says.
+    if (this.hasRequiredSectionTarget) {
+      this.requiredSectionTarget.classList.toggle('hidden', fieldType === 'checkbox')
     }
   }
 

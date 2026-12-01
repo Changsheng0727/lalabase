@@ -4,6 +4,10 @@ module Organisations
   class TicketAttributeDefinitionsController < Organisations::BaseController
     include ProjectController
 
+    # What the box of the form posts for the `required` flag: "true" ticked, "false" from the
+    # hidden field before it. Anything else is left for the model's shape check to refuse.
+    REQUIRED_BOX = { 'true' => true, 'false' => false }.freeze
+
     skip_before_action :authorize_project_access!
     before_action :set_attribute_definition, only: %i[edit update destroy toggle_active merge_option execute_merge]
     before_action :authorize_manage_attributes!
@@ -18,7 +22,7 @@ module Organisations
 
     def new
       @attribute_definition = @project.ticket_attribute_definitions.build
-      @all_attributes = @project.ticket_attribute_definitions.ordered
+      load_all_attributes
     end
 
     def create
@@ -28,13 +32,14 @@ module Organisations
         redirect_to organisation_project_ticket_attribute_definitions_path(@current_organisation, @project),
                     notice: t('flash.ticket_attribute_definitions.created')
       else
+        load_all_attributes
         render :new, status: :unprocessable_entity
       end
     end
 
     def edit
       load_option_usage_counts
-      @all_attributes = @project.ticket_attribute_definitions.ordered
+      load_all_attributes
     end
 
     def update
@@ -42,6 +47,8 @@ module Organisations
         redirect_to organisation_project_ticket_attribute_definitions_path(@current_organisation, @project),
                     notice: t('flash.ticket_attribute_definitions.updated')
       else
+        load_option_usage_counts
+        load_all_attributes
         render :edit, status: :unprocessable_entity
       end
     end
@@ -112,6 +119,11 @@ module Organisations
       @attribute_definition = @project.ticket_attribute_definitions.find(params[:id])
     end
 
+    # The list beside the form, for the form itself and for a refused save that renders it again.
+    def load_all_attributes
+      @all_attributes = @project.ticket_attribute_definitions.ordered
+    end
+
     def load_option_usage_counts
       return unless %w[select multiselect].include?(@attribute_definition.field_type)
 
@@ -128,6 +140,11 @@ module Organisations
         labels: {}, validation_rules: {}, visibility_rules: {},
         options: [], option_colors: []
       )
+
+      if permitted.key?(:validation_rules)
+        permitted[:validation_rules] = merged_validation_rules(permitted[:validation_rules],
+                                                               permitted[:field_type] || @attribute_definition&.field_type)
+      end
 
       # Extract the arrays for options processing
       options_array = permitted.delete(:options) || []
@@ -181,6 +198,31 @@ module Organisations
       end
 
       permitted
+    end
+
+    # The form renders `required`, `min_length` and `max_length`, and shows a conditional
+    # requirement with a box that removes it (TicketAttributeDefinition#required_condition).
+    # The column holds more (the number keys of other field types, keys no reader looks at),
+    # so a save replaces only what the form posted and keeps the stored rules in their saved
+    # shape (RuleShape.readable). A stored rule of another shape is left out: the box showed
+    # what the field asked of the tickets (TicketAttributeDefinition#requirement), and the
+    # saved box asks the same.
+    # * The box is stored as a boolean, so a flag an earlier form stored as text (:pending)
+    #   takes effect with the save the form announced. A form without the box's hidden false
+    #   (loaded before it existed) posts nothing for an unticked box: false as well.
+    # * A checkbox field is never required (TicketAttributeDefinition#required_for?): false.
+    # * The number inputs post texts; a number text is stored as its number.
+    def merged_validation_rules(posted, field_type)
+      posted = posted.to_h
+      posted['required'] = REQUIRED_BOX.fetch(posted.fetch('required', 'false'), posted['required'])
+      posted['required'] = false if field_type == 'checkbox'
+      TicketAttributeDefinition::RuleShape::NUMBER_KEYS.each do |key|
+        posted[key] = TicketAttributeDefinition::RuleShape.normalized_number(posted[key]) if posted.key?(key)
+      end
+      stored = @attribute_definition&.persisted? ? @attribute_definition.readable_validation_rules.deep_dup : {}
+      stored.delete('required_if') if params.dig(:ticket_attribute_definition, :remove_required_if) == '1'
+
+      stored.merge(posted)
     end
 
     # The form posts an <input type="color">, which can only send a hex value; anything
