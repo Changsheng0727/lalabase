@@ -433,7 +433,7 @@ en:
               invalid_shape: "are not in the expected shape: ticket_type and has_attribute are a text, attribute_equals names attribute (a text) and value (null or left out, a single value or a list of single values)"
             validation_rules:
               invalid_shape: "are not in the expected shape: required is true or false, required_if names attribute (a text) and value (null or left out, a single value or a list of single values), min, max, min_value, max_value, min_length and max_length are each a number, also as a text, or empty"
-          rule_not_a_number: "%{rule} is not a number: %{value}"
+          rule_not_a_number: "%{rule} is not a valid number: %{value}"
           source_equals_target: "Source and target value must not be identical"
           source_not_found: "Source value '%{value}' does not exist"
           target_not_found: "Target value '%{value}' does not exist"

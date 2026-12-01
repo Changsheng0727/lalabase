@@ -100,12 +100,26 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
     end
 
     { '1e3' => 1000, '.5' => 0.5, '-2' => -2, '2.50' => 2.5, '12' => 12,
-      '9007199254740993' => 9_007_199_254_740_993, '1e23' => 10**23 }.each do |typed, number|
+      '9007199254740993' => 9_007_199_254_740_993, '1e23' => 10**23,
+      # a fraction a Float cannot hold exactly stays the text typed
+      '9007199254740993.5' => '9007199254740993.5' }.each do |typed, number|
       it "stores #{typed} typed into a number input as #{number}" do
         save_field(validation_rules: { required: 'false', min_length: typed, max_length: '' })
 
         expect(response).to redirect_to(organisation_project_ticket_attribute_definitions_path(organisation, project))
         expect(stored_rules['validation_rules']).to include('min_length' => number, 'max_length' => '')
+      end
+    end
+
+    # A rule's number stays within 30 digits: reading a text with a large exponent exactly takes
+    # a long time, and a larger number does not fit the database.
+    ['1e400', '1e999999999999999999', "#{'9' * 400}.5"].each do |typed|
+      it "refuses #{typed[0, 24]} typed into a number input with a message naming the input" do
+        save_field(validation_rules: { required: 'false', min_length: typed, max_length: '' })
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(CGI.unescapeHTML(Nokogiri::HTML(response.body).text)).to include('Min. Länge ist keine gültige Zahl')
+        expect(stored_rules['validation_rules']).to eq({})
       end
     end
 
@@ -343,7 +357,7 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
     end
 
     # The form after a refused save is drawn from the values that were refused; the removal
-    # has to travel with it, or the next save brings the condition back.
+    # travels with it, shown and reversible: the condition with its removal box ticked.
     it 'stays removed when the save that removes it is refused' do
       definition.update_columns(validation_rules: { 'required' => true, 'required_if' => condition })
 
@@ -352,8 +366,9 @@ RSpec.describe 'Ticket field rules: their shape', :ci_guard, type: :request do
 
       expect(response).to have_http_status(:unprocessable_content)
       page = Nokogiri::HTML(response.body)
-      expect(page.at_css('[data-required-condition]')).to be_nil
-      expect(page.at_css("input[type=hidden][name='ticket_attribute_definition[remove_required_if]']")&.[]('value')).to eq('1')
+      expect(page.at_css('[data-required-condition] p').text.squish).to eq('Pflicht, wenn Art = Extern')
+      box = page.at_css("input[type=checkbox][name='ticket_attribute_definition[remove_required_if]']")
+      expect(box['checked']).to be_present
     end
 
     it 'is kept by a save and removed by its box' do

@@ -18,10 +18,11 @@ class TicketAttributeDefinition
   #   (StoredRules.requirement reads that text);
   # * the number keys (`min`, `max`, `min_value`, `max_value`, `min_length`, `max_length`)
   #   are null, a number, or a text holding one (a valid floating-point number of HTML, as the
-  #   form's number inputs send it: `12`, `-1.5`, `.5`, `1e3`) or nothing (an empty input).
+  #   form's number inputs send it: `12`, `-1.5`, `.5`, `1e3`) or nothing (an empty input);
+  #   a number stays below 10**30 (NUMBER_LIMIT).
   # Keys the code does not read are left alone.
   #
-  # Entry point: .valid_column?, .readable, .normalized_number, .number_texts_of_another_shape
+  # Entry point: .valid_column?, .readable, .normalized_number, .number_text?, .number_texts_of_another_shape
   module RuleShape
     SCALAR = ->(value) { value.is_a?(String) || value.is_a?(Numeric) || value == true || value == false }
     TEXT = ->(value) { value.is_a?(String) }
@@ -29,9 +30,16 @@ class TicketAttributeDefinition
     # A valid floating-point number of HTML, which a number input may send: optionally
     # negative, digits with or without a fraction or a fraction alone, optionally an exponent.
     NUMBER_TEXT = /\A-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?\z/
+    # A rule's number stays below 10**NUMBER_DIGITS: no length or bound needs more, the
+    # database stores no number far beyond it, and reading a text with a large exponent
+    # exactly takes long. A number text is at most NUMBER_TEXT_LENGTH characters.
+    NUMBER_DIGITS = 30
+    NUMBER_LIMIT = 10**NUMBER_DIGITS
+    NUMBER_TEXT_LENGTH = 64
     NUMBER = lambda do |value|
-      value.nil? || value.is_a?(Integer) || (value.is_a?(Float) && value.finite?) ||
-        (value.is_a?(String) && (value.empty? || value.match?(NUMBER_TEXT)))
+      value.nil? || (value.is_a?(Integer) && value.abs < NUMBER_LIMIT) ||
+        (value.is_a?(Float) && value.finite? && value.abs < NUMBER_LIMIT) ||
+        (value.is_a?(String) && (value.empty? || RuleShape.number_text?(value)))
     end
     COMPARED = ->(value) { value.nil? || SCALAR.call(value) || (value.is_a?(Array) && value.all?(&SCALAR)) }
     CONDITION = lambda do |value|
@@ -70,15 +78,28 @@ class TicketAttributeDefinition
       rules.select { |key, value| fits?(column, key, value) }
     end
 
+    # Whether a text is a number a rule takes: the grammar of NUMBER_TEXT, short, and below
+    # NUMBER_LIMIT. The exponent is read as digits before the text is read as a number.
+    def self.number_text?(value)
+      return false unless value.length <= NUMBER_TEXT_LENGTH && value.match?(NUMBER_TEXT)
+      return false if value[/[eE]([-+]?\d+)\z/, 1].to_i.abs > NUMBER_DIGITS
+
+      BigDecimal(value).abs < NUMBER_LIMIT
+    end
+
     # A number text as a number (a whole one as an Integer), so a rule saved from the form
     # holds the number it showed. Read exactly (BigDecimal): through a Float, a whole number
-    # above 2**53 or an exponent like 1e23 would change. Anything else is returned as it came:
-    # an empty text stays empty, and a text of another shape is left for the validation.
+    # above 2**53 or an exponent like 1e23 would change, and a fraction a Float cannot hold
+    # exactly stays the text typed. Anything else is returned as it came: an empty text stays
+    # empty, and a text that is no number of a rule is left for the validation to refuse.
     def self.normalized_number(value)
-      return value unless value.is_a?(String) && value.match?(NUMBER_TEXT)
+      return value unless value.is_a?(String) && number_text?(value)
 
       number = BigDecimal(value)
-      number == number.truncate ? number.to_i : number.to_f
+      return number.to_i if number == number.truncate
+
+      float = number.to_f
+      BigDecimal(float.to_s) == number ? float : value
     end
 
     # The number keys of a validation column that hold a text which is no number: what a

@@ -29,6 +29,10 @@ module TicketFieldRuleShapes
     'an exponent as text' => '1e3',
     'a fraction as text' => '.5',
     'a number with a trailing dot as text' => '1.',
+    'a number beyond the range of a rule as text' => '1e400',
+    'a number of 40 digits as text' => '9' * 40,
+    'an exponent too large to read as text' => '1e999999999999999999',
+    'a number beyond the range of a rule' => 10**40,
     'true' => true,
     'false' => false,
     'nil' => nil,
@@ -48,7 +52,8 @@ module TicketFieldRuleShapes
                       'a condition comparing null', 'a condition comparing a list',
                       'a condition without a value'].freeze
   TEXT_SHAPES = ['a text', 'an empty text', 'a number as text', 'a negative decimal as text', 'an exponent as text',
-                 'a fraction as text', 'a number with a trailing dot as text'].freeze
+                 'a fraction as text', 'a number with a trailing dot as text', 'a number beyond the range of a rule as text',
+                 'a number of 40 digits as text', 'an exponent too large to read as text'].freeze
   NUMBER_SHAPES = ['nil', 'a number', 'a decimal', 'a number as text', 'a negative decimal as text',
                    'an exponent as text', 'a fraction as text', 'an empty text'].freeze
 

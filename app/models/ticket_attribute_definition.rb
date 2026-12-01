@@ -260,15 +260,17 @@ class TicketAttributeDefinition < ApplicationRecord
     condition if condition.is_a?(Hash) && RuleShape::CONDITION.call(condition)
   end
 
-  # Whether the values of a refused save no longer hold the stored condition: its box removed
-  # it. The form drawn from those values shows no condition and carries the removal to the
-  # next save, which would otherwise keep the stored one.
-  def required_condition_removed?
-    stored = attribute_in_database(:validation_rules)
-    return false unless persisted? && stored.is_a?(Hash) && stored['required_if'].is_a?(Hash)
-    return false unless RuleShape::CONDITION.call(stored['required_if'])
+  # The stored condition a refused save removed (its box was ticked), or nil. The form drawn
+  # from the refused values shows it with its removal box still ticked, so the removal travels
+  # to the next save and the choice stays visible.
+  def removed_required_condition
+    return unless persisted?
 
-    !(validation_rules.is_a?(Hash) && validation_rules.key?('required_if'))
+    stored = attribute_in_database(:validation_rules)
+    condition = stored['required_if'] if stored.is_a?(Hash)
+    return unless condition.is_a?(Hash) && RuleShape::CONDITION.call(condition)
+
+    condition unless validation_rules.is_a?(Hash) && validation_rules.key?('required_if')
   end
 
   # The validation rules in their saved shape only (RuleShape.readable): what the number

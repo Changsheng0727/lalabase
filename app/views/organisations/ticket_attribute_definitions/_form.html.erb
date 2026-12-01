@@ -78,7 +78,8 @@
             </p>
           <% end %>
           <%# A stored condition (no form writes one): shown, ticked or not, so the box never asks more than the form shows; kept by the save unless removed %>
-          <% if (condition = attribute.required_condition) %>
+          <% removed_condition = attribute.removed_required_condition %>
+          <% if (condition = attribute.required_condition || removed_condition) %>
             <% condition_field = Array(@all_attributes).find { |other| other.name == condition['attribute'] } %>
             <% condition_value = Array(condition['value']).map { |value| condition_field ? condition_field.display_value(value) : value }
                                                        .join(', ').presence ||
@@ -88,14 +89,12 @@
               <p><%= t(attribute.required_flag? ? 'views.organisations.ticket_attribute_definitions.form.required_condition' : 'views.organisations.ticket_attribute_definitions.form.required_condition_inactive',
                        field: condition_field&.label_for || condition['attribute'], value: condition_value) %></p>
               <div class="flex items-center mt-1">
-                <%= check_box_tag "ticket_attribute_definition[remove_required_if]", "1", false,
+                <%# ticked when a refused save removed it: the removal stays visible and can be undone %>
+                <%= check_box_tag "ticket_attribute_definition[remove_required_if]", "1", removed_condition.present?,
                       class: "w-4 h-4 text-lime-600 border border-cream-300 rounded focus:ring-ink" %>
                 <%= label_tag "ticket_attribute_definition[remove_required_if]", t('views.organisations.ticket_attribute_definitions.form.remove_condition_label'), class: "ml-2 text-sm text-cream-800" %>
               </div>
             </div>
-          <% elsif attribute.required_condition_removed? %>
-            <%# a refused save removed it: the next save removes it too %>
-            <%= hidden_field_tag "ticket_attribute_definition[remove_required_if]", "1", id: nil %>
           <% end %>
         </div>
 

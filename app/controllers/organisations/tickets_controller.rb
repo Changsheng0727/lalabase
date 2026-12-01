@@ -1155,9 +1155,12 @@ class Organisations::TicketsController < Organisations::BaseController
   end
 
   # The fields the form rendered, as the form names them (`rendered_custom_attributes[]`): after
-  # a refused save it was drawn from the refused values, and another writer may have changed
-  # the ticket since. A request without the list (a form loaded before it existed) falls back
-  # to the fields the stored ticket shows.
+  # a refused save it was drawn from the refused values, and a change by another writer since
+  # the form was drawn may show or hide a field. A request without the list (a form loaded
+  # before it existed) falls back to the fields the stored ticket shows. The kept values are
+  # read with the ticket at the start of the request, not under SaveTicket's lock: a write to a
+  # field the form did not render in that moment is undone (the form's save used to delete
+  # such values outright).
   def rendered_custom_attribute_names
     names = params[:rendered_custom_attributes]
     return @ticket.visible_attribute_definitions.map(&:name) unless names.is_a?(Array)
