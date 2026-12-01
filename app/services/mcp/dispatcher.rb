@@ -12,8 +12,10 @@ module Mcp
   #        │
   #        ▼
   #   Dispatcher#handle_json(raw)
-  #        │  builds a fresh MCP::Server per request (stateless; safe under
-  #        │  multi-worker Puma — nothing is held in memory between requests)
+  #        │  parses raw as the SDK does: an array is refused as a batch, a
+  #        │  text that cannot be parsed gets the parse error; neither reaches
+  #        │  the SDK. Anything else: a fresh MCP::Server per request (stateless;
+  #        │  safe under multi-worker Puma, nothing is held between requests)
   #        ▼
   #   MCP::Server#handle_json  ── initialize / tools/list / tools/call ──┐
   #        │                                                             │
@@ -80,27 +82,58 @@ module Mcp
       @token = token
     end
 
-    # A JSON text whose first token is `[` (JSON allows space, tab, CR and LF before it).
     # Refused since 2026-11-05 without a version bump: the tools and their schemas,
     # which SERVER_VERSION names, did not change, and no client we know sends one.
-    BATCH = /\A[ \t\r\n]*\[/
-
     BATCH_REFUSAL = JSON.generate(
       jsonrpc: '2.0', id: nil,
       error: { code: -32_600, message: 'Invalid Request', data: 'Batch requests are not supported' }
     ).freeze
 
+    # The SDK's answer to a text it cannot parse (JsonRpcHandler.handle_json):
+    # no id, since none could be read. spec/requests/api/mcp_batch_spec.rb
+    # compares it with what MCP::Server#handle_json answers for the same text.
+    PARSE_ERROR = JSON.generate(
+      jsonrpc: '2.0',
+      error: { code: JsonRpcHandler::ErrorCode::PARSE_ERROR, message: 'Parse error', data: 'Invalid JSON' }
+    ).freeze
+
+    UNPARSEABLE = Object.new.freeze
+    private_constant :UNPARSEABLE
+
+    # One request per POST, as the endpoint has always said: the SDK would run
+    # every element of an array, and Rack::Attack counts the POST, not the calls.
+    #
+    # The check asks the parsed VALUE, not the text, and parses it with the
+    # SDK's own call (JSON.parse with symbolize_names, JSON::ParserError and
+    # EncodingError as "cannot be parsed"), so the check and the SDK read the
+    # same value from the same text: what the parser accepts around a value is
+    # the parser's business. A text that cannot be parsed is answered here, with
+    # the SDK's bytes, because the SDK would only parse it again to fail.
+    #
+    # Everything else goes to the SDK as TEXT, through its JSON entry point,
+    # although it is parsed twice that way: that entry point also answers a
+    # response it cannot generate and reports it (config/initializers/mcp.rb),
+    # which a call of MCP::Server#handle with the parsed value would leave to
+    # this class to copy and keep in step with the SDK.
+    #
     # @param raw_request [String] a single JSON-RPC request body
     # @return [String, nil] JSON-RPC response string, or nil for a notification
     def handle_json(raw_request)
-      # One request per POST, as the endpoint has always said: the SDK would run
-      # every element of an array, and Rack::Attack counts the POST, not the calls.
-      return BATCH_REFUSAL if raw_request.to_s.match?(BATCH)
-
-      with_sdk_error_codes(build_server.handle_json(raw_request))
+      case parse(raw_request)
+      when UNPARSEABLE then PARSE_ERROR
+      when Array then BATCH_REFUSAL
+      else with_sdk_error_codes(build_server.handle_json(raw_request))
+      end
     end
 
     private
+
+    # to_s: no body at all is a text that cannot be parsed, not an error here.
+    def parse(raw_request)
+      JSON.parse(raw_request.to_s, symbolize_names: true)
+    rescue JSON::ParserError, EncodingError
+      UNPARSEABLE
+    end
 
     # The SDK answers two input errors itself, before a tool runs: a missing
     # required argument and an argument that fails the input schema. Both come
