@@ -7,6 +7,11 @@ class Users::PasswordsController < Devise::PasswordsController
   # carry ("application for anything else") described a case that cannot happen.
   layout 'application_auth'
 
+  include Users::TextParameters
+  text_parameters form: { create: Devise.reset_password_keys,
+                          update: %i[reset_password_token password password_confirmation] },
+                  token: :reset_password_token
+
   # Track password reset request
   def create
     super do |resource|

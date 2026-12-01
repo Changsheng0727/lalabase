@@ -28,5 +28,8 @@ module Users
     # no-op inside any Devise controller. A skip here would be dead code
     # claiming to guard the signed-out path.
     skip_before_action :load_tenant_from_session
+
+    include Users::TextParameters
+    text_parameters form: { create: Devise.confirmation_keys }, token: :confirmation_token
   end
 end

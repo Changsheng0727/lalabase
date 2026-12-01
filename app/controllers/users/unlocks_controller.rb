@@ -12,5 +12,8 @@ module Users
     # sends a signed-in user without an organisation to /select_organisation,
     # and #show is opened from a mail wherever that mail is read.
     skip_before_action :load_tenant_from_session
+
+    include Users::TextParameters
+    text_parameters form: { create: Devise.unlock_keys }, token: :unlock_token
   end
 end

@@ -11,6 +11,8 @@ module Organisations
     skip_after_action :verify_authorized, raise: false
     skip_after_action :verify_policy_scoped, raise: false
 
+    INVITATION_FIELDS = %i[password password_confirmation terms_accepted token].freeze
+
     # Four cases, one rule: sign_in only ever happens for a user THIS request
     # created. An existing account accepts only while signed in as exactly that
     # account (see Actors::AcceptInvitation, which enforces the same rule itself).
@@ -51,9 +53,12 @@ module Organisations
 
     private
 
+    # Only a text names an invitation; a token of another shape counts as not sent.
     def find_invitation(token)
-      ActsAsTenant.without_tenant do
-        @invitation = Invitation.find_by(token: token)
+      if token.is_a?(String) && token.present?
+        ActsAsTenant.without_tenant do
+          @invitation = Invitation.find_by(token: token)
+        end
       end
       return if @invitation
 
@@ -102,8 +107,10 @@ module Organisations
       accept_invitation_params.slice(:password, :password_confirmation).to_h.symbolize_keys
     end
 
+    # The form is a hash of texts: another shape for the form is a missing form (400),
+    # another shape for a field is a missing field.
     def accept_invitation_params
-      params.require(:invitation).permit(:password, :password_confirmation, :terms_accepted, :token)
+      params.expect(invitation: INVITATION_FIELDS).select { |_field, value| value.is_a?(String) }
     end
   end
 end
