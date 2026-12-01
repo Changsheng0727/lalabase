@@ -382,25 +382,56 @@ class Rack::Attack
     Digest::SHA256.hexdigest(raw) if raw.present?
   end
 
-  # The address a login attempt names, from a form OR a JSON body. req.params
-  # holds only form and query parameters, so a JSON login (Devise parses it
-  # later, in the controller) used to reach no per-email bucket at all: a
-  # distributed guess at ONE address walked past the brake that exists for it.
-  # Reads at most LOGIN_BODY_LIMIT bytes and rewinds, so the app still sees the
-  # whole body; anything unparseable counts as no address (the IP rule stays).
+  # Rails' own parameters of a request: the query string, then a form, a
+  # multipart or a JSON body (by Rails' table of JSON types), the whole body.
+  # The same call the door makes later on the same env (Warden's strategy and
+  # the controller), so a throttle that reads a parameter here reads what the
+  # door reads, and nothing has to be kept in step by hand. Rails keeps the
+  # parse in the env, and the router drops the merged hash when it adds the
+  # path parameters (ActionDispatch::Http::Parameters#path_parameters=), so the
+  # door reads the same parse.
+  #
+  # A request Rails cannot read (malformed JSON, bytes that are no UTF-8, a
+  # parameter type clash, an unreadable multipart body, a Content-Type that is
+  # no media type) has no parameters here, and the throttle never raises. The
+  # door raises the same error for the same request, before it reads anything.
+  UNREADABLE_PARAMETERS = [
+    ActionController::BadRequest,
+    ActionDispatch::Http::Parameters::ParseError,
+    Mime::Type::InvalidMimeType
+  ].freeze
+
+  def self.rails_params(req)
+    ActionDispatch::Request.new(req.env).params
+  rescue *UNREADABLE_PARAMETERS
+    {}
+  end
+
+  # The address a login attempt names, the key of the per-address bucket.
+  #
+  # The web sign-in reads `user[email]` from Rails' own parameters, as Devise
+  # does: from the query string or the body, a form or JSON, whatever its size.
+  # Only a hash-like `user` with an `email` of text counts.
+  #
+  # The app sign-in reads its JSON body and nothing else, so the throttle reads
+  # the same: there a query string must not pick the bucket for an address the
+  # body does not name. It reads at most LOGIN_BODY_LIMIT bytes (the door's own
+  # limit, Lalabase::AuthBodyLimit) and rewinds, and it reads that body whatever
+  # the content type says: Rails takes more types for JSON than Rack does.
+  #
+  # Downcased and stripped, as Devise's case_insensitive_keys and
+  # strip_whitespace_keys do. Bytes that are no UTF-8 name no account, and
+  # String#downcase raises on them.
   LOGIN_BODY_LIMIT = 4.kilobytes
 
-  # The app sign-in reads its JSON body and nothing else, so the brake reads the
-  # same: there a query string must not pick the bucket for an address the body
-  # does not name. And it reads that body whatever the content type says: Rails
-  # takes more types for JSON than Rack does, and an address the door could
-  # parse while the brake could not would be guessed past this bucket.
   def self.login_email(req)
-    app_sign_in = post_to?(req, APP_SIGN_IN_PATH)
-    email = req.params.dig('user', 'email') unless app_sign_in
-    email ||= json_login_email(req) if app_sign_in || req.media_type == 'application/json'
-    # Bytes that are no UTF-8 name no account, and String#downcase raises on them.
+    email = post_to?(req, APP_SIGN_IN_PATH) ? json_login_email(req) : web_login_email(req)
     email.is_a?(String) && email.valid_encoding? ? email.downcase.strip : nil
+  end
+
+  def self.web_login_email(req)
+    user = rails_params(req)['user']
+    user['email'] if user.is_a?(Hash)
   end
 
   def self.json_login_email(req)
