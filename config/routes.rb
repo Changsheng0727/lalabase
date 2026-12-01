@@ -519,8 +519,11 @@ Rails.application.routes.draw do
     # and the controllers ask the same question again (ConversationsSwitch).
     # `timeline` is a further page of the posts, `read` books what a page
     # showed (it takes up_to; opening a conversation reads nothing).
+    # `recipients` is the part of the form that belongs to the organisation:
+    # whom one may write to there and its projects (the form's "In" loads it).
     constraints(->(_request) { Conversations.enabled? }) do
       resources :conversations, only: %i[index show new create] do
+        get :recipients, on: :collection
         member do
           get :timeline
           patch :read

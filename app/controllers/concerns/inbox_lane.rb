@@ -25,6 +25,18 @@ module InboxLane
   LANE_SHOWN_STATES = (LANE_STATES.values + [:compose]).freeze
   # ?new= value of the lane that starts a conversation.
   NEW_CONVERSATION = 'conversation'
+  # Where the form that starts a conversation stands in a lane (the hidden `lane` of the
+  # form): the inbox of the organisation, or the inbox above the organisations.
+  COMPOSE_LANES = %w[organisation above].freeze
+
+  # What the form in a lane draws (organisations/notifications/_pane_compose):
+  #   organisation   the organisation it writes in, or nil while "In" is not chosen
+  #   organisations  the choice of "In" above the organisations, nil inside one
+  #   recipients, projects  of that organisation, nil when its frame loads them
+  def self.compose_state(organisation:, lane:, recipients: nil, projects: nil, form: {}, error: nil, organisations: nil)
+    { organisation: organisation, organisations: organisations, recipients: recipients, projects: projects,
+      form: form || {}, error: error, lane: lane }
+  end
 
   included do
     helper_method :inbox_pane_partial, :inbox_lane_frame_path
@@ -150,10 +162,17 @@ module InboxLane
     kind.resolve!(conversation) if conversation
   end
 
-  # ?new=conversation inside an organisation: the form, for a person who may start one.
+  # ?new=conversation inside an organisation: the form, for a person who may start one,
+  # "In" this organisation, its recipients drawn at once.
   def load_compose_lane
     return unless policy(Conversation).create?
 
+    @compose = InboxLane.compose_state(
+      organisation: current_organisation, lane: 'organisation',
+      recipients: Conversations::Recipients.for(user: current_user, organisation: current_organisation)
+                                           .order(:first_name, :last_name, :id).to_a,
+      projects: policy_scope(Project).active.order(:name).to_a
+    )
     @pane_state = :compose
   end
 

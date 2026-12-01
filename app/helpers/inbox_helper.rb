@@ -54,6 +54,23 @@ module InboxHelper
     inbox_list_url(inbox_list_query(query).merge('notification' => notification.id))
   end
 
+  # "+ Nachricht" in the head of both inboxes, while conversations are switched on:
+  # { lane: the address of the form in the lane (?new=conversation, with the list state),
+  #   page: the form's own page for a screen without a lane, or nil }, or nil when the
+  # person may start none here. Inside an organisation: whoever may start one there
+  # (ConversationPolicy#create?). Above the organisations: whoever has an organisation to
+  # write in (Conversations.organisations_for); the page needs ONE organisation, the one
+  # the list is narrowed to (`org`) or the only one, never a guessed one.
+  def inbox_new_message_addresses
+    return unless Conversations.enabled?
+
+    lane = inbox_list_url(inbox_list_query.merge('new' => InboxLane::NEW_CONVERSATION))
+    return inbox_new_message_above(lane) if inbox_above_organisations?
+    return unless policy(Conversation).create?
+
+    { lane: lane, page: new_organisation_conversation_path(current_organisation) }
+  end
+
   # History restores the outer pane through the inbox's authorization, then its
   # inner frame loads the selected document version under the document policy.
   def inbox_lane_preview_url
@@ -169,6 +186,15 @@ module InboxHelper
   end
 
   private
+
+  def inbox_new_message_above(lane)
+    organisations = Conversations.organisations_for(current_user).to_a
+    return if organisations.empty?
+
+    chosen = Lalabase::Uuid.dashed(params[INBOX_ORGANISATION_PARAM].to_s)
+    page_organisation = organisations.one? ? organisations.first : organisations.find { |each| each.id == chosen }
+    { lane: lane, page: (new_organisation_conversation_path(page_organisation) if page_organisation) }
+  end
 
   # A type that does not exist is no filter (the controller reads it the
   # same way), so it does not travel either.

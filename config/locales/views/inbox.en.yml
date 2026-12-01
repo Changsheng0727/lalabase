@@ -14,6 +14,8 @@ en:
           text: New notifications have arrived.
           refresh: Refresh
         index:
+          new_message: Message
+          new_message_title: New message
           title: Inbox
           ticket_exceptions: Ticket exceptions
           settings: Notification settings
@@ -111,6 +113,8 @@ en:
           non_ticket_title: This notification opens in the full view
           non_ticket_subtitle: This column has no view for this notification.
           open_full_view: Open ticket
+          compose_title: New message
+          discard_draft: Discard the draft? The text will be lost.
           open_full_view_of:
             note: Open note
             document: Open file

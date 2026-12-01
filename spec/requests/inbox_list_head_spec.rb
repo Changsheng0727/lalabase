@@ -278,4 +278,79 @@ RSpec.describe 'Inbox list head', type: :request do
       expect(doc.at_css('#inbox_list_tools')).to be_present
     end
   end
+
+  # "+ Nachricht" (while conversations are switched on): outermost in the head of both
+  # inboxes, the form in the lane on a wide screen and the form's own page without a lane.
+  # Above the organisations the page exists only for the organisation the list names (or
+  # the only one), so without one the button is for the lane only, and a person with no
+  # organisation to write in gets none.
+  describe '"+ Nachricht"' do
+    def new_message(doc)
+      doc.at_css('.people-head a[data-inbox-new-message]')
+    end
+
+    it 'stands outermost in the head, opens the form in the lane and names the page for a phone', :conversations_on do
+      doc = doc_for(state_filters: %w[read unread])
+      link = new_message(doc)
+
+      expect(link).to be_present
+      expect(link.text.strip).to eq(I18n.t('views.organisations.notifications.index.new_message'))
+      expect(link['title']).to eq(I18n.t('views.organisations.notifications.index.new_message_title'))
+      address = URI(link['href'])
+      expect(address.path).to eq(organisation_notifications_path(organisation))
+      expect(Rack::Utils.parse_nested_query(address.query)).to include('new' => 'conversation', 'state_filters' => %w[read unread])
+      expect(link['data-turbo-frame']).to eq('ticket_pane')
+      expect(link['data-inbox-master-item-fullview-url-value']).to eq(new_organisation_conversation_path(organisation))
+      expect(link['class'].to_s.split).not_to include('hidden')
+      head = doc.at_css('.people-head').to_html
+      expect(head.index('data-inbox-new-message')).to be > head.index('more-menu__trigger')
+    end
+
+    it 'is not drawn while conversations are switched off' do
+      switch_conversations(on: true)
+      expect(new_message(doc_for(state_filters: %w[read unread]))).to be_present
+
+      switch_conversations(on: false)
+      expect(new_message(doc_for(state_filters: %w[read unread]))).to be_nil
+    end
+
+    describe 'above the organisations', :conversations_on, :real_transactions do
+      let(:second) { create(:organisation, name: 'Zweite GmbH') }
+
+      before do
+        ActsAsTenant.with_tenant(second) { create(:membership, user: user, organisation: second, active: true) }
+        ActsAsTenant.current_tenant = nil
+      end
+
+      def above(**params)
+        get all_inboxes_path(**params)
+        expect(response).to have_http_status(:ok)
+        new_message(Nokogiri::HTML(response.body))
+      end
+
+      it 'opens the form in the lane of this page, and is for the lane only while the list names no organisation' do
+        link = above(state_filters: %w[read unread])
+
+        expect(URI(link['href']).path).to eq(all_inboxes_path)
+        expect(Rack::Utils.parse_nested_query(URI(link['href']).query)).to include('new' => 'conversation')
+        expect(link['class'].to_s.split).to include('hidden', 'lg:inline-flex')
+        expect(link['data-inbox-master-item-fullview-url-value']).to be_nil
+      end
+
+      it 'names the page of the organisation the list is narrowed to' do
+        link = above(org: second.id)
+
+        expect(link['data-inbox-master-item-fullview-url-value']).to eq(new_organisation_conversation_path(second))
+        expect(Rack::Utils.parse_nested_query(URI(link['href']).query)).to include('new' => 'conversation', 'org' => second.id)
+        expect(link['class'].to_s.split).not_to include('hidden')
+      end
+
+      it 'is not drawn for a person without an organisation to write in' do
+        expect(above).to be_present
+
+        allow(Conversations).to receive(:organisations_for).and_return(Organisation.none)
+        expect(above).to be_nil
+      end
+    end
+  end
 end

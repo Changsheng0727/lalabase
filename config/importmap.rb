@@ -165,6 +165,7 @@ else
   pin 'controllers/collapse_controller', to: 'controllers/collapse_controller.js'
   pin 'controllers/column_picker_controller', to: 'controllers/column_picker_controller.js'
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
+  pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
   pin 'controllers/conversation_live_controller', to: 'controllers/conversation_live_controller.js'
   pin 'controllers/conversation_read_controller', to: 'controllers/conversation_read_controller.js'
   pin 'controllers/custom_period_controller', to: 'controllers/custom_period_controller.js'

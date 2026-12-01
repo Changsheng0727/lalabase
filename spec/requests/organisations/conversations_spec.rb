@@ -391,6 +391,144 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     end
   end
 
+  # The form's part that belongs to an organisation (its "In"): the recipients route
+  # answers whom the person may write to there and its projects, as the frame the form
+  # holds; people chosen before stay chosen when they are recipients here too, the others
+  # are named once, and only as recipients of the organisation the form came from.
+  describe 'the recipients of the form', :conversations_on do
+    let(:paul) { create(:user, first_name: 'Paul', last_name: 'Krause') }
+    let(:stranger) { create(:user, first_name: 'Sina', last_name: 'Fremd') }
+
+    before do
+      in_org(other_organisation) do
+        create(:membership, user: ben, organisation: other_organisation, role: create(:admin_role, organisation: other_organisation), active: true)
+        create(:membership, user: paul, organisation: other_organisation, active: true)
+      end
+    end
+
+    def recipients_frame(**query)
+      get recipients_organisation_conversations_path(organisation, **query), headers: { 'Turbo-Frame' => 'conversation_recipients' }
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).at_css('turbo-frame#conversation_recipients')
+    end
+
+    def offered(frame) = frame.css('input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }
+    def checked(frame) = frame.css('input[name="conversation[recipient_ids][]"][checked]').map { |box| box['value'] }
+
+    it 'offers the people the person may write to in this organisation and its projects, not a hidden member' do
+      sign_in ben
+      frame = recipients_frame
+
+      expect(offered(frame)).to include(ada.id, dora.id)
+      expect(offered(frame)).not_to include(cleo.id, paul.id, ben.id)
+      expect(frame.css('#conversation_project_id option').map(&:text)).to include('Relaunch-Zebra')
+      expect(response.body).not_to include('<html')
+    end
+
+    it 'keeps who is a recipient here, and names the others as recipients of the organisation the form came from' do
+      sign_in ben
+      frame = recipients_frame(recipient_ids: [ada.id, paul.id], from: other_organisation.id)
+
+      expect(checked(frame)).to eq([ada.id])
+      line = frame.at_css('[data-conversation-dropped]').text.squish
+      expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
+    end
+
+    it 'names nobody it was not told of by the organisation the form came from' do
+      sign_in ben
+      expect(recipients_frame(recipient_ids: [paul.id], from: other_organisation.id).at_css('[data-conversation-dropped]')).to be_present
+
+      [recipients_frame(recipient_ids: [paul.id]),
+       recipients_frame(recipient_ids: [stranger.id], from: other_organisation.id),
+       recipients_frame(recipient_ids: [cleo.id], from: organisation.id),
+       recipients_frame(recipient_ids: [paul.id], from: SecureRandom.uuid)].each do |frame|
+        expect(frame.at_css('[data-conversation-dropped]')).to be_nil
+        expect(frame.text).not_to include('Krause', 'Sina', 'Cleo')
+        expect(checked(frame)).to eq([])
+      end
+    end
+
+    it 'reads the recipients under the tenant of the organisation of the route' do
+      sign_in ben
+      tenants = []
+      allow(Conversations::Recipients).to receive(:for).and_wrap_original do |original, **arguments|
+        tenants << [ActsAsTenant.current_tenant, arguments[:organisation]]
+        original.call(**arguments)
+      end
+
+      recipients_frame(recipient_ids: [paul.id], from: other_organisation.id)
+
+      expect(tenants).to eq([[organisation, organisation], [other_organisation, other_organisation]])
+    end
+
+    it 'is closed while conversations are switched off' do
+      sign_in ben
+      recipients_frame
+      switch_conversations(on: false)
+
+      get recipients_organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  # The form in the lane of an inbox posts to the organisation's own route and stays in the
+  # lane: a started conversation opens in the lane of the inbox it came from (?conversation=,
+  # the starter has no row yet), a refused form is drawn again there with its text and why.
+  describe 'starting a conversation from a lane', :conversations_on do
+    def start(lane:, recipient_ids: [ada.id], body: 'Aus der Spalte')
+      post organisation_conversations_path(organisation),
+           params: { lane: lane, conversation: { body: body, recipient_ids: recipient_ids } }.compact,
+           headers: { 'Turbo-Frame' => 'ticket_pane' }
+    end
+
+    def started = in_org { Conversation.where(creator_id: ben.id).order(:created_at).last }
+
+    it 'leads to the lane of the inbox it came from, with the new conversation open' do
+      sign_in ben
+
+      start(lane: 'organisation')
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to end_with(organisation_notifications_path(organisation, conversation: started.id))
+
+      start(lane: 'above')
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to end_with(all_inboxes_path(conversation: started.id))
+    end
+
+    it 'leads to the page of the conversation without a lane, and for a lane it does not know' do
+      sign_in ben
+
+      start(lane: nil)
+      expect(response.location).to end_with(organisation_conversation_path(organisation, started))
+      start(lane: 'elsewhere')
+      expect(response.location).to end_with(organisation_conversation_path(organisation, started))
+    end
+
+    it 'draws a refused form again in the lane, with its text and why' do
+      sign_in ben
+      expect { start(lane: 'organisation', recipient_ids: []) }.not_to(change { in_org { Conversation.count } })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      lane = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane')
+      expect(lane.at_css('#new_conversation_form textarea#conversation_body').text).to include('Aus der Spalte')
+      expect(lane.at_css('#conversation-form-error')).to be_present
+      expect(lane.at_css('#new_conversation_form input[name="lane"]')['value']).to eq('organisation')
+      expect(lane.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
+      expect(response.body).not_to include('<html')
+    end
+
+    it 'draws a refused form of the lane above the organisations with "In" on this organisation' do
+      in_org(other_organisation) { create(:membership, user: ben, organisation: other_organisation, active: true) }
+      sign_in ben
+      start(lane: 'above', recipient_ids: [])
+
+      expect(response).to have_http_status(:unprocessable_content)
+      select = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane select#conversation_in')
+      expect(select.css('option').map(&:text)).to include('Nord GmbH', 'Süd GmbH')
+      expect(select.at_css('option[selected]')['value']).to eq(organisation.id)
+    end
+  end
+
   describe 'the pages of the posts', :conversations_on do
     before do
       stub_const('Conversations::Timeline::DEFAULT_LIMIT', 3)

@@ -379,6 +379,11 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       organisation_conversation_path(organisation, conversation, frame: 'content', frame_id: 'ticket_display_frame')
     end
 
+    def colleague_membership_user_id
+      ActsAsTenant.with_tenant(organisation) { create(:membership, user: colleague, organisation: organisation, active: true) }
+      colleague.id
+    end
+
     def missing?(answer)
       answer.at_css("#{lane_frame} .inbox-lane-notice__title")&.text == I18n.t('views.organisations.notifications.pane.missing_title')
     end
@@ -502,6 +507,34 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(rows.size).to eq(10)
       expect(with_ten).to eq(with_two)
       rows.each { |row| expect(response.body).not_to include(row.notifiable_id) }
+    end
+
+    it 'draws the form that starts a conversation for ?new=conversation, "In" this organisation as plain text' do
+      colleague_id = colleague_membership_user_id
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
+      pane = Nokogiri::HTML(response.body).at_css(lane_frame)
+
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:compose)
+      expect(pane.at_css('.inbox-lane-head__project').text.strip).to eq(I18n.t('views.organisations.notifications.pane.compose_title'))
+      form = pane.at_css('form#new_conversation_form')
+      expect(form['action']).to eq(organisation_conversations_path(organisation))
+      expect(form.at_css('input[name="lane"]')['value']).to eq('organisation')
+      expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
+      expect(form.at_css('select#conversation_in')).to be_nil
+      expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }).to include(colleague_id)
+      expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
+      expect(form.at_css('button[type="submit"]')['disabled']).to be_nil
+    end
+
+    it 'answers ?new=conversation with the missing lane while conversations are switched off' do
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
+      expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
+
+      switch_conversations(on: false)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
+
+      expect(missing?(Nokogiri::HTML(response.body))).to be(true)
+      expect(response.body).not_to include('new_conversation_form')
     end
 
     it 'answers the frame of the conversation with the id the lane holds and its name, like the registry walk' do

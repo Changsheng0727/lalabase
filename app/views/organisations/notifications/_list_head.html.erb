@@ -13,9 +13,29 @@
     same bar on routes of its own (inbox_bulk_action_path), and it asks before
     an action that crosses organisations. %>
 <% above = inbox_above_organisations? %>
+<% new_message = inbox_new_message_addresses %>
 <div class="people-head">
   <%= render NeoTitleBoxComponent.new(title: above ? t('views.all_inboxes.title') : t('views.organisations.notifications.index.title'),
                                       variant: :organisation, margin_bottom: nil) do |box| %>
+    <%# "+ Nachricht" (while conversations are switched on, for whoever may start one),
+        outermost: on a wide screen the form opens in the lane, as a row opens there
+        (inbox-master-item writes the address and opens the lane); without a lane it is
+        the form's own page of the organisation, and above the organisations only where
+        the page names one (inbox_new_message_addresses). %>
+    <% if new_message %>
+      <% box.with_title_action do %>
+        <%= render Neo::Buttons::ButtonComponent.new(
+              variant: :primary, size: :medium, tag: :a, icon: 'plus-lg', url: new_message[:lane],
+              class: ('hidden lg:inline-flex' unless new_message[:page]),
+              title: t('views.organisations.notifications.index.new_message_title'),
+              data: { inbox_new_message: true, turbo_frame: 'ticket_pane', controller: 'inbox-master-item',
+                      action: 'click->inbox-master-item#handleClick',
+                      inbox_master_item_fullview_url_value: new_message[:page] }.compact
+            ) do %>
+          <%= t('views.organisations.notifications.index.new_message') %>
+        <% end %>
+      <% end %>
+    <% end %>
     <% box.with_right_content do %>
       <div class="flex items-center">
         <%= render 'organisations/notifications/view_switch', presenter: presenter %>

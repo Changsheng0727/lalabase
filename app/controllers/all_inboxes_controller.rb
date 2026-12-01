@@ -130,9 +130,11 @@ class AllInboxesController < ApplicationController
   # Switched on, a lane without a row: ?conversation=<id> is found the same way, per
   # organisation under its own tenant through the read rule (Conversations::Locate), and
   # every refusal (not a participant, deactivated, foreign, malformed) is the same
-  # missing lane.
+  # missing lane; ?new=conversation is the form that starts one, drawn without a tenant:
+  # its "In" chooses the organisation, whose own routes answer the rest.
   def render_lane
     return render_lane_in(conversation_lane_organisation) if params[:notification].blank? && conversation_lane_param?
+    return render_compose_lane if params[:notification].blank? && compose_lane_param?
 
     render_lane_in(Notifications::Selection.call(user: current_user, ids: [params[:notification].to_s]).keys.first)
   end
@@ -148,6 +150,25 @@ class AllInboxesController < ApplicationController
 
   def conversation_lane_organisation
     Conversations::Locate.call(user: current_user, id: params[:conversation])
+  end
+
+  # The form that starts a conversation, above the organisations. "In" is chosen only
+  # where the page says it (the list narrowed to one with `org`) or where there is
+  # nothing to choose, never guessed; its recipients load from that organisation.
+  def render_compose_lane
+    organisations = Conversations.organisations_for(current_user).to_a
+    return render(partial: LANE_MISSING, layout: false) if organisations.empty?
+
+    @compose = InboxLane.compose_state(organisation: compose_preset(organisations), lane: 'above',
+                                       organisations: (organisations if organisations.size > 1))
+    render partial: 'organisations/notifications/pane_compose', layout: false
+  end
+
+  def compose_preset(organisations)
+    return organisations.first if organisations.one?
+
+    chosen = Lalabase::Uuid.dashed(params[:org].to_s)
+    organisations.find { |organisation| organisation.id == chosen } if chosen
   end
 
   # The organisation of the lane as the current one of this request, for its

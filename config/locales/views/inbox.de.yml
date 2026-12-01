@@ -14,6 +14,8 @@ de:
           text: Neue Meldungen sind da.
           refresh: Aktualisieren
         index:
+          new_message: Nachricht
+          new_message_title: Neue Nachricht
           title: Inbox
           ticket_exceptions: Ticket-Ausnahmen
           settings: Einstellungen für Benachrichtigungen
@@ -111,6 +113,8 @@ de:
           non_ticket_title: Diese Meldung öffnet sich in der Vollansicht
           non_ticket_subtitle: Für diese Meldung gibt es hier in der Spalte keine Anzeige.
           open_full_view: Im Ticket öffnen
+          compose_title: Neue Nachricht
+          discard_draft: Entwurf verwerfen? Der Text geht verloren.
           open_full_view_of:
             note: Notiz öffnen
             document: Datei öffnen
