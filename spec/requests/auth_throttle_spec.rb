@@ -128,6 +128,135 @@ RSpec.describe 'Auth endpoint throttling', type: :request do
     end
   end
 
+  # The per-address bucket of the web sign-in reads the address from Rails' own
+  # parameters, the ones Devise reads a moment later for the same request. So the
+  # account the sign-in tries is the account the bucket counts, whatever the shape
+  # of the request. Each attempt comes from a new client address, so only the
+  # per-address bucket can answer 429; failed_attempts shows the sign-in tried
+  # the account each time it was let through.
+  describe 'web sign-in reads the address the sign-in reads (logins/email)' do
+    let(:account) { create(:user, email: 'person@example.com') }
+    let(:form) { 'application/x-www-form-urlencoded' }
+
+    def attempt(body:, type:, ip:, path: user_session_path)
+      post path, params: body, headers: { 'CONTENT_TYPE' => type, 'REMOTE_ADDR' => ip }
+    end
+
+    def credentials(email, password = 'wrong-password')
+      { user: { email: email, password: password } }
+    end
+
+    def multipart(email, boundary)
+      fields = { 'user[email]' => email, 'user[password]' => 'wrong-password' }
+      parts = fields.map do |name, value|
+        "--#{boundary}\r\nContent-Disposition: form-data; name=\"#{name}\"\r\n\r\n#{value}\r\n"
+      end
+      "#{parts.join}--#{boundary}--\r\n"
+    end
+
+    # Five attempts are let through and tried on the account, the sixth is not.
+    def expect_counted_on_the_account(&attempt_number)
+      Prosopite.pause
+      account
+
+      6.times(&attempt_number)
+
+      expect(response).to have_http_status(:too_many_requests)
+      expect(account.reload.failed_attempts).to eq(5)
+    end
+
+    it 'reads the address of the query string when the form body names another' do
+      expect_counted_on_the_account do |i|
+        attempt(path: "#{user_session_path}?#{credentials(account.email).to_query}",
+                body: credentials("other#{i}@example.com").to_query, type: form, ip: "10.1.0.#{i + 1}")
+      end
+    end
+
+    it 'reads the address of the query string alone' do
+      expect_counted_on_the_account do |i|
+        attempt(path: "#{user_session_path}?#{credentials(account.email).to_query}", body: '', type: form,
+                ip: "10.1.1.#{i + 1}")
+      end
+    end
+
+    %w[application/json text/x-json application/jsonrequest application/problem+json].each do |type|
+      it "reads a JSON body sent as #{type}" do
+        expect_counted_on_the_account do |i|
+          attempt(body: credentials(account.email).to_json, type: type, ip: "10.1.2.#{i + 1}")
+        end
+      end
+    end
+
+    it 'reads the whole JSON body, also past its first 4096 bytes' do
+      body = { padding: 'x' * 5000 }.merge(credentials(account.email)).to_json
+
+      expect_counted_on_the_account { |i| attempt(body: body, type: 'application/json', ip: "10.1.3.#{i + 1}") }
+    end
+
+    it 'reads the address whatever its case and outer spaces' do
+      expect_counted_on_the_account do |i|
+        attempt(body: credentials('  Person@EXAMPLE.com ').to_query, type: form, ip: "10.1.4.#{i + 1}")
+      end
+    end
+
+    it 'reads a multipart form body' do
+      boundary = 'sign-in-boundary'
+
+      expect_counted_on_the_account do |i|
+        attempt(body: multipart(account.email, boundary), type: "multipart/form-data; boundary=#{boundary}",
+                ip: "10.1.5.#{i + 1}")
+      end
+    end
+
+    # A request whose parameters Rails cannot read, or whose user is no form with
+    # an address of text, names no account: the bucket counts nothing for it and
+    # the sign-in tries nobody. Neither raises; Rails' own 400 is an answer. The
+    # error page is the one production shows: the debug page of the test
+    # environment reads the parameters again and raises on what Rails refused.
+    {
+      'user as text' => ['user=text', 'application/x-www-form-urlencoded'],
+      'the address as a list' => ['user[email][]=person@example.com', 'application/x-www-form-urlencoded'],
+      'the address as a hash' => ['user[email][x]=person@example.com', 'application/x-www-form-urlencoded'],
+      'an address of bytes that are no UTF-8' => ['user[email]=person%FF@example.com', 'application/x-www-form-urlencoded'],
+      'JSON that cannot be parsed' => ['{"user":{"email":"person@example.com",', 'application/json'],
+      'a content type that is no media type' => ['user[email]=person@example.com&user[password]=x', 'nonsense']
+    }.each do |shape, (body, type)|
+      it "names no account for #{shape}, without an error" do
+        Prosopite.pause
+        account
+
+        production_errors = ->(original) { original.call.merge('action_dispatch.show_detailed_exceptions' => false) }
+        allow(Rails.application).to receive(:env_config).and_wrap_original(&production_errors)
+
+        3.times { |i| attempt(body: body, type: type, ip: "10.1.6.#{i + 1}") }
+
+        expect(response.status).to be < 500
+        expect(account.reload.failed_attempts).to eq(0)
+        expect(Rack::Attack.login_email(Rack::Attack::Request.new(
+                                          Rack::MockRequest.env_for(user_session_path, method: 'POST', input: body,
+                                                                                       'CONTENT_TYPE' => type)
+                                        ))).to be_nil
+      end
+    end
+
+    # Rack refuses a multipart body past its own limits with an error Rails does
+    # not wrap. The sign-in answers that request with its error page and tries
+    # nobody, so the bucket reads no address from it either.
+    {
+      'a boundary longer than Rack takes' => ['x', "multipart/form-data; boundary=#{'b' * 200}"],
+      'more parts than Rack takes' => [
+        "#{(1..5000).map { |i| "--XX\r\nContent-Disposition: form-data; name=\"a#{i}\"\r\n\r\nx\r\n" }.join}--XX--\r\n",
+        'multipart/form-data; boundary=XX'
+      ]
+    }.each do |shape, (body, type)|
+      it "reads no address from a multipart body with #{shape}" do
+        env = Rack::MockRequest.env_for(user_session_path, method: 'POST', input: body, 'CONTENT_TYPE' => type)
+
+        expect(Rack::Attack.login_email(Rack::Attack::Request.new(env))).to be_nil
+      end
+    end
+  end
+
   # The sign-in door of clients (POST /api/auth/v1/app_sessions) counts in the two
   # buckets of the web sign-in. A bucket of its own would double the guesses per
   # address and per minute, and a path matched by hand would reopen the padding
@@ -305,8 +434,9 @@ RSpec.describe 'Auth endpoint throttling', type: :request do
         end
 
         expect(Rack::Attack.login_email(request.call(app_path, type))).to eq('person@example.com')
-        # The control: on the web sign-in the type decides, as before.
-        expect(Rack::Attack.login_email(request.call('/users/sign_in', type))).to be_nil
+        # The web sign-in reads Rails' parameters, which take this type for JSON as
+        # the sign-in itself does.
+        expect(Rack::Attack.login_email(request.call('/users/sign_in', type))).to eq('person@example.com')
         expect(Rack::Attack.login_email(request.call('/users/sign_in', 'application/json'))).to eq('person@example.com')
       end
     end

@@ -410,6 +410,23 @@ RSpec.describe 'Demo mode', :ci_guard, type: :request do
         expect(throttled?).to be(true)
       end
 
+      # The comment's controller reads ask_ai from Rails' parameters, and the
+      # bucket reads the same: the query string before the body, and a JSON body.
+      {
+        'in the query string, with another value in the form body' =>
+          ['?ask_ai=1', 'ask_ai=0', 'application/x-www-form-urlencoded'],
+        'in a JSON body' => ['', { ask_ai: '1' }.to_json, 'application/json']
+      }.each do |where, (query, body, type)|
+        it "counts a comment that asks the AI #{where}" do
+          path = "#{project}/tickets/t1/posts#{query}"
+          Prosopite.pause do
+            (limit + 1).times { post path, params: body, headers: { 'CONTENT_TYPE' => type, 'REMOTE_ADDR' => '10.0.2.1' } }
+          end
+
+          expect(throttled?).to be(true)
+        end
+      end
+
       # rack-test tidies a padded path before the request is made, so the padding is
       # handed to the rule as Rack would hand it.
       it 'counts a padded path like the plain one' do
