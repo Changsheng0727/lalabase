@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-11-29)
+# Map: app/services (as of 2026-12-01)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -151,7 +151,11 @@ Directory overview (selection):
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
   `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
   `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
-  posts a page at a time, by position) and `recipients.rb` (whom somebody may write to);
+  posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
+  `row_facts.rb` (what the two inbox lists say about a conversation row: name and last message,
+  per organisation under its tenant, never per row) and `locate.rb` (the organisation of a
+  conversation above the organisations, per organisation under its tenant); `Conversations.organisations_for`
+  is the one list of organisations a person may write in above them;
   `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content).
   What follows the commit of a conversation write never raises into the actor in production
   (`notifications/announce_rows.rb`, `LiveSignal#draw` and `#deliver`): a written message is answered

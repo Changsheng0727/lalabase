@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-11-24)
+# Map: app/javascript/controllers (as of 2026-12-01)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -60,6 +60,17 @@ Conventions:
 * `inbox_master_item` (click on an inbox row): since S3 (14 November 2026), also opens the lane in the
   combined inbox; the `lane` value has been deleted, both pages behave identically (wide:
   load frame, write URL, open lane; narrow: full view within the organisation).
+* `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
+  (`window.confirm`, translated) before a click replaces or shuts the lane (a row, "+ Nachricht", the
+  ✕, the full-view link) while `#ticket_pane [data-lane-draft]` holds text; capture phase, so a "no"
+  reaches neither Turbo nor the lane's controllers. Not the sidebar, Back or closing the tab.
+* `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, one GET of
+  the row's `row` address (a stream, changes nothing), so the row turns read in the organisation
+  inbox; above the organisations the live signal redraws the list.
+* `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
+  sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
+  and `from`). Pure parts are static methods, tested from source
+  (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain
