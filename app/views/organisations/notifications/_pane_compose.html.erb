@@ -16,7 +16,8 @@
       <%= render 'organisations/conversations/compose',
                  organisation: compose[:organisation], organisations: compose[:organisations],
                  recipients: compose[:recipients], projects: compose[:projects],
-                 values: compose[:form], error: compose[:error], lane: compose[:lane] %>
+                 values: compose[:form], error: compose[:error], lane: compose[:lane],
+                 list: compose[:list] || inbox_list_query %>
     </div>
   <% end %>
 <% end %>

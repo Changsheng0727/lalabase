@@ -197,17 +197,23 @@ module Organisations
     # answer, and the inbox address becomes this one.
     def after_start_path(conversation)
       case compose_lane
-      when 'organisation' then organisation_notifications_path(current_organisation, conversation: conversation.id)
-      when 'above' then all_inboxes_path(conversation: conversation.id)
+      when 'organisation'
+        organisation_notifications_path(current_organisation, **lane_list.except(:org), conversation: conversation.id)
+      when 'above' then all_inboxes_path(**lane_list.except(:project_id), conversation: conversation.id)
       else organisation_conversation_path(current_organisation, conversation)
       end
+    end
+
+    # The list state of the inbox the form was sent from (InboxLane.list_state).
+    def lane_list
+      @lane_list ||= InboxLane.list_state(params[:list]).symbolize_keys
     end
 
     # A refused form in a lane: drawn again in the lane, with its text and why.
     def render_compose_lane
       @compose = InboxLane.compose_state(
         organisation: current_organisation, lane: compose_lane, recipients: @recipients, projects: @projects,
-        form: @form, error: @form_error,
+        form: @form, error: @form_error, list: lane_list,
         organisations: (Conversations.organisations_for(current_user).to_a if compose_lane == 'above')
       )
       render partial: 'organisations/notifications/pane_compose', layout: false, status: :unprocessable_content

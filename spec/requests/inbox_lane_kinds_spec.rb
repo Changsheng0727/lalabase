@@ -401,6 +401,10 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(pane.at_css('#inbox_pane_status_pills')).to be_present
       expect(pane.at_css('[data-controller~="pane-mark-read-delay"]')).to be_nil
       expect(pane.at_css('.inbox-new-activity')).to be_nil
+      # The open row, drawn again at the top of the lane's answer, names the conversation.
+      redrawn = lane(row).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
+      expect(redrawn.at_css('.inbox-row__title').text.strip).to eq(conversation.title)
+      expect(redrawn.to_html).not_to include(conversation.id)
     end
 
     it 'answers the missing lane to a participant whose participation ended, after the row was open' do
@@ -526,6 +530,36 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(form.at_css('button[type="submit"]')['disabled']).to be_nil
     end
 
+    it 'answers ?new=conversation with the missing lane for a person the policy does not let start one' do
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
+      expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
+
+      allow_any_instance_of(ConversationPolicy).to receive(:create?).and_return(false)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
+
+      expect(missing?(Nokogiri::HTML(response.body))).to be(true)
+    end
+
+    it 'carries the list state in the form of the lane and keeps the lane in the address of the search' do
+      get organisation_notifications_path(organisation, state_filters: %w[unread], view_mode: 'chronological', new: 'conversation'),
+          headers: frame
+      form = Nokogiri::HTML(response.body).at_css('form#new_conversation_form')
+      expect(form.css('input[name="list[state_filters][]"]').map { |field| field['value'] }).to eq(%w[unread])
+      expect(form.at_css('input[name="list[view_mode]"]')['value']).to eq('chronological')
+
+      _row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: user)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id)
+      search = Nokogiri::HTML(response.body).at_css('form.inbox-search')
+      expect(search.at_css('input[name="conversation"]')['value']).to eq(conversation.id)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation')
+      expect(Nokogiri::HTML(response.body).at_css('form.inbox-search input[name="new"]')['value']).to eq('conversation')
+
+      switch_conversations(on: false)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id, new: 'conversation')
+      search = Nokogiri::HTML(response.body).at_css('form.inbox-search')
+      expect(search.at_css('input[name="conversation"], input[name="new"]')).to be_nil
+    end
+
     it 'answers ?new=conversation with the missing lane while conversations are switched off' do
       get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
       expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
@@ -577,6 +611,18 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(template.at_css('.selected-row')).to be_present
       expect(row.reload.attributes).to eq(before)
       expect(response.body).not_to include(conversation.id)
+    end
+
+    it 'answers the row redraw with 404 while conversations are switched off' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      stream = { 'Accept' => 'text/vnd.turbo-stream.html' }
+      get row_organisation_notification_path(organisation, row), headers: stream
+      expect(response).to have_http_status(:ok)
+
+      switch_conversations(on: false)
+      get row_organisation_notification_path(organisation, row), headers: stream
+      expect(response).to have_http_status(:not_found)
+      expect(response.body).not_to include('turbo-stream')
     end
 
     it 'answers the row of somebody else, and a row the person no longer reads, like no row' do

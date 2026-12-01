@@ -1,4 +1,4 @@
-<%# locals: (organisation:, recipients:, projects:, values:, error: nil, organisations: nil, lane: nil) %>
+<%# locals: (organisation:, recipients:, projects:, values:, error: nil, organisations: nil, lane: nil, list: {}) %>
 <%# The form that starts a conversation, for its own page (new.html.erb) and for the lane of
     both inboxes (organisations/notifications/_pane_compose). Fields in the order one fills
     them in: "In" (the organisation), the people it goes to, the first message, and,
@@ -23,6 +23,12 @@
               data: { controller: 'conversation-compose', turbo_action: ('advance' if lane) } do |form| %>
   <% if lane %>
     <%= hidden_field_tag :lane, lane, id: nil %>
+    <%# The list state of the inbox, so that the address the answer leads to keeps it. %>
+    <% list.each do |key, value| %>
+      <% Array(value).each do |item| %>
+        <%= hidden_field_tag(value.is_a?(Array) ? "list[#{key}][]" : "list[#{key}]", item, id: nil) %>
+      <% end %>
+    <% end %>
   <% end %>
   <% if error.present? %>
     <p id="conversation-form-error" class="people-callout people-callout--danger" role="alert"><%= error %></p>

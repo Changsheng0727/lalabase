@@ -33,9 +33,22 @@ module InboxLane
   #   organisation   the organisation it writes in, or nil while "In" is not chosen
   #   organisations  the choice of "In" above the organisations, nil inside one
   #   recipients, projects  of that organisation, nil when its frame loads them
-  def self.compose_state(organisation:, lane:, recipients: nil, projects: nil, form: {}, error: nil, organisations: nil)
+  #   list           the list state of the inbox (the dimensions of the list), which travels
+  #                  with the form so that the inbox address it leads to keeps it; nil: the
+  #                  list state of this request's address (InboxHelper#inbox_list_query)
+  def self.compose_state(organisation:, lane:, recipients: nil, projects: nil, form: {}, error: nil, organisations: nil,
+                         list: nil)
     { organisation: organisation, organisations: organisations, recipients: recipients, projects: projects,
-      form: form || {}, error: error, lane: lane }
+      form: form || {}, error: error, lane: lane, list: list }
+  end
+
+  # The list state a form of a lane carries back (`list[...]`): the dimensions of the list
+  # and, above the organisations, `org`; anything else is no list state.
+  LIST_STATE_KEYS = %w[state view_mode search project_id event_type period org].freeze
+  def self.list_state(raw)
+    return {} unless raw.respond_to?(:permit)
+
+    Inbox::MasterListPresenter.clean_filters(raw.permit(*LIST_STATE_KEYS, state_filters: []).to_h).compact_blank
   end
 
   included do

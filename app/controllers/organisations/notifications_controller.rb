@@ -67,9 +67,12 @@ class Organisations::NotificationsController < Organisations::BaseController
   # conversation asks for it once its read is booked (inbox-row-refresh): the read changes
   # the row's state on the server, and the list shows it without a reload. Found through
   # the policy scope like every action on a row; the list state travels in the address, so
-  # the row keeps its bundle and its links. A stream only.
+  # the row keeps its bundle and its links. A stream only. A door of the conversations:
+  # switched off it does not exist.
   def row
     authorize @notification, :show?
+    return head(:not_found) unless Conversations.enabled?
+
     @row_bundle, = lane_row_bundle(@notification)
     @row_facts = Conversations::RowFacts.call(user: current_user, notifications: [@notification])
     respond_to { |format| format.turbo_stream }

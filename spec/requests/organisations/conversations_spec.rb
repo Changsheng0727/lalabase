@@ -448,6 +448,20 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       end
     end
 
+    it 'names nobody of an organisation the person is no member of, named as `from`' do
+      foreign = create(:organisation, name: 'Fremd AG')
+      boss = create(:user, first_name: 'Bea', last_name: 'Boss')
+      in_org(foreign) { create(:membership, user: boss, organisation: foreign, role: create(:admin_role, organisation: foreign), active: true) }
+      sign_in ben
+      own = recipients_frame(recipient_ids: [paul.id], from: other_organisation.id)
+      expect(own.at_css('[data-conversation-dropped]').text).to include('Paul Krause')
+
+      frame = recipients_frame(recipient_ids: [boss.id], from: foreign.id)
+
+      expect(frame.at_css('[data-conversation-dropped]')).to be_nil
+      expect(frame.text).not_to include('Boss')
+    end
+
     it 'reads the recipients under the tenant of the organisation of the route' do
       sign_in ben
       tenants = []
@@ -493,6 +507,38 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       start(lane: 'above')
       expect(response).to have_http_status(:see_other)
       expect(response.location).to end_with(all_inboxes_path(conversation: started.id))
+    end
+
+    it 'keeps the list state of the inbox in the address it leads to' do
+      sign_in ben
+      post organisation_conversations_path(organisation),
+           params: { lane: 'organisation', list: { state_filters: %w[unread], view_mode: 'chronological', org: SecureRandom.uuid },
+                     conversation: { body: 'Mit Liste', recipient_ids: [ada.id] } },
+           headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect(response).to have_http_status(:see_other)
+      query = Rack::Utils.parse_nested_query(URI(response.location).query)
+      expect(query).to eq('state_filters' => %w[unread], 'view_mode' => 'chronological', 'conversation' => started.id)
+
+      post organisation_conversations_path(organisation),
+           params: { lane: 'above', list: { state_filters: %w[read unread], org: organisation.id, evil: 'x' },
+                     conversation: { body: 'Von oben', recipient_ids: [ada.id] } },
+           headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect(URI(response.location).path).to eq(all_inboxes_path)
+      expect(Rack::Utils.parse_nested_query(URI(response.location).query))
+        .to eq('state_filters' => %w[read unread], 'org' => organisation.id, 'conversation' => started.id)
+    end
+
+    it 'carries the list state again in a refused form of a lane' do
+      sign_in ben
+      post organisation_conversations_path(organisation),
+           params: { lane: 'organisation', list: { state_filters: %w[unread], view_mode: 'chronological' },
+                     conversation: { body: 'Ohne Empfänger', recipient_ids: [] } },
+           headers: { 'Turbo-Frame' => 'ticket_pane' }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      form = Nokogiri::HTML(response.body).at_css('#new_conversation_form')
+      expect(form.css('input[name="list[state_filters][]"]').map { |field| field['value'] }).to eq(%w[unread])
+      expect(form.at_css('input[name="list[view_mode]"]')['value']).to eq('chronological')
     end
 
     it 'leads to the page of the conversation without a lane, and for a lane it does not know' do

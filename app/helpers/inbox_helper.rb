@@ -71,6 +71,19 @@ module InboxHelper
     { lane: lane, page: new_organisation_conversation_path(current_organisation) }
   end
 
+  # The lane of a conversation without a row (?conversation=) and the form that starts one
+  # (?new=conversation) stay in the address the search writes, as ?notification= does.
+  # Switched off they are no lane, and nothing carries them.
+  def inbox_conversation_lane_fields
+    return unless Conversations.enabled?
+
+    conversation = params[:conversation]
+    safe_join([
+      (hidden_field_tag(:conversation, conversation, id: nil) if conversation.is_a?(String) && conversation.present?),
+      (hidden_field_tag(:new, InboxLane::NEW_CONVERSATION, id: nil) if params[:new] == InboxLane::NEW_CONVERSATION)
+    ].compact)
+  end
+
   # History restores the outer pane through the inbox's authorization, then its
   # inner frame loads the selected document version under the document policy.
   def inbox_lane_preview_url
