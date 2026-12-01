@@ -11,7 +11,9 @@
     in one frame (conversation_recipients): drawn at once when the organisation is known,
     loaded from its `recipients` route when "In" is chosen (conversation-compose), which
     keeps the people chosen before who are recipients there too and names the others;
-    "Senden" waits until that frame has loaded.
+    After a change of "In", "Senden" waits until that frame has loaded; a frame that loads
+    for an "In" the page preset leaves "Senden" on (the server refuses a form without
+    recipients and keeps its text).
 
     The form posts to the chosen organisation's own route: a write from the inbox above the
     organisations leaves the session's organisation alone. In a lane (lane:) its answer
