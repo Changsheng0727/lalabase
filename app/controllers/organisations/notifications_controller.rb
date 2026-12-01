@@ -39,7 +39,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     # Inbox pane: with ?notification=:id the associated ticket is shown in the
     # pane. Sets @selected_notification, @ticket, @project as well as
     # @pane_state (InboxLane#load_inbox_pane_context names the states).
-    load_inbox_pane_context if params[:notification].present?
+    load_inbox_pane_context if inbox_lane_requested?
 
     respond_to do |format|
       format.html do

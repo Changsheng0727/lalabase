@@ -113,9 +113,11 @@ en:
           open_full_view_of:
             note: Open note
             document: Open file
+            conversation: Open conversation
           unauthorized_title_of:
             note: No access to this note
             document: No access to this file
+            conversation: No access to this conversation
           event_card:
             links:
               project: Go to project

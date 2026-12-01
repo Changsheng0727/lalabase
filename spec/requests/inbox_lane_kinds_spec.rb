@@ -368,6 +368,135 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
     end
   end
 
+  # Switched on, a row about a conversation opens the conversation in the lane: found by the
+  # row's type, loaded through the read rule under the organisation, drawn by the
+  # conversation's own controller in the frame the lane holds. Every refusal is the missing
+  # lane, and each example first shows the row is there.
+  describe 'a row about a conversation, switched on', :conversations_on do
+    let(:lane_frame) { 'turbo-frame#ticket_pane' }
+
+    def conversation_frame_path(conversation)
+      organisation_conversation_path(organisation, conversation, frame: 'content', frame_id: 'ticket_display_frame')
+    end
+
+    def missing?(answer)
+      answer.at_css("#{lane_frame} .inbox-lane-notice__title")&.text == I18n.t('views.organisations.notifications.pane.missing_title')
+    end
+
+    it 'opens the conversation in the frame, names the organisation and draws no read timer' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      pane = lane(row).at_css(lane_frame)
+
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:kind)
+      expect(pane.at_css('turbo-frame#ticket_display_frame')['src']).to eq(conversation_frame_path(conversation))
+      expect(pane.at_css('.inbox-lane-head__project').text.strip).to eq('Nord GmbH')
+      expect(pane.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
+      expect(pane.at_css('a.inbox-lane-actions__open').text).to include(I18n.t('views.organisations.notifications.pane.open_full_view_of.conversation'))
+      expect(pane.at_css('#inbox_pane_status_pills')).to be_present
+      expect(pane.at_css('[data-controller~="pane-mark-read-delay"]')).to be_nil
+      expect(pane.at_css('.inbox-new-activity')).to be_nil
+    end
+
+    it 'answers the missing lane to a participant whose participation ended, after the row was open' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      expect(lane(row).at_css('turbo-frame#ticket_display_frame')).to be_present
+
+      ActsAsTenant.with_tenant(organisation) { ConversationParticipant.where(conversation: conversation, user: user).delete_all }
+
+      expect(Notification.exists?(row.id)).to be(true)
+      expect(missing?(lane(row))).to be(true)
+      expect(response.body).not_to include(conversation.id)
+    end
+
+    it 'answers the missing lane to a deactivated member, after the row was open' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      expect(lane(row).at_css('turbo-frame#ticket_display_frame')).to be_present
+
+      # Deactivated in this organisation, still active in another, so the request reaches
+      # the inbox of this one only through the organisation's own door.
+      ActsAsTenant.with_tenant(organisation) { membership.update!(active: false) }
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], notification: row.id), headers: frame
+
+      expect(response.body).not_to include(conversation.id)
+      expect(response.body).not_to include('ticket_display_frame')
+    end
+
+    it 'answers the missing lane to an account admin who does not take part, for a row that exists' do
+      _own_row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: colleague)
+      foreign = ActsAsTenant.with_tenant(organisation) do
+        Notification.create!(organisation: organisation, recipient: user, actor: colleague, notifiable: conversation,
+                             project: nil, event_type: 'conversation_posted', channel: 'in_app', priority: 'normal', score: 30,
+                             group_count: 1, first_event_at: Time.current, happened_at: Time.current, last_event_at: Time.current,
+                             payload: { 'post_ids' => [] }, group_key: "conversation:#{conversation.id}:probe",
+                             dedupe_fingerprint: SecureRandom.hex(16))
+      end
+      expect(Notification.exists?(foreign.id)).to be(true)
+
+      expect(missing?(lane(foreign))).to be(true)
+      expect(response.body).not_to include(conversation.id)
+    end
+
+    it 'opens the own conversation without a row through ?conversation=' do
+      _row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: user)
+      expect(Notification.where(recipient: user, notifiable_id: conversation.id)).to be_empty
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id), headers: frame
+      pane = Nokogiri::HTML(response.body).at_css(lane_frame)
+
+      expect(pane.at_css('turbo-frame#ticket_display_frame')['src']).to eq(conversation_frame_path(conversation))
+      expect(pane.at_css('.inbox-lane-head__project').text.strip).to eq('Nord GmbH')
+      expect(pane.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
+      expect(pane.at_css('#inbox_pane_status_pills')).to be_nil
+    end
+
+    it 'answers ?conversation= of somebody else and of nothing with the missing lane' do
+      _row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: colleague)
+      expect(Conversation.visible_to(colleague).exists?(conversation.id)).to be(true)
+
+      [conversation.id, 'no-uuid', SecureRandom.uuid].each do |id|
+        get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: id), headers: frame
+        expect(missing?(Nokogiri::HTML(response.body))).to be(true), id
+        expect(response.body).not_to include(conversation.id)
+      end
+    end
+
+    it 'shows the row, not ?conversation=, when the address names both' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      _other_row, other = conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: 'Zweite')
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], notification: row.id, conversation: other.id),
+          headers: frame
+
+      src = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_display_frame')['src']
+      expect(src).to eq(conversation_frame_path(conversation))
+    end
+
+    it 'answers what it answered before once conversations are switched off' do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      expect(lane(row).at_css('turbo-frame#ticket_display_frame')).to be_present
+
+      switch_conversations(on: false)
+      pane = lane(row).at_css(lane_frame)
+
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:non_ticket)
+      expect_no_trace_of_conversation(pane.to_html, conversation)
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id), headers: frame
+      expect(missing?(Nokogiri::HTML(response.body))).to be(true)
+    end
+
+    it 'answers the frame of the conversation with the id the lane holds and its name, like the registry walk' do
+      _row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      get Inbox::ObjectFrame.path(conversation, organisation: organisation.id, project: nil), headers: { 'Turbo-Frame' => 'ticket_display_frame' }
+
+      expect(response).to have_http_status(:ok)
+      answer = Nokogiri::HTML(response.body)
+      expect(answer.at_css('turbo-frame#ticket_display_frame [data-lane-title]').text).to include(conversation.title)
+      expect(response.body).not_to include('<html')
+    end
+  end
+
   # Every entry of the registry that promises a display has the road for it: the object's own
   # controller answers its frame address with the frame the lane holds. The example walks the
   # registry, so an entry without that road is red.

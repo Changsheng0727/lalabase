@@ -328,6 +328,69 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     end
   end
 
+  # The lane of an inbox holds a frame, and the conversation's own controller fills it:
+  # the conversation without the page's head, crumb and width, under the frame id the
+  # lane holds whatever an address names, with the live source and its name marked as
+  # the lane's title. Through the same rule as the page.
+  describe 'the frame of the lane', :conversations_on do
+    def frame_answer(conversation_id = conversation.id, **query)
+      get organisation_conversation_path(organisation, conversation_id, frame: 'content', **query),
+          headers: { 'Turbo-Frame' => 'ticket_display_frame' }
+    end
+
+    it 'answers the conversation in the frame the lane holds, without the chrome of the page' do
+      sign_in ben
+      get organisation_conversation_path(organisation, conversation)
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css('.section-crumb, [data-section-crumb], nav[aria-label]')).to be_present
+      expect(page.at_css('.width-capped--wide')).to be_present
+
+      frame_answer
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('<html')
+      frame = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_display_frame')
+      expect(frame.at_css('[data-lane-title]').text.strip).to eq(title)
+      expect(frame.at_css('turbo-cable-stream-source[channel="Conversations::LiveChannel"]')).to be_present
+      expect(frame.at_css('#conversation_posts').text).to include(first_text)
+      expect(frame.at_css('#conversation_composer')).to be_present
+      expect(frame.at_css('.width-capped--wide')).to be_nil
+      expect(frame.at_css('[data-section-crumb]')).to be_nil
+    end
+
+    it 'takes the frame id from no parameter' do
+      sign_in ben
+      frame_answer(frame_id: 'people_results')
+
+      answer = Nokogiri::HTML(response.body)
+      expect(answer.at_css('turbo-frame#ticket_display_frame [data-lane-title]')).to be_present
+      expect(answer.at_css('turbo-frame#people_results')).to be_nil
+      expect(response.body).not_to include('people_results')
+    end
+
+    it 'answers somebody who does not take part like a conversation that does not exist' do
+      sign_in ben
+      frame_answer
+      expect(response).to have_http_status(:ok)
+
+      [dora, finn].each do |outsider|
+        sign_in outsider
+        frame_answer
+        expect(response).to have_http_status(:not_found)
+        expect(response.body).not_to include(first_text)
+      end
+    end
+
+    it 'is closed while conversations are switched off' do
+      sign_in ben
+      frame_answer
+      expect(response).to have_http_status(:ok)
+
+      switch_conversations(on: false)
+      frame_answer
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe 'the pages of the posts', :conversations_on do
     before do
       stub_const('Conversations::Timeline::DEFAULT_LIMIT', 3)
@@ -1069,10 +1132,10 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       row = row_of(ben)
 
       as(ben).get organisation_notifications_path(organisation, state_filters: %w[read unread])
-      link = page.at_css("[data-notification-id='#{row.id}'] a[href*='/open']")
+      link = page.at_css("[data-notification-id='#{row.id}'] a[data-inbox-master-item-fullview-url-value*='/open']")
       expect(link).to be_present
 
-      as(ben).get link['href']
+      as(ben).get link['data-inbox-master-item-fullview-url-value']
 
       expect(response).to have_http_status(:see_other)
       expect(URI(response.location).path).to eq(conversation_path)

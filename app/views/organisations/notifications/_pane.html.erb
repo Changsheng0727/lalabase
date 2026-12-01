@@ -13,6 +13,12 @@
                #ticket_display_frame).
       :card    an event without a display, or one whose object is gone (pane_event_card)
 
+    A conversation (switched on) is a :frame kind without a project: the head names the
+    organisation, the conversation's own controller draws it in the frame (found through
+    the read rule again), it books its own read (conversation-read), so the 5 s timer is
+    not drawn, and it has no "what was new" block. A lane opened by ?conversation= has no
+    row, so its head has the link to the full view and no row actions.
+
     Partial names are written in full: above the organisations a relative name resolves
     against all_inboxes/. %>
 <% notification = @selected_notification %>
@@ -51,7 +57,7 @@
       reply form is not destroyed. The address is the row action's
       (inbox_row_action_path): above the organisations the page's own, with the
       open row and quiet (no toast). %>
-  <% if notification && (notification.unread? || @lane_bundle_unread) %>
+  <% if notification && !kind.conversation? && (notification.unread? || @lane_bundle_unread) %>
     <div data-controller="pane-mark-read-delay"
          data-pane-mark-read-delay-url-value="<%= inbox_row_action_path(:mark_read, notification, open: true, quiet: true) %>"
          <%= tag.attributes(data: { pane_mark_read_delay_follow_address_value: 'true' }) if inbox_above_organisations? %>
@@ -69,16 +75,25 @@
         on the right (separate partial with a stable id, see there) and the
         way out. The object's own head with its title follows below. %>
     <div class="inbox-lane-head">
-      <span class="inbox-lane-head__project"><%= @project.name %></span>
+      <span class="inbox-lane-head__project"><%= kind.conversation? ? @current_organisation.name : @project.name %></span>
       <div class="inbox-lane-head__actions">
-        <%= render 'organisations/notifications/pane_status_pills', notification: notification, kind: kind %>
+        <% if notification %>
+          <%= render 'organisations/notifications/pane_status_pills', notification: notification, kind: kind %>
+        <% else %>
+          <div class="inbox-lane-actions">
+            <%= link_to kind.full_path, target: '_top', class: 'inbox-lane-actions__open' do %>
+              <%= inbox_lane_full_view_label(kind) %>
+              <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            <% end %>
+          </div>
+        <% end %>
         <%= render 'organisations/notifications/pane_close' %>
       </div>
     </div>
 
     <%# "What was new" block: the unread notifications of this row's subject (context
         for the row grouped in the list). %>
-    <%= render 'organisations/notifications/pane_new_activity', new_activities: @new_activities %>
+    <%= render 'organisations/notifications/pane_new_activity', new_activities: @new_activities unless kind.conversation? %>
 
     <% case kind.body %>
     <% when :inline %>

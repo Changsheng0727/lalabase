@@ -59,6 +59,7 @@ module Organisations
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user)
       @read_position = @conversation.read_position_of(current_user)
       @label_project = label_project
+      render_lane_frame if params[:frame] == 'content'
     end
 
     # A further page of the posts, as a stream into the open page: the posts
@@ -119,6 +120,18 @@ module Organisations
     end
 
     private
+
+    # The conversation in the frame the lane of an inbox holds (Inbox::ObjectFrame, as a
+    # note or a document is drawn there): the one partial of the page without the page's
+    # head, crumb and width. The frame's id is the constant the lane holds, never a
+    # parameter: whatever an address names, the answer fills that one frame.
+    def render_lane_frame
+      render html: helpers.turbo_frame_tag(Inbox::ObjectFrame::FRAME_ID) {
+        helpers.render(partial: 'organisations/conversations/conversation',
+                       locals: { conversation: @conversation, page: @page, read_position: @read_position,
+                                 label_project: @label_project, viewport_mode: @viewport_mode, in_lane: true })
+      }, layout: false
+    end
 
     # Asked for by the live signal, not by a click: what the answer leaves alone.
     def live_load?

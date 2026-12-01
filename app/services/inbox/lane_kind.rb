@@ -27,6 +27,15 @@
 # `target`, which reads the activity the payload names and its object, inside the tenant of
 # the row's organisation. Rights are not decided here: the row is visible by the policy
 # scope of the notifications, and the loader asks the object's own policy before it draws.
+#
+# A row about a conversation is known by its TYPE (TYPED), never by loading its subject:
+# a conversation is read through Conversation.visible_to and nothing else, and the row's
+# `notifiable` would load it past that rule. Its kind answers only while conversations are
+# switched on (Conversations.enabled?); switched off the row has no kind, as before. The
+# kind holds no conversation until the loader found one through the rule
+# (InboxLane: policy_scope(Conversation)) and handed it over (#resolve!). It has no
+# project: the lane names the organisation, and the conversation's own controller draws it
+# in the frame (Inbox::ObjectFrame).
 module Inbox
   class LaneKind
     Entry = Struct.new(:key, :body, keyword_init: true)
@@ -46,6 +55,12 @@ module Inbox
       Project => Entry.new(key: 'project', body: :card).freeze
     }.freeze
 
+    # Kinds known by the row's notifiable_type, read without loading the subject. Keyed by
+    # the type as text, never by a class: the class of a conversation is not looked up here.
+    TYPED = {
+      Notification::CONVERSATION_TYPE => Entry.new(key: 'conversation', body: :frame).freeze
+    }.freeze
+
     # The events whose card has a text of its own
     # (views.organisations.notifications.pane.event_card.<action>). Every other event gets
     # the default card.
@@ -58,6 +73,11 @@ module Inbox
     GONE_CARD = 'gone'
 
     def self.for(notification)
+      # Asked first, and by the type alone: nothing of the conversation is loaded.
+      if conversation_row?(notification)
+        return Conversations.enabled? ? new(notification: notification) : nil
+      end
+
       entry = REGISTRY[notification&.notifiable.class]
       # A frame entry is the object of an event, never the subject a row is filed under.
       return if entry.nil? || entry.body == :frame
@@ -65,21 +85,59 @@ module Inbox
       new(notification: notification)
     end
 
+    # The kind of a lane opened for a conversation without a row (?conversation=): the
+    # conversation came through the rule already.
+    def self.for_conversation(conversation)
+      new(notification: nil, conversation: conversation) if Conversations.enabled? && conversation
+    end
+
+    # A row about a conversation, told by its type alone.
+    def self.conversation_row?(notification)
+      notification.present? && notification.notifiable_type == Notification::CONVERSATION_TYPE
+    end
+
     attr_reader :notification
 
-    def initialize(notification:)
+    def initialize(notification:, conversation: nil)
       @notification = notification
+      @conversation = conversation
+    end
+
+    # A lane about a conversation (TYPED), told by the row's type or by the conversation
+    # the lane was opened for.
+    def conversation?
+      !@conversation.nil? || self.class.conversation_row?(notification)
+    end
+
+    # The id the row names, for the loader's find through the rule. Not a read.
+    def conversation_id
+      @conversation ? @conversation.id : notification&.notifiable_id
+    end
+
+    # The conversation the loader found through the rule (policy_scope(Conversation)):
+    # the only way a conversation becomes this kind's target.
+    def resolve!(conversation)
+      @conversation = conversation
+      self
+    end
+
+    # The organisation the lane shows its object in.
+    def organisation_id
+      notification ? notification.organisation_id : @conversation&.organisation_id
     end
 
     # The object the lane is about: the ticket, or what the project's event is about. Nil
-    # when the event names an object that no longer exists.
+    # when the event names an object that no longer exists. For a conversation, the one
+    # the loader resolved, never the row's subject.
     def target
+      return @conversation if conversation?
       return @target if defined?(@target)
 
       @target = project_event? ? event_object : subject
     end
 
     def body
+      return :frame if conversation?
       return :inline unless project_event?
 
       target_entry&.body == :frame && frame_address ? :frame : :card
@@ -93,20 +151,21 @@ module Inbox
     # The address of the object's own page, for the head's link "open full view".
     def full_path
       return if body == :card
+      return ObjectFrame.full_path(target, organisation: organisation_id, project: nil) if conversation?
 
       ObjectFrame.full_path(target, organisation: notification.organisation_id, project: target.project_id)
     end
 
     # The key of the event card, or nil when the lane shows an object.
     def card
-      return unless body == :card
+      return if conversation? || body != :card
       return GONE_CARD if gone?
 
       WORDED_CARDS.include?(action) ? action : DEFAULT_CARD
     end
 
     def gone?
-      project_event? && target.nil?
+      !conversation? && project_event? && target.nil?
     end
 
     # Where the card leads: the object's own page while it exists and has one, else the
@@ -121,13 +180,18 @@ module Inbox
       [:project, Rails.application.routes.url_helpers.organisation_project_path(notification.organisation_id, subject)]
     end
 
-    # The project the lane's head names.
+    # The project the lane's head names. None for a conversation: the head names the
+    # organisation.
     def project
+      return if conversation?
+
       body == :card ? subject : target.project
     end
 
     # The word for what the lane shows ("ticket", "note"), for the head's texts. Nil for a card.
     def type_key
+      return TYPED.fetch(Notification::CONVERSATION_TYPE).key if conversation?
+
       target_entry.key unless body == :card
     end
 
@@ -169,6 +233,7 @@ module Inbox
 
     def frame_address
       return @frame_address if defined?(@frame_address)
+      return ObjectFrame.path(target, organisation: organisation_id, project: nil) if conversation?
 
       @frame_address = ObjectFrame.path(target, organisation: notification.organisation_id, project: target.try(:project_id))
     end

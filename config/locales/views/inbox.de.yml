@@ -113,9 +113,11 @@ de:
           open_full_view_of:
             note: Notiz öffnen
             document: Datei öffnen
+            conversation: Konversation öffnen
           unauthorized_title_of:
             note: Kein Zugriff auf diese Notiz
             document: Kein Zugriff auf diese Datei
+            conversation: Kein Zugriff auf diese Konversation
           event_card:
             links:
               project: Zum Projekt
