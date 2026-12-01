@@ -18,7 +18,7 @@ module Organisations
 
     def new
       @attribute_definition = @project.ticket_attribute_definitions.build
-      @all_attributes = @project.ticket_attribute_definitions.ordered
+      load_all_attributes
     end
 
     def create
@@ -28,13 +28,14 @@ module Organisations
         redirect_to organisation_project_ticket_attribute_definitions_path(@current_organisation, @project),
                     notice: t('flash.ticket_attribute_definitions.created')
       else
+        load_all_attributes
         render :new, status: :unprocessable_entity
       end
     end
 
     def edit
       load_option_usage_counts
-      @all_attributes = @project.ticket_attribute_definitions.ordered
+      load_all_attributes
     end
 
     def update
@@ -42,6 +43,8 @@ module Organisations
         redirect_to organisation_project_ticket_attribute_definitions_path(@current_organisation, @project),
                     notice: t('flash.ticket_attribute_definitions.updated')
       else
+        load_option_usage_counts
+        load_all_attributes
         render :edit, status: :unprocessable_entity
       end
     end
@@ -110,6 +113,11 @@ module Organisations
 
     def set_attribute_definition
       @attribute_definition = @project.ticket_attribute_definitions.find(params[:id])
+    end
+
+    # The list beside the form, for the form itself and for a refused save that renders it again.
+    def load_all_attributes
+      @all_attributes = @project.ticket_attribute_definitions.ordered
     end
 
     def load_option_usage_counts

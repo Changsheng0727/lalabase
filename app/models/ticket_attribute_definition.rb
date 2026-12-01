@@ -176,6 +176,9 @@ class TicketAttributeDefinition < ApplicationRecord
   before_validation :normalize_option_levels, if: -> { %w[select multiselect].include?(field_type) }
   validate :validate_option_levels
   validate :validate_option_colors
+  # Only when a rule column changes: a row stored earlier does not block an unrelated save.
+  validate :validate_rule_shape_of_visibility_rules, if: :will_save_change_to_visibility_rules?
+  validate :validate_rule_shape_of_validation_rules, if: :will_save_change_to_validation_rules?
   after_save :enforce_single_deadline_marker, if: -> { field_type == 'date' && deadline? && saved_change_to_options? }
 
   # Check if any tickets use this attribute's name as a key
@@ -206,11 +209,13 @@ class TicketAttributeDefinition < ApplicationRecord
       options['help_texts'][I18n.default_locale.to_s]
   end
 
-  # Check if attribute should be visible for given ticket
+  # Check if attribute should be visible for given ticket. A rule of another shape counts as
+  # not set (RuleShape).
   def visible_for?(ticket)
-    return true if visibility_rules.blank?
+    rules = RuleShape.readable(:visibility_rules, visibility_rules)
+    return true if rules.blank?
 
-    visibility_rules.all? do |key, value|
+    rules.all? do |key, value|
       case key
       when 'ticket_type'
         ticket.ticket_type == value
@@ -224,17 +229,21 @@ class TicketAttributeDefinition < ApplicationRecord
     end
   end
 
-  # Check if attribute is required for given ticket
+  # Check if attribute is required for given ticket. A rule of another shape counts as not
+  # set (RuleShape), but for one: a required_if of another shape is a condition that cannot
+  # hold. Read as not set, it would make the field required for every ticket.
   def required_for?(ticket)
-    return false unless validation_rules['required']
+    rules = readable_validation_rules
+    return false unless rules['required']
 
     # Check conditional requirements
-    if validation_rules['required_if']
-      condition = validation_rules['required_if']
+    if rules['required_if']
+      condition = rules['required_if']
       return ticket.custom_attributes[condition['attribute']] == condition['value']
     end
+    return false if stored_required_if.present?
 
-    validation_rules['required'] == true
+    rules['required'] == true
   end
 
   # Required for every ticket, with no condition. The `required` flag alone is
@@ -242,7 +251,7 @@ class TicketAttributeDefinition < ApplicationRecord
   # test on the flag alone would be misleadingly true; a conditional
   # requirement depends on the ticket and is not strict.
   def strictly_required?
-    validation_rules['required'] == true && validation_rules['required_if'].blank?
+    readable_validation_rules['required'] == true && stored_required_if.blank?
   end
 
   # Validate a value according to the rules
@@ -372,6 +381,24 @@ class TicketAttributeDefinition < ApplicationRecord
     self.options ||= {}
     self.validation_rules ||= {}
     self.visibility_rules ||= {}
+  end
+
+  def readable_validation_rules
+    RuleShape.readable(:validation_rules, validation_rules)
+  end
+
+  # The condition as it is stored, in whatever shape.
+  def stored_required_if
+    validation_rules['required_if'] if validation_rules.is_a?(Hash)
+  end
+
+  # One error per column, whatever the number of rules of another shape in it.
+  def validate_rule_shape_of_visibility_rules
+    errors.add(:visibility_rules, :invalid_shape) unless RuleShape.valid_column?(:visibility_rules, visibility_rules)
+  end
+
+  def validate_rule_shape_of_validation_rules
+    errors.add(:validation_rules, :invalid_shape) unless RuleShape.valid_column?(:validation_rules, validation_rules)
   end
 
   # The filter bar reads these keys as its waiting states (Tickets::WaitingStateFilter), never
