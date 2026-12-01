@@ -475,6 +475,17 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(tenants).to eq([[organisation, organisation], [other_organisation, other_organisation]])
     end
 
+    it 'answers nobody the policy does not let start a conversation' do
+      sign_in ben
+      expect(offered(recipients_frame)).to include(ada.id)
+
+      allow_any_instance_of(ConversationPolicy).to receive(:create?).and_return(false)
+      get recipients_organisation_conversations_path(organisation), headers: { 'Turbo-Frame' => 'conversation_recipients' }
+
+      expect(response).not_to have_http_status(:ok)
+      expect(response.body).not_to include('Ada Autorin')
+    end
+
     it 'is closed while conversations are switched off' do
       sign_in ben
       recipients_frame

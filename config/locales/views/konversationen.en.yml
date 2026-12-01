@@ -27,8 +27,8 @@ en:
           in_hint: Choose the organisation first. The recipients come from it.
           missing_in: Organisation and recipients missing
           recipients_dropped:
-            one: "%{names} is not in %{organisation} and was removed."
-            other: "%{names} are not in %{organisation} and were removed."
+            one: "%{names} cannot be written to in %{organisation} and was removed."
+            other: "%{names} cannot be written to in %{organisation} and were removed."
           title: New message
           recipients: To
           recipients_hint: You can add members of this organisation you are allowed to see.
