@@ -538,6 +538,7 @@ guard stood before the first reader did.
     "<Name>: ..."), read when the list is drawn through `Conversations::RowFacts` (the reader of the
     table above), once per organisation and never per row, and in the inbox of an organisation only
     when a row is drawn (`MasterListPresenter#conversation_facts_for`: a lane or JSON reads none);
+    above the organisations a counts-only refresh skips these facts too;
     the count "N neu" is the row's own fold count. Names are spelled as the reader chose
     (`viewer_display_name`; an erased author is unknown). A conversation the reader no longer
     reads has no fact, and its row is drawn by its event. Nothing of the conversation is stored on

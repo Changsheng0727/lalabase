@@ -144,6 +144,21 @@ RSpec.describe 'Live inbox above the organisations', :ci_guard, :real_transactio
       expect(response.headers['X-Inbox-Stamp']).to eq(stamp)
     end
 
+    it 'loads conversation facts only when it redraws the list', :conversations_on do
+      row, = Prosopite.pause do
+        conversation_notification_row(organisation: south, recipient: user, author: create(:user))
+      end
+      allow(Conversations::RowFacts).to receive(:call).and_call_original
+
+      counts = redraw(part: 'counts')
+      expect(targets(counts)).not_to include('inbox_master_list')
+      expect(Conversations::RowFacts).not_to have_received(:call)
+
+      list = Prosopite.pause { redraw }
+      expect(listed_ids(list)).to include(row.id)
+      expect(Conversations::RowFacts).to have_received(:call).once
+    end
+
     it 'shows a row that arrived after the page was drawn' do
       get all_inboxes_path
       drawn = stamp
