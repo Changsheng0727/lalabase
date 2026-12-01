@@ -71,6 +71,12 @@ module InboxHelper
     { lane: lane, page: new_organisation_conversation_path(current_organisation) }
   end
 
+  # Whether the inbox draws what belongs to conversations (the lane's redraw after a read,
+  # the form, the guard of a draft). Switched off, the page is drawn as before them.
+  def inbox_conversations_on?
+    Conversations.enabled?
+  end
+
   # The lane of a conversation without a row (?conversation=) and the form that starts one
   # (?new=conversation) stay in the address the search writes, as ?notification= does.
   # Switched off they are no lane, and nothing carries them.

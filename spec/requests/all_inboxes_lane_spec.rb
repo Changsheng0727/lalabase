@@ -1101,6 +1101,18 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
     # counts, the list moves on the reader's word. After a read the reader did in the lane the
     # page redraws its list itself: the lane asks without an address of an organisation, and
     # the page's own redraw (all-inboxes-live#refresh) answers it.
+    it 'draws the page without the redraw of a read once conversations are switched off' do
+      get all_inboxes_path(**list_state)
+      expect(doc.at_css('[data-controller~="all-inboxes-live"]')['data-action'])
+        .to eq('inbox-row-refresh:redraw->all-inboxes-live#refresh')
+
+      switch_conversations(on: false)
+      get all_inboxes_path(**list_state)
+
+      expect(doc.at_css('[data-controller~="all-inboxes-live"]')).to be_present
+      expect(doc.at_css('[data-controller~="all-inboxes-live"]')['data-action']).to be_nil
+    end
+
     it 'lets the lane ask the page for its own redraw after a read, and writes no count of an organisation into it' do
       body = lane(conversation_row.id)
       expect(doc(body).at_css('turbo-frame#ticket_display_frame')).to be_present
