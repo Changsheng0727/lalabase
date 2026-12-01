@@ -248,6 +248,8 @@ guard stood before the first reader did.
 | a write: start one, post to one, read one up to a message | `Actors::StartConversation`, `Actors::PostToConversation`, `Actors::MarkConversationRead`; each locks the conversation row first and asks `ConversationPolicy` itself |
 | the people of a conversation, for a list or a head | `policy_scope(Conversation).with_people`, then `conversation.people` |
 | whom somebody may write to | `Conversations::Recipients.for(user:, organisation:)` |
+| the two inbox lists, naming a conversation row | `Conversations::RowFacts.call(user:, notifications:)`: `Conversation.visible_to(user).with_people` and `ConversationPost.visible_to(user).newest_messages`, per organisation under its tenant |
+| the lane of an inbox, opening one | `policy_scope(Conversation).find_by` under the lane's organisation (`InboxLane`); above the organisations `Conversations::Locate.call(user:, id:)` first |
 
 * **No project term and no admin term.** The project on a conversation is a label: a member with
   every right on it who does not take part reads nothing. An account admin who does not take
@@ -346,6 +348,9 @@ guard stood before the first reader did.
     It also carries `viewport`, the page it stands on: the answer draws a fresh reply field, and
     a phone's (Enter is a new line) must come back as a phone's. Until 2026-11-30 the answer
     drew the desk's, and the next Enter on the phone sent half a message.
+    Replies and timeline requests also carry `conversation_view`, a fresh token for every
+    opening. Their stream selectors require both the conversation id and that token: a late
+    answer cannot replace another lane's composer or a new draft after reopening the same one.
   * **No stream carries a post.** An open conversation follows new posts through the live
     signal (since 2026-11-30): after a post commits, `Conversations::LiveSignal` replaces one hidden
     element on the stream of the conversation with an opaque stamp (a keyed digest of conversation
@@ -527,10 +532,38 @@ guard stood before the first reader did.
     (`NotificationsController#open`, `#show`) leaves it unread: that address shows no message.
     `#open` leads to the conversation while the switch is on, and the conversation's page books
     the read of what it showed.
-  * Every inbox surface names such a row by its event, never by the conversation's title, and
-    links to the row's own address, never to a conversation (a branch on
-    `notifiable_type == 'Conversation'`): the markup of a list holds no id of a conversation. The preferences page leaves
-    the type out (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
+  * **The two inbox lists name a conversation row by its conversation** (since 2026-12-01, while
+    the switch is on): `NeoInboxMasterItemComponent` in the inbox of an organisation and above the
+    organisations shows the title or the people in it and the last message ("Du: ..." or
+    "<Name>: ..."), read when the list is drawn through `Conversations::RowFacts` (the reader of the
+    table above), once per organisation and never per row, and in the inbox of an organisation only
+    when a row is drawn (`MasterListPresenter#conversation_facts_for`: a lane or JSON reads none);
+    above the organisations a counts-only refresh skips these facts too;
+    the count "N neu" is the row's own fold count. Names are spelled as the reader chose
+    (`viewer_display_name`; an erased author is unknown). A conversation the reader no longer
+    reads has no fact, and its row is drawn by its event. Nothing of the conversation is stored on
+    the row. Once the lane books a read the reader did, the list is drawn again with its counts
+    (`inbox_row_refresh`: the `row` answer in an organisation, the page's own redraw above them).
+  * **Every other surface names such a row by its event**, never by the conversation's title: the
+    bell, the cockpit, the overview widgets, the broadcast card, the token inbox, the mail, the
+    inbox search. The preferences page leaves the type out
+    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`). Switched off, the two lists draw
+    the row by its event too, as before.
+  * **The markup of a list holds no id and no address of a conversation**: a row links to its own
+    address (the lane, `?notification=<row id>`, or its full view `open`), never to a conversation
+    (a branch on `notifiable_type == 'Conversation'`). The lane loads the conversation, not the
+    list: `Inbox::LaneKind` knows the row by its TYPE (`TYPED`, never `notification.notifiable`),
+    and `InboxLane` finds the conversation through `policy_scope(Conversation)` under the lane's
+    organisation; every refusal is the missing lane (above the organisations the one missing
+    body). The conversation's own controller draws it in the lane's frame (`frame=content`, the
+    shared partial `organisations/conversations/_conversation`); `?conversation=<id>` opens one
+    without a row (`Conversations::Locate` above the organisations), `?new=conversation` the
+    form (`organisations/conversations/_compose`, "In" first above the organisations, its
+    recipients from the chosen organisation's `recipients` route). Every inbox row carries a kind
+    icon (`Inbox::RowKind`), drawn while the switch is on. Guards:
+    `spec/requests/inbox_lane_kinds_spec.rb`, `spec/requests/all_inboxes_lane_spec.rb`,
+    `spec/services/conversations/row_facts_spec.rb`, `spec/services/conversations/locate_spec.rb`,
+    `spec/system/inbox_conversations_spec.rb`.
   * **Who gets the row is the read rule of the conversation** (since 2026-11-30):
     `Notification.readable` has a term of its own for `notifiable_type` `Conversation`
     (`Conversation.visible_to`, in the organisation that is named) and lets such a row pass no other

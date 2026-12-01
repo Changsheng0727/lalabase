@@ -71,19 +71,19 @@ class AllInboxesController < ApplicationController
     return redirect_to(single_inbox_path) if single_inbox_path
     return render_lane if lane_request?
 
+    @redraw_list = !(request.format.turbo_stream? && params[:part] == 'counts')
     load_list
     respond_to do |format|
       # With ?notification= the lane is drawn open and its frame loads this same
       # address by a request of its own: the page reads no ticket and keeps having
       # no organisation, the lane request has one (plan §5.4).
-      format.html { @lane_address = request.fullpath if params[:notification].present? }
+      format.html { @lane_address = request.fullpath if inbox_lane_requested? }
       # The live redraw (all_inboxes_live_controller, after a signal on
       # Notifications::Streams.all_inboxes): the list and every count, or with
       # part=counts the counts alone. The same reader and the same list state in
       # the address as the page, no second path.
       format.turbo_stream do
         response.set_header('X-Inbox-Stamp', @stamp)
-        @redraw_list = params[:part] != 'counts'
         render :live
       end
     end
@@ -112,8 +112,10 @@ class AllInboxesController < ApplicationController
 
   # The lane alone: only the header of a frame load makes one. The live redraw
   # (a stream) carries ?notification= in its address too and stays a redraw.
+  # Switched on, ?conversation= and ?new=conversation name a lane as well
+  # (InboxLane#inbox_lane_requested?).
   def lane_request?
-    turbo_frame_request_id == 'ticket_pane' && params[:notification].present?
+    turbo_frame_request_id == 'ticket_pane' && inbox_lane_requested?
   end
 
   # The pane of the chosen row, for the organisation of that row. Selection finds
@@ -124,14 +126,49 @@ class AllInboxesController < ApplicationController
   # or has no kind for (Inbox::LaneKind): one body for every refusal on this page.
   # A row the lane shows (a ticket, an object in its own frame, an event card)
   # gets the lane of the organisation, whole.
+  #
+  # Switched on, a lane without a row: ?conversation=<id> is found the same way, per
+  # organisation under its own tenant through the read rule (Conversations::Locate), and
+  # every refusal (not a participant, deactivated, foreign, malformed) is the same
+  # missing lane; ?new=conversation is the form that starts one, drawn without a tenant:
+  # its "In" chooses the organisation, whose own routes answer the rest.
   def render_lane
-    organisation = Notifications::Selection.call(user: current_user, ids: [params[:notification].to_s]).keys.first
+    return render_lane_in(conversation_lane_organisation) if params[:notification].blank? && conversation_lane_param?
+    return render_compose_lane if params[:notification].blank? && compose_lane_param?
+
+    render_lane_in(Notifications::Selection.call(user: current_user, ids: [params[:notification].to_s]).keys.first)
+  end
+
+  def render_lane_in(organisation)
     return render(partial: LANE_MISSING, layout: false) unless organisation
 
     in_lane_organisation(organisation) do
       load_inbox_pane_context
       render partial: (LANE_SHOWN_STATES.include?(@pane_state) ? inbox_pane_partial : LANE_MISSING), layout: false
     end
+  end
+
+  def conversation_lane_organisation
+    Conversations::Locate.call(user: current_user, id: params[:conversation])
+  end
+
+  # The form that starts a conversation, above the organisations. "In" is chosen only
+  # where the page says it (the list narrowed to one with `org`) or where there is
+  # nothing to choose, never guessed; its recipients load from that organisation.
+  def render_compose_lane
+    organisations = Conversations.organisations_for(current_user).to_a
+    return render(partial: LANE_MISSING, layout: false) if organisations.empty?
+
+    @compose = InboxLane.compose_state(organisation: compose_preset(organisations), lane: 'above',
+                                       organisations: (organisations if organisations.size > 1))
+    render partial: 'organisations/notifications/pane_compose', layout: false
+  end
+
+  def compose_preset(organisations)
+    return organisations.first if organisations.one?
+
+    chosen = Lalabase::Uuid.dashed(params[:org].to_s)
+    organisations.find { |organisation| organisation.id == chosen } if chosen
   end
 
   # The organisation of the lane as the current one of this request, for its
@@ -251,8 +288,8 @@ class AllInboxesController < ApplicationController
   def open_lane_head(notification)
     # Asking for the project reads what the kind is about here, inside the tenant, and the
     # kind keeps it: the view renders after this block and reads nothing more.
-    kind = Inbox::LaneKind.for(notification)
-    return unless kind&.project
+    kind = lane_kind_for_head(notification)
+    return unless kind&.conversation? || kind&.project
 
     # The actor has written the new state onto this same object (it locks and reloads it).
     { notification: notification, kind: kind }
@@ -278,6 +315,7 @@ class AllInboxesController < ApplicationController
           params: filters, time_zone: current_user.time_zone,
           through_page: redraw? ? params[:through_page] : nil
         ).load!
+        @presenter.load_conversation_facts!(current_user) unless @redraw_list == false
       end
       @unread_count = shown_organisations.sum { |organisation| organisation[:unread] }
     end

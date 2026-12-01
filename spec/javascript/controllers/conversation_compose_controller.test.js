@@ -1,0 +1,122 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+
+// The form that starts a conversation above the organisations: "In" chooses the
+// organisation. The choice points the form at that organisation's route, loads its part of
+// the form with the people chosen so far and the organisation they came from, and lets
+// "Senden" go once that part stands in the form. Without a choice the form has no address
+// and waits.
+
+const source = readFileSync(new URL('../../../app/javascript/controllers/conversation_compose_controller.js', import.meta.url), 'utf8')
+  .replace(/^import .*\n/gm, '')
+  .replace('export default class', 'class ConversationComposeController')
+
+const Controller = runInNewContext(`${source}\nConversationComposeController`, { Controller: class {}, URL })
+
+function classList() {
+  const set = new Set()
+  return { toggle(name, force) { if (force) set.add(name); else set.delete(name) }, has: (name) => set.has(name) }
+}
+
+function build({ value = '', chosen = [] } = {}) {
+  const options = {
+    '': { value: '', dataset: {} },
+    north: { value: 'north', dataset: { createUrl: '/org/north/conversations', recipientsUrl: '/org/north/conversations/recipients' } },
+    south: { value: 'south', dataset: { createUrl: '/org/south/conversations', recipientsUrl: '/org/south/conversations/recipients' } }
+  }
+  const select = { value, get selectedOptions() { return [options[this.value]] } }
+  const frame = {
+    src: null,
+    emptied: false,
+    removeAttribute(name) { if (name === 'src') this.src = null },
+    replaceChildren() { this.emptied = true },
+    querySelectorAll: (selector) => (selector.includes(':checked') ? chosen.map((id) => ({ value: id })) : [{ value: 'unchecked' }, ...chosen.map((id) => ({ value: id }))])
+  }
+  const controller = new Controller()
+  Object.assign(controller, {
+    element: { action: '' },
+    organisationTarget: select,
+    recipientsTarget: frame,
+    submitTarget: { disabled: true },
+    hintTarget: { classList: classList() },
+    reasonTarget: { classList: classList() },
+    hasOrganisationTarget: true,
+    hasRecipientsTarget: true,
+    hasSubmitTarget: true,
+    hasHintTarget: true,
+    hasReasonTarget: true
+  })
+  controller.connect()
+  return { controller, select, frame }
+}
+
+test('builds the address of the recipients with the chosen people and where they came from', () => {
+  assert.equal(Controller.recipientsAddress('/org/s/conversations/recipients', [], null), '/org/s/conversations/recipients')
+  assert.equal(
+    Controller.recipientsAddress('/org/s/conversations/recipients', ['a', 'b'], 'n'),
+    '/org/s/conversations/recipients?recipient_ids%5B%5D=a&recipient_ids%5B%5D=b&from=n'
+  )
+})
+
+test('choosing an organisation points the form at it, loads its recipients and lets the form go once they stand', () => {
+  const { controller, select, frame } = build()
+  select.value = 'south'
+  controller.choose()
+
+  assert.equal(controller.element.action, '/org/south/conversations')
+  assert.equal(frame.src, '/org/south/conversations/recipients')
+  assert.equal(controller.submitTarget.disabled, true)
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, false)
+  assert.equal(controller.hintTarget.classList.has('hidden'), true)
+  assert.equal(controller.reasonTarget.classList.has('hidden'), true)
+})
+
+test('a change of "In" sends the chosen people and the organisation they were chosen in', () => {
+  const { controller, select, frame } = build({ value: 'north', chosen: ['ada', 'paul'] })
+  select.value = 'south'
+  controller.choose()
+
+  assert.equal(frame.src, '/org/south/conversations/recipients?recipient_ids%5B%5D=ada&recipient_ids%5B%5D=paul&from=north')
+})
+
+test('taking the choice back leaves the form without an address and waiting', () => {
+  const { controller, select, frame } = build({ value: 'north' })
+  select.value = ''
+  controller.choose()
+
+  assert.equal(controller.element.action, '')
+  assert.equal(frame.src, null)
+  assert.equal(frame.emptied, true)
+  assert.equal(controller.submitTarget.disabled, true)
+  assert.equal(controller.reasonTarget.classList.has('hidden'), false)
+})
+
+// Review of PR 308 (finding 13): until the recipients of the chosen organisation stand in the
+// form, the checkboxes and the project of the one chosen before do, and a quick "Senden" sent
+// them to the other organisation's route.
+test('"Senden" waits for the recipients of the organisation chosen last', () => {
+  const { controller, select, frame } = build({ value: 'north' })
+  controller.submitTarget.disabled = false
+  select.value = 'south'
+  controller.choose()
+  assert.equal(controller.submitTarget.disabled, true)
+
+  frame.src = 'http://x.test/org/north/conversations/recipients'
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, true)
+
+  frame.src = 'http://x.test/org/south/conversations/recipients?items=20'
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, true)
+
+  // What the page adds to every request (items) does not make it another address.
+  frame.src = 'http://x.test/org/south/conversations/recipients?from=north&items=20'
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, false)
+
+  controller.loaded({ target: frame })
+  assert.equal(controller.submitTarget.disabled, false)
+})

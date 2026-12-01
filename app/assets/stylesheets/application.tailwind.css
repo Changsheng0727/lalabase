@@ -750,6 +750,9 @@
   .inbox-row__link { @apply flex min-w-0 flex-1 flex-col gap-0.5 text-heading no-underline; }
   .inbox-row__line { @apply flex min-w-0 items-baseline gap-2.5; }
   .inbox-row__title { @apply min-w-0 flex-1 truncate text-sm; }
+  /* What the row is about (Inbox::RowKind): flat, muted, 14 px, part of the row's link
+     and no control of its own. */
+  .inbox-row__kind { @apply shrink-0 text-sm leading-none text-muted; }
   .inbox-row--unread .inbox-row__title { @apply font-semibold; }
   .inbox-row__time { @apply flex-none whitespace-nowrap text-xs text-muted; }
   .inbox-row__meta { @apply text-xs text-muted; }

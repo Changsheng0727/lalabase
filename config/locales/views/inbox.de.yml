@@ -14,6 +14,8 @@ de:
           text: Neue Meldungen sind da.
           refresh: Aktualisieren
         index:
+          new_message: Nachricht
+          new_message_title: Neue Nachricht
           title: Inbox
           ticket_exceptions: Ticket-Ausnahmen
           settings: Einstellungen für Benachrichtigungen
@@ -75,6 +77,7 @@ de:
         activities:
           empty: Keine einzelnen Aktivitäten verfügbar.
         item:
+          conversation_last_line: "%{author}: %{text}"
           system_actor: System
           unread_label: Ungelesen
           archived_badge: Archiviert
@@ -84,6 +87,9 @@ de:
           bundle_badge_title:
             one: "%{count} Aktualisierung zu diesem Ticket"
             other: "%{count} Aktualisierungen zu diesem Ticket"
+          conversation_badge_title:
+            one: "%{count} neue Nachricht in dieser Konversation"
+            other: "%{count} neue Nachrichten in dieser Konversation"
         event_short:
           ticket_commented: hat kommentiert
           ticket_assigned: hat dir zugewiesen
@@ -110,12 +116,16 @@ de:
           non_ticket_title: Diese Meldung öffnet sich in der Vollansicht
           non_ticket_subtitle: Für diese Meldung gibt es hier in der Spalte keine Anzeige.
           open_full_view: Im Ticket öffnen
+          compose_title: Neue Nachricht
+          discard_draft: Entwurf verwerfen? Der Text geht verloren.
           open_full_view_of:
             note: Notiz öffnen
             document: Datei öffnen
+            conversation: Konversation öffnen
           unauthorized_title_of:
             note: Kein Zugriff auf diese Notiz
             document: Kein Zugriff auf diese Datei
+            conversation: Kein Zugriff auf diese Konversation
           event_card:
             links:
               project: Zum Projekt

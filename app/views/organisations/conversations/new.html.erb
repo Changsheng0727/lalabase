@@ -1,9 +1,7 @@
 <%# The form that starts a conversation (Organisations::ConversationsController#new,
-    #create): the people it goes to, the first message, and, optional, a title
-    and a project as a label. The people on offer are the ones this person may
-    write to (Conversations::Recipients); the writer looks every chosen one up
-    among them again (Actors::StartConversation). A page below the section,
-    with the crumb line; capped like a form. %>
+    #create) on its own page, below the section, with the crumb line; capped like a form.
+    The form is the one the lane of an inbox draws as well
+    (organisations/conversations/_compose, which says what it holds). %>
 <div>
   <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.shared.section'), variant: :organisation) %>
   <%= render 'organisations/shared/section_crumb',
@@ -12,62 +10,8 @@
              page: t('views.organisations.conversations.new.title') %>
 
   <div class="width-capped">
-    <%= form_with url: organisation_conversations_path(current_organisation), scope: :conversation, class: 'people-form',
-                  html: { id: 'new_conversation_form' } do |form| %>
-      <% if @form_error.present? %>
-        <p id="conversation-form-error" class="people-callout people-callout--danger" role="alert"><%= @form_error %></p>
-      <% end %>
-
-      <fieldset class="people-form__field" <%= 'aria-describedby=conversation-form-error' if @form_error.present? %>>
-        <legend class="mb-1 block text-sm font-medium text-cream-800"><%= t('views.organisations.conversations.new.recipients') %></legend>
-        <p id="conversation-recipients-hint" class="mb-2 text-xs text-muted"><%= t('views.organisations.conversations.new.recipients_hint') %></p>
-        <% if @recipients.empty? %>
-          <p class="text-sm text-muted"><%= t('views.organisations.conversations.new.no_recipients') %></p>
-        <% else %>
-          <ul class="space-y-1 text-sm" aria-describedby="conversation-recipients-hint">
-            <% chosen = Array(@form[:recipient_ids]).map(&:to_s) %>
-            <% @recipients.each do |person| %>
-              <li class="flex items-baseline gap-2">
-                <%= check_box_tag 'conversation[recipient_ids][]', person.id, chosen.include?(person.id),
-                                  id: "conversation_recipient_#{person.id}", class: 'rounded border-cream-300' %>
-                <%= label_tag "conversation_recipient_#{person.id}", viewer_display_name(person) %>
-              </li>
-            <% end %>
-          </ul>
-        <% end %>
-      </fieldset>
-
-      <div class="people-form__field">
-        <%= form.label :body, t('views.organisations.conversations.new.body'), for: 'conversation_body' %>
-        <%= form.text_area :body, id: 'conversation_body', value: @form[:body], rows: 5, required: true,
-                                  placeholder: t('views.organisations.conversations.new.body_placeholder'),
-                                  class: 'people-input people-input--area' %>
-      </div>
-
-      <div class="people-form__field">
-        <%= form.label :title, t('views.organisations.conversations.new.conversation_title'), for: 'conversation_title' %>
-        <%= form.text_field :title, id: 'conversation_title', value: @form[:title], maxlength: Conversation::MAX_TITLE_LENGTH,
-                                    class: 'people-input', aria: { describedby: 'conversation-title-hint' } %>
-        <p id="conversation-title-hint" class="text-xs text-muted"><%= t('views.organisations.conversations.new.conversation_title_hint') %></p>
-      </div>
-
-      <% if @projects.any? %>
-        <div class="people-form__field">
-          <%= form.label :project_id, t('views.organisations.conversations.new.project'), for: 'conversation_project_id' %>
-          <%= form.select :project_id, options_for_select(@projects.map { |project| [project.name, project.id] }, @form[:project_id]),
-                          { include_blank: t('views.organisations.conversations.new.no_project') },
-                          { id: 'conversation_project_id', class: 'people-input', aria: { describedby: 'conversation-project-hint' } } %>
-          <p id="conversation-project-hint" class="text-xs text-muted"><%= t('views.organisations.conversations.new.project_hint') %></p>
-        </div>
-      <% end %>
-
-      <div class="flex items-center justify-end gap-3">
-        <%= link_to t('views.organisations.conversations.new.cancel'), organisation_conversations_path(current_organisation),
-                    class: 'text-sm text-muted underline' %>
-        <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, tag: :button, type: 'submit') do %>
-          <%= t('views.organisations.conversations.new.submit') %>
-        <% end %>
-      </div>
-    <% end %>
+    <%= render 'organisations/conversations/compose',
+               organisation: current_organisation, recipients: @recipients, projects: @projects,
+               values: @form, error: @form_error %>
   </div>
 </div>

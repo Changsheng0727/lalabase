@@ -14,6 +14,8 @@ en:
           text: New notifications have arrived.
           refresh: Refresh
         index:
+          new_message: Message
+          new_message_title: New message
           title: Inbox
           ticket_exceptions: Ticket exceptions
           settings: Notification settings
@@ -75,6 +77,7 @@ en:
         activities:
           empty: No detailed activities available.
         item:
+          conversation_last_line: "%{author}: %{text}"
           system_actor: System
           unread_label: Unread
           archived_badge: Archived
@@ -84,6 +87,9 @@ en:
           bundle_badge_title:
             one: "%{count} update on this ticket"
             other: "%{count} updates on this ticket"
+          conversation_badge_title:
+            one: "%{count} new message in this conversation"
+            other: "%{count} new messages in this conversation"
         event_short:
           ticket_commented: commented
           ticket_assigned: assigned this to you
@@ -110,12 +116,16 @@ en:
           non_ticket_title: This notification opens in the full view
           non_ticket_subtitle: This column has no view for this notification.
           open_full_view: Open ticket
+          compose_title: New message
+          discard_draft: Discard the draft? The text will be lost.
           open_full_view_of:
             note: Open note
             document: Open file
+            conversation: Open conversation
           unauthorized_title_of:
             note: No access to this note
             document: No access to this file
+            conversation: No access to this conversation
           event_card:
             links:
               project: Go to project

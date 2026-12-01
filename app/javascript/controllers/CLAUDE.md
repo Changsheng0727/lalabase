@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-11-24)
+# Map: app/javascript/controllers (as of 2026-12-01)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -60,6 +60,39 @@ Conventions:
 * `inbox_master_item` (click on an inbox row): since S3 (14 November 2026), also opens the lane in the
   combined inbox; the `lane` value has been deleted, both pages behave identically (wide:
   load frame, write URL, open lane; narrow: full view within the organisation).
+  Modified clicks and links that open elsewhere leave this tab's URL, selection and lane alone.
+* `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
+  (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
+  replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
+  (`href=""`, the word of the new-rows banner) or one Turbo does not follow (`target="_top"`,
+  `data-turbo="false"`: no visit is announced), a GET form or a `data-turbo="false"` form outside the
+  lane (search, filters, the global search, before it is sent), every Turbo visit
+  (`turbo:before-visit`: tabs, chips, the sidebar) and
+  Escape (it answers `ownsEscape()` while a draft stands and asks `escapeOwned` of the others). "Yes"
+  empties the fields. Clicks and submits are captured on `document`, since the sidebar and
+  global search sit outside the inbox wrapper; both listeners are removed on disconnect.
+  Not Back, a reload (a visit of the current address, also `leave()` of an ended
+  conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about,
+  until the lane loaded its answer or the send failed (`turbo:submit-end` without success,
+  `turbo:frame-missing`). ⚠️ The search asks although it loads the list frame alone: the replace
+  visit it proposes fires `turbo:before-cache`, and `turbo_cache` empties every `*_display_frame`
+  of the live page, the lane's included.
+* `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, the list
+  is drawn again. In the organisation inbox one GET of the row's `row` address with the page's list
+  state (`listActionAddress`): a stream that changes nothing and redraws what the 5 s timer redraws
+  (the list, the count at "Ungelesen", the lane head). Above the organisations (no address) it
+  dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears. Never after the read
+  of a message that arrived by itself (`arrivedByItself`): that read is the page's, and a request
+  would keep the session alive and count in the bucket of the address.
+  Disconnect or a newer refresh aborts its request. Before applying the replace batch
+  synchronously, it checks the lane element, page URL, list identity and loaded page range.
+  If only endless scrolling advanced, it asks again with the expanded range so the read update is retained.
+  The organisation's row presenter preserves `through_page`; the head selector names its notification.
+* `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
+  sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
+  and `from`); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
+  people of the organisation chosen before. Pure parts are static methods, tested from source
+  (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain
@@ -249,7 +282,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   asked again. It never touches
   the reply field, and holds signals back while a reply is on its way (its echo is drawn by the
   reply's answer). Every append to `conversation_posts`, also a reply's and "load new", goes in by
-  position (`lib/conversation_live.js`, `turbo:before-stream-render`). Failures (408, 429, 5xx,
+  position (`lib/conversation_live.js`, `turbo:before-stream-render`). Reply and timeline streams
+  use selectors scoped to the conversation and the opening's `conversation_view` token; the
+  append handler checks that ownership again when Turbo renders its queued answer.
+  Failures (408, 429, 5xx,
   network) are asked again with a growing pause; an error of the controller's own code (drawing an
   answer) is passed to `reportError` and not asked again. `X-Conversation-Newer` is followed. The line
   "n neue Nachrichten" (`notice` target) counts the messages of others across live answers and

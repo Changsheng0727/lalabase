@@ -32,6 +32,11 @@ export default class extends Controller {
   }
 
   handleClick(event) {
+    // Let the browser open another tab/window without changing this lane's
+    // address, selection or draft. Turbo ignores these clicks as well.
+    if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+        this.element.hasAttribute("download") || (this.element.target && !["_self", "_top"].includes(this.element.target))) return
+
     if (window.innerWidth >= this.constructor.LG_BREAKPOINT) {
       // Desktop: Turbo loads the pane frame; we mirror the URL (an entry of
       // the lane, like the ones layout-toggle writes), move the tint to this

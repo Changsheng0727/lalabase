@@ -75,6 +75,20 @@ class ConversationPost < ApplicationRecord
 
   scope :visible_to, ->(user) { joins(:conversation).merge(Conversation.visible_to(user)) }
 
+  # The newest MESSAGE of each conversation of the relation, one row per conversation:
+  # conversation_id, user_id, position and last_line, its text cut by the database to
+  # LAST_LINE_LENGTH characters (the plain mirror, never the rich body). A system entry is
+  # no line. Only behind the rule, for a list that names a conversation's last message
+  # (Conversations::RowFacts): ConversationPost.visible_to(user).newest_messages.
+  LAST_LINE_LENGTH = 120
+  scope :newest_messages, lambda {
+    columns = %w[id conversation_id user_id position].map { |column| "conversation_posts.#{column}" }.join(', ')
+    where(kind: 'message')
+      .select(Arel.sql("DISTINCT ON (conversation_posts.conversation_id) #{columns}, " \
+                       "LEFT(conversation_posts.plain_text_version, #{LAST_LINE_LENGTH}) AS last_line"))
+      .reorder(Arel.sql('conversation_posts.conversation_id, conversation_posts.position DESC'))
+  }
+
   # The order of a conversation's posts, oldest first, and its two cuts.
   scope :in_order, -> { order(position: :asc) }
   scope :after_position, ->(position) { where(arel_table[:position].gt(position)) }

@@ -41,6 +41,7 @@ function build({ search = '', width = 1280, rowId = 'n1', rowClasses = [], other
   const controller = new Controller()
   controller.element = {
     href: href ?? `https://inbox.example/org/acme/inbox?notification=${rowId}`,
+    hasAttribute: () => false,
     closest: (selector) => (selector === '.inbox-row' ? row : page)
   }
   controller.application = { getControllerForElementAndIdentifier: () => ({ showContent: () => shown.push(true) }) }
@@ -91,6 +92,23 @@ test('a click on a narrow page visits the full view of the ticket instead', () =
   assert.equal(visited[0].url, '/org/acme/projects/p/tickets/t')
   assert.equal(pushed.length, 0)
   assert.equal(shown.length, 0)
+})
+
+test('modified clicks leave the current lane, address and selection intact on wide and narrow pages', () => {
+  for (const width of [1280, 800]) {
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { defaultPrevented: true }]) {
+      const other = { dataset: { notificationId: 'n0' }, classList: classList(['selected-row']) }
+      const f = build({ width, otherRows: [other] })
+      let prevented = false
+      f.controller.handleClick({ ...modifiers, preventDefault: () => { prevented = true } })
+      assert.deepEqual(f.pushed, [])
+      assert.deepEqual(f.visited, [])
+      assert.deepEqual(f.shown, [])
+      assert.equal(other.classList.has('selected-row'), true)
+      assert.equal(f.row.classList.has('selected-row'), false)
+      assert.equal(prevented, false)
+    }
+  }
 })
 
 // The inbox above the organisations opens a ticket row in its own lane since S3, the

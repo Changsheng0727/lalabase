@@ -86,15 +86,16 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
     expect(row_of(ben)).to have_attributes(state: 'queued', group_count: 1)
 
     Capybara.using_session(:ben) do
-      # Ben finds the row in his inbox; it names the event, not the title.
+      # Ben finds the row in his inbox; it names the conversation and its last message.
       visit organisation_notifications_path(organisation, state_filters: %w[read unread])
       row = find("[data-notification-id='#{row_of(ben).id}']")
-      expect(row).to have_text(I18n.t('views.organisations.notifications.event_short.conversation_posted'))
-      expect(row).to have_no_text('Budget Nord')
+      expect(row).to have_text('Budget Nord')
+      expect(row).to have_text('Ada Autorin: Guten Morgen Ben')
 
-      # The row leads to the conversation. Arriving there has read nothing yet;
-      # the page says what it showed once the message stood on screen.
-      row.find('a', match: :first).click
+      # The row leads to the conversation (its full view; on this wide window a click
+      # opens it in the lane, spec/system/inbox_conversations_spec.rb). Arriving there
+      # has read nothing yet; the page says what it showed once the message stood on screen.
+      visit row.find('a.inbox-row__link')['data-inbox-master-item-fullview-url-value']
       expect(page).to have_current_path(organisation_conversation_path(organisation, conversation), ignore_query: true)
       expect(shown_texts).to eq(['Guten Morgen Ben'])
       expect(page).to have_css('[data-conversation-new-divider]')

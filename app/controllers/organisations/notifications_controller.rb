@@ -9,7 +9,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   # Whitelist, because the value is reflected into a redirect URL.
   ALLOWED_VIEWPORT_MODES = %w[desktop mobile].freeze
 
-  before_action :set_notification, only: %i[show update destroy mark_read mark_unread archive unarchive mark_group_read activities]
+  before_action :set_notification, only: %i[show update destroy mark_read mark_unread archive unarchive mark_group_read activities row]
   before_action :set_notification_for_open, only: [:open]
 
   def index
@@ -39,7 +39,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     # Inbox pane: with ?notification=:id the associated ticket is shown in the
     # pane. Sets @selected_notification, @ticket, @project as well as
     # @pane_state (InboxLane#load_inbox_pane_context names the states).
-    load_inbox_pane_context if params[:notification].present?
+    load_inbox_pane_context if inbox_lane_requested?
 
     respond_to do |format|
       format.html do
@@ -61,6 +61,22 @@ class Organisations::NotificationsController < Organisations::BaseController
       end
       format.json { render json: @notifications }
     end
+  end
+
+  # The list of the open row, drawn again, changing nothing. The lane of a conversation
+  # asks for it once a read the reader did is booked (inbox-row-refresh): the read changes
+  # the row's state on the server, and the list, the count at "Ungelesen" and the head of
+  # the lane show it without a reload, as after the 5 s timer of another row (update): a
+  # row read in the view of the unread leaves it. Found through the policy scope like every
+  # action on a row; the list state travels in the address (the page's, when the lane
+  # asks). A stream only. A door of the conversations: switched off it does not exist.
+  def row
+    authorize @notification, :show?
+    return head(:not_found) unless Conversations.enabled?
+
+    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @lane_kind = lane_kind_for_head(@notification)
+    respond_to { |format| format.turbo_stream }
   end
 
   def show
@@ -856,12 +872,15 @@ class Organisations::NotificationsController < Organisations::BaseController
       policy_scope(current_user.notifications).for_current_tenant_user(current_user).channel_in_app,
       merged, time_zone: current_user.time_zone
     )
+    # What the list says of its conversation rows is read when the list draws its first
+    # row: a lane or a badge that builds this presenter draws no list and reads nothing.
     Inbox::MasterListPresenter.new(
       page: params[:page],
       scope: base_scope,
       params: merged,
+      through_page: (params[:through_page] if action_name == 'row'),
       time_zone: current_user.time_zone
-    )
+    ).conversation_facts_for(current_user)
   end
   helper_method :build_master_list_presenter
 
@@ -933,7 +952,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     @selected_notification = open_notification_from_referrer
     # What the lane shows for the acted row, when it is the open one (Inbox::LaneKind):
     # the head of a ticket, of a note or of an event card gets its new buttons alike.
-    if @selected_notification&.id == @notification.id && (kind = Inbox::LaneKind.for(@notification))
+    if @selected_notification&.id == @notification.id && (kind = lane_kind_for_head(@notification))
       @lane_kind = kind
       @pane_state = LANE_STATES.fetch(kind.body)
     end

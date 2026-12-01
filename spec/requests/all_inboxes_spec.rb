@@ -493,4 +493,50 @@ RSpec.describe 'Inbox above the organisations', :ci_guard, :real_transactions, t
       expect(response).to redirect_to(new_user_session_path)
     end
   end
+
+  # Switched on, a conversation row of the list names its conversation (Conversations::RowFacts,
+  # read inside the tenant-free read of this page, per organisation under its tenant), at a
+  # cost per organisation, never per row; and the list holds no id of a conversation.
+  describe 'conversation rows, switched on', :conversations_on do
+    let(:colleague) { create(:user, first_name: 'Kai', last_name: 'Kollege') }
+
+    def conversation_rows(org, count, from: 0)
+      Prosopite.pause do
+        Array.new(count) do |n|
+          conversation_notification_row(organisation: org, recipient: user, author: colleague, title: "Gespraech #{org.name} #{n + from}").first
+        end
+      end
+    end
+
+    it 'names them by their conversation, with as many statements for ten rows as for two' do
+      statements = -> { capture_sql { get all_inboxes_path(view_mode: 'chronological') }.size }
+      rows = conversation_rows(south, 1) + conversation_rows(north, 1)
+      get all_inboxes_path(view_mode: 'chronological') # warm-up: caches of the first request
+      with_two = statements.call
+      titles = Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }
+      expect(titles).to include('Gespraech Suedhang AG 0', 'Gespraech Nordwind GmbH 0')
+
+      rows += conversation_rows(south, 4, from: 1) + conversation_rows(north, 4, from: 1)
+      with_ten = statements.call
+
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech Suedhang AG 4')
+      expect(doc.css('.inbox-row__meta-text').map(&:text)).to include(start_with('Suedhang AG · Kai Kollege: '))
+      expect(rows.size).to eq(10)
+      expect(with_ten).to eq(with_two)
+      rows.each { |row| expect(response.body).not_to include(row.notifiable_id) }
+    end
+
+    it 'draws them by their event once conversations are switched off' do
+      conversation_rows(south, 1)
+      get all_inboxes_path(view_mode: 'chronological')
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech Suedhang AG 0')
+
+      switch_conversations(on: false)
+      get all_inboxes_path(view_mode: 'chronological')
+
+      expect(response.body).not_to include('Gespraech Suedhang AG 0')
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__kind')).to be_empty
+    end
+  end
 end

@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-11-20)
+# Map: app/controllers/concerns (as of 2026-12-01)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -204,7 +204,14 @@ the controller serves pages (`serves_pages?`, true by default). Three consumers:
 `authorize target, :show?`), `:card` (event card), `:unauthorized`, `:non_ticket` (no
 entry), `:missing`. ONE partial (`organisations/notifications/_pane`) renders the first three.
 The including controller provides `filter_params` (the lane request's list state, for the
-redrawn row's bundle size). A note's inner frame is rendered by its own
+redrawn row's bundle size). Since 2026-12-01 (while conversations are switched on) a kind may
+have NO project: a conversation (`@lane_kind.conversation?`) is found through
+`policy_scope(Conversation).find_by` under the lane's organisation and handed to the kind
+(`resolve!`); not found is `:missing`. The address may also name `?conversation=<id>` (no row) and
+`?new=conversation` (state `:compose`, partial `organisations/notifications/pane_compose`), in the
+order notification, conversation, new (`inbox_lane_requested?`). `lane_kind_for_head` resolves the
+conversation of a row whose head an action redraws; it lives here because a controller that names
+a conversation model must not also broadcast (conversation guard, refusal 4). A note's inner frame is rendered by its own
 controller and checks the switch above through the referrer, like any fragment.
 
 A controller that does not serve pages declares this itself (`serves_pages?` → `false`), currently

@@ -7,13 +7,49 @@
 # so both pages show the same lane, whole (doc: cross_org_inbox_s3_plan.md §5.2).
 # What a row opens is not decided here: Inbox::LaneKind answers it (a ticket inline, an
 # object with a display of its own in a nested frame, a card for an event without one).
+#
+# While conversations are switched on (Conversations.enabled?) the lane also opens a
+# conversation: for its row (found by the row's type, Inbox::LaneKind), for
+# ?conversation=<id> (the person's own conversation without a row, e.g. one they just
+# started) and the form that starts one (?new=conversation). One lane per address, in the
+# order notification, conversation, new. The conversation is found through the read rule,
+# policy_scope(Conversation), under the organisation of the lane, never through the row's
+# subject: a conversation the person does not read is the missing lane.
 module InboxLane
   extend ActiveSupport::Concern
 
   # The state of the lane for each body Inbox::LaneKind names.
   LANE_STATES = { inline: :ticket, frame: :kind, card: :card }.freeze
-  # The states in which the lane shows what the row is about, with the inbox's own head.
-  LANE_SHOWN_STATES = LANE_STATES.values.freeze
+  # The states in which the lane shows what the row is about, with the inbox's own head,
+  # and the form that starts a conversation.
+  LANE_SHOWN_STATES = (LANE_STATES.values + [:compose]).freeze
+  # ?new= value of the lane that starts a conversation.
+  NEW_CONVERSATION = 'conversation'
+  # Where the form that starts a conversation stands in a lane (the hidden `lane` of the
+  # form): the inbox of the organisation, or the inbox above the organisations.
+  COMPOSE_LANES = %w[organisation above].freeze
+
+  # What the form in a lane draws (organisations/notifications/_pane_compose):
+  #   organisation   the organisation it writes in, or nil while "In" is not chosen
+  #   organisations  the choice of "In" above the organisations, nil inside one
+  #   recipients, projects  of that organisation, nil when its frame loads them
+  #   list           the list state of the inbox (the dimensions of the list), which travels
+  #                  with the form so that the inbox address it leads to keeps it; nil: the
+  #                  list state of this request's address (InboxHelper#inbox_list_query)
+  def self.compose_state(organisation:, lane:, recipients: nil, projects: nil, form: {}, error: nil, organisations: nil,
+                         list: nil)
+    { organisation: organisation, organisations: organisations, recipients: recipients, projects: projects,
+      form: form || {}, error: error, lane: lane, list: list }
+  end
+
+  # The list state a form of a lane carries back (`list[...]`): the dimensions of the list
+  # and, above the organisations, `org`; anything else is no list state.
+  LIST_STATE_KEYS = %w[state view_mode search project_id event_type period org].freeze
+  def self.list_state(raw)
+    return {} unless raw.respond_to?(:permit)
+
+    Inbox::MasterListPresenter.clean_filters(raw.permit(*LIST_STATE_KEYS, state_filters: []).to_h).compact_blank
+  end
 
   included do
     helper_method :inbox_pane_partial, :inbox_lane_frame_path
@@ -30,9 +66,13 @@ module InboxLane
   #   :card          an event without a display, or one whose object is gone
   #   :unauthorized  the object's own policy refuses
   #   :non_ticket    a subject the lane does not know: a notice with a link
-  #   :missing       no such row for this person
+  #   :compose       the form that starts a conversation (?new=conversation)
+  #   :missing       no such row for this person, or no such conversation for them
   def load_inbox_pane_context
     @pane_state = :missing
+    return load_conversation_lane_by_id if params[:notification].blank? && conversation_lane_param?
+    return load_compose_lane if params[:notification].blank? && compose_lane_param?
+
     # Through the policy scope (Notification.accessible_for): a row the person may
     # not see, a ticket of a lost area say, is no row to select.
     notification = lane_rows.find_by(id: params[:notification])
@@ -46,6 +86,7 @@ module InboxLane
       @pane_state = :non_ticket
       return
     end
+    return load_conversation_lane if @lane_kind.conversation?
 
     @ticket = @lane_kind.target if @lane_kind.body == :inline
     @project = @lane_kind.project
@@ -77,6 +118,75 @@ module InboxLane
     # controller in the pane (see pane_mark_read_delay_controller.js) fires
     # a PATCH /mark_read after ~5s, if the notification is still open.
     @pane_state = LANE_STATES.fetch(@lane_kind.body)
+  end
+
+  # Whether the address names a lane at all: a row, or (switched on) a conversation or
+  # the form that starts one.
+  def inbox_lane_requested?
+    params[:notification].present? || conversation_lane_param? || compose_lane_param?
+  end
+
+  def conversation_lane_param?
+    Conversations.enabled? && params[:conversation].is_a?(String) && params[:conversation].present?
+  end
+
+  def compose_lane_param?
+    Conversations.enabled? && params[:new] == NEW_CONVERSATION
+  end
+
+  # The conversation of a row, found through the read rule under the lane's organisation:
+  # a participation that ended, a deactivated membership or a conversation of somebody
+  # else leave the lane missing, whatever the row names. No "what was new" block: a
+  # conversation has no activities, and its own page says what is new. The bundle the
+  # list draws for the row is kept, so the redrawn row keeps its look.
+  def load_conversation_lane
+    conversation = policy_scope(Conversation).find_by(id: @lane_kind.conversation_id)
+    return unless conversation
+
+    @lane_kind.resolve!(conversation)
+    return unless lane_object_allowed?
+
+    @lane_row_bundle, @lane_bundle_unread = lane_row_bundle(@selected_notification)
+    # The open row is drawn again at the top of the lane, with what the list says of it.
+    @lane_row_facts = Conversations::RowFacts.call(user: current_user, notifications: [@selected_notification])
+    @pane_state = :kind
+  end
+
+  # ?conversation=<id>: the person's own conversation without a row (a starter has none
+  # until somebody answers), through the same rule.
+  def load_conversation_lane_by_id
+    conversation = policy_scope(Conversation).find_by(id: params[:conversation])
+    return unless conversation
+
+    @lane_kind = Inbox::LaneKind.for_conversation(conversation)
+    return unless lane_object_allowed?
+
+    @pane_state = :kind
+  end
+
+  # The kind of a row whose head is drawn again after an action on it (the answer of a
+  # row action, in the tenant of the row). A conversation is linked to only once it was
+  # found through the read rule; one the person no longer reads has no head to redraw.
+  def lane_kind_for_head(notification)
+    kind = Inbox::LaneKind.for(notification)
+    return kind unless kind&.conversation?
+
+    conversation = policy_scope(Conversation).find_by(id: kind.conversation_id)
+    kind.resolve!(conversation) if conversation
+  end
+
+  # ?new=conversation inside an organisation: the form, for a person who may start one,
+  # "In" this organisation, its recipients drawn at once.
+  def load_compose_lane
+    return unless policy(Conversation).create?
+
+    @compose = InboxLane.compose_state(
+      organisation: current_organisation, lane: 'organisation',
+      recipients: Conversations::Recipients.for(user: current_user, organisation: current_organisation)
+                                           .order(:first_name, :last_name, :id).to_a,
+      projects: policy_scope(Project).active.order(:name).to_a
+    )
+    @pane_state = :compose
   end
 
   # The person's notifications in this organisation, through the policy scope: the one
@@ -132,6 +242,7 @@ module InboxLane
 
   def inbox_pane_partial
     case @pane_state
+    when :compose then 'organisations/notifications/pane_compose'
     when *LANE_SHOWN_STATES then 'organisations/notifications/pane'
     when :unauthorized  then 'organisations/notifications/pane_unauthorized'
     when :non_ticket    then 'organisations/notifications/pane_non_ticket'

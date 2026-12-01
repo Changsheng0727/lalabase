@@ -29,6 +29,7 @@ const source = readFileSync(new URL("../../../app/javascript/controllers/convers
   .replace("export default class", "class LiveController")
 
 const STREAM = "text/vnd.turbo-stream.html"
+const POSTS_TARGET = "[data-conversation-id='c'][data-conversation-view='opening'] #conversation_posts"
 
 // An object the controller made inside the vm, as one of this realm (deepEqual
 // compares prototypes, and the vm has its own Object).
@@ -105,7 +106,7 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
       set innerHTML(key) {
         const found = answers.get(key) || { posts: [] }
         const stream = {
-          getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name],
+          getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name],
           querySelector: () => ({ content: { children: found.posts } })
         }
         this.content = { querySelectorAll: () => [stream] }
@@ -137,7 +138,8 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
   controller.element = events({
     isConnected: true,
     contains: (element) => element === list || list.children.includes(element),
-    querySelector: () => (connected ? {} : null)
+    querySelector: () => (connected ? {} : null),
+    querySelectorAll: (selector) => selector === POSTS_TARGET ? [list] : []
   })
   controller.urlValue = "/org/o/conversations/c/timeline"
   controller.emptyStampValue = "s0"
@@ -486,9 +488,9 @@ test("the signal of one's own reply asks nothing once the reply's answer drew it
   assert.equal(f.requests.length, 0, "and while its answer is drawn")
 
   // Turbo renders the reply's answer; the controller puts the post in.
-  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  const event = { target: { getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name] }, detail: {} }
   f.document.emit("turbo:before-stream-render", event)
-  event.detail.render({ templateContent: { children: [post(2, { own: true })] } })
+  event.detail.render({ ...event.target, templateContent: { children: [post(2, { own: true })] } })
 
   assert.deepEqual(f.shown(), ["1", "2"])
   assert.equal(f.requests.length, 0)
@@ -649,9 +651,9 @@ test("a post a live answer drew is marked as arrived by itself, and a post an an
   assert.deepEqual(f.list.children.map((item) => rules.arrivedByItself(item)), [false, true, true])
 
   // Turbo renders the answer to a click on "load new" or to a reply.
-  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  const event = { target: { getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name] }, detail: {} }
   f.document.emit("turbo:before-stream-render", event)
-  event.detail.render({ templateContent: { children: [post(4)] } })
+  event.detail.render({ ...event.target, templateContent: { children: [post(4)] } })
 
   assert.deepEqual(f.shown(), ["1", "2", "3", "4"])
   assert.equal(rules.arrivedByItself(f.list.children[3]), false, "the reader asked for this one")
@@ -666,9 +668,9 @@ test("the reply this page sent is not marked as arrived when a live answer draws
   const fetchResponse = { header: (name) => (name === "X-Conversation-Sent" ? "p4" : null) }
   f.controller.element.emit("turbo:submit-end", { detail: { success: true, fetchResponse } })
   // The reply's answer draws a page of posts, without the reply.
-  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  const event = { target: { getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name] }, detail: {} }
   f.document.emit("turbo:before-stream-render", event)
-  event.detail.render({ templateContent: { children: [post(2)] } })
+  event.detail.render({ ...event.target, templateContent: { children: [post(2)] } })
 
   f.signal("s4")
   f.answers.set("rest", answer(post(3), post(4, { own: true })))
@@ -688,9 +690,9 @@ test("a post that arrived and is then drawn again by an answer of the reader is 
   await f.answer(0, respond("two"))
   assert.equal(rules.arrivedByItself(f.list.children[1]), true)
 
-  const event = { target: { getAttribute: (name) => ({ action: "append", target: "conversation_posts" })[name] }, detail: {} }
+  const event = { target: { getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name] }, detail: {} }
   f.document.emit("turbo:before-stream-render", event)
-  event.detail.render({ templateContent: { children: [post(2)] } })
+  event.detail.render({ ...event.target, templateContent: { children: [post(2)] } })
 
   assert.deepEqual(f.shown(), ["1", "2"])
   assert.equal(rules.arrivedByItself(f.list.children[1]), false)
@@ -731,4 +733,25 @@ test("disconnect lets go of every listener", async () => {
   for (const name of ["visibilitychange", "turbo:before-stream-render"]) assert.equal(f.document.listening(name), false, name)
   assert.equal(f.window.listening("online"), false)
   assert.equal(f.controller.element.listening("turbo:submit-start"), false)
+})
+
+
+test("an append for another conversation or an earlier opening never reaches this timeline", async () => {
+  const f = await fixture()
+  for (const selector of [POSTS_TARGET.replace("'c'", "'other'"), POSTS_TARGET.replace("'opening'", "'previous'"), null]) {
+    const event = { target: { getAttribute: (name) => ({ action: "append", targets: selector })[name] }, detail: {} }
+    f.document.emit("turbo:before-stream-render", event)
+    assert.equal(event.detail.render, undefined)
+    assert.deepEqual(f.shown(), ["1"])
+  }
+})
+
+test("an append queued before the conversation disconnects cannot draw afterward", async () => {
+  const f = await fixture()
+  const event = { target: { getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name] }, detail: {} }
+  f.document.emit("turbo:before-stream-render", event)
+  assert.equal(typeof event.detail.render, "function")
+  f.controller.disconnect()
+  event.detail.render({ ...event.target, templateContent: { children: [post(2)] } })
+  assert.deepEqual(f.shown(), ["1"])
 })

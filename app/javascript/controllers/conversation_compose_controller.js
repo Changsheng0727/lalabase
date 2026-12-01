@@ -1,0 +1,83 @@
+import { Controller } from "@hotwired/stimulus"
+
+// The form that starts a conversation (organisations/conversations/_compose), where "In"
+// is a choice: above the organisations. Choosing the organisation
+//
+// - points the form at that organisation's own route (the option's data-create-url), so
+//   the write leaves the session's organisation alone;
+// - loads that organisation's part of the form (whom one may write to there, its
+//   projects) into the frame conversation_recipients from its `recipients` route, with
+//   the people chosen so far and the organisation they were chosen in (`from`): the
+//   answer keeps those who are recipients there too and names the others as removed;
+// - lets "Senden" go once that part stands in the form (turbo:frame-load of the frame for
+//   the address asked last), and hides the sentence that says why it waited. Until then
+//   the frame still holds the people and the projects of the organisation chosen before,
+//   and a quick "Senden" would send them to the new organisation's route.
+//
+// The message typed so far stays where it is: it is not part of the frame. Nothing is
+// guessed: without a choice the form has no address and "Senden" stays off.
+export default class extends Controller {
+  static targets = ["organisation", "recipients", "submit", "hint", "reason"]
+
+  connect() {
+    this.current = this.hasOrganisationTarget ? this.organisationTarget.value || null : null
+  }
+
+  choose() {
+    const option = this.organisationTarget.selectedOptions[0]
+    const chosen = option && option.value ? option : null
+    const from = this.current
+    this.current = chosen ? chosen.value : null
+
+    this.element.action = chosen ? chosen.dataset.createUrl : ""
+    this.loading = null
+    if (this.hasSubmitTarget) this.submitTarget.disabled = !chosen || this.hasRecipientsTarget
+    if (this.hasHintTarget) this.hintTarget.classList.toggle("hidden", Boolean(chosen))
+    if (this.hasReasonTarget) this.reasonTarget.classList.toggle("hidden", Boolean(chosen))
+    if (!this.hasRecipientsTarget) return
+
+    if (!chosen) {
+      this.recipientsTarget.removeAttribute("src")
+      this.recipientsTarget.replaceChildren()
+      return
+    }
+    this.loading = this.constructor.recipientsAddress(chosen.dataset.recipientsUrl, this.chosenIds(), from)
+    this.recipientsTarget.src = this.loading
+  }
+
+  // The frame of the recipients loaded: "Senden" goes once it holds the part of the
+  // organisation chosen last (an answer for one chosen before is not it).
+  loaded(event) {
+    if (!this.loading || event?.target !== this.recipientsTarget) return
+    if (!this.constructor.sameAddress(this.recipientsTarget.src, this.loading)) return
+
+    this.loading = null
+    if (this.hasSubmitTarget) this.submitTarget.disabled = false
+  }
+
+  chosenIds() {
+    const boxes = this.recipientsTarget.querySelectorAll('input[name="conversation[recipient_ids][]"]:checked')
+    return Array.from(boxes, (box) => box.value)
+  }
+
+  // Whether the frame loaded the address that was asked for: the same path and every
+  // parameter asked with the same values. The frame keeps the address of its answer, with
+  // the host and what the page adds to every request (items). Pure, for node:test.
+  static sameAddress(loaded, asked) {
+    if (!loaded || !asked) return false
+    const a = new URL(loaded, "http://lane.invalid")
+    const b = new URL(asked, "http://lane.invalid")
+    if (a.pathname !== b.pathname) return false
+    return [...new Set(b.searchParams.keys())].every((key) =>
+      a.searchParams.getAll(key).join("\u0000") === b.searchParams.getAll(key).join("\u0000"))
+  }
+
+  // The address of an organisation's part of the form, with the people chosen so far and
+  // the organisation they were chosen in. Pure, for node:test.
+  static recipientsAddress(base, ids, from) {
+    const url = new URL(base, "http://lane.invalid")
+    for (const id of ids) url.searchParams.append("recipient_ids[]", id)
+    if (from) url.searchParams.set("from", from)
+    return `${url.pathname}${url.search}`
+  }
+}

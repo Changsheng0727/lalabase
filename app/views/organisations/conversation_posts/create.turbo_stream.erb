@@ -8,14 +8,14 @@
     (ConversationPostsController#shown_after_reply). The line "n new messages"
     is not this answer's: it goes once the read is booked up to the messages
     it counts. %>
-<%= turbo_stream.append 'conversation_posts' do %>
+<%= turbo_stream.append_all conversation_stream_target(@conversation, 'conversation_posts') do %>
   <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
 <% end %>
-<%= turbo_stream.remove 'conversation_empty' %>
-<%= turbo_stream.replace 'conversation_newer' do %>
+<%= turbo_stream.remove_all conversation_stream_target(@conversation, 'conversation_empty') %>
+<%= turbo_stream.replace_all conversation_stream_target(@conversation, 'conversation_newer') do %>
   <%= render 'organisations/conversations/newer', conversation: @conversation, position: @page.last_position.to_i %>
 <% end %>
-<%= turbo_stream.replace 'conversation_composer' do %>
+<%= turbo_stream.replace_all conversation_stream_target(@conversation, 'conversation_composer') do %>
   <%= render 'organisations/conversations/composer', conversation: @conversation, seen_up_to: @seen_up_to,
                                                       after: @page.last_position, body: '', error: nil,
                                                       viewport_mode: @viewport_mode %>

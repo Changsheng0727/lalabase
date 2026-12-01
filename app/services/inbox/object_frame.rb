@@ -23,6 +23,13 @@ module Inbox
       TimeSession => :organisation_project_time_session_path
     }.freeze
 
+    # Objects whose page belongs to the organisation, not to a project: a conversation (its
+    # project is a label). Keyed by the class name as text: the conversation's class is not
+    # looked up here (spec/architecture/conversation_visibility_guard_spec.rb).
+    PROJECTLESS_ROUTES = {
+      Notification::CONVERSATION_TYPE => :organisation_conversation_path
+    }.freeze
+
     # The address the lane's frame loads, or nil.
     def self.path(target, organisation:, project:)
       full_path(target, organisation: organisation, project: project, frame: 'content', frame_id: FRAME_ID)
@@ -30,6 +37,9 @@ module Inbox
 
     # The address of the object's own page, or nil.
     def self.full_path(target, organisation:, project:, **query)
+      projectless = PROJECTLESS_ROUTES[target.class.name]
+      return Rails.application.routes.url_helpers.public_send(projectless, organisation, target, **query) if projectless && organisation
+
       route = ROUTES[target.class]
       return unless route && organisation && project
 
