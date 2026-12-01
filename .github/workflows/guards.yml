@@ -922,6 +922,7 @@ jobs:
           spec/views/shared/ruled_rows_spec.rb
           spec/policies/
           spec/requests/auth_pages_skeleton_spec.rb
+          spec/requests/misshapen_parameters_spec.rb
           spec/requests/organisations/accept_invitation_account_takeover_spec.rb
           spec/services/actors/accept_invitation_spec.rb
           spec/models/invitation_spec.rb

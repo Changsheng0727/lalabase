@@ -108,10 +108,12 @@ class ApplicationController < ActionController::Base
   def load_tenant_from_session
     return unless user_signed_in? # Check whether a user is signed in
 
-    # If an organisation_id is provided in params, prefer it and set tenant
-    if params[:organisation_id].present?
+    # If an organisation_id is provided in params, prefer it and set tenant. It names one
+    # organisation as a text; another shape counts as not sent.
+    organisation_id = params[:organisation_id]
+    if organisation_id.is_a?(String) && organisation_id.present?
       begin
-        organisation = current_user.organisations.find(params[:organisation_id])
+        organisation = current_user.organisations.find(organisation_id)
         ActsAsTenant.current_tenant = organisation
         @current_organisation = organisation
         @current_membership = current_user.active_memberships.find_by(organisation: organisation)
