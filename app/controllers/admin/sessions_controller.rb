@@ -15,11 +15,17 @@ module Admin
     def new; end
 
     def create
-      beuser = Beuser.find_by(email: params[:email])
+      # The brake by address (Rack::Attack admin_logins/email) asks the same
+      # object: what it counts is what is tried here, and what it cannot count
+      # tries no account. A body of another type is refused before any lookup.
+      attempt = Admin::LoginAttempt.call(env: request.env)
+      return head :unsupported_media_type unless attempt.form?
+
+      beuser = Beuser.find_by(email: attempt.email) if attempt.names_account?
 
       # D4: `active` is enforced at login AND re-checked per request
       # (Admin::Authentication#require_login) -- a deactivated admin must not get in.
-      if beuser&.authenticate(params[:password]) && beuser.admin? && beuser.active?
+      if beuser&.authenticate(attempt.password) && beuser.admin? && beuser.active?
         # D5: session-fixation protection -- plain reset_session BEFORE the write,
         # only on a successful admin login. Accepted side effect: a Devise app
         # session in the same browser ends here.
