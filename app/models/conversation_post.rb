@@ -88,16 +88,22 @@ class ConversationPost < ApplicationRecord
   # message of every listed conversation. Those rows stand in for the table
   # (FROM (...) conversation_posts), so the relation it is called on (the rule, the tenant)
   # applies to them and nothing else is read from the posts.
+  #
+  # The inner read is Arel and names no tenant, on purpose: the conversations it starts
+  # from are read under the tenant (Conversation.where, default scope), and every row it
+  # hands out passes the tenant and the rule of the relation outside. With the tenant
+  # inside as well, the planner took the organisation for a rare value among the posts of
+  # a conversation and read and sorted all of them instead of one row of the index.
   LAST_LINE_LENGTH = 120
   NEWEST_MESSAGE_COLUMNS = %i[id organisation_id conversation_id user_id position].freeze
   scope :newest_messages, lambda { |conversation_ids|
     posts = arel_table
     newest = Arel::Table.new(:newest)
     last_line = Arel::Nodes::NamedFunction.new('LEFT', [posts[:plain_text_version], Arel::Nodes.build_quoted(LAST_LINE_LENGTH + 1)])
-    latest = ConversationPost.where(kind: 'message').where(posts[:conversation_id].eq(Conversation.arel_table[:id]))
-                             .reorder(position: :desc).limit(1)
-                             .select(*NEWEST_MESSAGE_COLUMNS.map { |column| posts[column] }, last_line.as('last_line'))
-    lateral = Arel::Nodes::InnerJoin.new(latest.arel.lateral(newest.name), Arel::Nodes::On.new(Arel::Nodes::True.new))
+    latest = posts.project(*NEWEST_MESSAGE_COLUMNS.map { |column| posts[column] }, last_line.as('last_line'))
+                  .where(posts[:conversation_id].eq(Conversation.arel_table[:id]).and(posts[:kind].eq('message')))
+                  .order(posts[:position].desc).take(1)
+    lateral = Arel::Nodes::InnerJoin.new(latest.lateral(newest.name), Arel::Nodes::On.new(Arel::Nodes::True.new))
     rows = Conversation.where(id: conversation_ids).joins(lateral)
                        .select(*NEWEST_MESSAGE_COLUMNS.map { |column| newest[column] }, newest[:last_line])
     from(rows, table_name).select(*%i[id conversation_id user_id position last_line].map { |column| posts[column] })
