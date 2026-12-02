@@ -434,6 +434,17 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
     end
 
+    # Review round 5 (finding 9): only who is left behind is named, never who stays.
+    it 'keeps somebody who is a recipient in both organisations and does not name them as removed' do
+      in_org(other_organisation) { create(:membership, user: ada, organisation: other_organisation, active: true) }
+      sign_in ben
+      frame = recipients_frame(recipient_ids: [ada.id, paul.id], from: other_organisation.id)
+
+      expect(checked(frame)).to eq([ada.id])
+      line = frame.at_css('[data-conversation-dropped]').text.squish
+      expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
+    end
+
     it 'names nobody it was not told of by the organisation the form came from' do
       sign_in ben
       expect(recipients_frame(recipient_ids: [paul.id], from: other_organisation.id).at_css('[data-conversation-dropped]')).to be_present

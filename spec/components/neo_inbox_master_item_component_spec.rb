@@ -245,6 +245,9 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       expect(kind_icon_of(row_about(document))).to eq('bi-file-earmark-text')
       expect(kind_icon_of(row_about(project, payload: { 'action' => 'meeting_created', 'parameters' => { 'meeting_title' => 'Weekly' } }))).to eq('bi-camera-video')
       expect(kind_icon_of(row_about(project, payload: { 'action' => 'note_created', 'parameters' => { 'note_title' => 'Protokoll' } }))).to eq('bi-journal-text')
+      expect(kind_icon_of(row_about(project, payload: { 'action' => 'ticket_created', 'parameters' => { 'ticket_title' => 'Login' } }))).to eq('bi-hash')
+      expect(kind_icon_of(row_about(project, payload: { 'action' => 'document_created', 'parameters' => { 'document_title' => 'Angebot' } })))
+        .to eq('bi-file-earmark-text')
       expect(kind_icon_of(row_about(project, payload: { 'action' => 'note_created', 'parameters' => { 'note_title' => 'Protokoll' } }), group_count: 3)).to eq('bi-folder')
       expect(kind_icon_of(row_about(project, payload: { 'action' => 'member_added', 'parameters' => {} }))).to eq('bi-folder')
       group = ActsAsTenant.with_tenant(organisation) { create(:time_session_group, organisation: organisation) }
@@ -323,6 +326,20 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       title = I18n.t('views.organisations.notifications.item.conversation_badge_title', count: 3)
       expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 3))
       expect(page.find('.inbox-row__new')[:title]).to eq(title)
+    end
+
+    # Review round 5 (finding 5a): a read keeps the count of the folded row (RowEvents.read_up_to!
+    # leaves group_count), so a conversation row that is wholly read must not show "3 neu".
+    it 'shows no "n neu" on a conversation row that is read' do
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: author)
+      ActsAsTenant.with_tenant(organisation) { row.update!(group_count: 3, state: :read, read_at: Time.current) }
+      facts = Conversations::RowFacts.call(user: user, notifications: [row])
+
+      # As the list draws it: the row alone, none of it unread.
+      render_inline(described_class.new(notification: row, conversation_facts: facts, group_count: 1, group_unread: 0))
+
+      expect(page).to have_css('.inbox-row__title', text: 'Budget Nord GmbH')
+      expect(page).not_to have_css('.inbox-row__new', visible: :all)
     end
 
     # Review of PR 308 (finding 14): the names in the row are spelled as the reader chose, as the

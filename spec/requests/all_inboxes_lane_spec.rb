@@ -1078,6 +1078,19 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       expect(session[:current_organisation_id]).to eq(north.id)
     end
 
+    # Review round 5 (finding 10): as in the inbox of an organisation, the row wins, also when
+    # ?conversation= names a conversation of another organisation.
+    it 'shows the row, not ?conversation=, when the address names both' do
+      _other_row, other = Prosopite.pause do
+        conversation_notification_row(organisation: north, recipient: user, author: colleague, title: 'Zweite')
+      end
+
+      get all_inboxes_path(**list_state, notification: conversation_row.id, conversation: other.id), headers: frame
+
+      expect(response).to have_http_status(:ok)
+      expect(conversation_frame_of(response.body)['src']).to start_with("/org/#{south.id}/conversations/#{conversation.id}?")
+    end
+
     it 'reads conversations and notifications only under the tenant of an organisation of the person' do
       conversation_row
       reads = []
