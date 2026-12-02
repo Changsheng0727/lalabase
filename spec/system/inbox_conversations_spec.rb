@@ -198,6 +198,28 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     expect(page_marks).to eq(%w[kept kept])
   end
 
+  # Review round 5 (finding 2): Chrome sends a middle click as auxclick, never as click. A
+  # narrow page has no lane, so the other tab gets the full view, not the lane's address
+  # (which shows the list alone there), and this page stays as it is.
+  it 'opens the full view in another tab on a middle click of a narrow page' do
+    conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    row = row_of(ben, conversation)
+    login_as(ben, scope: :user)
+    page.current_window.resize_to(800, 900)
+
+    visit_org_inbox
+    wait_for_stimulus("#{row_css(row)} a.inbox-row__link", 'inbox-master-item')
+    link = find("#{row_css(row)} a.inbox-row__link")
+    other = window_opened_by do
+      page.driver.browser.action.move_to(link.native).pointer_down(:middle).pointer_up(:middle).perform
+    end
+
+    within_window(other) { expect(page).to have_css('[data-conversation-name]', text: 'Messestand') }
+    other.close
+    expect(page).to have_current_path(org_inbox_path)
+    expect(page).to have_no_css('[data-conversation-name]')
+  end
+
   it 'asks before another row replaces a typed reply: "no" keeps lane and text, "yes" opens the other row' do
     first = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
     second = start_conversation(author: ada, title: 'Katalog', body: 'Die Druckdaten sind da.', recipients: [ben])

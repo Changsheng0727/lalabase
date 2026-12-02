@@ -41,15 +41,18 @@ function build({ search = '', width = 1280, rowId = 'n1', rowClasses = [], other
     Controller: class {}, window, document, Turbo, URLSearchParams
   })
   const controller = new Controller()
+  const listeners = {}
   controller.element = {
     href: href ?? `https://inbox.example/org/acme/inbox?notification=${rowId}`,
     hasAttribute: () => false,
-    closest: (selector) => (selector === '.inbox-row' ? row : page)
+    closest: (selector) => (selector === '.inbox-row' ? row : page),
+    addEventListener: (type, listener) => { listeners[type] = listener },
+    removeEventListener: (type, listener) => { if (listeners[type] === listener) delete listeners[type] }
   }
   controller.application = { getControllerForElementAndIdentifier: () => ({ showContent: () => shown.push(true) }) }
   controller.hasFullviewUrlValue = true
   controller.fullviewUrlValue = '/org/acme/projects/p/tickets/t'
-  return { controller, row, pushed, visited, shown, opened }
+  return { controller, row, pushed, visited, shown, opened, listeners }
 }
 
 test('the row the address names marks itself as open', () => {
@@ -146,4 +149,36 @@ test('a modified click on a narrow page opens the full view in another tab and l
   const wide = build({ width: 1280 })
   wide.controller.handleClick({ metaKey: true, preventDefault: () => {} })
   assert.deepEqual(wide.opened, [])
+})
+
+// Review round 5 (finding 2): Chrome sends a middle click as auxclick, never as click, and
+// the right button as auxclick too. The controller hears auxclick itself (no data-action:
+// the markup stays what it was), and only the middle button counts.
+test('a middle click (auxclick) on a narrow page opens the full view in another tab, the right button nothing', () => {
+  const f = build({ width: 800 })
+  f.controller.connect()
+  assert.equal(typeof f.listeners.auxclick, 'function')
+
+  let prevented = false
+  f.listeners.auxclick({ type: 'auxclick', button: 2, preventDefault: () => { prevented = true } })
+  assert.equal(prevented, false)
+  assert.deepEqual(f.opened, [])
+
+  f.listeners.auxclick({ type: 'auxclick', button: 1, preventDefault: () => { prevented = true } })
+  assert.equal(prevented, true)
+  assert.deepEqual(f.opened, [{ url: '/org/acme/projects/p/tickets/t', target: '_blank', features: 'noopener' }])
+  assert.deepEqual(f.visited, [])
+  assert.deepEqual(f.pushed, [])
+
+  // A wide page leaves the middle click to the browser: the other tab opens the lane.
+  const wide = build({ width: 1280 })
+  wide.controller.connect()
+  let widePrevented = false
+  wide.listeners.auxclick({ type: 'auxclick', button: 1, preventDefault: () => { widePrevented = true } })
+  assert.equal(widePrevented, false)
+  assert.deepEqual(wide.opened, [])
+  assert.deepEqual(wide.pushed, [])
+
+  f.controller.disconnect()
+  assert.equal(f.listeners.auxclick, undefined)
 })

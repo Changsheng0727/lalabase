@@ -60,7 +60,10 @@ Conventions:
 * `inbox_master_item` (click on an inbox row): since S3 (14 November 2026), also opens the lane in the
   combined inbox; the `lane` value has been deleted, both pages behave identically (wide:
   load frame, write URL, open lane; narrow: full view within the organisation).
-  Modified clicks and links that open elsewhere leave this tab's URL, selection and lane alone.
+  Modified clicks and links that open elsewhere leave this tab's URL, selection and lane alone;
+  on a narrow page a modified or middle click opens the full view in another tab. ⚠️ Chrome sends a
+  middle click as `auxclick`, never as `click` (the right button too): the controller hears
+  `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
   replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address

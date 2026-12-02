@@ -25,19 +25,31 @@ export default class extends Controller {
   // address says which row is open: a row a stream has just redrawn marks
   // itself, and one whose lane was shut meanwhile does not.
   connect() {
+    // A middle click reaches no click listener: Chrome sends it as auxclick (and the right
+    // button as well). Heard here rather than through data-action, so the markup of a row
+    // stays what it was.
+    this.onAuxclick = this.handleClick.bind(this)
+    this.element.addEventListener("auxclick", this.onAuxclick)
+
     const row = this.row
     if (!row) return
     const open = new URLSearchParams(window.location.search).get("notification")
     row.classList.toggle("selected-row", open !== null && open === row.dataset.notificationId)
   }
 
+  disconnect() {
+    this.element.removeEventListener("auxclick", this.onAuxclick)
+  }
+
   handleClick(event) {
+    if (event.type === "auxclick" && event.button !== 1) return
     if (event.defaultPrevented || this.element.hasAttribute("download") ||
         (this.element.target && !["_self", "_top"].includes(this.element.target))) return
-    // Another tab or window: on a wide page the browser opens the link (the lane's
-    // address), and this page keeps its lane, address, selection and draft; Turbo
-    // ignores these clicks as well. A narrow page has no lane, and the lane's address
-    // would show the list alone: the other tab gets the full view instead.
+    // Another tab or window (a modified or a middle click): on a wide page the browser
+    // opens the link (the lane's address), and this page keeps its lane, address,
+    // selection and draft; Turbo ignores these clicks as well. A narrow page has no lane,
+    // and the lane's address would show the list alone: the other tab gets the full view
+    // instead.
     if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       if (window.innerWidth >= this.constructor.LG_BREAKPOINT || !this.hasFullviewUrlValue || !this.fullviewUrlValue) return
       event.preventDefault()
