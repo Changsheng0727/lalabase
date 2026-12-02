@@ -71,5 +71,11 @@ FactoryBot.define do
     trait :ai_disabled do
       ai_enabled { false }
     end
+
+    # Conversations switched on for this organisation alone (the operator's switch in
+    # the admin area), for an example with LALABASE_CONVERSATIONS unset.
+    trait :conversations_enabled do
+      conversations_enabled { true }
+    end
   end
 end

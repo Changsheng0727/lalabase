@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1188,6 +1188,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
     t.boolean "assistant_enabled", default: false, null: false
     t.boolean "code_indexing_enabled", default: false, null: false
     t.uuid "meeting_inbox_project_id"
+    t.boolean "conversations_enabled", default: false, null: false
     t.index ["account_id"], name: "index_organisations_on_account_id"
     t.index ["ai_activated_by_id"], name: "index_organisations_on_ai_activated_by_id"
     t.index ["ai_package_id"], name: "index_organisations_on_ai_package_id"
