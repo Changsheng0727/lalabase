@@ -24,12 +24,26 @@ module ConversationsSwitch
 
   # Whether the doors of the conversations are shut for this person at the address
   # of this organisation. Asks the database nothing while the instance switch is on.
-  def self.shut?(organisation_id, user)
+  # The block finds the person, and runs only when the organisation is off: an
+  # open door loads nobody before the controller does.
+  def self.shut?(organisation_id)
     return false if Conversations.enabled_for_id?(organisation_id)
+
+    user = yield
     return false if user.nil?
 
     id = Lalabase::Uuid.dashed(organisation_id.to_s)
     id.present? && Membership.exists?(user_id: user.id, organisation_id: id)
+  end
+
+  # The person of a request the route asks about, before any controller ran. What an
+  # open conversation sends by itself (the live load, the read of what it drew) is
+  # the page's, not the person's: said before the user is loaded, as the controller
+  # says it (Organisations::ConversationsController#leave_session_untouched), so
+  # loading them here moves no session clock.
+  def self.person_of(request)
+    request.env['devise.skip_trackable'] = true if Rack::Attack.conversation_live_request?(request)
+    request.env['warden']&.user(:user)
   end
 
   included do
@@ -39,6 +53,6 @@ module ConversationsSwitch
   private
 
   def require_conversations
-    raise ActionController::RoutingError, 'Not Found' if ConversationsSwitch.shut?(params[:organisation_id], current_user)
+    raise ActionController::RoutingError, 'Not Found' if ConversationsSwitch.shut?(params[:organisation_id]) { current_user }
   end
 end

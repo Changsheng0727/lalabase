@@ -142,9 +142,6 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :s
       expect(sent).to eq([])
     end
 
-    # The signal is sent after the commit, inside the request of the reply. A
-    # cable adapter that fails there (Redis gone) raised into the actor: the
-    # reply was written and came back "not sent", and the author sent it again.
     # The switch of one organisation, the variable unset: a post sends its signal while
     # conversations are on in the conversation's organisation, and nothing once it is off.
     it 'sends for an organisation that is switched on and nothing for one switched off, the variable unset' do
@@ -181,6 +178,9 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :s
       expect { described_class.call(conversation_id: id, position: 3) }.to raise_error(ArgumentError, /organisation/)
     end
 
+    # The signal is sent after the commit, inside the request of the reply. A
+    # cable adapter that fails there (Redis gone) raised into the actor: the
+    # reply was written and came back "not sent", and the author sent it again.
     it 'reports a transport that fails and never raises it: the post is written and answered as sent' do
       conversation
       allow(ActionCable.server).to receive(:broadcast).and_raise(Errno::ECONNREFUSED)

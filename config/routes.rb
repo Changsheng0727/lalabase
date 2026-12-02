@@ -532,7 +532,7 @@ Rails.application.routes.draw do
     # showed (it takes up_to; opening a conversation reads nothing).
     # `recipients` is the part of the form that belongs to the organisation:
     # whom one may write to there and its projects (the form's "In" loads it).
-    constraints(->(request) { !ConversationsSwitch.shut?(request.path_parameters[:organisation_id], request.env['warden']&.user(:user)) }) do
+    constraints(->(request) { !ConversationsSwitch.shut?(request.path_parameters[:organisation_id]) { ConversationsSwitch.person_of(request) } }) do
       resources :conversations, only: %i[index show new create] do
         get :recipients, on: :collection
         member do

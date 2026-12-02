@@ -1061,6 +1061,16 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       end
     end
 
+    it 'is drawn on the row the lane draws again, for a person with an organisation that is on' do
+      organisation.update!(conversations_enabled: true)
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      redrawn = lane(row).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
+
+      expect(redrawn.at_css('.inbox-row__title')).to be_present
+      expect(redrawn.at_css('.inbox-row__kind')).to be_present
+    end
+
     it 'is drawn in the list of an organisation that is off for a person with another organisation on, and not otherwise' do
       sued_row, = conversation_notification_row(organisation: sued, recipient: user, author: colleague, title: 'Lager Süd')
       icon = "[data-notification-id='#{sued_row.id}'] .inbox-row__kind"
