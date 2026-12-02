@@ -145,6 +145,42 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :s
     # The signal is sent after the commit, inside the request of the reply. A
     # cable adapter that fails there (Redis gone) raised into the actor: the
     # reply was written and came back "not sent", and the author sent it again.
+    # The switch of one organisation, the variable unset: a post sends its signal while
+    # conversations are on in the conversation's organisation, and nothing once it is off.
+    it 'sends for an organisation that is switched on and nothing for one switched off, the variable unset' do
+      conversation
+      ActionCable.server.pubsub.clear
+      switch_conversations(on: false)
+      organisation.update!(conversations_enabled: true)
+
+      written = post_by(ben)
+      expect(sent.size).to eq(1)
+      expect(sent.first).to include(described_class.stamp(conversation_id: conversation.id, position: written.position))
+
+      organisation.update!(conversations_enabled: false)
+      ActionCable.server.pubsub.clear
+      post_by(ben, 'Noch ein Stand.')
+
+      expect(sent).to eq([])
+      expect(ConversationPost.where(conversation_id: conversation.id).count).to eq(3)
+    end
+
+    it 'asks the organisation it is handed and reads no row for it' do
+      switch_conversations(on: false)
+      on = build(:organisation, :conversations_enabled)
+      off = build(:organisation)
+      id = SecureRandom.uuid
+
+      statements = capture_sql do
+        described_class.call(conversation_id: id, position: 1, organisation: on)
+        described_class.call(conversation_id: id, position: 2, organisation: off)
+      end
+
+      expect(statements).to eq([])
+      expect(ActionCable.server.pubsub.broadcasts(described_class.stream(id)).size).to eq(1)
+      expect { described_class.call(conversation_id: id, position: 3) }.to raise_error(ArgumentError, /organisation/)
+    end
+
     it 'reports a transport that fails and never raises it: the post is written and answered as sent' do
       conversation
       allow(ActionCable.server).to receive(:broadcast).and_raise(Errno::ECONNREFUSED)
@@ -164,7 +200,7 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, :conversations_on, type: :s
     it 'raises a signal that cannot be drawn outside production: that is a bug, not a transport' do
       allow(ApplicationController).to receive(:render).and_raise(ArgumentError, 'broken partial')
 
-      expect { described_class.call(conversation_id: SecureRandom.uuid, position: 1) }
+      expect { described_class.call(conversation_id: SecureRandom.uuid, position: 1, organisation: organisation) }
         .to raise_error(ArgumentError, 'broken partial')
     end
 

@@ -190,5 +190,49 @@ RSpec.describe Conversations::LiveChannel, :ci_guard, :conversations_on, type: :
         expect(subscription).not_to have_stream_from(stream)
       end
     end
+
+    # The switch of one organisation, the variable unset: the channel streams a conversation
+    # of an organisation that is on, rejects one of an organisation that is off, and stops
+    # once the organisation is switched off between two signals.
+    context 'the switch of one organisation, the variable unset' do
+      let(:other) { create(:organisation) }
+      let(:other_conversation) do
+        Prosopite.pause do
+          ActsAsTenant.with_tenant(other) do
+            other_role = create(:role, organisation: other, title: Role::ACCOUNT_ADMIN_TITLE)
+            create(:membership, user: ada, organisation: other, role: other_role, active: true)
+            create(:membership, user: ben, organisation: other, role: other_role, active: true)
+            result = Actors::StartConversation.call(organisation: other, current_user: ada,
+                                                    params: { body: 'Guten Abend', recipient_ids: [ben.id] })
+            result.success? ? result.resource : raise(result.errors.to_s)
+          end
+        end
+      end
+
+      before do
+        switch_conversations(on: false)
+        organisation.update!(conversations_enabled: true)
+      end
+
+      it 'streams a conversation of the organisation that is on and rejects one of an organisation that is off' do
+        listen_as(ben, conversation_id: conversation.id)
+        expect(subscription).to be_confirmed
+        expect(subscription).to have_stream_from(stream)
+
+        listen_as(ben, conversation_id: other_conversation.id)
+        expect(subscription).to be_rejected
+      end
+
+      it 'stops once the organisation is switched off, and passes nothing more on' do
+        handler = handler_of(ben)
+        deliver(handler)
+
+        organisation.update!(conversations_enabled: false)
+        2.times { deliver(handler) }
+
+        expect(transmissions).to eq([signal])
+        expect(subscription).not_to have_stream_from(stream)
+      end
+    end
   end
 end

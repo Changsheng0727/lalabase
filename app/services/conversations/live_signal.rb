@@ -18,11 +18,14 @@
 #
 # THE ONE OWNER of a broadcast about a conversation. It names none of the three
 # models and reads no row, so it has nothing to send but what it is handed: an
-# id and a position. spec/architecture/conversation_visibility_guard_spec.rb
+# id and a position, and the organisation of the conversation, whose switch it
+# asks. spec/architecture/conversation_visibility_guard_spec.rb
 # refuses a broadcast in every other file of the conversations, and
 # spec/services/conversations/live_signal_spec.rb reads what this one sends.
 #
-# A door like the others: nothing is sent while conversations are switched off.
+# A door like the others: nothing is sent while conversations are switched off
+# in the organisation of the conversation (Conversations.enabled_in?: the
+# instance switch, else the organisation's own).
 #
 # Entry point: call
 module Conversations
@@ -34,8 +37,10 @@ module Conversations
     # Hex characters of a stamp: 96 bits, enough to tell two states apart.
     STAMP_LENGTH = 24
 
-    def self.call(conversation_id:, position:)
-      new(conversation_id: conversation_id, position: position).call
+    # The organisation is required: a caller that forgot it would send for an
+    # organisation that is switched off.
+    def self.call(conversation_id:, position:, organisation:)
+      new(conversation_id: conversation_id, position: position, organisation: organisation).call
     end
 
     # The stream the pages of one conversation listen on. Built here and nowhere
@@ -56,13 +61,14 @@ module Conversations
     end
     private_class_method :stamp_key
 
-    def initialize(conversation_id:, position:)
+    def initialize(conversation_id:, position:, organisation:)
       @conversation_id = conversation_id
       @position = position
+      @organisation = organisation
     end
 
     def call
-      return unless Conversations.enabled?
+      return unless Conversations.enabled_in?(@organisation)
 
       html = draw
       deliver(html) if html
