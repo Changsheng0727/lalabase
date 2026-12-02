@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-01)
+# Map: app/services/notifications (as of 2026-12-02)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -125,15 +125,18 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   kind, not the type: a notification belongs to a ticket or a PROJECT, and for a project the
   subject is `Activities::ProjectTarget.call(activity)` (the activity from
   `payload['activity_id']`). ⚠️ There is no notification attached to a note: no row ever satisfies `notifiable.is_a?(Note)`.
-  **A row about a conversation (since 2026-12-01, while the switch is on)** is a `:frame` kind
+  **A row about a conversation (since 2026-12-01, while conversations are on in the row's organisation:
+  `Conversations.enabled_in?`, the instance switch or the organisation's own)** is a `:frame` kind
   WITHOUT a project, known by its TYPE (`LaneKind::TYPED`, keyed by
   `Notification::CONVERSATION_TYPE`): `for` never reads `notification.notifiable` for it, and the
   loader hands the conversation over after finding it through `policy_scope(Conversation)`
   (`#resolve!`). `project` is nil, the head names the organisation, `full_path`/`frame_path` are the
   organisation's conversation routes (`Inbox::ObjectFrame::PROJECTLESS_ROUTES`), and the lane
-  draws no 5-second timer (the conversation books its own read). Switched off, `for` answers nil
-  as before. The kind icon of every row is `Inbox::RowKind` (by type, and for one project event by
-  the payload's object), never by loading the subject.
+  draws no 5-second timer (the conversation books its own read). Switched off there, `for` answers
+  nil as before; the lists preload the row's organisation, so asking it reads nothing per row. The
+  kind icon of every row is `Inbox::RowKind` (by type, and for one project event by the payload's
+  object), never by loading the subject, drawn while the person who looks has conversations in one of
+  their organisations (`kind_icons:`, `InboxHelper#inbox_conversations_for_viewer?`).
   Three answers: `:inline` (the ticket, rendered by the inbox as before),
   `:frame` (a subject with its own display, currently notes and documents (S4b): the lane holds
   `turbo-frame#ticket_display_frame` with the subject's frame URL as `src`, rendered

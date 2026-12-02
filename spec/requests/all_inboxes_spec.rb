@@ -584,6 +584,21 @@ RSpec.describe 'Inbox above the organisations', :ci_guard, :real_transactions, t
       rows.each { |row| expect(response.body).not_to include(row.notifiable_id) }
     end
 
+    it 'reads the bundles of both organisations with as many statements for ten as for two' do
+      statements = -> { capture_sql { get all_inboxes_path }.size }
+      rows = conversation_rows(south, 1) + conversation_rows(north, 1)
+      get all_inboxes_path # warm-up: caches of the first request
+      with_two = statements.call
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech Nordwind GmbH 0')
+
+      rows += conversation_rows(south, 4, from: 1) + conversation_rows(north, 4, from: 1)
+      with_ten = statements.call
+
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech Nordwind GmbH 4')
+      expect(rows.size).to eq(10)
+      expect(with_ten).to eq(with_two)
+    end
+
     it 'draws the kind icon on every row for a person with an organisation that is on, on none once no organisation is on' do
       conversation_rows(south, 1)
       doc = page(view_mode: 'chronological')
