@@ -296,6 +296,9 @@ RSpec.describe 'Inbox list head', type: :request do
       expect(link).to be_present
       expect(link.text.strip).to eq(I18n.t('views.organisations.notifications.index.new_message'))
       expect(link['title']).to eq(I18n.t('views.organisations.notifications.index.new_message_title'))
+      # Review round 5 (finding 12): its name says what it does, also for a screen reader
+      # (the plus is an icon hidden from it), and holds the word it shows.
+      expect(link['aria-label']).to eq(I18n.t('views.organisations.notifications.index.new_message_title'))
       address = URI(link['href'])
       expect(address.path).to eq(organisation_notifications_path(organisation))
       expect(Rack::Utils.parse_nested_query(address.query)).to include('new' => 'conversation', 'state_filters' => %w[read unread])

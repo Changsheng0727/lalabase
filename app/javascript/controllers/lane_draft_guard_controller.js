@@ -2,11 +2,11 @@ import { Controller } from "@hotwired/stimulus"
 import { escapeOwned } from "escape_owner"
 
 // The question before typed text is lost in the lane of an inbox (while conversations are
-// switched on). A field of the lane marked [data-lane-draft] (the form that starts a
-// conversation, the reply field of a conversation) holding text that was not sent is a
-// draft. Before anything replaces or shuts the lane, the page asks (window.confirm, a
-// translated sentence); "no" keeps the lane and the text as they are, "yes" discards the
-// text and lets the action go on:
+// switched on). A field of the lane marked [data-lane-draft] (the message and the title of
+// the form that starts a conversation, the reply field of a conversation) holding text that
+// was not sent is a draft. Before anything replaces or shuts the lane, the page asks
+// (window.confirm, a translated sentence); "no" keeps the lane and the text as they are,
+// "yes" discards the text and lets the action go on:
 //
 // - a click that loads another thing into the lane (a row, "+ Nachricht"), shuts it (the
 //   ✕), loads the address the page stands on again (href="", the word of the banner that
@@ -28,10 +28,18 @@ import { escapeOwned } from "escape_owner"
 // again at the next click. A form sent from the lane is no loss: the address it leads to
 // (the form's answer is a visit, turbo-action advance) is not asked about, until the lane
 // has loaded that answer, or the send failed (refused, an error of the server, the
-// network, an answer without the lane): the text is still in the form then. Not covered,
-// on purpose: Back, a reload (a visit of the address
-// the page stands on, which is also how a conversation whose participation ended leaves)
-// and closing the tab.
+// network, an answer without the lane): the text is still in the form then.
+//
+// An answer without the lane (the organisation picker of a membership that ended, the
+// sign-in of a session that timed out, a page of the server's error), to the form that
+// starts a conversation or to a reply in the conversation's frame: Turbo would write
+// "Content missing" into the frame, and the form with the text would be gone. While a draft
+// stands the frame keeps what it holds, and the answer is visited as a page: that visit
+// asks like any other, "no" keeps lane and text, "yes" leaves, as a conversation's own page
+// leaves on such an answer.
+//
+// Not covered, on purpose: Back, a reload (a visit of the address the page stands on,
+// which is also how a conversation whose participation ended leaves) and closing the tab.
 export default class extends Controller {
   static values = { question: String }
 
@@ -99,10 +107,17 @@ export default class extends Controller {
     setTimeout(() => { this.sent = false }, 0)
   }
 
-  // The answer of a form sent from the lane has no lane (a page of the server's error):
-  // nothing was sent that the lane shows, and the text may still stand.
+  // An answer in the lane, or in a frame inside it, has no such frame (a page of the
+  // server's error, the organisation picker, the sign-in): nothing was sent that the lane
+  // shows. With a draft, the frame keeps the form and its text, and the answer is visited
+  // as a page, which asks (visit, below).
   frameMissing(event) {
-    if (event.target?.id === "ticket_pane") this.unsent()
+    if (!this.constructor.inLane(event.target)) return
+    this.unsent()
+    if (!this.constructor.hasDraft(this.draftFields())) return
+
+    event.preventDefault()
+    event.detail?.visit?.(event.detail.response)
   }
 
   unsent() {
@@ -173,6 +188,11 @@ export default class extends Controller {
   otherEscapeOwner() {
     const others = (this.application?.controllers || []).filter((controller) => controller !== this)
     return escapeOwned(others, document)
+  }
+
+  // The lane's frame, or a frame inside it (the conversation's own).
+  static inLane(frame) {
+    return frame?.id === "ticket_pane" || Boolean(frame?.closest?.("#ticket_pane"))
   }
 
   // A form of the lane whose answer is a visit (the form that starts a conversation).

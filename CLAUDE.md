@@ -248,7 +248,7 @@ guard stood before the first reader did.
 | a write: start one, post to one, read one up to a message | `Actors::StartConversation`, `Actors::PostToConversation`, `Actors::MarkConversationRead`; each locks the conversation row first and asks `ConversationPolicy` itself |
 | the people of a conversation, for a list or a head | `policy_scope(Conversation).with_people`, then `conversation.people` |
 | whom somebody may write to | `Conversations::Recipients.for(user:, organisation:)` |
-| the two inbox lists, naming a conversation row | `Conversations::RowFacts.call(user:, notifications:)`: `Conversation.visible_to(user).with_people` and `ConversationPost.visible_to(user).newest_messages`, per organisation under its tenant |
+| the two inbox lists, naming a conversation row | `Conversations::RowFacts.call(user:, notifications:)`: `Conversation.visible_to(user).with_people` and `ConversationPost.visible_to(user).newest_messages(ids)` (one row of the index per conversation, never its history), per organisation under its tenant |
 | the lane of an inbox, opening one | `policy_scope(Conversation).find_by` under the lane's organisation (`InboxLane`); above the organisations `Conversations::Locate.call(user:, id:)` first |
 
 * **No project term and no admin term.** The project on a conversation is a label: a member with

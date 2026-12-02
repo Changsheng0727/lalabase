@@ -83,6 +83,7 @@ class AllInboxesController < ApplicationController
       # part=counts the counts alone. The same reader and the same list state in
       # the address as the page, no second path.
       format.turbo_stream do
+        @open_lane = redrawn_conversation_head if @redraw_list
         response.set_header('X-Inbox-Stamp', @stamp)
         render :live
       end
@@ -293,6 +294,23 @@ class AllInboxesController < ApplicationController
 
     # The actor has written the new state onto this same object (it locks and reloads it).
     { notification: notification, kind: kind }
+  end
+
+  # The head of the conversation row the redrawn page has open (?notification= of its
+  # address), loaded under the row's tenant like the head after a row action. A
+  # conversation has no 5 s timer: its read asks the page for this redraw
+  # (inbox-row-refresh:redraw), and here its head turns to "Als ungelesen". Another kind
+  # of row redraws its head through its own timer, and while conversations are switched
+  # off no row is a conversation: the redraw stays what it was.
+  def redrawn_conversation_head
+    notification = params[:notification].presence &&
+                   Notifications::InboxQuery.row(user: current_user, reach: reach, id: params[:notification])
+    return unless notification && notification.notifiable_type == Notification::CONVERSATION_TYPE
+
+    ActsAsTenant.with_tenant(notification.organisation) do
+      head = open_lane_head(notification)
+      head if head&.dig(:kind)&.conversation?
+    end
   end
 
   def reach

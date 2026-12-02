@@ -10,6 +10,7 @@
         variant: :primary, size: :medium, tag: :a, icon: 'plus-lg', url: addresses[:lane],
         class: ('hidden lg:inline-flex' unless addresses[:page]),
         title: t('views.organisations.notifications.index.new_message_title'),
+        aria: { label: t('views.organisations.notifications.index.new_message_title') },
         data: { inbox_new_message: true, turbo_frame: 'ticket_pane', controller: 'inbox-master-item',
                 action: 'click->inbox-master-item#handleClick',
                 inbox_master_item_fullview_url_value: addresses[:page] }.compact

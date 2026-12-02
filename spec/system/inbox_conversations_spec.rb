@@ -198,6 +198,28 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     expect(page_marks).to eq(%w[kept kept])
   end
 
+  # Review round 5 (finding 2): Chrome sends a middle click as auxclick, never as click. A
+  # narrow page has no lane, so the other tab gets the full view, not the lane's address
+  # (which shows the list alone there), and this page stays as it is.
+  it 'opens the full view in another tab on a middle click of a narrow page' do
+    conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
+    row = row_of(ben, conversation)
+    login_as(ben, scope: :user)
+    page.current_window.resize_to(800, 900)
+
+    visit_org_inbox
+    wait_for_stimulus("#{row_css(row)} a.inbox-row__link", 'inbox-master-item')
+    link = find("#{row_css(row)} a.inbox-row__link")
+    other = window_opened_by do
+      page.driver.browser.action.move_to(link.native).pointer_down(:middle).pointer_up(:middle).perform
+    end
+
+    within_window(other) { expect(page).to have_css('[data-conversation-name]', text: 'Messestand') }
+    other.close
+    expect(page).to have_current_path(org_inbox_path)
+    expect(page).to have_no_css('[data-conversation-name]')
+  end
+
   it 'asks before another row replaces a typed reply: "no" keeps lane and text, "yes" opens the other row' do
     first = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
     second = start_conversation(author: ada, title: 'Katalog', body: 'Die Druckdaten sind da.', recipients: [ben])
@@ -252,6 +274,34 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
     expect(page).to have_css("#{row_css(second_row)} .inbox-row.selected-row")
     expect(page).to have_no_css("#{lane} [data-lane-title]", text: 'Messestand')
     expect(find_by_id('conversation_reply').value).to eq('')
+  end
+
+  # Review round 6 (finding 1): the answer to a send from the lane can be a page without the
+  # lane (here the organisation picker of a membership that ended meanwhile). Turbo wrote
+  # "Content missing" into the lane, and the typed text and title were gone without the
+  # question. Now the lane keeps them and the answer is visited as a page, which asks.
+  it 'keeps a typed message when the answer to a send has no lane, and asks before it leaves' do
+    login_as(ben, scope: :user)
+    visit_org_inbox
+    wait_for_stimulus('a[data-inbox-new-message]', 'inbox-master-item')
+    find('a[data-inbox-new-message]').click
+    expect(page).to have_css('#ticket_pane #conversation_body')
+    find("#conversation_recipient_#{ada.id}").check
+    find_by_id('conversation_body').set('Ein langer Text, den ich nicht noch einmal schreiben will.')
+    find_by_id('conversation_title').set('Wichtig')
+    Membership.find_by(user: ben, organisation: organisation).update!(active: false)
+
+    question = dismiss_confirm { find('#new_conversation_form button[type="submit"]').click }
+
+    expect(question).to eq(I18n.t('views.organisations.notifications.pane.discard_draft'))
+    expect(page).to have_current_path(organisation_notifications_path(organisation), ignore_query: true)
+    expect(page).to have_no_css('#ticket_pane', text: 'Content missing')
+    expect(find_by_id('conversation_body').value).to eq('Ein langer Text, den ich nicht noch einmal schreiben will.')
+    expect(find_by_id('conversation_title').value).to eq('Wichtig')
+
+    accept_confirm(question) { find('#new_conversation_form button[type="submit"]').click }
+    expect(page).to have_current_path(select_organisation_path)
+    expect(ActsAsTenant.without_tenant { Conversation.count }).to eq(0)
   end
 
   it 'asks before a status tab, Escape or the close button drop a typed reply, and "yes" discards it' do
@@ -469,6 +519,9 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
       expect(page).to have_css('#all_inboxes_banner.hidden', visible: :all)
       expect(page).to have_css("#{lane} [data-lane-title]", text: 'Lieferadresse')
       expect(row.reload.state).to eq('read')
+      # The head of the lane follows the read (review round 6, finding 2).
+      expect(page).to have_css('#ticket_pane #inbox_pane_status_pills button',
+                               text: I18n.t('views.organisations.notifications.actions.mark_unread'))
     end
 
     it 'starts a conversation in the second organisation from the lane, and the session stays in the first' do

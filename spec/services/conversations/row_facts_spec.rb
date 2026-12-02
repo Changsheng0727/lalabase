@@ -58,7 +58,7 @@ RSpec.describe Conversations::RowFacts, :ci_guard, :conversations_on do
     expect(facts([row]).fetch(conversation.id)).to have_attributes(last_line: 'Seine Antwort', own: false, last_author: author)
   end
 
-  it 'skips a system entry and cuts a long message in the database' do
+  it 'skips a system entry and cuts a long message in the database, with a mark where it was cut' do
     row, conversation = conversation_row
     write(conversation, author, 'Vor dem Eintrag')
     Prosopite.pause do
@@ -69,7 +69,101 @@ RSpec.describe Conversations::RowFacts, :ci_guard, :conversations_on do
     write(conversation, author, 'Okapi ' * 60)
     line = facts([row]).fetch(conversation.id).last_line
     expect(line.length).to eq(ConversationPost::LAST_LINE_LENGTH)
-    expect(line).to start_with('Okapi Okapi')
+    expect(line).to start_with('Okapi Okapi').and end_with('…')
+
+    exact = 'x' * ConversationPost::LAST_LINE_LENGTH
+    write(conversation, author, exact)
+    expect(facts([row]).fetch(conversation.id).last_line).to eq(exact)
+  end
+
+  # Review round 6 (finding 4): the cut never splits what the reader sees as one character
+  # (a flag, an emoji joined from several, a letter with a combining accent).
+  it 'cuts between characters as the reader sees them, never inside one' do
+    keep = ConversationPost::LAST_LINE_LENGTH - 2
+    characters = ["\u{1F1E9}\u{1F1EA}", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "e\u0301"]
+    rows = characters.each_with_index.map do |character, n|
+      row, conversation = conversation_row(title: "Zeichen #{n}")
+      write(conversation, author, "#{'a' * keep}#{character}#{'b' * 20}")
+      [row, conversation]
+    end
+
+    answer = facts(rows.map(&:first))
+
+    rows.each { |pair| expect(answer.fetch(pair.last.id).last_line).to eq("#{'a' * keep}…") }
+  end
+
+  # Review round 5 (finding 7): the newest message is the one with the highest position,
+  # whatever its clock says (CLAUDE.md, "The order of a conversation's posts").
+  it 'takes the newest message by its position, not by its time' do
+    row, conversation = conversation_row
+    write(conversation, author, 'Erste')
+    second = write(conversation, author, 'Zweite')
+    Prosopite.pause { ActsAsTenant.with_tenant(north) { second.update_columns(created_at: 1.day.ago, updated_at: 1.day.ago) } }
+
+    expect(facts([row]).fetch(conversation.id).last_line).to eq('Zweite')
+  end
+
+  # Review round 5 (finding 5b): a blank title, written past the model, is no title.
+  it 'takes a blank title for no title' do
+    row, conversation = conversation_row
+    Prosopite.pause { ActsAsTenant.with_tenant(north) { conversation.update_columns(title: '  ') } }
+
+    expect(facts([row]).fetch(conversation.id).title).to be_nil
+  end
+
+  # Review round 5 (finding 1): the newest message of a conversation is one row read through
+  # the index of its positions, not a sort of its whole history: the list asks this on every
+  # draw. Measured as the rows the statement reads from conversation_posts (EXPLAIN ANALYZE,
+  # sequential scans off: the question is whether the read is bounded by the conversations,
+  # not which plan the statistics of a small table favour).
+  it 'reads one message of each conversation, not its history' do
+    rows = Array.new(2) { |n| conversation_row(title: "Lang #{n}") }
+    rows.each { |pair| history(pair.last, 25) }
+
+    statement = posts_statement do
+      answer = facts(rows.map(&:first))
+      expect(answer.values.map(&:last_line)).to eq(['Nachricht 26'] * 2)
+    end
+
+    expect(rows_read_from_posts(statement)).to be <= 3 * rows.size
+  end
+
+  # Messages at the positions after the first, without their rich body: only the plain
+  # mirror is read here.
+  def history(conversation, count)
+    Prosopite.pause do
+      ActsAsTenant.with_tenant(conversation.organisation) do
+        ConversationPost.insert_all!(
+          (2..(count + 1)).map do |position|
+            { organisation_id: conversation.organisation_id, conversation_id: conversation.id, user_id: author.id,
+              kind: 'message', origin: 'web', position: position, plain_text_version: "Nachricht #{position}",
+              created_at: Time.current, updated_at: Time.current }
+          end
+        )
+      end
+    end
+  end
+
+  def posts_statement(&)
+    statements = []
+    record = lambda do |*, payload|
+      statements << { sql: payload[:sql], binds: payload[:binds] } if payload[:sql].include?('"conversation_posts"')
+    end
+    ActiveSupport::Notifications.subscribed(record, 'sql.active_record', &)
+    expect(statements.size).to eq(1)
+    statements.first
+  end
+
+  def rows_read_from_posts(statement)
+    connection = ActiveRecord::Base.connection
+    explained = connection.transaction(requires_new: true) do
+      connection.execute('SET LOCAL enable_seqscan = off')
+      connection.exec_query("EXPLAIN (ANALYZE, FORMAT JSON) #{statement[:sql]}", 'EXPLAIN', statement[:binds]).rows.first.first
+    end
+    plan = explained.is_a?(String) ? JSON.parse(explained) : explained
+    nodes = ->(node) { [node, *Array(node['Plans']).flat_map { |child| nodes.call(child) }] }
+    nodes.call(plan.first['Plan']).select { |node| node['Relation Name'] == 'conversation_posts' }
+         .sum { |node| (node['Actual Rows'] + node.fetch('Rows Removed by Filter', 0)) * node['Actual Loops'] }
   end
 
   it 'gives no fact for a conversation the reader no longer reads, after it gave one' do
@@ -112,12 +206,14 @@ RSpec.describe Conversations::RowFacts, :ci_guard, :conversations_on do
     south_row, south_conversation = conversation_row(south, title: 'Sued')
     tenants = []
     tables = []
+    # Every table a statement names behind FROM or JOIN (the newest message reads the posts
+    # inside a FROM (...) of its own).
     record = lambda do |*, payload|
-      table = payload[:sql][/FROM "(conversations|conversation_posts|conversation_participants|action_text_rich_texts)"/, 1]
-      next unless table
+      named = payload[:sql].scan(/(?:FROM|JOIN) "(conversations|conversation_posts|conversation_participants|action_text_rich_texts)"/).flatten
+      next if named.empty?
 
-      tables << table
-      tenants << ActsAsTenant.current_tenant if table.start_with?('conversation')
+      tables.concat(named)
+      tenants << ActsAsTenant.current_tenant if named.any? { |table| table.start_with?('conversation') }
     end
 
     # The inbox above the organisations reads its rows in one tenant-free read and asks for

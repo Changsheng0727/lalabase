@@ -60,7 +60,10 @@ Conventions:
 * `inbox_master_item` (click on an inbox row): since S3 (14 November 2026), also opens the lane in the
   combined inbox; the `lane` value has been deleted, both pages behave identically (wide:
   load frame, write URL, open lane; narrow: full view within the organisation).
-  Modified clicks and links that open elsewhere leave this tab's URL, selection and lane alone.
+  Modified clicks and links that open elsewhere leave this tab's URL, selection and lane alone;
+  on a narrow page a modified or middle click opens the full view in another tab. ⚠️ Chrome sends a
+  middle click as `auxclick`, never as `click` (the right button too): the controller hears
+  `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
   replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
@@ -74,14 +77,18 @@ Conventions:
   Not Back, a reload (a visit of the current address, also `leave()` of an ended
   conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about,
   until the lane loaded its answer or the send failed (`turbo:submit-end` without success,
-  `turbo:frame-missing`). ⚠️ The search asks although it loads the list frame alone: the replace
+  `turbo:frame-missing`). An answer without the lane or the conversation's frame (the organisation
+  picker, the sign-in, an error page) keeps the frame and its draft while one stands
+  (`turbo:frame-missing` prevented), and the answer is visited as a page, which asks: Turbo's
+  default wrote "Content missing" and dropped the typed text. ⚠️ The search asks although it loads the list frame alone: the replace
   visit it proposes fires `turbo:before-cache`, and `turbo_cache` empties every `*_display_frame`
   of the live page, the lane's included.
 * `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, the list
   is drawn again. In the organisation inbox one GET of the row's `row` address with the page's list
   state (`listActionAddress`): a stream that changes nothing and redraws what the 5 s timer redraws
   (the list, the count at "Ungelesen", the lane head). Above the organisations (no address) it
-  dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears. Never after the read
+  dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears; that redraw
+  also draws the head of an open conversation row (`AllInboxesController#redrawn_conversation_head`). Never after the read
   of a message that arrived by itself (`arrivedByItself`): that read is the page's, and a request
   would keep the session alive and count in the bucket of the address.
   Disconnect or a newer refresh aborts its request. Before applying the replace batch
@@ -90,7 +97,8 @@ Conventions:
   The organisation's row presenter preserves `through_page`; the head selector names its notification.
 * `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
   sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
-  and `from`); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
+  and `from`, the organisation whose part the frame shows: after two quick changes of "In" not the
+  one in between); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
   people of the organisation chosen before. Pure parts are static methods, tested from source
   (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and

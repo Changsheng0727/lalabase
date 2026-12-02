@@ -511,8 +511,10 @@ Rails.application.routes.draw do
         patch :mark_group_read
         get :activities
 
-        # The row of the list drawn again as a stream, changing nothing: the lane of a
-        # conversation asks for it once the read was booked (inbox-row-refresh).
+        # The list drawn again after a read, as streams that change nothing: the list,
+        # the count at "Ungelesen", the sidebar and the lane's head. The lane of a
+        # conversation asks for it once a read the reader did was booked
+        # (inbox-row-refresh).
         get :row
       end
     end

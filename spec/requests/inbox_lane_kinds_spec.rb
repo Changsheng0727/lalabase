@@ -527,6 +527,8 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(form.at_css('select#conversation_in')).to be_nil
       expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }).to include(colleague_id)
       expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
+      # Review round 5 (finding 3): a typed title is a draft as well.
+      expect(form.at_css('input#conversation_title[data-lane-draft]')).to be_present
       expect(form.at_css('button[type="submit"]')['disabled']).to be_nil
     end
 
@@ -614,7 +616,10 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(list.at_css("[data-notification-id='#{row.id}'] .inbox-row__title").text.strip).to eq(conversation.title)
       expect(list.at_css("[data-notification-id='#{row.id}']")['class']).to include('selected-row')
       expect(answer.at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
-      expect(answer.at_css('turbo-stream[action="replace"][targets] template #inbox_pane_status_pills')).to be_present
+      head = answer.at_css('turbo-stream[action="replace"][targets] template #inbox_pane_status_pills')
+      expect(head).to be_present
+      # Review round 6 (finding 3): the head drawn again keeps its way to the conversation.
+      expect(head.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
       expect(row.reload.attributes).to eq(before)
       expect(list.to_html).not_to include(conversation.id)
     end
@@ -905,6 +910,20 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(pills.css('button').map { |button| button.text.squish }).to eq([words(:unarchive)])
       expect(pills.at_css('a')).to be_nil
       expect(doc.css("turbo-stream[target='ticket_pane']")).to be_empty
+    end
+
+    # Review round 5 (finding 8): the head of an open conversation, drawn again after an action
+    # on its row, keeps its way to the conversation (lane_kind_for_head resolves the kind
+    # through the read rule), as it does above the organisations.
+    it 'swaps the head of an open conversation row with its way to the conversation', :conversations_on do
+      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      doc = stream_patch(mark_read_organisation_notification_path(organisation, row), open: row)
+
+      pills = pills_of(doc)
+      expect(pills.css('button').map { |button| button.text.squish }).to eq([words(:mark_unread), words(:archive)])
+      expect(pills.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
+      expect(doc.css("turbo-stream[target='ticket_pane'], turbo-stream[target='ticket_display_frame']")).to be_empty
     end
 
     it 'leaves the head alone when the acted row is not the open one' do

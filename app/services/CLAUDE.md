@@ -153,7 +153,7 @@ Directory overview (selection):
   `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
   posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
   `row_facts.rb` (what the two inbox lists say about a conversation row: name and last message,
-  per organisation under its tenant, never per row) and `locate.rb` (the organisation of a
+  per organisation under its tenant, never per row, one message read per conversation) and `locate.rb` (the organisation of a
   conversation above the organisations, per organisation under its tenant); `Conversations.organisations_for`
   is the one list of organisations a person may write in above them;
   `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content).

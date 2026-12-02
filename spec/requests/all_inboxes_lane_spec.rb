@@ -1078,6 +1078,46 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       expect(session[:current_organisation_id]).to eq(north.id)
     end
 
+    # Review round 6 (finding 2): a conversation has no 5 s timer. Its read asks the page for its
+    # redraw (inbox-row-refresh:redraw), and that redraw draws the head of the open conversation
+    # row again, so it offers "Als ungelesen" once the row is read. Nothing else of the lane,
+    # and nothing for another kind of row: a ticket's timer redraws its head itself.
+    it 'redraws the head of the open conversation with the redraw of the page, and no other head' do
+      expect_conversation_opens
+      ActsAsTenant.with_tenant(south) { conversation_row.update!(state: 'read', read_at: Time.current) }
+      stream = { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      get all_inboxes_path(**list_state, notification: conversation_row.id), headers: stream
+
+      expect(response).to have_http_status(:ok)
+      head = doc.at_css(%(turbo-stream[targets="#inbox_pane_status_pills[data-notification-id='#{conversation_row.id}']"] template))
+      expect(head.css('button').map { |button| button.text.squish }).to include(I18n.t('views.organisations.notifications.actions.mark_unread'))
+      expect(head.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(south, conversation))
+      expect(doc.css('turbo-stream[target="ticket_pane"], turbo-stream[target="ticket_display_frame"]')).to be_empty
+      expect(session[:current_organisation_id]).to eq(north.id)
+
+      get all_inboxes_path(**list_state, notification: conversation_row.id, part: 'counts'), headers: stream
+      expect(response.body).not_to include('inbox_pane_status_pills')
+      get all_inboxes_path(**list_state, notification: south_row.id), headers: stream
+      expect(response.body).not_to include('inbox_pane_status_pills')
+      switch_conversations(on: false)
+      get all_inboxes_path(**list_state, notification: conversation_row.id), headers: stream
+      expect(response.body).not_to include('inbox_pane_status_pills')
+    end
+
+    # Review round 5 (finding 10): as in the inbox of an organisation, the row wins, also when
+    # ?conversation= names a conversation of another organisation.
+    it 'shows the row, not ?conversation=, when the address names both' do
+      _other_row, other = Prosopite.pause do
+        conversation_notification_row(organisation: north, recipient: user, author: colleague, title: 'Zweite')
+      end
+
+      get all_inboxes_path(**list_state, notification: conversation_row.id, conversation: other.id), headers: frame
+
+      expect(response).to have_http_status(:ok)
+      expect(conversation_frame_of(response.body)['src']).to start_with("/org/#{south.id}/conversations/#{conversation.id}?")
+    end
+
     it 'reads conversations and notifications only under the tenant of an organisation of the person' do
       conversation_row
       reads = []
@@ -1101,6 +1141,18 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
     # counts, the list moves on the reader's word. After a read the reader did in the lane the
     # page redraws its list itself: the lane asks without an address of an organisation, and
     # the page's own redraw (all-inboxes-live#refresh) answers it.
+    it 'draws the page without the redraw of a read once conversations are switched off' do
+      get all_inboxes_path(**list_state)
+      expect(doc.at_css('[data-controller~="all-inboxes-live"]')['data-action'])
+        .to eq('inbox-row-refresh:redraw->all-inboxes-live#refresh')
+
+      switch_conversations(on: false)
+      get all_inboxes_path(**list_state)
+
+      expect(doc.at_css('[data-controller~="all-inboxes-live"]')).to be_present
+      expect(doc.at_css('[data-controller~="all-inboxes-live"]')['data-action']).to be_nil
+    end
+
     it 'lets the lane ask the page for its own redraw after a read, and writes no count of an organisation into it' do
       body = lane(conversation_row.id)
       expect(doc(body).at_css('turbo-frame#ticket_display_frame')).to be_present
