@@ -31,6 +31,9 @@ require 'rails_helper'
 #     (a person who is nobody) all answer the instance alone. The kind icon of a row
 #     drawn without the list's answer uses the last one on purpose
 #     (NeoInboxMasterItemComponent#kind_icons?); a door must not;
+#   * a door inside one organisation that asks the person (`enabled_for?(current_user)`):
+#     it opens as soon as any organisation of the person is on. Inside an organisation the
+#     question is `enabled_in?`;
 #   * the switch reached through a variable (`switch = Conversations`), a constant built
 #     at run time, `method(:enabled?)` or a block that ends up asking the instance;
 #   * a door that asks the right question of the wrong organisation (the session's
@@ -56,7 +59,7 @@ module ConversationSwitchGuard
 
   # The variable of the instance switch, as text or through the module's constant.
   FLAG = 'LALABASE_CONVERSATIONS'
-  READS = %i[[] fetch key? dig].freeze
+  READS = %i[[] fetch key? has_key? include? member? dig].freeze
 
   module_function
 
@@ -190,7 +193,8 @@ RSpec.describe 'The switch of the instance is asked in its two places only', :ci
         "ENV['LALABASE_CONVERSATIONS'] == '1'" => [1],
         "ENV.fetch('LALABASE_CONVERSATIONS', nil)" => [1],
         'env[Conversations::ENV_FLAG]' => [1],
-        'ENV.key?(::Conversations::ENV_FLAG)' => [1]
+        'ENV.key?(::Conversations::ENV_FLAG)' => [1],
+        "ENV.include?('LALABASE_CONVERSATIONS')" => [1]
       }.each do |source, lines|
         expect(guard.calls(source)).to eq(lines), source
       end

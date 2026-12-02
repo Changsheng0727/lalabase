@@ -158,6 +158,18 @@ RSpec.describe Conversations::LiveChannel, :ci_guard, :conversations_on, type: :
       Prosopite.pause { handler.call(ActiveSupport::JSON.encode(signal)) }
     end
 
+    # Switched on for the instance, the channel asks no organisation: not when the page
+    # subscribes, not for a signal.
+    it 'reads no organisation while the variable switches every organisation on' do
+      statements = capture_sql do
+        handler = handler_of(ben)
+        2.times { deliver(handler) }
+      end
+
+      expect(transmissions.size).to eq(2)
+      expect(statements.grep(/FROM "organisations"/)).to eq([])
+    end
+
     it 'is passed on, as it was broadcast, while the person reads the conversation' do
       handler = handler_of(ben)
 
