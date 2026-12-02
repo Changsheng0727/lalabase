@@ -1,0 +1,121 @@
+# Leak words: the part of the leak net a pull request from a fork cannot run.
+#
+# A fork gets no secret, so its Leaks run checks everything but the words only
+# the maintainers know (see leaks.yml). The status leak-words, required on
+# main, stays missing on its head commit. The maintainer reads the diff and
+# starts this workflow with the number of the pull request:
+#
+#   gh workflow run leak-words.yml -f pull_request=<number>
+#
+# It runs the leak guard of main, with the key, over the pull request as data:
+# its files at the head commit, its commits since the base branch, and its
+# branch name, title and body. Nothing from the pull request is executed. If
+# everything passes, and the head commit is still the one checked, it sets
+# leak-words on that commit. A new push is a new commit without the status.
+#
+# Only somebody with write access can start a workflow. It runs from main,
+# never on pull_request_target: that event runs with secrets for any fork.
+name: Leak words
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: 'Number of the pull request from a fork (read its diff first)'
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  leak-words:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ inputs.pull_request }}
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+
+      # The pull request as data: its head commit in a worktree of its own,
+      # the leak net stays the one of main in the checkout.
+      - name: Pull request
+        id: pr
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" > "$RUNNER_TEMP/pr.json"
+          state="$(jq -r .state "$RUNNER_TEMP/pr.json")"
+          base="$(jq -r .base.ref "$RUNNER_TEMP/pr.json")"
+          sha="$(jq -r .head.sha "$RUNNER_TEMP/pr.json")"
+          if [ "$state" != open ]; then
+            echo "::error::Pull request $NUMBER is $state: nothing to check."
+            exit 1
+          fi
+          git fetch --no-tags origin "+refs/pull/${NUMBER}/head:refs/remotes/pull/head" "+refs/heads/${base}:refs/remotes/origin/${base}"
+          if [ "$(git rev-parse refs/remotes/pull/head)" != "$sha" ]; then
+            echo "::error::Pull request $NUMBER moved while it was fetched. Start the workflow again."
+            exit 1
+          fi
+          git worktree add --detach "$RUNNER_TEMP/pr" "$sha"
+          {
+            echo "sha=$sha"
+            echo "root=$RUNNER_TEMP/pr"
+            echo "range=origin/$base..$sha"
+          } >> "$GITHUB_OUTPUT"
+          echo "Checking pull request $NUMBER at $sha, commits origin/$base..$sha"
+
+      - name: Leak guard, files
+        env:
+          LEAK_GUARD_KEY: ${{ secrets.LEAK_GUARD_KEY }}
+          LEAK_GUARD_ROOT: ${{ steps.pr.outputs.root }}
+        run: ruby script/leak_guard
+
+      - name: Leak guard, commits
+        if: ${{ !cancelled() && steps.pr.outcome == 'success' }}
+        env:
+          LEAK_GUARD_KEY: ${{ secrets.LEAK_GUARD_KEY }}
+          LEAK_GUARD_ROOT: ${{ steps.pr.outputs.root }}
+          RANGE: ${{ steps.pr.outputs.range }}
+        run: ruby script/leak_guard history "$RANGE"
+
+      # Read from the saved answer, through variables: a title is never script.
+      - name: Pull request, branch, title and body
+        if: ${{ !cancelled() && steps.pr.outcome == 'success' }}
+        env:
+          LEAK_GUARD_KEY: ${{ secrets.LEAK_GUARD_KEY }}
+          LEAK_GUARD_ROOT: ${{ steps.pr.outputs.root }}
+        run: |
+          LEAK_GUARD_PR_BRANCH="$(jq -r .head.ref "$RUNNER_TEMP/pr.json")" \
+          LEAK_GUARD_PR_TITLE="$(jq -r .title "$RUNNER_TEMP/pr.json")" \
+          LEAK_GUARD_PR_BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")" \
+            ruby script/leak_guard pull-request
+
+      # Only for the commit that was checked: a push in between leaves the new
+      # head without the status, and the workflow has to run again.
+      - name: Status leak-words
+        if: ${{ success() }}
+        env:
+          SHA: ${{ steps.pr.outputs.sha }}
+        run: |
+          now="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)"
+          if [ "$now" != "$SHA" ]; then
+            echo "::error::Pull request $NUMBER got a new commit ($now) while $SHA was checked. Start the workflow again."
+            exit 1
+          fi
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=leak-words \
+            -f description="Words checked with the key by Leak words (pull request $NUMBER)" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

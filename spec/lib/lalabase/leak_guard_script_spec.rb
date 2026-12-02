@@ -148,6 +148,56 @@ RSpec.describe 'script/leak_guard', :ci_guard do
     end
   end
 
+  # A pull request from a fork gets no secret. The workflow lets such a run go
+  # without the key, and the run must say what it did not check.
+  describe 'without a key' do
+    let(:no_key) { { 'LEAK_GUARD_KEY' => nil } }
+    let(:fork) { { 'LEAK_GUARD_KEY' => nil, 'LEAK_GUARD_WITHOUT_KEY' => '1' } }
+
+    it 'stops unless the workflow allows it, for files, history and the pull request alike' do
+      commit('add', 'notes.txt' => "fine\n")
+
+      expect(guard(env: no_key)).to match([a_string_including('LEAK_GUARD_KEY is not set'), false])
+      expect(guard('history', "#{@base}..HEAD", env: no_key)).to match([a_string_including('not set'), false])
+      expect(guard('pull-request', env: no_key.merge('LEAK_GUARD_PR_TITLE' => 'x')))
+        .to match([a_string_including('not set'), false])
+      expect(guard(env: no_key.merge('LEAK_GUARD_WITHOUT_KEY' => 'true')).last).to be(false)
+    end
+
+    it 'checks everything but the words when allowed, and says that the words were not checked' do
+      commit('add', 'notes.txt' => "host #{word}\n")
+
+      [[], ['history', "#{@base}..HEAD"]].each do |args|
+        out, ok = guard(*args, env: fork)
+
+        expect(ok).to be(true), out
+        expect(out).to include('Words only the maintainers know: NOT checked', '::warning::', 'words NOT checked (no key)')
+      end
+      expect(guard('pull-request', env: fork.merge('LEAK_GUARD_PR_TITLE' => word)))
+        .to match([a_string_including('NOT checked'), true])
+    end
+
+    it 'still refuses links and files that hold secrets by nature' do
+      File.symlink('/somewhere/else', File.join(@work, 'storage'))
+      commit('link')
+      expect(guard(env: fork)).to match([a_string_including('storage: a symbolic link'), false])
+
+      commit('oops', '.env' => "X=1\n")
+      expect(guard('history', "#{@base}..HEAD", env: fork))
+        .to match([a_string_matching(/\h{10} \.env: holds secrets or data by nature/), false])
+    end
+
+    it 'checks the words as always when a key is there' do
+      commit('add', 'notes.txt' => "host #{word}\n")
+
+      out, ok = guard(env: fork.merge('LEAK_GUARD_KEY' => key))
+
+      expect(ok).to be(false)
+      expect(out).to include('a word only the maintainers may know')
+      expect(out).not_to include('NOT checked')
+    end
+  end
+
   # Review of #969, point 13: a link points at a path on someone's machine.
   it 'refuses a tracked symbolic link' do
     File.symlink('/somewhere/else', File.join(@work, 'storage'))

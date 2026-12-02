@@ -123,9 +123,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   (the digests carry a key check), a base commit missing from the clone (the `Range` step stops
   first), a NUL byte or a marker line that cut the log short, a range without commits. A new
   way of skipping is a red test first.
+  ⚠️ **A pull request from a fork gets no secret, so no key.** Its `leaks` run checks
+  everything but the words (`LEAK_GUARD_WITHOUT_KEY=1`, set by the workflow for a fork only;
+  without it a missing key still stops the run) and says so in its summary. What holds the merge
+  is the status `leak-words`, required next to `leaks`: a run of a pull request from this
+  repository sets it on the head commit once every step passed; for a fork the maintainer reads
+  the diff and starts `gh workflow run leak-words.yml -f pull_request=<number>`
+  (`.github/workflows/leak-words.yml`): the net of main with the key, the pull request as data
+  in a worktree, and the status only on the head commit it checked. Never `pull_request_target`:
+  that event runs with secrets for any fork.
   Not covered, on purpose (accidental leaks are the threat model): a secret in a UTF-16 file
   (gitleaks does not read it; the guard reads its words), what is pushed without a PR (the
   pre-push hook on switch day), tags and notes.
+* **License line** (`.github/workflows/license.yml`, job `license-line`, required): anybody may
+  open a pull request, only the maintainer merges. Every commit whose author is not in
+  `MAINTAINERS` of `script/license_line` (the maintainer, Dependabot) ends with
+  `License: Apache-2.0`, so a contribution comes in under Apache-2.0 as well and the maintainer
+  stays free to license. Merges are exempt. The script is taken from the base of the pull
+  request. Guard: `spec/lib/lalabase/license_line_script_spec.rb`.
 * **CodeQL** (`.github/workflows/codeql.yml`): Ruby, JavaScript and the workflows, on every
   PR, every push to main and weekly. Findings go to the code scanning view, not into a red
   check. **Dependabot** (`.github/dependabot.yml`): weekly grouped PRs for bundler, npm and

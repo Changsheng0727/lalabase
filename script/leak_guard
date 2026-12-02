@@ -22,6 +22,13 @@
 #                                     request (LEAK_GUARD_PR_BRANCH, _TITLE, _BODY):
 #                                     they become the merge commit on main
 #
+# A pull request from a fork gets no secret, so no key. With
+# LEAK_GUARD_WITHOUT_KEY=1 (set by the workflow for such a pull request only)
+# and no key, the checks run without the words: names, links and file types
+# are checked, the words are not, and every run says so. The words are checked
+# before the merge by the workflow Leak words, started by the maintainer.
+# Without that variable a missing key stops the run, as before.
+#
 # The checks read the digests next to the script that runs, and the
 # repository LEAK_GUARD_ROOT (default: the one the script is in). The workflow
 # runs the net of the base on the pull request, so a pull request does not
@@ -45,8 +52,10 @@ EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 NET_FILES = ['script/leak_guard', 'lib/lalabase/leak_guard.rb', GUARD::DIGESTS_FILE, '.gitleaks.toml'].freeze
 # The workflow runs from the pull request itself (GitHub's choice): a change
 # to it is named, not prevented.
-WATCHED_FILES = [*NET_FILES, '.github/workflows/leaks.yml'].freeze
+WATCHED_FILES = [*NET_FILES, '.github/workflows/leaks.yml', '.github/workflows/leak-words.yml'].freeze
 WORD_FOUND = 'a word only the maintainers may know'
+WORDS_SKIPPED = 'Words only the maintainers know: NOT checked (no key: a pull request from a fork). ' \
+                'The status leak-words stays missing until the maintainer runs the workflow Leak words.'
 
 def git(*args)
   out, err, status = Open3.capture3('git', '-C', ROOT, '-c', 'core.quotePath=false', *args, binmode: true)
@@ -62,6 +71,8 @@ def key_and_digests
   key = ENV['LEAK_GUARD_KEY'].to_s.strip
   env_file = File.join(ROOT, '.env')
   key = GUARD.env_value(File.read(env_file), 'LEAK_GUARD_KEY').to_s if key.empty? && File.file?(env_file)
+  return words_skipped if key.empty? && ENV['LEAK_GUARD_WITHOUT_KEY'] == '1'
+
   abort 'LEAK_GUARD_KEY is not set (CI secret, or .env locally). Nothing was checked.' if key.empty?
 
   text = File.read(File.join(NET_ROOT, GUARD::DIGESTS_FILE))
@@ -70,6 +81,13 @@ def key_and_digests
   abort "#{GUARD::DIGESTS_FILE} lists no digests. Nothing was checked." if digests.empty?
 
   [key, digests]
+end
+
+# No key and no digests: words_found finds nothing, and the run says why.
+def words_skipped
+  note([WORDS_SKIPPED])
+  puts "::warning::#{WORDS_SKIPPED}"
+  [nil, []]
 end
 
 # Lines for the terminal, and for the job summary on GitHub.
@@ -88,7 +106,13 @@ def report(problems, summary)
   end
 end
 
-def words_found(texts, key, digests) = GUARD.findings(texts, key: key, digests: digests).map { |at| "#{at}: #{WORD_FOUND}" }
+def words_label(key, digests) = key ? "#{digests.size} digests" : 'words NOT checked (no key)'
+
+def words_found(texts, key, digests)
+  return [] unless key
+
+  GUARD.findings(texts, key: key, digests: digests).map { |at| "#{at}: #{WORD_FOUND}" }
+end
 
 def check_files
   key, digests = key_and_digests
@@ -107,7 +131,7 @@ def check_files
     [path, File.file?(full) && !File.symlink?(full) ? GUARD.readable(File.binread(full)) : '']
   end
   problems.concat(words_found(files, key, digests))
-  report(problems, "#{files.size} files, #{digests.size} digests")
+  report(problems, "#{files.size} files, #{words_label(key, digests)}")
 end
 
 # Every name a commit adds, changes or renames to, read without parsing a
@@ -156,7 +180,7 @@ def check_history(range)
   problems, binaries = check_names(commits, key, digests)
   problems.concat(check_contents(range, key, digests))
   note(["New binary files in #{range} (read as noise only, look at them yourself):", *binaries.map { |b| "- #{b}" }]) if binaries.any?
-  report(problems, "#{commits.size} commits in #{range}, #{digests.size} digests")
+  report(problems, "#{commits.size} commits in #{range}, #{words_label(key, digests)}")
 end
 
 def base_commit(base)
@@ -205,7 +229,7 @@ def check_pull_request
             'pull request body' => 'LEAK_GUARD_PR_BODY' }.transform_values { |name| ENV.fetch(name, '') }
   abort 'LEAK_GUARD_PR_BRANCH and LEAK_GUARD_PR_TITLE are empty: nothing was checked.' if texts.values.first(2).all?(&:empty?)
 
-  report(words_found(texts, key, digests), "the pull request's branch, title and body, #{digests.size} digests")
+  report(words_found(texts, key, digests), "the pull request's branch, title and body, #{words_label(key, digests)}")
 end
 
 case ARGV[0]
