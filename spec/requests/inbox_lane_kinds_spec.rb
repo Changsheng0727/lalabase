@@ -527,6 +527,8 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(form.at_css('select#conversation_in')).to be_nil
       expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }).to include(colleague_id)
       expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
+      # Review round 5 (finding 3): a typed title is a draft as well.
+      expect(form.at_css('input#conversation_title[data-lane-draft]')).to be_present
       expect(form.at_css('button[type="submit"]')['disabled']).to be_nil
     end
 

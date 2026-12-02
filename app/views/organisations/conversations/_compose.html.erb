@@ -72,7 +72,7 @@
   <div class="people-form__field">
     <%= form.label :title, t('views.organisations.conversations.new.conversation_title'), for: 'conversation_title' %>
     <%= form.text_field :title, id: 'conversation_title', value: values[:title], maxlength: Conversation::MAX_TITLE_LENGTH,
-                                class: 'people-input', aria: { describedby: 'conversation-title-hint' } %>
+                                class: 'people-input', aria: { describedby: 'conversation-title-hint' }, data: { lane_draft: true } %>
     <p id="conversation-title-hint" class="text-xs text-muted"><%= t('views.organisations.conversations.new.conversation_title_hint') %></p>
   </div>
 

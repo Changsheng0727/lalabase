@@ -2,11 +2,11 @@ import { Controller } from "@hotwired/stimulus"
 import { escapeOwned } from "escape_owner"
 
 // The question before typed text is lost in the lane of an inbox (while conversations are
-// switched on). A field of the lane marked [data-lane-draft] (the form that starts a
-// conversation, the reply field of a conversation) holding text that was not sent is a
-// draft. Before anything replaces or shuts the lane, the page asks (window.confirm, a
-// translated sentence); "no" keeps the lane and the text as they are, "yes" discards the
-// text and lets the action go on:
+// switched on). A field of the lane marked [data-lane-draft] (the message and the title of
+// the form that starts a conversation, the reply field of a conversation) holding text that
+// was not sent is a draft. Before anything replaces or shuts the lane, the page asks
+// (window.confirm, a translated sentence); "no" keeps the lane and the text as they are,
+// "yes" discards the text and lets the action go on:
 //
 // - a click that loads another thing into the lane (a row, "+ Nachricht"), shuts it (the
 //   ✕), loads the address the page stands on again (href="", the word of the banner that
