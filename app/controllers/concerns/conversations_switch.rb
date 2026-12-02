@@ -23,17 +23,10 @@ module ConversationsSwitch
   extend ActiveSupport::Concern
 
   # Whether the doors of the conversations are shut for this person at the address
-  # of this organisation. Asks the database nothing while the instance switch is on.
-  # The block finds the person, and runs only when the organisation is off: an
-  # open door loads nobody before the controller does.
-  def self.shut?(organisation_id)
-    return false if Conversations.enabled_for_id?(organisation_id)
-
-    user = yield
-    return false if user.nil?
-
-    id = Lalabase::Uuid.dashed(organisation_id.to_s)
-    id.present? && Membership.exists?(user_id: user.id, organisation_id: id)
+  # of this organisation (Conversations.doors_shut?). The block finds the person;
+  # nobody is loaded while the instance switch is on.
+  def self.shut?(organisation_id, &)
+    Conversations.doors_shut?(organisation_id, &)
   end
 
   # The person of a request the route asks about, before any controller ran. What an

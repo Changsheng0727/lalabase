@@ -1518,6 +1518,32 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(written_in(other_organisation)).to eq(sued_before)
     end
 
+    # The controller finds the organisation of the address through ActiveRecord, which reads
+    # more spellings of an id than the dashed one (braces, dashes after every four characters).
+    # The doors read the same organisation: a member cannot open Süd by spelling it otherwise.
+    it 'keeps every door of the organisation that is off shut, however its id is spelled' do
+      spell = ->(org) { [org.id.delete('-').scan(/.{4}/).join('-'), "{#{org.id}}"] }
+      sued_before = written_in(other_organisation)
+
+      spell.call(organisation).each do |nord|
+        as(ben).get organisation_conversations_path(nord)
+        expect(response).to have_http_status(:ok), nord
+      end
+      spell.call(other_organisation).each do |sued|
+        { 'the list' => -> { get organisation_conversations_path(sued) },
+          'a conversation' => -> { get organisation_conversation_path(sued, sued_conversation) },
+          'a reply' => lambda {
+            post organisation_conversation_posts_path(sued, sued_conversation), params: { post: { body: 'Antwort' } },
+                                                                                headers: stream_headers
+          } }.each do |door, request|
+          sign_in ben
+          request.call
+          expect(response).to have_http_status(:not_found), "#{sued}: #{door} answered #{response.status}"
+        end
+      end
+      expect(written_in(other_organisation)).to eq(sued_before)
+    end
+
     # The routes ask the organisation of the address by themselves: with the second door
     # (ConversationsSwitch) held open, Süd's address still names no route.
     it 'closes the routes of the organisation that is off by themselves, without the second door' do
@@ -1591,7 +1617,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     # of it (here, a session without an organisation of its own, the picker), and its live load
     # moves that session's clock no more than an open door does (here without Rack::Attack in
     # front, which would say it first).
-    it 'leaves the session alone for a live load of somebody who left an organisation that is off' do
+    it 'leaves the session alone for a live load and a live read of somebody who left an organisation that is off' do
       allow(Rack::Attack).to receive(:enabled).and_return(false)
       in_org(other_organisation) { Membership.where(user: ben, organisation: other_organisation).destroy_all }
       sign_in ben
@@ -1602,6 +1628,10 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       get timeline_organisation_conversation_path(other_organisation, sued_conversation, after: 1, live: 1),
           headers: stream_headers
       expect(response).to have_http_status(:redirect)
+      first = in_org(other_organisation) { ConversationPost.where(conversation_id: sued_conversation.id).in_order.first }
+      patch read_organisation_conversation_path(other_organisation, sued_conversation, live: 1),
+            params: { up_to: first.id }, headers: stream_headers
+      expect(response).to have_http_status(:redirect)
       get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
       expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
 
@@ -1609,6 +1639,32 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response).to have_http_status(:redirect)
       get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
       expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+    end
+
+    # A session that timed out ends where the person is first loaded. For somebody outside the
+    # organisation that has to be the same place whether it is on or off: ended in the route for
+    # one and in the controller for the other, the message came in another language
+    # (`?locale=` is read by the controller) and told the switch.
+    it 'ends a timed-out session of somebody outside the organisation with the same words, on or off' do
+      stranger = create(:user, first_name: 'Sina', last_name: 'Fremd')
+      in_org(other_organisation) { create(:membership, user: stranger, organisation: other_organisation, role: sued_role, active: true) }
+      as(ben).get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+
+      answer = lambda do
+        sign_in stranger
+        get organisation_notifications_path(other_organisation, state_filters: %w[read unread])
+        travel stranger.timeout_in + 1.minute
+        get organisation_conversations_path(organisation, locale: 'en')
+        [response.status, response.location, flash[:alert]].tap { travel_back }
+      end
+      switched_on = answer.call
+      organisation.update!(conversations_enabled: false)
+      switched_off = answer.call
+
+      expect(switched_on.first).to eq(302)
+      expect(switched_on.last).to be_present
+      expect(switched_off).to eq(switched_on)
     end
 
     # The route sees the person of the session alone; one it cannot see (a sign-in by the

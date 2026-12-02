@@ -115,6 +115,19 @@ RSpec.describe Conversations, :ci_guard do
       expect(described_class.enabled_for_id?(on.id.delete('-'), {})).to be(true)
     end
 
+    # The controller finds the organisation of the address through ActiveRecord, which reads more
+    # spellings of an id than the dashed one: the switch has to read the same organisation.
+    it 'reads every spelling of the id ActiveRecord reads, for an organisation that is on and one that is off' do
+      spellings = lambda do |id|
+        hex = id.delete('-')
+        ["{#{id}}", hex.scan(/.{4}/).join('-'), "{#{hex.upcase}}"]
+      end
+
+      spellings.call(on.id).each { |spelling| expect(described_class.enabled_for_id?(spelling, {})).to be(true), spelling }
+      spellings.call(off.id).each { |spelling| expect(described_class.enabled_for_id?(spelling, {})).to be(false), spelling }
+      expect(Organisation.find(spellings.call(off.id).first)).to eq(off)
+    end
+
     it 'is off for an unknown, a malformed and a missing id while the variable is unset, without a statement for the last two' do
       expect(described_class.enabled_for_id?(SecureRandom.uuid, {})).to be(false)
       statements = capture_sql do

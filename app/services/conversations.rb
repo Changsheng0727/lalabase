@@ -54,17 +54,43 @@ module Conversations
   end
 
   # The same question for the two doors that have nothing but the address (the
-  # route constraint, ConversationsSwitch): one lookup of the organisation with
-  # that id, none while the instance switch is on. A malformed, unknown or
-  # missing id is off. It asks no membership: whether the person belongs to the
-  # organisation is the controller's question, and it answers 404 either way.
+  # route constraint, ConversationsSwitch, through doors_shut?): one lookup of the
+  # organisation with that id, none while the instance switch is on. A malformed,
+  # unknown or missing id is off. It asks no membership.
   def self.enabled_for_id?(organisation_id, env = ENV)
     return true if enabled?(env)
 
-    id = Lalabase::Uuid.dashed(organisation_id.to_s)
+    id = organisation_id_of(organisation_id)
     return false unless id
 
     Organisation.where(id: id, conversations_enabled: true).exists?
+  end
+
+  # Whether the doors of the conversations at the address of an organisation are
+  # shut for the person the block finds (ConversationsSwitch.shut?, asked by the
+  # route constraint and by the controllers). While the instance switch is on
+  # nothing is shut and nobody is loaded. Otherwise the person is found first,
+  # whether the organisation is on or off, and whether they belong to it (a
+  # membership row, active or not) is asked before its switch: neither the way a
+  # timed-out session ends nor the number of statements tells somebody outside the
+  # organisation its switch. Only somebody who belongs hears that the doors are shut.
+  def self.doors_shut?(organisation_id, env = ENV)
+    return false if enabled?(env)
+
+    user = yield
+    id = organisation_id_of(organisation_id)
+    return false if user.nil? || id.nil?
+    return false unless Membership.exists?(user_id: user.id, organisation_id: id)
+
+    !enabled_for_id?(id, env)
+  end
+
+  # The id of an organisation as an address spells it, read the way ActiveRecord
+  # reads it when the controller finds the organisation (upper case, without
+  # dashes, in braces, dashes after every four characters), so a door asks the
+  # organisation the page will show. Nil for what is no id.
+  def self.organisation_id_of(value)
+    Organisation.type_for_attribute(:id).cast(value.to_s)
   end
 
   # Whether a person has conversations anywhere: the instance switch, or one of
