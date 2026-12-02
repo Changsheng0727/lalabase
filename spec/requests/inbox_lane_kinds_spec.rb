@@ -616,7 +616,10 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(list.at_css("[data-notification-id='#{row.id}'] .inbox-row__title").text.strip).to eq(conversation.title)
       expect(list.at_css("[data-notification-id='#{row.id}']")['class']).to include('selected-row')
       expect(answer.at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
-      expect(answer.at_css('turbo-stream[action="replace"][targets] template #inbox_pane_status_pills')).to be_present
+      head = answer.at_css('turbo-stream[action="replace"][targets] template #inbox_pane_status_pills')
+      expect(head).to be_present
+      # Review round 6 (finding 3): the head drawn again keeps its way to the conversation.
+      expect(head.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
       expect(row.reload.attributes).to eq(before)
       expect(list.to_html).not_to include(conversation.id)
     end
