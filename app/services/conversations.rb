@@ -15,7 +15,7 @@
 # What asks it are the doors, and each asks the organisation it opens:
 # the routes of the conversations (a constraint in config/routes.rb) and their
 # controllers once more (ConversationsSwitch), by the organisation in the
-# address (enabled_for_id?); the rows of the navigation, the way from a
+# address (doors_shut?, enabled_for_id?); the rows of the navigation, the way from a
 # notification to its conversation (Organisations::NotificationsController),
 # the lane of an inbox (InboxLane, Inbox::LaneKind), the live signal of a
 # conversation (Conversations::LiveSignal) and its channel

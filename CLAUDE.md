@@ -345,12 +345,15 @@ guard stood before the first reader did.
     (`Inbox::LaneKind`, the row's organisation, which the lists preload), `Conversations::RowFacts`,
     the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
     conversation's organisation) and its channel.
-  * `Conversations.enabled_for_id?(id)`, the organisation in the address: the route constraint and
-    `ConversationsSwitch` (first, before the organisation is looked up), both through
-    `ConversationsSwitch.shut?`. It shuts the doors only for somebody with a membership row in that
-    organisation (active or not); anybody else is answered as on any page of an organisation they
-    cannot open (the sign-in, the picker), the same whether it is on or off, so no answer tells a
-    stranger the switch.
+  * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
+    the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
+    the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks
+    `Conversations.doors_shut?`. While the variable is unset it finds the person first (the route
+    through `ConversationsSwitch.person_of`, which marks a live load before the user is loaded),
+    asks whether they have a membership row in that organisation (active or not), and only then the
+    switch. It shuts the doors only for somebody who belongs; anybody else is answered as on any page
+    of an organisation they cannot open (the sign-in, the picker), the same way and with the same
+    statements whether it is on or off, so no answer tells a stranger the switch.
   * `Conversations.enabled_for?(user)`, a person above the organisations: "+ Nachricht", the lane
     parameters and the draft guard of `/inbox` (`AllInboxesController#lane_conversations_on?`,
     `InboxHelper#inbox_conversations_on?`), and the kind icon of every row in both inboxes, which

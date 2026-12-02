@@ -156,11 +156,13 @@ list rows as well as table rows.
 ## Conversations behind their switch: `ConversationsSwitch` (since 30 November 2026, per organisation since 2 December 2026)
 
 * Included by every controller of the conversations. It answers 404 before anything else while
-  conversations are off for the organisation in the address (`ConversationsSwitch.shut?`:
-  `Conversations.enabled_for_id?`, `LALABASE_CONVERSATIONS` or the organisation's own switch), also
-  for a request sent by hand; the routes ask the same question in a constraint. Only somebody with
-  a membership row in that organisation hears the 404: anybody else goes on to the sign-in or the
-  picker, as on any page of an organisation they cannot open, whether it is on or off. Only doors
+  conversations are off for the organisation in the address (`ConversationsSwitch.shut?`, which asks
+  `Conversations.doors_shut?`: `LALABASE_CONVERSATIONS` or the organisation's own switch, the id read
+  as ActiveRecord reads it), also for a request sent by hand; the routes ask the same question in a
+  constraint, finding the person through `ConversationsSwitch.person_of` (it marks a live load before
+  the user is loaded). Only somebody with a membership row in that organisation hears the 404:
+  anybody else goes on to the sign-in or the picker, as on any page of an organisation they cannot
+  open, the same way whether it is on or off. Only doors
   hang on the switch, never a right: who reads is `Conversation.visible_to` (root `CLAUDE.md`,
   conversation section, "The switch").
 * `InboxLane#lane_conversations_on?`: the lane of an organisation's inbox asks that organisation
