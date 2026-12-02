@@ -6,69 +6,79 @@ with every bug report and idea.
 
 By participating, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Issues yes, unsolicited pull requests no
+## Issues and pull requests
 
-Lalabase is **open source, but not open contribution**. The code is public under
-the AGPLv3. It is written by the maintainer and a few people we invite. We do
-**not** accept unsolicited pull requests, and we will close them without review.
-This is not about the quality of your work. In other projects we have seen that,
-since AI coding assistants, outside pull requests take more work to review and fold
-in than the change itself. Invited contributors license their contributions under
-the Apache License 2.0 as well, so the project stays simple to license and to
-maintain.
+Lalabase welcomes issues and pull requests from anybody. Only the maintainer
+merges: nobody else has write access to this repository, and `main` takes
+changes only through a pull request with every check green.
 
-What helps us most:
+Issues help as much as code:
 
 - **Report bugs.** Open an issue with clear steps to reproduce, what you expected,
   and what happened instead.
 - **Suggest features.** Open an issue describing the problem you want solved (the
-  *why*), not only the solution.
+  *why*), not only the solution. For a larger change, open the issue before you
+  write the code: we can then agree on the way before you spend the time.
 - **Point out documentation gaps and translation errors.** Lalabase ships German and
   English; tell us where a text is wrong, unclear or missing in either language.
 
-Please describe a fix in words rather than pasting a patch or a longer piece of
-code into an issue. We can only take over code that its author has licensed under
-the Apache License 2.0 as well.
+> ⚠️ **Security issues are different.** Please do **not** open a public issue or
+> pull request for a security vulnerability. Follow our [Security Policy](SECURITY.md)
+> instead.
 
-> ⚠️ **Security issues are different.** Please do **not** open a public issue for
-> security vulnerabilities. Follow our [Security Policy](SECURITY.md) instead.
+## License of your contribution
 
-## For invited contributors
+Lalabase is licensed under the AGPLv3. A contribution comes in under the
+**Apache License 2.0 as well**, so the project stays simple to license and to
+maintain. You say so in the history, no form and no email:
 
-If we have invited you to contribute code:
+- **End every commit message with the line `License: Apache-2.0`.** With it you
+  license that commit under the Apache License 2.0, in addition to the project's
+  license, and you confirm that the code is yours to give. The check
+  `license-line` turns red on a commit of yours without the line; add it with
+  `git rebase -i` and `reword`, then push again.
+- **Make sure the code is yours to give.** If you are employed, code you write as
+  part of your job may belong to your employer. Clear this with them first.
+- **Contribute only your own work.** No code copied from other projects or from
+  Q&A sites, and no icons from other icon sets. Code an AI assistant writes for
+  you is your responsibility: read it, and do not keep anything that reproduces
+  someone else's code.
 
-1. **License your work before the first commit.** Send the maintainer this
-   sentence in writing (an email is enough): "I license all my contributions to
-   Lalabase under the Apache License 2.0, in addition to the project's license."
-   Nothing you write for Lalabase goes in before that, a concept or design text
-   included.
-2. **Mark every commit.** End each commit message with the line
-   `License: Apache-2.0`, so the history shows which code the license covers.
-3. **Make sure the code is yours to give.** If you are employed, code you write as
-   part of your job may belong to your employer. Clear this with them before you
-   send the sentence.
-4. **Contribute only your own work.** No code copied from other projects or from
-   Q&A sites, and no icons from other icon sets. Code an AI assistant writes for
-   you is your responsibility: read it, and do not keep anything that reproduces
-   someone else's code.
-5. **New dependencies need a permissive license** (MIT, Apache-2.0, BSD, ISC; the
+## Opening a pull request
+
+1. **Fork the repository** and work on a branch of your fork.
+2. **Commit with your GitHub noreply address** (`git config user.email` in your
+   clone). A private address becomes public with every commit, and the leak check
+   fails on it.
+3. **Keep the diff free of anything private:** no keys, tokens, `.env` files, real
+   host names, customer data or local paths. Test data is invented, and addresses
+   use `example.com`.
+4. **Write commit messages in English**, in the imperative, with one line on what
+   and why, and the line `License: Apache-2.0` at the end.
+5. **Follow the conventions in [CLAUDE.md](CLAUDE.md)** and in the directory notes
+   (`app/**/CLAUDE.md`): tenant boundaries, actors for writes, every text in German
+   and English, a failing test before a bug fix. Claude Code loads these files on
+   its own.
+6. **New dependencies need a permissive license** (MIT, Apache-2.0, BSD, ISC; the
    full list is in [CLAUDE.md](CLAUDE.md), section "Third-party licenses").
    Vendored files also need an entry in
    [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
-6. **Commit with your GitHub noreply address** (`git config user.email` in your
-   clone). A private address becomes public with every commit, and the leak check
-   fails on it.
-7. **Keep the diff free of anything private:** no keys, tokens, `.env` files, real
-   host names, customer data or local paths. Test data is invented, and addresses
-   use `example.com`.
-8. **Work on a branch and open a pull request.** The maintainer reviews and merges.
-   Commit messages are in English, in the imperative, with one line on what and why.
-9. **All CI checks must pass.** A red RuboCop or Brakeman run means a new finding,
-   not old debt.
-10. **Follow the conventions in [CLAUDE.md](CLAUDE.md)** and in the directory notes
-    (`app/**/CLAUDE.md`): tenant boundaries, actors for writes, every text in German
-    and English, a failing test before a bug fix. Claude Code loads these files on
-    its own.
+7. **Open the pull request against `main`** and fill in the template.
+
+### What happens then
+
+- **The checks run once the maintainer has approved them.** GitHub runs the
+  workflows of a first pull request from outside only after that click. A red
+  RuboCop or Brakeman run means a new finding, not old debt.
+- **The leak check runs in two parts.** A pull request from a fork gets no secret
+  from GitHub, so the job `leaks` checks everything that needs none and says so.
+  The rest needs a key only the maintainer has: after reading your diff, the
+  maintainer starts it, and it sets the status `leak-words`. Each new push needs
+  it again. A missing `leak-words` on your pull request is therefore not your
+  fault and needs nothing from you.
+- **The maintainer reviews and merges**, or explains why not. A pull request
+  that has to change a lot may be closed with a note, and an issue is the better
+  place to agree on the way first.
 
 ## Forks
 
@@ -124,7 +134,7 @@ Lalabase is released under the
 components keep their own licenses, listed in
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
-Code from invited contributors is also available under the
+Contributions are also available under the
 [Apache License 2.0](LICENSES/Apache-2.0.txt). Their commits end with the line
 `License: Apache-2.0`.
 

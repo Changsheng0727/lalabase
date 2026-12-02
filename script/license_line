@@ -1,0 +1,45 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Checks that every commit of a contributor carries the line
+# "License: Apache-2.0" at the end of its message (CONTRIBUTING.md, "License
+# of your contribution"). Run by .github/workflows/license.yml on every pull
+# request, from the base, so a pull request cannot add itself to MAINTAINERS.
+#
+#   script/license_line RANGE    every commit in RANGE but merges
+#
+# A commit by a maintainer or by Dependabot needs no line. A merge needs none
+# either: "Update branch" writes one without it, and the code of a pull
+# request comes in its other commits. Stops when git cannot read RANGE.
+
+require 'open3'
+
+MAINTAINERS = [
+  '927474+gboyke@users.noreply.github.com',
+  '49699333+dependabot[bot]@users.noreply.github.com'
+].freeze
+LINE = 'License: Apache-2.0'
+
+def git(*args)
+  out, err, status = Open3.capture3('git', *args)
+  abort "git #{args.first} failed: #{err}Nothing was checked." unless status.success?
+  out.force_encoding(Encoding::UTF_8)
+end
+
+range = ARGV[0] || abort('Usage: script/license_line RANGE')
+commits = git('rev-list', '--no-merges', range).split
+missing = commits.filter_map do |sha|
+  email, *licenses = git('log', '-1', '--format=%ae%n%(trailers:key=License,valueonly,unfold)', sha).split("\n")
+  next if MAINTAINERS.include?(email.to_s.downcase)
+  next if licenses.map(&:strip).include?('Apache-2.0')
+
+  "#{sha[0, 10]} #{git('log', '-1', '--format=%s', sha).strip}"
+end
+
+if missing.empty?
+  puts "License line: #{commits.size} commits in #{range} checked, nothing missing."
+else
+  puts "#{missing.size} commits do not end with the line \"#{LINE}\":", *missing.map { |m| "  #{m}" },
+       'Add it to the end of each commit message (git rebase -i, then reword), see CONTRIBUTING.md.'
+  exit 1
+end

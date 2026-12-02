@@ -192,6 +192,7 @@ jobs:
           spec/lib/lalabase/release_script_spec.rb
           spec/lib/lalabase/leak_guard_spec.rb
           spec/lib/lalabase/leak_guard_script_spec.rb
+          spec/lib/lalabase/license_line_script_spec.rb
           spec/lib/lalabase/demo/
           spec/lib/tasks/bmp_attachments_convert_spec.rb
           spec/lib/tasks/chats_backfill_scope_references_spec.rb

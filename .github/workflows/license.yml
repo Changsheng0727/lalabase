@@ -1,0 +1,44 @@
+# License line: every commit of a contributor ends with "License: Apache-2.0".
+#
+# Anybody may open a pull request; only the maintainer merges. A contribution
+# comes in under the Apache License 2.0 in addition to the AGPL only when its
+# commits say so (CONTRIBUTING.md). The rule is script/license_line, taken from
+# the base of the pull request: one that adds its author to the maintainers is
+# still checked by the old list. It needs no secret, so it runs for forks too.
+# Required in the protection of main.
+name: License
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  license-line:
+    runs-on: ubuntu-latest
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+
+      - name: License line
+        run: |
+          script="$RUNNER_TEMP/license_line"
+          if git cat-file -e "$BASE:script/license_line" 2>/dev/null; then
+            git show "$BASE:script/license_line" > "$script"
+          else
+            echo "::warning::The base has no script/license_line yet: this run uses the pull request's own."
+            cp script/license_line "$script"
+          fi
+          ruby "$script" "$BASE..$HEAD"

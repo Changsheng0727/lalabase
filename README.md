@@ -161,15 +161,13 @@ and details of our servers. Development continues here, in the open.
 
 Lalabase is licensed under the **GNU Affero General Public License, version 3 only**
 (SPDX: `AGPL-3.0-only`). Later versions of the license do not apply unless a release says so.
-The full license text is in [LICENSE](LICENSE). Code from invited contributors is also available
-under the [Apache License 2.0](LICENSES/Apache-2.0.txt); their commits end with the line
+The full license text is in [LICENSE](LICENSE). Contributions are also available under the
+[Apache License 2.0](LICENSES/Apache-2.0.txt); their commits end with the line
 `License: Apache-2.0`.
 
-Bug reports, ideas and questions are always welcome as issues. Unsolicited pull requests are
-not accepted: in other projects we have seen that, since AI coding assistants, outside pull
-requests take more work to review and fold in than the change itself. The code comes from the
-maintainer and a few people we invite. An issue that describes the problem helps most. Details in
-[CONTRIBUTING.md](CONTRIBUTING.md#issues-yes-unsolicited-pull-requests-no).
+Bug reports, ideas and questions are welcome as issues, and pull requests are welcome from
+anybody. Only the maintainer merges, once every check is green. For a larger change, an issue
+first saves you time. Details in [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-pull-requests).
 Bundled third-party components keep their own licenses, listed in
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
