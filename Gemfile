@@ -37,7 +37,6 @@ gem 'dotenv-rails' # Loads environment variables from .env
 # gem 'hiredis'
 
 # JSON APIs
-gem 'jbuilder' # Build JSON APIs with ease
 # Hold json on 2.x: json 3 drops the create_additions option, which sprockets 4.2 still
 # passes (the app no longer boots), and changes how a lone surrogate parses (MCP specs).
 # Moving to 3.x is its own change, together with sprockets >= 4.3.
