@@ -7,8 +7,10 @@ import { Controller } from "@hotwired/stimulus"
 //   the write leaves the session's organisation alone;
 // - loads that organisation's part of the form (whom one may write to there, its
 //   projects) into the frame conversation_recipients from its `recipients` route, with
-//   the people chosen so far and the organisation they were chosen in (`from`): the
-//   answer keeps those who are recipients there too and names the others as removed;
+//   the people chosen so far and the organisation they were chosen in (`from`, the one
+//   whose part the frame shows: after two quick changes that is not the one chosen in
+//   between, whose part never stood in the form): the answer keeps those who are
+//   recipients there too and names the others as removed;
 // - lets "Senden" go once that part stands in the form (turbo:frame-load of the frame for
 //   the address asked last), and hides the sentence that says why it waited. Until then
 //   the frame still holds the people and the projects of the organisation chosen before,
@@ -19,15 +21,16 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = ["organisation", "recipients", "submit", "hint", "reason"]
 
+  // shown: the organisation whose part of the form the frame holds (drawn with the page, or
+  // the last answer of its `recipients` route that was the one asked for).
   connect() {
-    this.current = this.hasOrganisationTarget ? this.organisationTarget.value || null : null
+    this.shown = this.hasOrganisationTarget ? this.organisationTarget.value || null : null
   }
 
   choose() {
     const option = this.organisationTarget.selectedOptions[0]
     const chosen = option && option.value ? option : null
-    const from = this.current
-    this.current = chosen ? chosen.value : null
+    const from = this.shown
 
     this.element.action = chosen ? chosen.dataset.createUrl : ""
     this.loading = null
@@ -39,9 +42,11 @@ export default class extends Controller {
     if (!chosen) {
       this.recipientsTarget.removeAttribute("src")
       this.recipientsTarget.replaceChildren()
+      this.shown = null
       return
     }
     this.loading = this.constructor.recipientsAddress(chosen.dataset.recipientsUrl, this.chosenIds(), from)
+    this.loadingOrganisation = chosen.value
     this.recipientsTarget.src = this.loading
   }
 
@@ -52,6 +57,7 @@ export default class extends Controller {
     if (!this.constructor.sameAddress(this.recipientsTarget.src, this.loading)) return
 
     this.loading = null
+    this.shown = this.loadingOrganisation
     if (this.hasSubmitTarget) this.submitTarget.disabled = false
   }
 

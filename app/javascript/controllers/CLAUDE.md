@@ -93,7 +93,8 @@ Conventions:
   The organisation's row presenter preserves `through_page`; the head selector names its notification.
 * `conversation_compose` (since 2026-12-01): "In" of the form that starts a conversation above the organisations
   sets the form's action and the `recipients` frame of the chosen organisation (with the chosen ids
-  and `from`); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
+  and `from`, the organisation whose part the frame shows: after two quick changes of "In" not the
+  one in between); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
   people of the organisation chosen before. Pure parts are static methods, tested from source
   (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and

@@ -24,7 +24,8 @@ function build({ value = '', chosen = [] } = {}) {
   const options = {
     '': { value: '', dataset: {} },
     north: { value: 'north', dataset: { createUrl: '/org/north/conversations', recipientsUrl: '/org/north/conversations/recipients' } },
-    south: { value: 'south', dataset: { createUrl: '/org/south/conversations', recipientsUrl: '/org/south/conversations/recipients' } }
+    south: { value: 'south', dataset: { createUrl: '/org/south/conversations', recipientsUrl: '/org/south/conversations/recipients' } },
+    east: { value: 'east', dataset: { createUrl: '/org/east/conversations', recipientsUrl: '/org/east/conversations/recipients' } }
   }
   const select = { value, get selectedOptions() { return [options[this.value]] } }
   const frame = {
@@ -32,7 +33,10 @@ function build({ value = '', chosen = [] } = {}) {
     emptied: false,
     removeAttribute(name) { if (name === 'src') this.src = null },
     replaceChildren() { this.emptied = true },
-    querySelectorAll: (selector) => (selector.includes(':checked') ? chosen.map((id) => ({ value: id })) : [{ value: 'unchecked' }, ...chosen.map((id) => ({ value: id }))])
+    querySelectorAll(selector) {
+      if (this.emptied) return []
+      return selector.includes(':checked') ? chosen.map((id) => ({ value: id })) : [{ value: 'unchecked' }, ...chosen.map((id) => ({ value: id }))]
+    }
   }
   const controller = new Controller()
   Object.assign(controller, {
@@ -119,4 +123,32 @@ test('"Senden" waits for the recipients of the organisation chosen last', () => 
 
   controller.loaded({ target: frame })
   assert.equal(controller.submitTarget.disabled, false)
+})
+
+// Review round 5 (finding 4): "In" changed twice before the frame loaded (the arrow keys on a
+// closed select). The boxes are still those of the organisation the frame shows, so `from`
+// names that one, not the organisation in between, whose part never stood in the form: else
+// a person chosen there falls out without the line that says so.
+test('a second change of "In" before the frame loaded names the organisation the frame still shows', () => {
+  const { controller, select, frame } = build({ value: 'north', chosen: ['paul'] })
+  select.value = 'south'
+  controller.choose()
+  select.value = 'east'
+  controller.choose()
+
+  assert.equal(frame.src, '/org/east/conversations/recipients?recipient_ids%5B%5D=paul&from=north')
+
+  // Once the part of east stands in the form, the next change names east.
+  frame.src = `http://x.test${frame.src}`
+  controller.loaded({ target: frame })
+  select.value = 'south'
+  controller.choose()
+  assert.equal(frame.src, '/org/south/conversations/recipients?recipient_ids%5B%5D=paul&from=east')
+
+  // Taken back, the frame shows nobody's part.
+  select.value = ''
+  controller.choose()
+  select.value = 'north'
+  controller.choose()
+  assert.equal(frame.src, '/org/north/conversations/recipients')
 })
