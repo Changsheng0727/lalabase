@@ -1078,6 +1078,33 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       expect(session[:current_organisation_id]).to eq(north.id)
     end
 
+    # Review round 6 (finding 2): a conversation has no 5 s timer. Its read asks the page for its
+    # redraw (inbox-row-refresh:redraw), and that redraw draws the head of the open conversation
+    # row again, so it offers "Als ungelesen" once the row is read. Nothing else of the lane,
+    # and nothing for another kind of row: a ticket's timer redraws its head itself.
+    it 'redraws the head of the open conversation with the redraw of the page, and no other head' do
+      expect_conversation_opens
+      ActsAsTenant.with_tenant(south) { conversation_row.update!(state: 'read', read_at: Time.current) }
+      stream = { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      get all_inboxes_path(**list_state, notification: conversation_row.id), headers: stream
+
+      expect(response).to have_http_status(:ok)
+      head = doc.at_css(%(turbo-stream[targets="#inbox_pane_status_pills[data-notification-id='#{conversation_row.id}']"] template))
+      expect(head.css('button').map { |button| button.text.squish }).to include(I18n.t('views.organisations.notifications.actions.mark_unread'))
+      expect(head.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(south, conversation))
+      expect(doc.css('turbo-stream[target="ticket_pane"], turbo-stream[target="ticket_display_frame"]')).to be_empty
+      expect(session[:current_organisation_id]).to eq(north.id)
+
+      get all_inboxes_path(**list_state, notification: conversation_row.id, part: 'counts'), headers: stream
+      expect(response.body).not_to include('inbox_pane_status_pills')
+      get all_inboxes_path(**list_state, notification: south_row.id), headers: stream
+      expect(response.body).not_to include('inbox_pane_status_pills')
+      switch_conversations(on: false)
+      get all_inboxes_path(**list_state, notification: conversation_row.id), headers: stream
+      expect(response.body).not_to include('inbox_pane_status_pills')
+    end
+
     # Review round 5 (finding 10): as in the inbox of an organisation, the row wins, also when
     # ?conversation= names a conversation of another organisation.
     it 'shows the row, not ?conversation=, when the address names both' do

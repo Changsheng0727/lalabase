@@ -519,6 +519,9 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
       expect(page).to have_css('#all_inboxes_banner.hidden', visible: :all)
       expect(page).to have_css("#{lane} [data-lane-title]", text: 'Lieferadresse')
       expect(row.reload.state).to eq('read')
+      # The head of the lane follows the read (review round 6, finding 2).
+      expect(page).to have_css('#ticket_pane #inbox_pane_status_pills button',
+                               text: I18n.t('views.organisations.notifications.actions.mark_unread'))
     end
 
     it 'starts a conversation in the second organisation from the lane, and the session stays in the first' do
