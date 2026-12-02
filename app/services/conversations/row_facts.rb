@@ -19,8 +19,8 @@
 module Conversations
   class RowFacts
     # title: the conversation's own, or nil. others: the people in it but the reader.
-    # last_line: the newest message, cut (ConversationPost::LAST_LINE_LENGTH), or nil when
-    # there is none. own: the reader wrote it.
+    # last_line: the newest message, cut to ConversationPost::LAST_LINE_LENGTH with "…", or
+    # nil when there is none. own: the reader wrote it.
     Fact = Data.define(:title, :others, :last_line, :last_author, :own)
 
     def self.call(user:, notifications:)
@@ -60,8 +60,8 @@ module Conversations
         conversations = Conversation.visible_to(@user).with_people.where(id: ids).to_a
         next {} if conversations.empty?
 
-        lines = ConversationPost.visible_to(@user).where(conversation_id: conversations.map(&:id))
-                                .newest_messages.preload(:user).index_by(&:conversation_id)
+        lines = ConversationPost.visible_to(@user).newest_messages(conversations.map(&:id))
+                                .preload(:user).index_by(&:conversation_id)
         conversations.to_h { |conversation| [conversation.id, fact(conversation, lines[conversation.id])] }
       end
     end
@@ -69,9 +69,17 @@ module Conversations
     def fact(conversation, line)
       Fact.new(title: conversation.title.presence,
                others: conversation.people.reject { |person| person.id == @user.id },
-               last_line: line&.last_line.presence,
+               last_line: cut(line&.last_line.presence),
                last_author: line&.user,
                own: line.present? && line.user_id == @user.id)
+    end
+
+    # A line longer than LAST_LINE_LENGTH (the database hands one character more) ends in
+    # "…" where it was cut, so a cut line never reads as the whole message.
+    def cut(text)
+      return text unless text && text.length > ConversationPost::LAST_LINE_LENGTH
+
+      "#{text[0, ConversationPost::LAST_LINE_LENGTH - 1]}…"
     end
   end
 end

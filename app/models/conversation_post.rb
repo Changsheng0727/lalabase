@@ -75,18 +75,32 @@ class ConversationPost < ApplicationRecord
 
   scope :visible_to, ->(user) { joins(:conversation).merge(Conversation.visible_to(user)) }
 
-  # The newest MESSAGE of each conversation of the relation, one row per conversation:
-  # conversation_id, user_id, position and last_line, its text cut by the database to
-  # LAST_LINE_LENGTH characters (the plain mirror, never the rich body). A system entry is
-  # no line. Only behind the rule, for a list that names a conversation's last message
-  # (Conversations::RowFacts): ConversationPost.visible_to(user).newest_messages.
+  # The newest MESSAGE of each of the conversations `conversation_ids`, one row per
+  # conversation: conversation_id, user_id, position and last_line, its text cut by the
+  # database to one character more than LAST_LINE_LENGTH (the plain mirror, never the rich
+  # body), so the reader can tell a cut line from a line of exactly that length. A system
+  # entry is no line. Only behind the rule, for a list that names a conversation's last
+  # message (Conversations::RowFacts): ConversationPost.visible_to(user).newest_messages(ids).
+  #
+  # The posts it reads are one row of the index of the positions per conversation (newest
+  # first, LIMIT 1, a LATERAL join from the conversations), however long the history: the
+  # list asks this on every draw, and the DISTINCT ON it replaces read and sorted every
+  # message of every listed conversation. Those rows stand in for the table
+  # (FROM (...) conversation_posts), so the relation it is called on (the rule, the tenant)
+  # applies to them and nothing else is read from the posts.
   LAST_LINE_LENGTH = 120
-  scope :newest_messages, lambda {
-    columns = %w[id conversation_id user_id position].map { |column| "conversation_posts.#{column}" }.join(', ')
-    where(kind: 'message')
-      .select(Arel.sql("DISTINCT ON (conversation_posts.conversation_id) #{columns}, " \
-                       "LEFT(conversation_posts.plain_text_version, #{LAST_LINE_LENGTH}) AS last_line"))
-      .reorder(Arel.sql('conversation_posts.conversation_id, conversation_posts.position DESC'))
+  NEWEST_MESSAGE_COLUMNS = %i[id organisation_id conversation_id user_id position].freeze
+  scope :newest_messages, lambda { |conversation_ids|
+    posts = arel_table
+    newest = Arel::Table.new(:newest)
+    last_line = Arel::Nodes::NamedFunction.new('LEFT', [posts[:plain_text_version], Arel::Nodes.build_quoted(LAST_LINE_LENGTH + 1)])
+    latest = ConversationPost.where(kind: 'message').where(posts[:conversation_id].eq(Conversation.arel_table[:id]))
+                             .reorder(position: :desc).limit(1)
+                             .select(*NEWEST_MESSAGE_COLUMNS.map { |column| posts[column] }, last_line.as('last_line'))
+    lateral = Arel::Nodes::InnerJoin.new(latest.arel.lateral(newest.name), Arel::Nodes::On.new(Arel::Nodes::True.new))
+    rows = Conversation.where(id: conversation_ids).joins(lateral)
+                       .select(*NEWEST_MESSAGE_COLUMNS.map { |column| newest[column] }, newest[:last_line])
+    from(rows, table_name).select(*%i[id conversation_id user_id position last_line].map { |column| posts[column] })
   }
 
   # The order of a conversation's posts, oldest first, and its two cuts.
