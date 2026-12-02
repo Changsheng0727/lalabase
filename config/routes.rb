@@ -17,6 +17,7 @@ Rails.application.routes.draw do
         patch :toggle_code_indexing # operator flips whether repositories are indexed
         patch :toggle_assistant    # operator flips the per-org assistant (S3a, §13-2)
         patch :toggle_data_import  # operator flips the per-org CodebaseHQ import
+        patch :toggle_conversations # operator flips the conversations of one organisation
         # the subdomain the organisation is shown under (doc/org_subdomains_plan.md, S1)
         patch :subdomain, to: 'organisation_subdomains#update'
       end

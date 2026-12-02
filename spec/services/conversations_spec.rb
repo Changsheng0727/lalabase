@@ -217,7 +217,9 @@ RSpec.describe Conversations, :ci_guard do
   # environment; a new door joins this list. Since the switch of one organisation the doors
   # ask the organisation they open (enabled_in?, enabled_for_id?, the shut doors of
   # ConversationsSwitch.shut?) or the person (enabled_for?); the bare instance switch is
-  # held to its two places by spec/architecture/conversation_switch_guard_spec.rb.
+  # held to its two places by spec/architecture/conversation_switch_guard_spec.rb. The
+  # operator's list of organisations is no door: it asks the instance switch to say that
+  # the variable switches every organisation on.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -240,6 +242,7 @@ RSpec.describe Conversations, :ci_guard do
         app/components/neo_inbox_master_item_component.rb
         app/helpers/inbox_helper.rb
         app/controllers/all_inboxes_controller.rb
+        app/views/admin/organisations/index.html.erb
       ]
     )
   end

@@ -339,4 +339,114 @@ RSpec.describe 'Admin::Organisations project-chat toggle', type: :request do
       expect(response.body).to include(toggle_assistant_admin_organisation_path(organisation))
     end
   end
+
+  # The switch for conversations of one organisation (organisations.conversations_enabled):
+  # set by the operator alone, it flips that one column, says the new state, and opens the
+  # doors of the conversations for the organisation's members while LALABASE_CONVERSATIONS is
+  # unset. While the variable is set, the column head says that it switches every
+  # organisation on.
+  describe 'PATCH /admin/organisations/:id/toggle_conversations' do
+    it 'switches conversations of the organisation on and off, and nothing else, naming the new state' do
+      log_in_admin
+      untouched = organisation.attributes.except('conversations_enabled', 'updated_at')
+
+      patch toggle_conversations_admin_organisation_path(organisation)
+
+      expect(organisation.reload.conversations_enabled).to be(true)
+      expect(organisation.attributes.except('conversations_enabled', 'updated_at')).to eq(untouched)
+      expect(response).to redirect_to(admin_organisations_path)
+      expect(flash[:notice]).to eq(
+        I18n.t('flash.admin.organisations.toggle_conversations_success',
+               name: organisation.name, state: I18n.t('admin.organisations.index.conversations_on'))
+      )
+
+      patch toggle_conversations_admin_organisation_path(organisation)
+
+      expect(organisation.reload.conversations_enabled).to be(false)
+      expect(organisation.attributes.except('conversations_enabled', 'updated_at')).to eq(untouched)
+      expect(flash[:notice]).to include(I18n.t('admin.organisations.index.conversations_off'))
+    end
+
+    it 'flips nothing for somebody who is not signed in as an operator, and does for an operator' do
+      patch toggle_conversations_admin_organisation_path(organisation)
+      expect(response).to redirect_to(admin_log_in_path)
+
+      non_admin = create(:beuser, role: 'user')
+      post admin_log_in_path, params: { email: non_admin.email, password: non_admin.password }
+      patch toggle_conversations_admin_organisation_path(organisation)
+      expect(response).to redirect_to(admin_log_in_path)
+      expect(organisation.reload.conversations_enabled).to be(false)
+
+      log_in_admin
+      patch toggle_conversations_admin_organisation_path(organisation)
+      expect(organisation.reload.conversations_enabled).to be(true)
+    end
+
+    it 'opens the conversations of the organisation for its member afterwards, the variable unset' do
+      switch_conversations(on: false)
+      member = create(:user, organisation: organisation)
+      sign_in member
+      get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:not_found)
+
+      log_in_admin
+      patch toggle_conversations_admin_organisation_path(organisation)
+      expect(organisation.reload.conversations_enabled).to be(true)
+
+      sign_in member
+      get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe 'GET /admin/organisations (the conversations column)' do
+    def conversations_cell(doc, org)
+      doc.at_css("form[action='#{toggle_conversations_admin_organisation_path(org)}']").ancestors('td').first
+    end
+
+    it 'shows the state of every organisation with its toggle and the question before it' do
+      organisation.update!(conversations_enabled: true)
+      other = create(:organisation, name: 'Zweite Werkstatt')
+      log_in_admin
+
+      get admin_organisations_path
+      doc = Nokogiri::HTML(response.body)
+
+      heads = doc.css('thead th').map { |head| head.text.strip }
+      expect(heads).to include(I18n.t('admin.organisations.index.table.conversations'))
+      expect(conversations_cell(doc, organisation).text).to include(I18n.t('admin.organisations.index.conversations_on'))
+      expect(conversations_cell(doc, other).text).to include(I18n.t('admin.organisations.index.conversations_off'))
+      button = conversations_cell(doc, other).at_css('button, input[type="submit"]')
+      expect(button.ancestors('form').first['data-turbo-confirm'] || button['data-turbo-confirm'])
+        .to eq(I18n.t('admin.organisations.index.toggle_conversations_confirm', name: 'Zweite Werkstatt'))
+    end
+
+    it 'says in the head of the column that the variable switches every organisation on, only while it is set' do
+      log_in_admin
+      switch_conversations(on: false)
+      note = I18n.t('admin.organisations.index.conversations_on_for_all')
+
+      get admin_organisations_path
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(note)
+
+      switch_conversations(on: true)
+      get admin_organisations_path
+      head = Nokogiri::HTML(response.body).css('thead th').find do |cell|
+        cell.text.include?(I18n.t('admin.organisations.index.table.conversations'))
+      end
+      expect(head.text).to include(note)
+    end
+
+    it 'has its words in German and English' do
+      keys = %w[table.conversations conversations_on conversations_off toggle_conversations toggle_conversations_confirm
+                conversations_on_for_all].map { |key| "admin.organisations.index.#{key}" }
+      keys << 'flash.admin.organisations.toggle_conversations_success'
+      %i[de en].each do |locale|
+        keys.each { |key| expect(I18n.exists?(key, locale, fallback: false)).to be(true), "missing #{locale} #{key}" }
+      end
+      expect(I18n.t('admin.organisations.index.table.conversations', locale: :de)).to eq('Konversationen')
+      expect(I18n.t('admin.organisations.index.table.conversations', locale: :en)).to eq('Conversations')
+    end
+  end
 end

@@ -61,6 +61,7 @@ en:
         toggle_success: "Code index for %{name} is now %{state}."
         toggle_data_import_success: "Data import for %{name} is now %{state}."
         toggle_assistant_success: "Assistant for %{name} is now %{state}."
+        toggle_conversations_success: "Conversations for %{name} are now %{state}."
         quota_updated: "AI quota for %{name} has been updated."
       beusers:
         saved: "Data has been saved"

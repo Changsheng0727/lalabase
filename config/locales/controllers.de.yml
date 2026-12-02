@@ -65,6 +65,7 @@ de:
         toggle_success: "Code-Index für %{name} ist jetzt %{state}."
         toggle_data_import_success: "Datenimport für %{name} ist jetzt %{state}."
         toggle_assistant_success: "Assistent für %{name} ist jetzt %{state}."
+        toggle_conversations_success: "Konversationen für %{name} sind jetzt %{state}."
         quota_updated: "KI-Kontingent für %{name} wurde aktualisiert."
       beusers:
         saved: "Daten wurden gespeichert"
