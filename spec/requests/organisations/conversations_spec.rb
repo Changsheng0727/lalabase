@@ -1495,6 +1495,18 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(written_in(other_organisation)).to eq(sued_before)
     end
 
+    # The routes ask the organisation of the address by themselves: with the second door
+    # (ConversationsSwitch) held open, Süd's address still names no route.
+    it 'closes the routes of the organisation that is off by themselves, without the second door' do
+      allow_any_instance_of(Organisations::ConversationsController).to receive(:require_conversations)
+      sign_in ben
+
+      get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+      get organisation_conversations_path(other_organisation)
+      expect(response).to have_http_status(:not_found)
+    end
+
     # Somebody outside the organisation is answered as on any page of an organisation they
     # cannot open (here the organisation picker), whether it is switched on or off: a 404 for
     # "off" beside a picker for "on" would tell them the switch.
