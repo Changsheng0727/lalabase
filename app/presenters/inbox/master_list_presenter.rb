@@ -233,7 +233,7 @@ module Inbox
       if grouped?
         compute_grouped!
       else
-        @notifications = @filtered.for_notification_center.recent
+        @notifications = @filtered.for_notification_center.includes(:organisation).recent
         # One row per notification: the total counted above is this list's count.
         @notifications = paginate(@notifications, count: @total_count)
       end
@@ -255,6 +255,7 @@ module Inbox
       rep_scope = Notification.joins(bundle_rows(bundles))
                               .select(Notification.arel_table[Arel.star], bundles[:bundle_arrived_at])
                               .for_notification_center
+                              .includes(:organisation)
                               .order(bundles[:bundle_arrived_at].desc, bundles[:id].desc)
 
       # Counts over the ENTIRE filtered scope (not just this page), so that

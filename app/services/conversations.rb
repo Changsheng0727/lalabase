@@ -42,10 +42,14 @@ module Conversations
 
   # Whether conversations are on in this organisation: the instance switch, or
   # the organisation's own. A record, never an id: it reads no row. No
-  # organisation, no conversations (unless the instance switch is on).
-  def self.enabled_in?(organisation, env = ENV)
+  # organisation, no conversations (unless the instance switch is on). Where
+  # finding the record would read one (the organisation of a row that was not
+  # preloaded), hand it in a block: the block runs only while the instance
+  # switch is off, so the switch of the instance costs nothing, as before.
+  def self.enabled_in?(organisation = nil, env = ENV)
     return true if enabled?(env)
 
+    organisation = yield if block_given?
     organisation.present? && organisation.conversations_enabled?
   end
 

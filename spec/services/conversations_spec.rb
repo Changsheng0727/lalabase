@@ -86,6 +86,16 @@ RSpec.describe Conversations, :ci_guard do
       expect(described_class.enabled_in?(saved, {})).to be(true)
     end
 
+    it 'asks for the organisation in a block only while the variable is unset' do
+      asked = 0
+      expect(described_class.enabled_in?(nil, flag => '1') { (asked += 1) && off }).to be(true)
+      expect(asked).to eq(0)
+
+      expect(described_class.enabled_in?(nil, {}) { (asked += 1) && on }).to be(true)
+      expect(described_class.enabled_in?(nil, {}) { (asked += 1) && off }).to be(false)
+      expect(asked).to eq(2)
+    end
+
     it 'takes a record, never an id' do
       expect { described_class.enabled_in?(create(:organisation).id, {}) }.to raise_error(NoMethodError)
     end
@@ -204,12 +214,15 @@ RSpec.describe Conversations, :ci_guard do
   # and only they: the routes, the two controllers (through the concern), the
   # navigation, the way from a notification, the live signal and its channel. A caller among the models, the
   # policies or the services would make a rule of the data hang on the
-  # environment; a new door joins this list.
+  # environment; a new door joins this list. Since the switch of one organisation the doors
+  # ask the organisation they open (enabled_in?, enabled_for_id?, the shut doors of
+  # ConversationsSwitch.shut?) or the person (enabled_for?); the bare instance switch is
+  # held to its two places by spec/architecture/conversation_switch_guard_spec.rb.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
       code = File.readlines(path).reject { |line| line.strip.start_with?('#', '<%#') }
-      code.any? { |line| line.match?(/\bConversations\.enabled\?/) }
+      code.any? { |line| line.match?(/\bConversations\.enabled(?:_in|_for_id|_for)?\?|\bConversationsSwitch\.shut\?/) }
     end
 
     expect(callers.map { |path| Pathname(path).relative_path_from(Rails.root).to_s }).to match_array(
@@ -226,7 +239,7 @@ RSpec.describe Conversations, :ci_guard do
         app/services/conversations/row_facts.rb
         app/components/neo_inbox_master_item_component.rb
         app/helpers/inbox_helper.rb
-        app/views/organisations/notifications/_inbox_page.html.erb
+        app/controllers/all_inboxes_controller.rb
       ]
     )
   end

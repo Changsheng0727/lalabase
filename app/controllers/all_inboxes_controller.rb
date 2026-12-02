@@ -111,6 +111,18 @@ class AllInboxesController < ApplicationController
     true
   end
 
+  # Above the organisations a lane of conversations (?conversation=, ?new=conversation)
+  # is asked of the person: on while one of their active organisations has conversations
+  # (Conversations.enabled_for?). What the lane then opens stands in an organisation that
+  # is on: a conversation found by Conversations::Locate only there
+  # (#conversation_lane_organisation), the form only for Conversations.organisations_for,
+  # and a row's lane asks the row's organisation (Inbox::LaneKind). Asked once per request.
+  def lane_conversations_on?
+    return @lane_conversations_on if defined?(@lane_conversations_on)
+
+    @lane_conversations_on = Conversations.enabled_for?(current_user)
+  end
+
   # The lane alone: only the header of a frame load makes one. The live redraw
   # (a stream) carries ?notification= in its address too and stays a redraw.
   # Switched on, ?conversation= and ?new=conversation name a lane as well
@@ -149,8 +161,12 @@ class AllInboxesController < ApplicationController
     end
   end
 
+  # The organisation in which the person reads the conversation, if conversations are on
+  # there (the instance switch or its own): a conversation of an organisation switched off
+  # is the missing lane like any other refusal.
   def conversation_lane_organisation
-    Conversations::Locate.call(user: current_user, id: params[:conversation])
+    organisation = Conversations::Locate.call(user: current_user, id: params[:conversation])
+    organisation if organisation && Conversations.enabled_in?(organisation)
   end
 
   # The form that starts a conversation, above the organisations. "In" is chosen only

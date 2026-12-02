@@ -10,7 +10,10 @@
 # their people, Conversation.with_people, behind the rule), the last message through
 # ConversationPost.visible_to. A conversation the person no longer reads has no fact, and
 # its row draws as without one (by its event). Nothing of the conversation is stored on
-# the row. While conversations are switched off, nothing is read and the answer is {}.
+# the row. Only rows of an organisation in which conversations are on count
+# (Conversations.enabled_in?, asked of the row's organisation, which the lists preload): a
+# row of an organisation that is off has no fact, and nothing is read for it; with every
+# organisation off nothing is read at all.
 #
 # The cost is fixed per organisation, never per row: the rows are grouped by their
 # organisation (only the person's active organisations count), and each organisation is
@@ -33,7 +36,7 @@ module Conversations
     end
 
     def call
-      return {} unless @user && Conversations.enabled?
+      return {} unless @user
 
       ids_by_organisation = conversation_ids_by_organisation
       return {} if ids_by_organisation.empty?
@@ -45,10 +48,10 @@ module Conversations
 
     private
 
-    # By the row's type, never through its subject.
+    # By the row's type, never through its subject; only rows of an organisation that is on.
     def conversation_ids_by_organisation
       Array(@notifications.to_a)
-        .select { |row| row.notifiable_type == Notification::CONVERSATION_TYPE }
+        .select { |row| row.notifiable_type == Notification::CONVERSATION_TYPE && Conversations.enabled_in? { row.organisation } }
         .group_by(&:organisation_id)
         .transform_values { |rows| rows.map(&:notifiable_id).uniq }
     end

@@ -31,11 +31,17 @@
 # A row about a conversation is known by its TYPE (TYPED), never by loading its subject:
 # a conversation is read through Conversation.visible_to and nothing else, and the row's
 # `notifiable` would load it past that rule. Its kind answers only while conversations are
-# switched on (Conversations.enabled?); switched off the row has no kind, as before. The
+# switched on in the row's organisation; switched off the row has no kind, as before. The
 # kind holds no conversation until the loader found one through the rule
 # (InboxLane: policy_scope(Conversation)) and handed it over (#resolve!). It has no
 # project: the lane names the organisation, and the conversation's own controller draws it
 # in the frame (Inbox::ObjectFrame).
+#
+# Whether conversations are on is asked of the organisation of the row, or of the
+# conversation (Conversations.enabled_in?: the instance switch, else the organisation's
+# own): a person in two organisations, one switched on and one not, opens the rows of the
+# first in the lane and the rows of the second as before. The lists preload the row's
+# organisation (Inbox::MasterListPresenter), so this asks the database nothing per row.
 module Inbox
   class LaneKind
     Entry = Struct.new(:key, :body, keyword_init: true)
@@ -75,7 +81,7 @@ module Inbox
     def self.for(notification)
       # Asked first, and by the type alone: nothing of the conversation is loaded.
       if conversation_row?(notification)
-        return Conversations.enabled? ? new(notification: notification) : nil
+        return Conversations.enabled_in? { notification.organisation } ? new(notification: notification) : nil
       end
 
       entry = REGISTRY[notification&.notifiable.class]
@@ -88,7 +94,7 @@ module Inbox
     # The kind of a lane opened for a conversation without a row (?conversation=): the
     # conversation came through the rule already.
     def self.for_conversation(conversation)
-      new(notification: nil, conversation: conversation) if Conversations.enabled? && conversation
+      new(notification: nil, conversation: conversation) if conversation && Conversations.enabled_in? { conversation.organisation }
     end
 
     # A row about a conversation, told by its type alone.
