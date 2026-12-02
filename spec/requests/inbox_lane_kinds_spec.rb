@@ -1047,4 +1047,33 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(with_ten).to eq(with_two)
     end
   end
+
+  # The kind icon of a row follows the person who looks, not the row's organisation: in the
+  # list of an organisation that is off, a person with another organisation switched on sees
+  # the icons as everywhere else; nobody else does. The variable is unset.
+  describe 'the kind icon, the switch of one organisation' do
+    let(:sued) { create(:organisation, name: 'Süd GmbH') }
+
+    before do
+      switch_conversations(on: false)
+      ActsAsTenant.with_tenant(sued) do
+        create(:membership, user: user, organisation: sued, role: create(:admin_role, organisation: sued), active: true)
+      end
+    end
+
+    it 'is drawn in the list of an organisation that is off for a person with another organisation on, and not otherwise' do
+      sued_row, = conversation_notification_row(organisation: sued, recipient: user, author: colleague, title: 'Lager Süd')
+      icon = "[data-notification-id='#{sued_row.id}'] .inbox-row__kind"
+      organisation.update!(conversations_enabled: true)
+
+      get organisation_notifications_path(sued, state_filters: %w[read unread])
+      expect(Nokogiri::HTML(response.body).at_css(icon)).to be_present
+
+      organisation.update!(conversations_enabled: false)
+      get organisation_notifications_path(sued, state_filters: %w[read unread])
+      expect(response).to have_http_status(:ok)
+      expect(Nokogiri::HTML(response.body).at_css("[data-notification-id='#{sued_row.id}']")).to be_present
+      expect(Nokogiri::HTML(response.body).at_css(icon)).to be_nil
+    end
+  end
 end

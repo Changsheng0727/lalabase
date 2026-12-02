@@ -1308,4 +1308,65 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       doc
     end
   end
+
+  # The switch of one organisation (organisations.conversations_enabled), with
+  # LALABASE_CONVERSATIONS unset: north is switched on, south and west are not. The lane opens
+  # what stands in north and answers what stands in south like what does not exist; the form
+  # offers north alone, and nothing once no organisation of the person is on.
+  describe 'conversations, the switch of one organisation' do
+    let(:colleague) { create(:user, first_name: 'Kai', last_name: 'Kollege') }
+
+    before do
+      switch_conversations(on: false)
+      north.update!(conversations_enabled: true)
+    end
+
+    def conversation_lane(id)
+      get all_inboxes_path(**list_state, conversation: id), headers: frame
+      expect(response).to have_http_status(:ok)
+      response.body
+    end
+
+    def row_and_conversation(org, recipient: user, author: colleague)
+      Prosopite.pause { conversation_notification_row(organisation: org, recipient: recipient, author: author, title: "Gespraech #{org.name}") }
+    end
+
+    it 'opens a row and ?conversation= of the organisation that is on, and answers those of the other like nothing' do
+      north_row_of_conversation, north_conversation = row_and_conversation(north)
+      south_row_of_conversation, south_conversation = row_and_conversation(south)
+      nothing = missing_body
+      unknown = conversation_lane(SecureRandom.uuid)
+
+      expect(doc(lane(north_row_of_conversation.id)).at_css('turbo-frame#ticket_display_frame')['src'])
+        .to eq(organisation_conversation_path(north, north_conversation, frame: 'content', frame_id: 'ticket_display_frame'))
+      expect(doc(conversation_lane(north_conversation.id)).at_css('turbo-frame#ticket_display_frame')['src'])
+        .to eq(organisation_conversation_path(north, north_conversation, frame: 'content', frame_id: 'ticket_display_frame'))
+
+      expect(lane(south_row_of_conversation.id)).to eq(nothing)
+      expect(conversation_lane(south_conversation.id)).to eq(unknown)
+      expect(response.body).not_to include(south_conversation.id)
+    end
+
+    it 'offers "In" the organisation that is on alone, and no form once no organisation of the person is on' do
+      get all_inboxes_path(**list_state, new: 'conversation'), headers: frame
+      form = doc.at_css('turbo-frame#ticket_pane form#new_conversation_form')
+      expect(form['action']).to eq(organisation_conversations_path(north))
+      expect(form.at_css('select#conversation_in')).to be_nil
+      expect(response.body).not_to include(organisation_conversations_path(south), organisation_conversations_path(west))
+
+      north.update!(conversations_enabled: false)
+      get all_inboxes_path(**list_state, new: 'conversation'), headers: frame
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('new_conversation_form')
+    end
+
+    it 'offers in "In" every organisation that is on, and none that is off' do
+      west.update!(conversations_enabled: true)
+      get all_inboxes_path(**list_state, new: 'conversation'), headers: frame
+
+      options = doc.css('turbo-frame#ticket_pane select#conversation_in option').map(&:text)
+      expect(options).to eq([I18n.t('views.organisations.conversations.new.in_prompt'), 'Nordwind GmbH', 'Westwind KG'])
+    end
+  end
 end

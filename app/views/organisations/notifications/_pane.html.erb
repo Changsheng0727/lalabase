@@ -38,7 +38,8 @@
       <%= render NeoInboxMasterItemComponent.new(notification: notification, selected: true,
                                                  group_count: @lane_row_bundle || 1,
                                                  organisation_name: (@current_organisation.name if inbox_above_organisations?),
-                                                 conversation_facts: @lane_row_facts || {}) %>
+                                                 conversation_facts: @lane_row_facts || {},
+                                                 kind_icons: inbox_conversations_for_viewer?) %>
     </div>
   <% end %>
 <% end %>

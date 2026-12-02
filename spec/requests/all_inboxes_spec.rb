@@ -539,4 +539,72 @@ RSpec.describe 'Inbox above the organisations', :ci_guard, :real_transactions, t
       expect(Nokogiri::HTML(response.body).css('.inbox-row__kind')).to be_empty
     end
   end
+
+  # The switch of one organisation (organisations.conversations_enabled), with
+  # LALABASE_CONVERSATIONS unset: north is switched on, south is not. A conversation row of
+  # north names its conversation, one of south its event, at a cost per organisation, never
+  # per row; and the kind icon follows the person who looks, on every row or on none.
+  describe 'conversation rows, the switch of one organisation' do
+    let(:colleague) { create(:user, first_name: 'Kai', last_name: 'Kollege') }
+    let(:event_title) { I18n.t('views.organisations.notifications.event_short.conversation_posted') }
+
+    before do
+      switch_conversations(on: false)
+      north.update!(conversations_enabled: true)
+    end
+
+    def conversation_rows(org, count, from: 0)
+      Prosopite.pause do
+        Array.new(count) do |n|
+          conversation_notification_row(organisation: org, recipient: user, author: colleague, title: "Gespraech #{org.name} #{n + from}").first
+        end
+      end
+    end
+
+    it 'names a row of the organisation that is on by its conversation and one of the other by its event, as many statements for ten rows as for two' do
+      statements = -> { capture_sql { get all_inboxes_path(view_mode: 'chronological') }.size }
+      south_first = conversation_rows(south, 1)
+      rows = south_first + conversation_rows(north, 1)
+      get all_inboxes_path(view_mode: 'chronological') # warm-up: caches of the first request
+      with_two = statements.call
+      doc = Nokogiri::HTML(response.body)
+      titles = doc.css('.inbox-row__title').map { |node| node.text.strip }
+      expect(titles).to include('Gespraech Nordwind GmbH 0')
+      expect(titles).not_to include('Gespraech Suedhang AG 0')
+      expect(row_of(doc, south_first.first).at_css('.inbox-row__title').text.strip).to eq(event_title)
+
+      rows += conversation_rows(south, 4, from: 1) + conversation_rows(north, 4, from: 1)
+      with_ten = statements.call
+
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech Nordwind GmbH 4')
+      expect(response.body).not_to include('Gespraech Suedhang AG')
+      expect(rows.size).to eq(10)
+      expect(with_ten).to eq(with_two)
+      rows.each { |row| expect(response.body).not_to include(row.notifiable_id) }
+    end
+
+    it 'draws the kind icon on every row for a person with an organisation that is on, on none once no organisation is on' do
+      conversation_rows(south, 1)
+      doc = page(view_mode: 'chronological')
+      expect(doc.css('.inbox-row').size).to eq(3)
+      expect(doc.css('.inbox-row .inbox-row__kind').size).to eq(3)
+      expect(row_of(doc, south_row).at_css('.inbox-row__kind')).to be_present
+
+      north.update!(conversations_enabled: false)
+      doc = page(view_mode: 'chronological')
+
+      expect(doc.css('.inbox-row').size).to eq(3)
+      expect(doc.css('.inbox-row__kind')).to be_empty
+    end
+
+    it 'offers "+ Nachricht" while an organisation of the person is on, and not once none is' do
+      expect(page.at_css('.people-head a[data-inbox-new-message]')).to be_present
+
+      north.update!(conversations_enabled: false)
+
+      expect(page.at_css('.people-head a[data-inbox-new-message]')).to be_nil
+      expect(response.body).not_to include('new=conversation')
+    end
+  end
 end
