@@ -243,7 +243,7 @@ test('asks again at once when the form sent from the lane failed or found no lan
 
   const missing = build({ drafts: ['Text'] })
   missing.controller.submitStart({ target: advance })
-  missing.controller.frameMissing({ target: { id: 'ticket_pane' } })
+  missing.controller.frameMissing(event({ target: { id: 'ticket_pane' }, detail: { response: {}, visit: () => {} } }))
   missing.controller.visit(event())
   assert.equal(missing.asked.length, 1)
 
@@ -294,4 +294,35 @@ test('a modifier on the close button still asks before discarding the draft', ()
   f.controller.guard(close)
   assert.equal(close.prevented, true)
   assert.equal(f.fields[0].value, 'Text')
+})
+
+// Review round 6 (finding 1): an answer without the lane (the organisation picker of a
+// membership that ended, the sign-in of a session that timed out, a page of the server's
+// error) made Turbo write "Content missing" into the frame, and the form with the typed
+// text was gone without the question. While a draft stands the frame keeps what it holds,
+// and the answer is visited as a page: that visit asks (turbo:before-visit), "no" keeps
+// lane and text, "yes" leaves, as the conversation's own page leaves on such an answer.
+test('keeps the lane and its draft when an answer has no lane, and visits the answer as a page', () => {
+  const inLane = (selector) => (selector === '#ticket_pane' ? {} : null)
+  for (const frame of [{ id: 'ticket_pane', closest: inLane }, { id: 'ticket_display_frame', closest: inLane }]) {
+    const f = build({ drafts: ['Text'] })
+    const visited = []
+    const response = { url: 'http://x.test/organisations' }
+    const missing = event({ target: frame, detail: { response, visit: (location) => visited.push(location) } })
+    f.controller.frameMissing(missing)
+    assert.equal(missing.prevented, true)
+    assert.deepEqual(visited, [response])
+    assert.deepEqual(f.asked, [])
+    assert.equal(f.fields[0].value, 'Text')
+  }
+
+  // Nothing typed, or a frame outside the lane: Turbo's own answer, as before.
+  for (const [drafts, frame] of [[[''], { id: 'ticket_pane', closest: inLane }], [['Text'], { id: 'elsewhere', closest: () => null }]]) {
+    const f = build({ drafts })
+    const visited = []
+    const missing = event({ target: frame, detail: { response: {}, visit: (location) => visited.push(location) } })
+    f.controller.frameMissing(missing)
+    assert.equal(missing.prevented, false)
+    assert.deepEqual(visited, [])
+  }
 })

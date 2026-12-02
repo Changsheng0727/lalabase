@@ -77,14 +77,18 @@ Conventions:
   Not Back, a reload (a visit of the current address, also `leave()` of an ended
   conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about,
   until the lane loaded its answer or the send failed (`turbo:submit-end` without success,
-  `turbo:frame-missing`). ⚠️ The search asks although it loads the list frame alone: the replace
+  `turbo:frame-missing`). An answer without the lane or the conversation's frame (the organisation
+  picker, the sign-in, an error page) keeps the frame and its draft while one stands
+  (`turbo:frame-missing` prevented), and the answer is visited as a page, which asks: Turbo's
+  default wrote "Content missing" and dropped the typed text. ⚠️ The search asks although it loads the list frame alone: the replace
   visit it proposes fires `turbo:before-cache`, and `turbo_cache` empties every `*_display_frame`
   of the live page, the lane's included.
 * `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, the list
   is drawn again. In the organisation inbox one GET of the row's `row` address with the page's list
   state (`listActionAddress`): a stream that changes nothing and redraws what the 5 s timer redraws
   (the list, the count at "Ungelesen", the lane head). Above the organisations (no address) it
-  dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears. Never after the read
+  dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears; that redraw
+  also draws the head of an open conversation row (`AllInboxesController#redrawn_conversation_head`). Never after the read
   of a message that arrived by itself (`arrivedByItself`): that read is the page's, and a request
   would keep the session alive and count in the bucket of the address.
   Disconnect or a newer refresh aborts its request. Before applying the replace batch
