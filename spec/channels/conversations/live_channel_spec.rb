@@ -207,7 +207,7 @@ RSpec.describe Conversations::LiveChannel, :ci_guard, :conversations_on, type: :
     # of an organisation that is on, rejects one of an organisation that is off, and stops
     # once the organisation is switched off between two signals.
     context 'the switch of one organisation, the variable unset' do
-      let(:other) { create(:organisation) }
+      let(:other) { create(:organisation, name: 'Zeta GmbH') }
       let(:other_conversation) do
         Prosopite.pause do
           ActsAsTenant.with_tenant(other) do
@@ -227,6 +227,17 @@ RSpec.describe Conversations::LiveChannel, :ci_guard, :conversations_on, type: :
       end
 
       it 'streams a conversation of the organisation that is on and rejects one of an organisation that is off' do
+        listen_as(ben, conversation_id: conversation.id)
+        expect(subscription).to be_confirmed
+        expect(subscription).to have_stream_from(stream)
+
+        listen_as(ben, conversation_id: other_conversation.id)
+        expect(subscription).to be_rejected
+      end
+
+      it 'streams a conversation of the organisation that is on to a person who is in one that is off as well' do
+        other_conversation
+
         listen_as(ben, conversation_id: conversation.id)
         expect(subscription).to be_confirmed
         expect(subscription).to have_stream_from(stream)

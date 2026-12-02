@@ -606,7 +606,8 @@ guard stood before the first reader did.
     without a row (`Conversations::Locate` above the organisations), `?new=conversation` the
     form (`organisations/conversations/_compose`, "In" first above the organisations, its
     recipients from the chosen organisation's `recipients` route). Every inbox row carries a kind
-    icon (`Inbox::RowKind`), drawn while the switch is on. Guards:
+    icon (`Inbox::RowKind`), drawn while the person who looks has conversations in one of their
+    organisations ("The switch"). Guards:
     `spec/requests/inbox_lane_kinds_spec.rb`, `spec/requests/all_inboxes_lane_spec.rb`,
     `spec/services/conversations/row_facts_spec.rb`, `spec/services/conversations/locate_spec.rb`,
     `spec/system/inbox_conversations_spec.rb`.

@@ -1556,6 +1556,28 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
+    # Not only the answer: the way to it runs the same statements for somebody outside, on or
+    # off (the membership is asked before the switch).
+    it 'runs the same statements for somebody outside the organisation, whether it is on or off' do
+      stranger = create(:user, first_name: 'Sina', last_name: 'Fremd')
+      in_org(other_organisation) { create(:membership, user: stranger, organisation: other_organisation, role: sued_role, active: true) }
+      as(ben).get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+
+      sign_in stranger
+      get organisation_conversations_path(organisation) # warm-up
+      counted = lambda do
+        sign_in stranger
+        statements = capture_sql { get organisation_conversations_path(organisation) }
+        [response.status, statements.size]
+      end
+      switched_on = counted.call
+      organisation.update!(conversations_enabled: false)
+
+      expect(counted.call).to eq(switched_on)
+      expect(switched_on.first).to be >= 300
+    end
+
     # Somebody outside the organisation is answered as on any page of an organisation they
     # cannot open (here the organisation picker), whether it is switched on or off: a 404 for
     # "off" beside a picker for "on" would tell them the switch.

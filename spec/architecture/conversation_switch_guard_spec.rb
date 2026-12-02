@@ -214,7 +214,7 @@ RSpec.describe 'The switch of the instance is asked in its two places only', :ci
         'Conversations.enabled_in? { row.organisation }',
         'Conversations.enabled_for_id?(params[:organisation_id])',
         'Conversations.enabled_for?(current_user)',
-        'ConversationsSwitch.shut?(id, user)',
+        'ConversationsSwitch.shut?(id) { user }',
         'enabled?(env)',
         'Other::Conversations.enabled?',
         'Lalabase::OperatorConsole.enabled?',

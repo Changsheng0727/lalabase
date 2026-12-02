@@ -155,6 +155,21 @@ RSpec.describe Conversations, :ci_guard do
     end
   end
 
+  describe '.doors_shut?' do
+    let(:off) { create(:organisation) }
+    let(:member) { create(:user, organisation: off) }
+
+    it 'loads nobody and reads nothing while the variable is set' do
+      id = off.id
+      statements = capture_sql do
+        expect(described_class.doors_shut?(id, flag => '1') { raise 'the person was loaded' }).to be(false)
+      end
+
+      expect(statements).to eq([])
+      expect(described_class.doors_shut?(off.id, {}) { member }).to be(true)
+    end
+  end
+
   describe '.organisations_for' do
     let(:on) { create(:organisation, :conversations_enabled, name: 'Alpha Werkstatt') }
     let(:off) { create(:organisation, name: 'Beta Werkstatt') }

@@ -599,6 +599,17 @@ RSpec.describe 'Inbox above the organisations', :ci_guard, :real_transactions, t
       expect(with_ten).to eq(with_two)
     end
 
+    it 'opens a conversation row of the organisation that is on in the lane, and lets one of the other leave the page' do
+      north_row = conversation_rows(north, 1).first
+      south_row_of_conversation = conversation_rows(south, 1).first
+      doc = page(view_mode: 'chronological')
+
+      expect(row_of(doc, north_row).css('a[data-turbo-frame="ticket_pane"]')).not_to be_empty
+      expect(row_of(doc, south_row_of_conversation).css('a[data-turbo-frame]').map { |link| link['data-turbo-frame'] })
+        .to all(eq('_top'))
+      expect(row_of(doc, south_row_of_conversation).css('a[data-turbo-frame]')).not_to be_empty
+    end
+
     it 'draws the kind icon on every row for a person with an organisation that is on, on none once no organisation is on' do
       conversation_rows(south, 1)
       doc = page(view_mode: 'chronological')
