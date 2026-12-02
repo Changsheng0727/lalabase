@@ -142,8 +142,8 @@ module Inbox
     end
 
     # What the conversation rows of this page say about their conversation
-    # (Conversations::RowFacts, by conversation id), and {} while conversations are switched
-    # off. Read once for the page, in one of two ways:
+    # (Conversations::RowFacts, by conversation id), and nothing for a row of an organisation
+    # where conversations are switched off. Read once for the page, in one of two ways:
     # - load_conversation_facts!(user): now, by the caller, inside the tenant-free read above
     #   the organisations (RowFacts sets each organisation's tenant);
     # - conversation_facts_for(user): when a row first asks, so a request that builds the

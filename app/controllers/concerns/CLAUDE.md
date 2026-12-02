@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-01)
+# Map: app/controllers/concerns (as of 2026-12-02)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -153,12 +153,19 @@ Mobile full-list requests retain their page number; the existing
 desktop page-1 redirect remains. Ticket and Post streams must handle mobile
 list rows as well as table rows.
 
-## Conversations behind their switch: `ConversationsSwitch` (since 30 November 2026)
+## Conversations behind their switch: `ConversationsSwitch` (since 30 November 2026, per organisation since 2 December 2026)
 
 * Included by every controller of the conversations. It answers 404 before anything else while
-  `Conversations.enabled?` is false (`LALABASE_CONVERSATIONS`), also for a request sent by hand;
-  the routes ask the same question in a constraint. Only doors hang on the switch, never a
-  right: who reads is `Conversation.visible_to` (root `CLAUDE.md`, conversation section).
+  conversations are off for the organisation in the address (`ConversationsSwitch.shut?`:
+  `Conversations.enabled_for_id?`, `LALABASE_CONVERSATIONS` or the organisation's own switch), also
+  for a request sent by hand; the routes ask the same question in a constraint. Only somebody with
+  a membership row in that organisation hears the 404: anybody else goes on to the sign-in or the
+  picker, as on any page of an organisation they cannot open, whether it is on or off. Only doors
+  hang on the switch, never a right: who reads is `Conversation.visible_to` (root `CLAUDE.md`,
+  conversation section, "The switch").
+* `InboxLane#lane_conversations_on?`: the lane of an organisation's inbox asks that organisation
+  (`Conversations.enabled_in?`); `AllInboxesController` overrides it with the person
+  (`Conversations.enabled_for?`). The lane parameters are read before the question.
 
 ## What counts as a page: `full_page_request?` (since 14 November 2026)
 

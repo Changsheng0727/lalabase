@@ -330,17 +330,45 @@ guard stood before the first reader did.
   organisation above it as well: its conversations hang on it by the database cascade alone.
   No path deletes an organisation today; the first one that does destroys its conversations
   through the model first.
-* **The switch** is `Conversations.enabled?` (`app/services/conversations.rb`): the environment
-  variable `LALABASE_CONVERSATIONS`, read at every call, on for the value `1` only, for the whole
-  instance. It closes the DOORS and nothing else: the routes of the conversations sit in a
-  constraint that asks it, both controllers ask it again first (`ConversationsSwitch`, 404), the
-  sidebar and the phone's "Mehr" page name the conversations only while it is on, and a row
-  about a conversation leads to its conversation only then. The live signal sends nothing and
-  its channel streams nothing while it is off (`Conversations::LiveSignal`,
-  `Conversations::LiveChannel`). The models, the policy, the actors,
-  `Notification.readable` and the export never ask it: who reads is a rule of the data.
-  A new door (a route, a job that shows something) asks the switch; a spec switches it through
-  the environment (`:conversations_on`, `spec/support/conversations_switch.rb`).
+* **The switch** (`app/services/conversations.rb`): conversations are on in an organisation when
+  the switch of the instance is on, or the organisation's own. The instance switch,
+  `Conversations.enabled?`, is the environment variable `LALABASE_CONVERSATIONS`, read at every
+  call, on for the value `1` only: on for every organisation. Without it, each organisation has its
+  own switch, the column `organisations.conversations_enabled` (off until set), which the operator
+  sets in the admin list of organisations (`Admin::OrganisationsController#toggle_conversations`);
+  while the variable is set, the head of that column says so. It closes the DOORS and nothing
+  else, and each door asks the organisation it opens:
+  * `Conversations.enabled_in?(organisation)`, a record (it reads no row; in a block where finding
+    the record would read one, run only while the instance switch is off): the row redraw and the
+    way from a row (`NotificationsController#row`, `#conversation_redirect_target`), the lane of an
+    organisation's inbox (`InboxLane#lane_conversations_on?`), the kind of a row
+    (`Inbox::LaneKind`, the row's organisation, which the lists preload), `Conversations::RowFacts`,
+    the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
+    conversation's organisation) and its channel.
+  * `Conversations.enabled_for_id?(id)`, the organisation in the address: the route constraint and
+    `ConversationsSwitch` (first, before the organisation is looked up), both through
+    `ConversationsSwitch.shut?`. It shuts the doors only for somebody with a membership row in that
+    organisation (active or not); anybody else is answered as on any page of an organisation they
+    cannot open (the sign-in, the picker), the same whether it is on or off, so no answer tells a
+    stranger the switch.
+  * `Conversations.enabled_for?(user)`, a person above the organisations: "+ Nachricht", the lane
+    parameters and the draft guard of `/inbox` (`AllInboxesController#lane_conversations_on?`,
+    `InboxHelper#inbox_conversations_on?`), and the kind icon of every row in both inboxes, which
+    follows the person who looks (`InboxHelper#inbox_conversations_for_viewer?`, handed to the row
+    as `kind_icons:`). Asked once per page; no statement while the variable is set.
+  * `Conversations.organisations_for(user)`: the organisations a person may write in above them,
+    only those that are on ("In" of the form, `from`). `Conversations::Locate` keeps every active
+    organisation; the lane above asks `enabled_in?` of the one it found.
+
+  An organisation that is off is drawn as before conversations: its rows by their event, no lane,
+  `open` to the row's own target, every door 404. Flipping the switch writes and deletes nothing.
+  The models, the policy, the actors, `Notification.readable` and the export never ask it: who
+  reads is a rule of the data. The bare instance switch stands in the module and in the admin
+  list only (`spec/architecture/conversation_switch_guard_spec.rb`, a list of two that only
+  shrinks): a new door (a route, a job that shows something) asks the organisation it opens. A
+  spec switches every organisation through the environment (`:conversations_on`,
+  `spec/support/conversations_switch.rb`) and one organisation through the factory trait
+  `:conversations_enabled` with the variable unset.
 * **The first screen** (since 2026-11-30, behind the switch), inside one organisation:
   `Organisations::ConversationsController` (list, one conversation, a page of its posts, the form
   that starts one, the read of what a page showed) and `Organisations::ConversationPostsController`

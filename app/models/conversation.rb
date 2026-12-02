@@ -28,8 +28,8 @@
 #
 # The rows are written by three actors (Actors::StartConversation,
 # PostToConversation, MarkConversationRead) and read by the pages of
-# Organisations::ConversationsController, behind the switch of the instance
-# (Conversations.enabled?).
+# Organisations::ConversationsController, behind the switch of the conversations
+# (Conversations: the instance switch, else the organisation's own).
 #
 # ⚠️ For whoever writes the first one: the model checks that a PARTICIPANT is an
 # active member of the organisation. It does not check the creator. The writer

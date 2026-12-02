@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-11-30)
+# Map: app/models (as of 2026-12-02)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -322,10 +322,11 @@ inferred from the directory layout — this map groups them:
     participations, by `user_id`, not through the read rule (`user_data_exports/registry.rb`,
     the guard's single allowlist entry): somebody who left a conversation or was deactivated
     still receives that data; somebody removed from the organisation receives nothing from it,
-    as elsewhere in the export. `Conversations.enabled?`
-    (`app/services/conversations.rb`, `LALABASE_CONVERSATIONS=1`) closes the doors (routes,
-    controllers, navigation, the live signal; list in the root `CLAUDE.md`, "The switch");
-    models, policy and export never consult it.
+    as elsewhere in the export. The switch (`app/services/conversations.rb`:
+    `LALABASE_CONVERSATIONS=1` for every organisation, else the column
+    `organisations.conversations_enabled`, which the operator sets in the admin area) closes the
+    doors (routes, controllers, navigation, the live signal; list in the root `CLAUDE.md`, "The
+    switch"); models, policy and export never consult it.
 * **Documents/Documentation/Codebase**: `document`, `document_version`, `documentation_*`
   (`documentation_asset` = an image from synchronized documentation, copied from the repository;
   the cached page references it by ID, served only through `FileDownloadsController`),
