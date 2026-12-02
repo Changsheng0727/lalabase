@@ -20,10 +20,17 @@ require 'rails_helper'
 # How:   every .rb and .erb file under app/, config/ and lib/ is parsed (Prism; the Ruby
 #        of a template's tags), and a call of `enabled?` on the constant Conversations
 #        (also `::Conversations`, `&.`, `send(:enabled?)` and `public_send(:enabled?)`)
-#        counts. A comment or a string that quotes it asks nothing. A call without a
-#        receiver (`enabled?(env)` inside the module) is the module's own.
+#        counts, and so does reading the variable itself (`ENV['LALABASE_CONVERSATIONS']`,
+#        `ENV.fetch(...)`, `Conversations::ENV_FLAG`). A comment or a string that quotes it
+#        asks nothing. A call without a receiver (`enabled?(env)` inside the module) is
+#        the module's own.
 #
 # Not seen (the person who reads the diff):
+#   * the instance switch under the name of another question: `enabled_in?(nil)` or
+#     `enabled_in?` with neither an organisation nor a block, and `enabled_for?(nil)`
+#     (a person who is nobody) all answer the instance alone. The kind icon of a row
+#     drawn without the list's answer uses the last one on purpose
+#     (NeoInboxMasterItemComponent#kind_icons?); a door must not;
 #   * the switch reached through a variable (`switch = Conversations`), a constant built
 #     at run time, `method(:enabled?)` or a block that ends up asking the instance;
 #   * a door that asks the right question of the wrong organisation (the session's
@@ -46,6 +53,10 @@ module ConversationSwitchGuard
   ERB_TAG = /<%(={1,2}|-|\#|%)?(.*?)([-=])?%>/m
 
   SENDS = %i[send public_send __send__].freeze
+
+  # The variable of the instance switch, as text or through the module's constant.
+  FLAG = 'LALABASE_CONVERSATIONS'
+  READS = %i[[] fetch key? dig].freeze
 
   module_function
 
@@ -90,11 +101,24 @@ module ConversationSwitchGuard
   end
 
   def bare_switch?(node)
-    return false unless node.is_a?(Prism::CallNode) && switch_module?(node.receiver)
+    return flag_read?(node) || flag_constant?(node) unless node.is_a?(Prism::CallNode) && switch_module?(node.receiver)
     return true if node.name == :enabled?
 
     first = node.arguments&.arguments&.first
     SENDS.include?(node.name) && first.is_a?(Prism::SymbolNode) && first.unescaped == 'enabled?'
+  end
+
+  # ENV['LALABASE_CONVERSATIONS'] and its kin: the variable read past the module
+  def flag_read?(node)
+    return false unless node.is_a?(Prism::CallNode) && READS.include?(node.name)
+
+    first = node.arguments&.arguments&.first
+    first.is_a?(Prism::StringNode) && first.unescaped == FLAG
+  end
+
+  # Conversations::ENV_FLAG, the name of the variable through the module
+  def flag_constant?(node)
+    node.is_a?(Prism::ConstantPathNode) && node.name == :ENV_FLAG && switch_module?(node.parent)
   end
 
   # The lines of one source that ask the bare switch of the instance
@@ -162,7 +186,11 @@ RSpec.describe 'The switch of the instance is asked in its two places only', :ci
         'Conversations.public_send(:enabled?)' => [1],
         'Conversations.send(:enabled?, ENV)' => [1],
         'Conversations.__send__(:enabled?)' => [1],
-        "def door\n  return head(:not_found) unless Conversations.enabled?\nend" => [2]
+        "def door\n  return head(:not_found) unless Conversations.enabled?\nend" => [2],
+        "ENV['LALABASE_CONVERSATIONS'] == '1'" => [1],
+        "ENV.fetch('LALABASE_CONVERSATIONS', nil)" => [1],
+        'env[Conversations::ENV_FLAG]' => [1],
+        'ENV.key?(::Conversations::ENV_FLAG)' => [1]
       }.each do |source, lines|
         expect(guard.calls(source)).to eq(lines), source
       end
@@ -188,7 +216,10 @@ RSpec.describe 'The switch of the instance is asked in its two places only', :ci
         'Lalabase::OperatorConsole.enabled?',
         '# Conversations.enabled?',
         "text = 'Conversations.enabled?'",
-        'Conversations.public_send(:enabled_in?, org)'
+        'Conversations.public_send(:enabled_in?, org)',
+        "ENV['LALABASE_DEMO']",
+        "label = 'LALABASE_CONVERSATIONS'",
+        'Other::ENV_FLAG'
       ].each do |source|
         expect(guard.calls(source)).to eq([]), source
       end
