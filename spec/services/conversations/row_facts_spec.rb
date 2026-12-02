@@ -76,6 +76,22 @@ RSpec.describe Conversations::RowFacts, :ci_guard, :conversations_on do
     expect(facts([row]).fetch(conversation.id).last_line).to eq(exact)
   end
 
+  # Review round 6 (finding 4): the cut never splits what the reader sees as one character
+  # (a flag, an emoji joined from several, a letter with a combining accent).
+  it 'cuts between characters as the reader sees them, never inside one' do
+    keep = ConversationPost::LAST_LINE_LENGTH - 2
+    characters = ["\u{1F1E9}\u{1F1EA}", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "e\u0301"]
+    rows = characters.each_with_index.map do |character, n|
+      row, conversation = conversation_row(title: "Zeichen #{n}")
+      write(conversation, author, "#{'a' * keep}#{character}#{'b' * 20}")
+      [row, conversation]
+    end
+
+    answer = facts(rows.map(&:first))
+
+    rows.each { |pair| expect(answer.fetch(pair.last.id).last_line).to eq("#{'a' * keep}…") }
+  end
+
   # Review round 5 (finding 7): the newest message is the one with the highest position,
   # whatever its clock says (CLAUDE.md, "The order of a conversation's posts").
   it 'takes the newest message by its position, not by its time' do

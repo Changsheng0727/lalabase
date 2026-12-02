@@ -75,11 +75,20 @@ module Conversations
     end
 
     # A line longer than LAST_LINE_LENGTH (the database hands one character more) ends in
-    # "…" where it was cut, so a cut line never reads as the whole message.
+    # "…" where it was cut, so a cut line never reads as the whole message. The cut falls
+    # between characters as the reader sees them (grapheme clusters: a flag, a joined
+    # emoji, a letter with its accent), never inside one; the lengths count code points,
+    # as the database does.
     def cut(text)
       return text unless text && text.length > ConversationPost::LAST_LINE_LENGTH
 
-      "#{text[0, ConversationPost::LAST_LINE_LENGTH - 1]}…"
+      kept = +''
+      text.each_grapheme_cluster do |character|
+        break if kept.length + character.length > ConversationPost::LAST_LINE_LENGTH - 1
+
+        kept << character
+      end
+      "#{kept}…"
     end
   end
 end
