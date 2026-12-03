@@ -17,8 +17,10 @@ require 'rails_helper'
 #        no longer take part in, one of a project they may not read, one of
 #        another member, one in another organisation. What counts beside it: a
 #        row in each unread state, a row of a project they may read, a row of
-#        a conversation they take part in. The last example puts every kind
-#        into one inbox.
+#        a conversation they take part in. One example puts every kind into
+#        one inbox, and one holds that nothing else about a row decides: a
+#        folded row is one row, and a row counts whoever caused it, however
+#        old or unimportant it is and whatever it is about.
 RSpec.describe User, '#unread_notifications_count', :ci_guard do
   let(:user) { create(:user) }
   let(:organisation) { create(:organisation) }
@@ -209,6 +211,25 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     expect(count_without_tenant(organisation)).to eq(4)
   end
 
+  # The rule has five terms and no other: recipient, organisation, channel,
+  # state and what the person may read. The count is a number of rows.
+  it 'counts a row whatever else it carries: folded events, no actor, its age, its priority, its subject' do
+    folded = unread_row(organisation, group_count: 3)
+    without_actor = unread_row(organisation, actor: nil)
+    old = unread_row(organisation, created_at: 3.months.ago)
+    unimportant = unread_row(organisation, priority: 'low')
+    project = ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) }
+    about_the_project = unread_row(organisation, notifiable: project)
+
+    expect(folded.group_count).to eq(3)
+    expect(without_actor.actor_id).to be_nil
+    expect(old.created_at).to be < 2.months.ago
+    expect(unimportant.priority).to eq('low')
+    expect(about_the_project.notifiable_type).to eq('Project')
+    expect(count_in(organisation)).to eq(5)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
   # Asked the way a page of the organisation would ask (under its tenant), and
   # the way a reader above the organisations would (tenant scoping taken off):
   # there the call without an organisation counted two and three of these rows.
@@ -224,6 +245,7 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     ActsAsTenant.without_tenant do
       expect { user.unread_notifications_count }.to raise_error(ArgumentError)
     end
+    expect(user.method(:unread_notifications_count).arity).to eq(1)
   end
 
   # A caller hands over a variable. An empty one took the same unruled count.
