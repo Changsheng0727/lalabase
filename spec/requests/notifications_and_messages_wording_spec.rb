@@ -202,7 +202,13 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         end
         expect(switched).to eq([['email', false]])
         # How the sentence names the event is the door's own business (it puts in the raw
-        # name today) and is not held here.
+        # name today) and is not held here. That it names one is: the answer is the
+        # sentence of the locale file with a name in the place of its placeholder.
+        before_name, after_name = I18n.t('flash.notification_unsubscribes.unsubscribed', locale: locale,
+                                                                                         event_type: "\n").split("\n", 2)
+        expect(after_name).to be_present
+        expect(flash[:notice]).to start_with(before_name).and end_with(after_name)
+        expect(flash[:notice].length).to be > (before_name + after_name).length
         expect(flash[:notice]).to include(word[:by_mail])
         expect(flash[:notice]).not_to match(old_words.fetch(locale))
         expect(flash[:notice]).not_to match(old_words_read.fetch(locale)) if old_words_read.fetch(locale)
@@ -215,10 +221,16 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         list_words = /Mitteilung|Benachrichtigung|Abonnement|notifications?\b|subscription|Inbox/i
         told = {
           'de' => { added: 'Benachrichtigt: Anna Berg', removed: 'Nicht mehr benachrichtigt: Carla Roth',
-                    move: 'Folgende Personen werden nicht mehr benachrichtigt:' },
+                    changed: 'Benachrichtigte geändert: Dora Lang, Emil Voss',
+                    move: 'Folgende Personen werden nach dem Verschieben nicht benachrichtigt ' \
+                          '(kein Zugriff auf Zielprojekt):' },
           'en' => { added: 'Notified: Anna Berg', removed: 'No longer notified: Carla Roth',
-                    move: 'The following people will no longer be notified:' }
+                    changed: 'Notified people changed: Dora Lang, Emil Voss',
+                    move: 'The following people will not be notified after the move ' \
+                          '(no access to target project):' }
         }.freeze
+        # A sentence that says somebody is "no longer" told claims they were told before.
+        no_longer = /nicht mehr benachrichtigt|no longer (?:be )?notified/i
 
         let(:project) { ActsAsTenant.with_tenant(organisation) { Project.find_by!(organisation: organisation) } }
         let(:ticket) do
@@ -246,22 +258,51 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
           expect(history.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
         end
 
-        # A move ends the telling of everybody who cannot read the target project: here
-        # somebody who reads the tickets of the first project and nothing in the second.
-        it 'lists in the move dialog the people a move stops telling' do
+        # Steps one person takes within minutes fold into one line of the history.
+        it 'names the people in the one line a run of changes folds into' do
+          first_step = 5.days.ago.change(hour: 10, min: 28)
+          history_step('subscriber_added', create(:user, first_name: 'Dora', last_name: 'Lang'), first_step)
+          history_step('subscriber_added', create(:user, first_name: 'Emil', last_name: 'Voss'), first_step + 2.minutes)
+
+          doc = page_at(timeline_organisation_project_ticket_path(organisation, project, ticket), locale)
+          history = doc.text.squish
+
+          expect(history).to include(told.dig(locale, :changed))
+          expect(history.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
+        end
+
+        # Somebody who reads the tickets of the first project and nothing in the second,
+        # with a row for this ticket.
+        def reader_of_the_first_project(first_name, last_name)
+          create(:user, first_name: first_name, last_name: last_name).tap do |person|
+            create(:membership, user: person, organisation: organisation, active: true)
+            create(:project_permission, user: person, project: project, tickets_access: 'read_only')
+          end
+        end
+
+        # The dialog lists everybody with a row for the ticket who cannot read the target
+        # project: somebody who follows it, and somebody who muted it and was told nothing
+        # before the move either. So the sentence says what holds after the move and claims
+        # no change. Should the list ever leave muted people out, it may say "no longer".
+        it 'lists in the move dialog the people who are not told after the move, a muted one too' do
           target = ActsAsTenant.with_tenant(organisation) do
-            anna = create(:user, first_name: 'Anna', last_name: 'Berg')
-            create(:membership, user: anna, organisation: organisation, active: true)
-            create(:project_permission, user: anna, project: project, tickets_access: 'read_only')
+            anna = reader_of_the_first_project('Anna', 'Berg')
             NotificationSubscription.subscribe_other(user: anna, item: ticket, subscribed_by: user)
+            mia = reader_of_the_first_project('Mia', 'Kurz')
+            NotificationSubscription.toggle_for(user: mia, item: ticket, mode: 'mute')
             create(:project, organisation: organisation)
           end
+          modes = ActsAsTenant.with_tenant(organisation) do
+            NotificationSubscription.where(subscribable: ticket).joins(:user).pluck('users.first_name', :mode)
+          end
+          expect(modes).to include(%w[Anna follow], %w[Mia mute])
 
           doc = page_at(move_preflight_organisation_project_ticket_path(organisation, project, ticket), locale,
                         target_project_id: target.id)
           dialog = doc.text.squish
 
-          expect(dialog).to include(told.dig(locale, :move)).and include('Anna Berg')
+          expect(dialog).to include(told.dig(locale, :move)).and include('Anna Berg').and include('Mia Kurz')
+          expect(dialog).not_to match(no_longer)
           expect(dialog.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
         end
       end
