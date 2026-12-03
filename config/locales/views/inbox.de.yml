@@ -1,24 +1,24 @@
 de:
   views:
     all_inboxes:
-      title: Gesamt-Inbox
+      title: Alle Mitteilungen
       bulk:
-        confirm_mark_read: "%{number} Meldungen aus %{organisations} als gelesen markieren?"
-        confirm_archive: "%{number} Meldungen aus %{organisations} archivieren?"
+        confirm_mark_read: "%{number} Mitteilungen aus %{organisations} als gelesen markieren?"
+        confirm_archive: "%{number} Mitteilungen aus %{organisations} archivieren?"
       filter:
         organisation_label: Organisation
         all_organisations: Alle Organisationen
     organisations:
       notifications:
         new_banner:
-          text: Neue Meldungen sind da.
+          text: Neue Mitteilungen sind da.
           refresh: Aktualisieren
         index:
           new_message: Nachricht
           new_message_title: Neue Nachricht
-          title: Inbox
+          title: Mitteilungen
           ticket_exceptions: Ticket-Ausnahmen
-          settings: Einstellungen für Benachrichtigungen
+          settings: Einstellungen
           more_actions: Weitere Aktionen
           select_rows: Auswählen
         periods:
@@ -28,20 +28,20 @@ de:
           older: Älter
         master_list:
           loading_more: Lade weitere …
-          all_loaded: Alle Meldungen geladen
+          all_loaded: Alle Mitteilungen geladen
           empty:
             all_read:
               title: Alles gelesen.
-              body: Neue Meldungen erscheinen hier von selbst.
-              link: Alle Meldungen ansehen
+              body: Neue Mitteilungen erscheinen hier von selbst.
+              link: Alle Mitteilungen ansehen
             no_match:
               title: Keine Treffer.
-              body: Keine Meldung passt zu Suche, Projekt oder Zeitraum.
+              body: Keine Mitteilung passt zu Suche, Projekt oder Zeitraum.
               link: Suche, Projekt und Zeitraum zurücksetzen
             other_filter:
               title: Keine Treffer.
               body: Diese Auswahl ist keine der vier Ansichten.
-              link: Alle Meldungen ansehen
+              link: Alle Mitteilungen ansehen
             nothing_read:
               title: Noch nichts gelesen.
               body: Was du gelesen hast, steht hier, bis du es archivierst.
@@ -49,7 +49,7 @@ de:
               title: Nichts archiviert.
               body: Was du archivierst, landet hier.
             nothing_yet:
-              title: Noch keine Meldungen.
+              title: Noch keine Mitteilungen.
               body: Kommentare, Zuweisungen und Erwähnungen erscheinen hier.
         filter:
           status_label: Status
@@ -88,8 +88,8 @@ de:
             one: "%{count} Aktualisierung zu diesem Ticket"
             other: "%{count} Aktualisierungen zu diesem Ticket"
           conversation_badge_title:
-            one: "%{count} neue Nachricht in dieser Konversation"
-            other: "%{count} neue Nachrichten in dieser Konversation"
+            one: "%{count} neue Nachricht in dieser Unterhaltung"
+            other: "%{count} neue Nachrichten in dieser Unterhaltung"
         event_short:
           ticket_commented: hat kommentiert
           ticket_assigned: hat dir zugewiesen
@@ -105,27 +105,27 @@ de:
           mark_read: Als gelesen
           mark_unread: Als ungelesen
           archive: Archivieren
-          unarchive: Zurück in die Inbox
+          unarchive: Zurück zu den Mitteilungen
         pane:
           new_activity_label: Neu seit deinem letzten Blick
-          empty_title: Wähle links eine Meldung.
-          missing_title: Diese Meldung gibt es nicht mehr
+          empty_title: Wähle links eine Mitteilung.
+          missing_title: Diese Mitteilung gibt es nicht mehr
           missing_subtitle: Sie wurde gelöscht, oder du hast keinen Zugriff mehr darauf.
           unauthorized_title: Kein Zugriff auf dieses Ticket
           unauthorized_subtitle: Du bist diesem Projekt nicht zugeordnet.
-          non_ticket_title: Diese Meldung öffnet sich in der Vollansicht
-          non_ticket_subtitle: Für diese Meldung gibt es hier in der Spalte keine Anzeige.
+          non_ticket_title: Diese Mitteilung öffnet sich in der Vollansicht
+          non_ticket_subtitle: Für diese Mitteilung gibt es hier in der Spalte keine Anzeige.
           open_full_view: Im Ticket öffnen
           compose_title: Neue Nachricht
           discard_draft: Entwurf verwerfen? Der Text geht verloren.
           open_full_view_of:
             note: Notiz öffnen
             document: Datei öffnen
-            conversation: Konversation öffnen
+            conversation: Unterhaltung öffnen
           unauthorized_title_of:
             note: Kein Zugriff auf diese Notiz
             document: Kein Zugriff auf diese Datei
-            conversation: Kein Zugriff auf diese Konversation
+            conversation: Kein Zugriff auf diese Unterhaltung
           event_card:
             links:
               project: Zum Projekt
@@ -160,28 +160,28 @@ de:
               what: hat ein Meeting gelöscht
           close: Schließen
         stats:
-          title: Benachrichtigungs-Statistiken
-          description: Überblick über Ihre Benachrichtigungsaktivitäten in dieser Organisation
-          total_notifications: Gesamt Benachrichtigungen
+          title: Statistik
+          description: Überblick über Ihre Mitteilungen in dieser Organisation
+          total_notifications: Mitteilungen gesamt
           unread: Ungelesen
           read: Gelesen
           archived: Archiviert
           last_7_days: Letzte 7 Tage
         preferences:
-          page_title: Benachrichtigungseinstellungen
-          subtitle: Wähle aus, welche Benachrichtigungen du erhältst
-          ticket_notifications: Ticket-Benachrichtigungen
+          page_title: Einstellungen
+          subtitle: Wähle aus, welche Mitteilungen du erhältst
+          ticket_notifications: Mitteilungen zu Tickets
           ticket_notifications_desc: Wähle aus, worüber du bei beobachteten Tickets informiert wirst
           on_status_change: Bei Statusänderung
-          on_status_change_desc: Benachrichtigung wenn sich der Status eines Tickets ändert
+          on_status_change_desc: Mitteilung wenn sich der Status eines Tickets ändert
           on_priority_change: Bei Prioritätsänderung
-          on_priority_change_desc: Benachrichtigung wenn sich die Priorität eines Tickets ändert
+          on_priority_change_desc: Mitteilung wenn sich die Priorität eines Tickets ändert
           on_comment: Bei neuem Kommentar
-          on_comment_desc: Benachrichtigung wenn ein neuer Kommentar erstellt wird
+          on_comment_desc: Mitteilung wenn ein neuer Kommentar erstellt wird
           auto_follow_created: Automatisch bei eigenen Tickets folgen
           auto_follow_created_desc: Tickets die du erstellst automatisch beobachten
           assigned_auto_follow: Tickets die dir zugewiesen werden, werden immer automatisch beobachtet.
-          per_ticket_toggle: Du kannst Benachrichtigungen für einzelne Tickets direkt am Ticket an- und ausschalten.
+          per_ticket_toggle: Du kannst Mitteilungen für einzelne Tickets direkt am Ticket an- und ausschalten.
           th_event: Ereignis
           th_in_app: In-App
           th_email: Email
@@ -190,10 +190,10 @@ de:
           system: System
           system_desc: Systemnachrichten und administrative Updates
           code_index: Code-Index
-          code_index_desc: Benachrichtigungen, wenn der Code-Index eines Repositories fertig ist oder fehlschlägt
+          code_index_desc: Mitteilungen, wenn der Code-Index eines Repositories fertig ist oder fehlschlägt
           save: Speichern
         ticket_exceptions:
-          subtitle: Tickets mit individuellen Benachrichtigungseinstellungen, die von deinen Standard-Einstellungen abweichen
+          subtitle: "Tickets, deren Einstellungen für Mitteilungen von deinen Standard-Einstellungen abweichen"
           muted: stummgeschaltet
           manually_followed: manuell gefolgt
           badge_muted: Stumm
@@ -205,20 +205,20 @@ de:
           no_exceptions: Keine Ausnahmen
           all_default: Alle Tickets verwenden deine Standard-Einstellungen.
         list:
-          no_notifications: Keine Benachrichtigungen
-          all_caught_up: Alles erledigt! Neue Benachrichtigungen erscheinen hier.
+          no_notifications: Keine Mitteilungen
+          all_caught_up: Alles erledigt! Neue Mitteilungen erscheinen hier.
         update:
-          notification_archived: Benachrichtigung archiviert
+          notification_archived: Mitteilung archiviert
           marked_as_read: Als gelesen markiert
-          notification_updated: Benachrichtigung aktualisiert
+          notification_updated: Mitteilung aktualisiert
         archive_all:
-          all_archived: Alle Benachrichtigungen archiviert
-          list_clean: Ihre Benachrichtigungsliste ist jetzt leer
-          count_archived: "%{count} Benachrichtigungen archiviert"
+          all_archived: Alle Mitteilungen archiviert
+          list_clean: Ihre Liste der Mitteilungen ist jetzt leer
+          count_archived: "%{count} Mitteilungen archiviert"
         mark_all_read:
-          no_notifications: Noch keine Benachrichtigungen
+          no_notifications: Noch keine Mitteilungen
           will_notify: Wir benachrichtigen Sie, wenn etwas passiert
-          all_marked_read: Alle Benachrichtigungen als gelesen markiert
+          all_marked_read: Alle Mitteilungen als gelesen markiert
       notification_subscriptions:
         subscriber_list:
           label: 'Benachrichtigt:'
@@ -231,14 +231,14 @@ de:
           add_person: Person hinzufügen
           search_placeholder: Name oder E-Mail...
           remove: Entfernen
-          confirm_remove: "%{name} von Benachrichtigungen entfernen?"
+          confirm_remove: "%{name} von den Mitteilungen entfernen?"
           no_results: Keine Ergebnisse
-          user_muted: Benachrichtigungen stummgeschaltet
-          toggle_follow: Benachrichtigungen aktivieren
-          toggle_mute: Benachrichtigungen deaktivieren
+          user_muted: Mitteilungen stummgeschaltet
+          toggle_follow: Mitteilungen aktivieren
+          toggle_mute: Mitteilungen deaktivieren
           not_subscribed: Nicht abonniert
           muted_label: Stumm
-          click_to_add: "%{name} zu Benachrichtigungen hinzufügen"
+          click_to_add: "%{name} zu den Mitteilungen hinzufügen"
           add_more: Weitere...
       activities:
         activity:
