@@ -416,8 +416,8 @@ de:
       link: "Zur Ticketliste"
       someone: "Jemand"
       footer: "Diese E-Mail ging an %{email}, weil du mindestens eines der geänderten Tickets beobachtest."
-      preferences: "Mitteilungen einstellen"
-      unsubscribe: "Diese Mitteilungen per Mail abbestellen"
+      preferences: "Einstellungen für Mitteilungen"
+      unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     tickets_bulk_moved:
       subject:
         one: "1 Ticket in ein anderes Projekt verschoben"
@@ -438,8 +438,8 @@ de:
       link: "Zur Ticketliste"
       someone: "Jemand"
       footer: "Diese E-Mail ging an %{email}, weil du mindestens eines der verschobenen Tickets beobachtest."
-      preferences: "Mitteilungen einstellen"
-      unsubscribe: "Diese Mitteilungen per Mail abbestellen"
+      preferences: "Einstellungen für Mitteilungen"
+      unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     tickets_bulk_deleted:
       subject:
         one: "1 Ticket gelöscht"
@@ -460,8 +460,8 @@ de:
       link: "Zur Ticketliste"
       someone: "Jemand"
       footer: "Diese E-Mail ging an %{email}, weil du mindestens eines der gelöschten Tickets beobachtet hast."
-      preferences: "Mitteilungen einstellen"
-      unsubscribe: "Diese Mitteilungen per Mail abbestellen"
+      preferences: "Einstellungen für Mitteilungen"
+      unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     ticket_comment:
       subject: "Neuer Kommentar"
     ticket_assignment:
