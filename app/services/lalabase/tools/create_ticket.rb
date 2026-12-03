@@ -30,6 +30,16 @@ module Lalabase
         'create_ticket'
       end
 
+      # Only what the caller just wrote comes back: the ticket's title, under their own name.
+      def self.foreign_text
+        nil
+      end
+
+      # Adds a ticket and loses nothing; a repeat without an idempotency_key adds another.
+      def self.destructive?
+        false
+      end
+
       def self.description
         "Creates a ticket in the project. Requires a title (one line, at most #{Ticket::TITLE_MAX_LENGTH} characters); optional " \
           'description (rich body), ticket_type (default "support"), summary and ' \

@@ -26,6 +26,10 @@ module Lalabase
         'list_tickets'
       end
 
+      def self.foreign_text
+        'ticket titles and the names of people'
+      end
+
       def self.description
         'Lists tickets in the project as JSON, newest first. Optional filters: ' \
           'status, assignee (a user UUID or "me"), tag, and q (full-text search ' \

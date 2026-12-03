@@ -78,6 +78,10 @@ module Lalabase
         'update_ticket'
       end
 
+      def self.foreign_text
+        "the ticket's title and the names of people"
+      end
+
       def self.description
         'Changes ONE thing on a ticket per call: its title, its status, or its assignees ' \
           '(add_assignee_ids and/or remove_assignee_ids; nobody else is touched). A call naming more ' \

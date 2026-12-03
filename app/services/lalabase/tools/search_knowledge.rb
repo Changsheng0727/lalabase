@@ -33,6 +33,10 @@ module Lalabase
         'search_knowledge'
       end
 
+      def self.foreign_text
+        'the titles of notes and documents'
+      end
+
       def self.description
         'Searches the project\'s knowledge (notes and documents) by TITLE; returns JSON ' \
           'hits, newest first. Each hit carries a ready-to-paste `link` string of the form ' \

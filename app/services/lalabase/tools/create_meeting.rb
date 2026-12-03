@@ -32,6 +32,16 @@ module Lalabase
         'create_meeting'
       end
 
+      # Only what the caller just wrote comes back: the meeting's title.
+      def self.foreign_text
+        nil
+      end
+
+      # Adds a meeting and loses nothing; a repeat without an idempotency_key adds another.
+      def self.destructive?
+        false
+      end
+
       def self.description
         'Creates a meeting with its transcript. Without project_id it lands in the inbox project of the ' \
           'organisation. Write the transcript as lines of "Name: text", the names as in participants; a ' \

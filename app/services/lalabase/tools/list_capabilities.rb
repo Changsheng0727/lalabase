@@ -19,6 +19,10 @@ module Lalabase
         'list_capabilities'
       end
 
+      def self.foreign_text
+        "capability names, generated from the project's repository"
+      end
+
       def self.description
         'Lists the project capabilities (Layer 3) by name. Each capability ' \
           'represents a coherent feature area. Use to survey what the project ' \

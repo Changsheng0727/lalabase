@@ -383,6 +383,45 @@ module Lalabase
         false
       end
 
+      # Two things a client is told about a WRITE besides "it writes" (the MCP tool
+      # annotations, Mcp::Dispatcher#annotations; a read is asked neither). Both default
+      # to the careful answer, which is also what the protocol assumes of a tool that
+      # says nothing:
+      #   destructive? - the write may change or remove what was there. false only for
+      #                  a tool that adds a record or sets a mark, and loses nothing.
+      #   idempotent?  - the same call again, without an idempotency_key, changes
+      #                  nothing more. false for every tool that adds a record.
+      # A tool that overrides one gets its line in
+      # spec/requests/api/mcp_foreign_text_spec.rb, which pins the table.
+      def self.destructive?
+        true
+      end
+
+      def self.idempotent?
+        false
+      end
+
+      # Which text in the answer comes from other people: a short phrase that names it,
+      # or nil when the answer holds only what the caller just wrote, or no text at all.
+      # Read by the MCP surface alone: Mcp::Dispatcher ends the tool's description with
+      # ONE sentence around the phrase (FOREIGN_TEXT_NOTE there), so the model of a
+      # client is told what is data before it reads a ticket somebody wrote to be taken
+      # for an order. Our own model loop is guarded at its channel instead
+      # (Runner#tool_result_message).
+      #
+      # No default, on purpose: every tool of the :mcp set answers the question itself,
+      # and a tool must not word the sentence in its description
+      # (spec/requests/api/mcp_foreign_text_spec.rb holds both). Until 2026-12-03 the
+      # sentence was written by hand: seven tools had it, in four wordings, and the
+      # three that return the most text of others had none.
+      #
+      # ⚠️ The phrase is kept by hand beside the payload: a field added to an answer adds
+      # its word here. The sentence speaks of the whole answer, so a missing word loses
+      # an example, not the warning.
+      def self.foreign_text
+        raise NotImplementedError
+      end
+
       # Per-record Pundit authorization for record-mode MCP tools (D2). Mirrors a
       # controller's `authorize` but works from a Tools::Context outside the
       # controller stack (precedent: app/models/smart_folder.rb).
