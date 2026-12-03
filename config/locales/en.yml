@@ -408,7 +408,7 @@ en:
         conversations_on: "On"
         conversations_on_for_all: On for all (LALABASE_CONVERSATIONS)
         toggle_conversations: Toggle
-        toggle_conversations_confirm: "Toggle conversations for %{name}?"
+        toggle_conversations_confirm: "Toggle messages for %{name}?"
         stats:
           costs_30d: Costs (30d)
           own_credentials: Own Credentials
@@ -421,7 +421,7 @@ en:
           members: Members
           data_import: Data import
           assistant: Assistant
-          conversations: Conversations
+          conversations: Messages
           organisation: Organisation
           code_indexing: Code index
         table_title: All Organisations
@@ -1194,7 +1194,7 @@ en:
         eyebrow: Welcome back
         forgot_password: Forgot password?
         forgot_password_short: Forgot?
-        # Example inbox data of the context panel (handoff 3a) - deliberately
+        # Example notification data of the context panel (handoff 3a) - deliberately
         # generic, the visitor is not signed in.
         inbox_comment_html: 'Maria commented on <b>#142</b>'
         inbox_minutes: 2 min
@@ -1209,7 +1209,7 @@ en:
         meta_title: Sign in | Lalabase
         no_account: No account yet?
         panel_label: While you were away
-        panel_title: Your inbox is waiting.
+        panel_title: Your notifications are waiting.
         password_label: Password
         register: Register
         remember_me: Stay signed in
@@ -1388,15 +1388,15 @@ en:
         delimiter: ","
   navigation:
     meeting_inbox: Inbox for meetings
-    conversations: Conversations
-    all_meetings: All Meetings
+    conversations: Messages
+    all_meetings: Meetings
     people: People
     glossary: Glossary
     overview: Overview
     all_organisations: All organisations
-    all_inboxes: All inboxes
+    all_inboxes: All notifications
     across_organisations:
-      inbox: Inbox of all organisations
+      inbox: Notifications of all organisations
       people: People of all organisations
     organisations: Organisations
     all_projects: All Projects
@@ -1443,11 +1443,11 @@ en:
     knowledge: Knowledge
     documentation: Documentation
     notes: Notes
-    notifications: Inbox
+    notifications: Notifications
     notifications_label:
-      zero: Inbox
-      one: Inbox
-      other: Inbox
+      zero: Notifications
+      one: Notifications
+      other: Notifications
     org_attention_count:
       one: "%{count} unread notification"
       other: "%{count} unread notifications"
@@ -1555,9 +1555,10 @@ en:
       menu_aria: Notifications menu
       open_aria: Open notifications
       open_menu_aria: Open notifications menu
-      preferences: Notification preferences
+      preferences: Notification settings
       shortcut_hint: to open notifications
       view_all: View all notifications
+    fallback_message: "%{actor} performed an action on %{subject}"
     index:
       all_notifications_loaded: All notifications loaded
       archive_all: Archive

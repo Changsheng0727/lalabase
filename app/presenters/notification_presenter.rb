@@ -56,7 +56,7 @@ class NotificationPresenter
   private
 
   def fallback_message
-    "Benachrichtigung: #{actor_display_name} hat eine Aktion zu #{notifiable_display_name} durchgeführt"
+    I18n.t('notifications.fallback_message', actor: actor_display_name, subject: notifiable_display_name)
   end
 
   def actor_display_name
