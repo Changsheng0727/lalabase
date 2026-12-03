@@ -5,7 +5,8 @@ require 'rails_helper'
 # What:  what a notification mail says about itself, in German and in English: no subject
 #        calls it a "Benachrichtigung", the foot of the layout gives its reason and its links
 #        in the language the mail is drawn in, and the links name the settings for
-#        "Mitteilungen" ("notification settings").
+#        "Mitteilungen" ("notification settings"). The link that ends a kind of mail says
+#        that it ends the mails: the rows in the list keep coming.
 # Why:   the foot was two English sentences typed into the layout, so a mail closed in English
 #        whatever language it was drawn in, and one subject had a word of its own
 #        ("Benachrichtigung") for what the page calls "Mitteilungen".
@@ -14,6 +15,8 @@ require 'rails_helper'
 #        (`absent` below) and raise before they draw a line. That is a defect of those mails,
 #        not of their words: the records of this spec answer the missing readers themselves,
 #        so that every mail can be read, and one example tells when a reader is back.
+#        Not read here: the foot of the text part. Each text template types its own, in
+#        English, and only the mail about many tickets takes its three lines from the files.
 RSpec.describe NotificationMailer, 'the words of a notification mail', type: :mailer do
   # The event a row of each mail carries. A mail that is new to the class has no entry here
   # and fails until it gets one. Two mails have no event of their own: any row draws them.
@@ -34,6 +37,10 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
   # say about itself in English.
   old_words = { de: /Inbox|Benachrichtig|Konversation|Meldung/i, en: /inbox/i }.freeze
   new_word = { de: 'Mitteilungen', en: 'notification' }.freeze
+
+  # How the link that ends a kind of mail names what it ends. The door behind it switches off
+  # the mail channel of one event and nothing else.
+  by_mail = { de: 'per Mail', en: 'mails' }.freeze
 
   let(:organisation) { create(:organisation, name: 'Werkbank GmbH') }
   let(:project) { create(:project, organisation: organisation) }
@@ -124,11 +131,30 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
           expect(settings['href']).to end_with(preferences_organisation_notifications_path(organisation))
           expect(all_settings['href']).to eq(settings['href'])
           expect(unsubscribe['href']).to include('unsubscribe')
+          expect(unsubscribe.text).to include(by_mail.fetch(locale))
 
           expect(mail.subject).not_to match(old_words.fetch(locale))
           expect(words_of(mail)).not_to match(old_words.fetch(locale))
           expect(mail.body.encoded).not_to include('translation missing')
         end
+      end
+    end
+  end
+
+  # The mail about many tickets has a text part with lines of its own for the two links.
+  describe 'the text part of the mail about many tickets' do
+    %i[de en].each do |locale|
+      it "names both links in #{locale}, and the one that ends the mails says so" do
+        text = I18n.with_locale(locale) do
+          action = 'tickets_bulk_changed'
+          described_class.public_send(action, row_of(action, event_of.fetch(action))).text_part.body.to_s
+        end
+        ending, settings = %w[unsubscribe preferences].map do |name|
+          text.lines.find { |line| line.match?(%r{: https?://\S+#{name}}) }.to_s.split(': http').first
+        end
+
+        expect(settings).to include(new_word.fetch(locale).capitalize)
+        expect(ending).to include(new_word.fetch(locale)).and include(by_mail.fetch(locale))
       end
     end
   end

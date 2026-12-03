@@ -6,7 +6,9 @@ require 'rails_helper'
 #        in English "Notifications") and the place where people write to each other
 #        ("Nachrichten", "Messages"). Pinned where they are read: the sidebar inside an
 #        organisation, the sidebar above the organisations, the head of the notifications
-#        page, its settings page and the phone's "Mehr" page, in German and in English.
+#        page, its settings and statistics pages, the way of an archived row back, the
+#        messages page and the phone's "Mehr" page, in German and in English. And the door
+#        behind the link of a mail: what it switches off, and what it says it did.
 # Why:   the list was "Inbox" in the navigation, "Benachrichtigungen" on its settings page
 #        and "Gesamt-Inbox" above the organisations, and the messages were "Konversationen":
 #        one thing under three names, and "Inbox" promised a mailbox right next to the place
@@ -22,14 +24,18 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
   }.freeze
 
   # Read in what a person reads or hears, in any case. English only: German keeps the verb
-  # ("wird benachrichtigt"), and English keeps "conversation" for one thread.
-  old_words_read = { 'de' => nil, 'en' => /inbox/i }.freeze
+  # ("wird benachrichtigt"), and English keeps "conversation" for one thread. The German
+  # words for the two places count as old on an English page: a value that is missing in
+  # English falls back to the German one without a sound.
+  old_words_read = { 'de' => nil, 'en' => /inbox|Mitteilung|Nachricht|Unterhaltung|Einstellung/i }.freeze
 
   words = {
     'de' => { list: 'Mitteilungen', all: 'Alle Mitteilungen', messages: 'Nachrichten', settings: 'Einstellungen',
-              meetings: 'Meetings' },
+              meetings: 'Meetings', statistics: 'Statistik', no_messages: 'Noch keine Nachrichten',
+              thread: 'Unterhaltung', by_mail: 'per Mail' },
     'en' => { list: 'Notifications', all: 'All notifications', messages: 'Messages', settings: 'Settings',
-              meetings: 'Meetings' }
+              meetings: 'Meetings', statistics: 'Statistics', no_messages: 'No messages yet',
+              thread: 'Conversation', by_mail: 'mails' }
   }.freeze
 
   let(:user) { create(:user) }
@@ -76,6 +82,10 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
     found
   end
 
+  def crumb_line(doc)
+    doc.at_css('[data-section-crumb]').text.squish.delete('‹').squish
+  end
+
   def sidebar_row(doc, path)
     doc.at_css("a.sidebar-row[href='#{path}']").tap { |row| expect(row).to be_present, "no sidebar row to #{path}" }
   end
@@ -103,9 +113,34 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         doc = page_at(preferences_organisation_notifications_path(organisation), locale)
 
         expect(doc.at_css('main h1').text.squish).to eq(word[:list])
-        expect(doc.at_css('[data-section-crumb]').text.squish.delete('‹').squish)
-          .to eq("#{word[:list]} / #{word[:settings]}")
+        expect(crumb_line(doc)).to eq("#{word[:list]} / #{word[:settings]}")
         expect(doc.at_css('title').text.squish).to start_with(word[:settings])
+        expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
+      end
+
+      it 'names the section in the head of the statistics page and the page in its crumb line' do
+        doc = page_at(stats_organisation_notifications_path(organisation), locale)
+
+        expect(doc.at_css('main h1').text.squish).to eq(word[:list])
+        expect(crumb_line(doc)).to eq("#{word[:list]} / #{word[:statistics]}")
+        expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
+      end
+
+      # The button on an archived row: it puts the row back among the notifications and
+      # names them by their name.
+      it 'names the way of an archived row back by the name of the list' do
+        ActsAsTenant.with_tenant(organisation) do
+          project = Project.find_by!(organisation: organisation)
+          ticket = create(:ticket, project: project, organisation: organisation, title: 'Regal wackelt')
+          create(:notification, recipient: user, organisation: organisation, project: project, notifiable: ticket,
+                                event_type: 'ticket_commented', channel: 'in_app', state: 'archived',
+                                read_at: 1.hour.ago, archived_at: 1.hour.ago)
+        end
+        doc = page_at(organisation_notifications_path(organisation), locale, state_filters: ['archived'])
+        back = I18n.t('views.organisations.notifications.actions.unarchive', locale: locale)
+
+        expect(doc.css('main form[action$="/unarchive"] button').map { |button| button.text.squish }).to include(back)
+        expect(back).to match(/#{word[:list]}/i)
         expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
       end
 
@@ -126,11 +161,47 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
       end
 
-      it 'names the messages page' do
+      it 'names the messages page, also while nobody has written' do
         doc = page_at(organisation_conversations_path(organisation), locale)
 
         expect(doc.at_css('main h1').text.squish).to eq(word[:messages])
+        expect(doc.at_css('main').text.squish).to include(word[:no_messages])
         expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
+      end
+
+      # One thread is a "Unterhaltung" ("conversation"); the place is "Nachrichten". A
+      # thread without a title and without anybody else in it is listed by that word.
+      it 'names a thread that has no title and nobody else in it' do
+        thread = ActsAsTenant.with_tenant(organisation) do
+          create(:conversation, :untitled, organisation: organisation, creator: user).tap do |conversation|
+            create(:conversation_participant, conversation: conversation, organisation: organisation, user: user)
+          end
+        end
+        doc = page_at(organisation_conversations_path(organisation), locale)
+        row = doc.at_css("main a[href='#{organisation_conversation_path(organisation, thread)}']")
+
+        expect(row).to be_present
+        expect(row.text.squish).to include(word[:thread])
+        expect(old_words_found(old_words.fetch(locale), locale == 'en' ? /inbox/i : nil)).to be_empty
+      end
+
+      # The link "unsubscribe" of a mail leads here, for somebody without a session. The
+      # door switches off the mails of one event and leaves the rows of the list alone,
+      # and its answer says exactly that.
+      it 'ends the mails of one event behind the link of a mail, and says so' do
+        token = JWT.encode({ user_id: user.id, event_type: 'ticket_commented', organisation_id: organisation.id,
+                             exp: 1.day.from_now.to_i }, Rails.application.secret_key_base, 'HS256')
+        sign_out user
+
+        patch unsubscribe_notifications_path(token: token, locale: locale)
+
+        expect(response).to have_http_status(:found)
+        switched = ActsAsTenant.with_tenant(organisation) do
+          NotificationPreference.where(user: user, event_type: 'ticket_commented').pluck(:channel, :enabled)
+        end
+        expect(switched).to eq([['email', false]])
+        expect(flash[:notice]).to include(word[:by_mail]).and include('Ticket commented')
+        expect(flash[:notice]).not_to match(old_words.fetch(locale))
       end
 
       # The pages above the organisations read rows across tenants in one snapshot, so

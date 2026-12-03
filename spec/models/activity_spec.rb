@@ -718,6 +718,21 @@ RSpec.describe Activity, type: :model do
         expect(msg).to include(assignee.display_name)
         expect(msg).to include('Anna Schmidt')
       end
+
+      # The sentence names the people who are told about the ticket. "Mitteilungen"
+      # ("notifications") is each person's own list: nobody is added to that.
+      it 'says who is told now, in German and in English, and does not name the list' do
+        activity = create_activity(
+          action: 'subscriber_added', key: 'ticket.subscriber_added',
+          secondary: assignee, parameters: {}
+        )
+
+        german = I18n.with_locale(:de) { activity.detailed_message }
+        english = I18n.with_locale(:en) { activity.detailed_message }
+        expect(german).to include("#{assignee.display_name} zu den Benachrichtigten hinzugefügt")
+        expect(english).to include("added #{assignee.display_name} to the notified people")
+        expect([german, english].grep(/Mitteilung|Benachrichtigung|notifications/i)).to be_empty
+      end
     end
 
     context 'when action is subscriber_removed' do
@@ -729,6 +744,19 @@ RSpec.describe Activity, type: :model do
 
         msg = activity.detailed_message
         expect(msg).to include(assignee.display_name)
+      end
+
+      it 'says who is no longer told, in German and in English, and does not name the list' do
+        activity = create_activity(
+          action: 'subscriber_removed', key: 'ticket.subscriber_removed',
+          secondary: assignee, parameters: {}
+        )
+
+        german = I18n.with_locale(:de) { activity.detailed_message }
+        english = I18n.with_locale(:en) { activity.detailed_message }
+        expect(german).to include("#{assignee.display_name} aus den Benachrichtigten entfernt")
+        expect(english).to include("removed #{assignee.display_name} from the notified people")
+        expect([german, english].grep(/Mitteilung|Benachrichtigung|notifications/i)).to be_empty
       end
     end
 
