@@ -444,7 +444,7 @@ en:
           assigned_line: "Assigned: %{name}"
           unassigned_line: "Assignment removed: %{name}"
           subscriber_added_line: "Notified: %{name}"
-          subscriber_removed_line: "Notification removed: %{name}"
+          subscriber_removed_line: "No longer notified: %{name}"
           subscribers_changed: "Notified people changed: %{names}"
           assignees_changed: "Assignment changed: %{names}"
           created_object: "%{kind} created"

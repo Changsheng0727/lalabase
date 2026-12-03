@@ -115,7 +115,7 @@ en:
           mockup_step_invite_team: Invite team
       sessions:
         new:
-          mockup_eyebrow: Your inbox is waiting
+          mockup_eyebrow: Your notifications are waiting
           mockup_new_tickets: 3 new tickets waiting
           mockup_commented: Maria commented
           mockup_time_tracking: Time tracking running
@@ -549,7 +549,7 @@ en:
       more_activities:
         one: and 1 more activity
         other: and %{count} more activities
-      fallback_message: 'Notification: %{actor} performed an action on %{notifiable}'
+      fallback_message: '%{actor} performed an action on %{notifiable}'
       document_fallback: Document
     neo:
       buttons:

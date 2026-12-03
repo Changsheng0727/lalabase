@@ -223,7 +223,7 @@ en:
       remove_user: Are you sure you want to remove this user?
       unblock_user: Lift the block? What the role allows will apply again.
       revoke_all_permissions: Are you sure you want to revoke all project permissions for this user?
-      save_notification_preferences: Save all notification preferences?
+      save_notification_preferences: Save all notification settings?
       reprocess_embeddings: Are you sure you want to reprocess all pending embeddings? This may take some time depending on the number of entries.
       delete_account_irreversible: Are you sure? This action cannot be undone.
       delete_ai_credential: Are you sure you want to delete this AI credential?

@@ -32,7 +32,7 @@ en:
         repository_context: "How do I use repository code in chat?"
       inbox:
         how_it_works: "How do notifications work?"
-        what_reaches_me: "What ends up in my inbox?"
+        what_reaches_me: "What ends up in my notifications?"
       dashboard:
         customize_overview: "How do I customize the overview?"
         cockpit_vs_overview: "What's the difference from Cockpit?"
