@@ -1021,14 +1021,14 @@ en:
         add_person: Add person
         search_placeholder: Name or email...
         remove: Remove
-        confirm_remove: Remove %{name} from notifications?
+        confirm_remove: "Stop notifying %{name}?"
         no_results: No results
         user_muted: Notifications muted
         toggle_follow: Enable notifications
         toggle_mute: Disable notifications
         not_subscribed: Not subscribed
         muted_label: Muted
-        click_to_add: Add %{name} to notifications
+        click_to_add: "Notify %{name} too"
         heading: Notified
         change: change
         done: done

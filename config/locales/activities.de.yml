@@ -17,8 +17,8 @@ de:
         unassigned: Zuweisung von %{assignee} entfernt (%{actor}) – %{display_name}
         updated: Aktualisiert (%{actor})
         moved: "Ticket verschoben von '%{from_project_name}' nach '%{to_project_name}' (%{actor})"
-        subscriber_added: "%{actor} hat %{subscriber} zu den Mitteilungen hinzugefügt – %{display_name}"
-        subscriber_removed: "%{actor} hat %{subscriber} von den Mitteilungen entfernt – %{display_name}"
+        subscriber_added: "%{actor} hat %{subscriber} zu den Benachrichtigten hinzugefügt – %{display_name}"
+        subscriber_removed: "%{actor} hat %{subscriber} aus den Benachrichtigten entfernt – %{display_name}"
       # Project-scoped activities (trackable = Projekt). Fallback for generic render
       # paths that call Activity#message; the timeline component formats these itself.
       project:
@@ -54,10 +54,10 @@ de:
       ai_package_selected: KI-Paket gewechselt
       ai_tier_selected: Leistungsstufe gewechselt
     subscriber_added:
-      message: "%{actor} hat %{subscriber_name} zu den Mitteilungen hinzugefügt"
+      message: "%{actor} hat %{subscriber_name} zu den Benachrichtigten hinzugefügt"
       label: "Abonnent hinzugefügt"
     subscriber_removed:
-      message: "%{actor} hat %{subscriber_name} von den Mitteilungen entfernt"
+      message: "%{actor} hat %{subscriber_name} aus den Benachrichtigten entfernt"
       label: "Abonnent entfernt"
     project:
       tickets_bulk_changed: Mehrere Tickets geändert

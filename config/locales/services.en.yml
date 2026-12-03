@@ -408,7 +408,7 @@ en:
       someone: "Someone"
       footer: "This email went to %{email} because you follow at least one of the changed tickets."
       preferences: "Notification settings"
-      unsubscribe: "Unsubscribe from these notifications"
+      unsubscribe: "Unsubscribe from mails for these notifications"
     tickets_bulk_moved:
       subject:
         one: "1 ticket moved to another project"
@@ -430,7 +430,7 @@ en:
       someone: "Someone"
       footer: "This email went to %{email} because you follow at least one of the moved tickets."
       preferences: "Notification settings"
-      unsubscribe: "Unsubscribe from these notifications"
+      unsubscribe: "Unsubscribe from mails for these notifications"
     tickets_bulk_deleted:
       subject:
         one: "1 ticket deleted"
@@ -452,7 +452,7 @@ en:
       someone: "Someone"
       footer: "This email went to %{email} because you followed at least one of the deleted tickets."
       preferences: "Notification settings"
-      unsubscribe: "Unsubscribe from these notifications"
+      unsubscribe: "Unsubscribe from mails for these notifications"
     ticket_comment:
       subject: "New comment"
     ticket_assignment:
@@ -491,7 +491,7 @@ en:
       footer_reason: "You receive this mail because you have notifications by mail switched on for this kind of event."
       footer_change_html: "You can change that in the %{link}."
       footer_settings: "notification settings"
-      unsubscribe_type: "Unsubscribe from this kind of notification"
+      unsubscribe_type: "Unsubscribe from mails for this kind of notification"
       all_settings: "All notification settings"
     generic_notification:
       subject: "New notification"

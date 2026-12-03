@@ -1023,14 +1023,14 @@ de:
         add_person: Person hinzufügen
         search_placeholder: Name oder E-Mail...
         remove: Entfernen
-        confirm_remove: "%{name} von den Mitteilungen entfernen?"
+        confirm_remove: "%{name} nicht mehr benachrichtigen?"
         no_results: Keine Ergebnisse
         user_muted: Mitteilungen stummgeschaltet
         toggle_follow: Mitteilungen aktivieren
         toggle_mute: Mitteilungen deaktivieren
         not_subscribed: Nicht abonniert
         muted_label: Stumm
-        click_to_add: "%{name} zu den Mitteilungen hinzufügen"
+        click_to_add: "%{name} auch benachrichtigen"
         heading: Benachrichtigt
         change: ändern
         done: fertig

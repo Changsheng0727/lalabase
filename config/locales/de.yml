@@ -78,7 +78,7 @@ de:
         domain: Domain
         email_subject_prefix: E-Mail-Präfix
         name: Name
-        notification_sender_email: Absenderadresse für Mitteilungen
+        notification_sender_email: Absenderadresse für Mitteilungen per Mail
         subdomain: Subdomain
         updated_at: Aktualisiert am
       project:
