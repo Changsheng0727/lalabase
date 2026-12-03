@@ -1,8 +1,8 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "b3208668ecf1c96358beac028a087ce04e63ba7a",
-    "core_dirty": true,
+    "core_commit": "517249103441c1f9ed0c4a024075f08732afa697",
+    "core_dirty": false,
     "contract_sha256": "69065c8d3ab5946bc3f388ef93ff4de0368fe5119866a461ce179b9b56ca56ea"
   },
   "contract": {
