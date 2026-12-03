@@ -377,6 +377,8 @@ jobs:
           spec/services/notifications/subject_bundle_spec.rb
           spec/requests/all_inboxes_live_spec.rb
           spec/requests/level_sidebar_spec.rb
+          spec/requests/notifications_and_messages_wording_spec.rb
+          spec/presenters/notification_presenter_fallback_spec.rb
           spec/requests/sidebar_header_spec.rb
           spec/system/sidebar_header_spec.rb
           spec/requests/account_return_spec.rb
