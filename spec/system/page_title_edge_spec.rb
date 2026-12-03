@@ -56,12 +56,12 @@ RSpec.describe 'Page title edge', type: :system do
     expect(page).to have_css('main nav:not([data-section-crumb]) [aria-current="page"]', exact_text: open_tab) if open_tab
   end
 
-  it 'puts the title of Personen, Inbox and Glossar where "Alle Meetings" puts it' do
+  it 'puts the title of Personen, Mitteilungen and Glossar where "Alle Meetings" puts it' do
     reference = edges(organisation_meetings_path(organisation), 'main h1')
 
     {
       'Personen' => [organisation_people_path(organisation), '.people-tools > :first-child'],
-      'Inbox' => [organisation_notifications_path(organisation, state_filters: %w[read unread]), '.people-list'],
+      'Mitteilungen' => [organisation_notifications_path(organisation, state_filters: %w[read unread]), '.people-list'],
       'Glossar' => [organisation_glossary_terms_path(organisation), '.people-tools > :first-child']
     }.each do |name, (path, list_selector)|
       measured = edges(path, list_selector)

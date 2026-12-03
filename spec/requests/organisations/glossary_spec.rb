@@ -258,7 +258,7 @@ RSpec.describe 'Organisations::Glossary', :ci_guard, type: :request do
   # The glossary belongs to the meetings area (user, 04.11.2026): the "···"
   # of "Alle Meetings" and of a project's meetings page holds the way in, for
   # those with the glossary right only; on the glossary page the sidebar
-  # keeps "Alle Meetings" lit, and that entry is the way back.
+  # keeps "Meetings" lit, and that entry is the way back.
   describe 'the way in from the meetings pages' do
     def meetings_reader(*rights)
       member_with(role_with(*rights)).tap do |user|
@@ -318,7 +318,7 @@ RSpec.describe 'Organisations::Glossary', :ci_guard, type: :request do
 
     # No back button in the head since 2026-11-10: the lit sidebar entry is
     # the way back, so it is the one link to "Alle Meetings" on the page.
-    it 'keeps "Alle Meetings" lit in the sidebar as the way back, with no back button in the head' do
+    it 'keeps "Meetings" lit in the sidebar as the way back, with no back button in the head' do
       sign_in meetings_reader('view_glossary')
 
       get organisation_glossary_terms_path(organisation)

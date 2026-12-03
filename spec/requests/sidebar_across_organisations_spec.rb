@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# What: the globe at the end of the sidebar's "Inbox" and "Personen" rows, a link to
+# What: the globe at the end of the sidebar's "Mitteilungen" and "Personen" rows, a link to
 #       the same page above the organisations (GET /inbox, GET /people).
 # Why:  a person with two or more organisations reaches those pages from inside an
 #       organisation without the switcher. The globe follows the rule of the other
@@ -85,7 +85,7 @@ RSpec.describe 'Globe to the pages above the organisations in the sidebar', :rea
       sidebar = sidebar_of(inbox_page)
 
       labels = sidebar.css('a[data-sidebar-across]').map { |link| link['aria-label'] }
-      expect(labels).to contain_exactly('Inbox of all organisations', 'People of all organisations')
+      expect(labels).to contain_exactly('Notifications of all organisations', 'People of all organisations')
     end
 
     it 'leads to the pages above the organisations' do

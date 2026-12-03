@@ -99,7 +99,7 @@ RSpec.describe NavigationHelper, type: :helper do
   end
 
   describe '#meetings_section_active?' do
-    it 'lights "Alle Meetings" on that page and on the glossary, nowhere else' do
+    it 'lights "Meetings" on the list of all meetings and on the glossary, nowhere else' do
       %w[meetings_overview glossary].each do |controller|
         allow(helper).to receive(:controller_name).and_return(controller)
         expect(helper.meetings_section_active?).to be(true), "expected active on '#{controller}'"

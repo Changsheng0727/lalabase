@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# The globe at the end of the sidebar's "Inbox" and "Personen" rows in a real browser:
+# The globe at the end of the sidebar's "Mitteilungen" and "Personen" rows in a real browser:
 # how it shows, which the request spec (spec/requests/sidebar_across_organisations_spec.rb)
 # cannot see. Three steps, so the sidebar stays quiet (user, 19.11.2026): hidden while
 # nothing points at the row, faint while the row is hovered, whole and on a grey tile

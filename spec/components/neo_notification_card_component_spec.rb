@@ -175,7 +175,7 @@ RSpec.describe NeoNotificationCardComponent, type: :component do
 
       it 'returns fallback message' do
         result = component.send(:notification_message)
-        expect(result).to eq('Benachrichtigung: John Doe hat eine Aktion zu #123 Test Ticket durchgeführt')
+        expect(result).to eq('John Doe hat eine Aktion zu #123 Test Ticket durchgeführt')
       end
     end
   end
