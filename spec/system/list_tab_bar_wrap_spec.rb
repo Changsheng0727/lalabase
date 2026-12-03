@@ -83,7 +83,7 @@ RSpec.describe 'List tab bar on a narrow row', type: :system do
   it 'moves the tools above the tabs on a phone, and the tabs keep the whole row: the inbox and the glossary' do
     on_a_phone(390) do
       visit organisation_notifications_path(organisation, viewport: 'mobile')
-      inbox = expect_tools_above_tabs_that_keep_the_row('Inbox')
+      inbox = expect_tools_above_tabs_that_keep_the_row('Mitteilungen')
       # The case the wrap was built for: the inbox's two selects cut its tabs down to
       # "Alle Ung". Its tabs fit a phone, so none of them may be cut.
       expect(inbox['cut']).to be <= 0, "Inbox: the tabs are cut: #{inbox.inspect}"
@@ -125,8 +125,8 @@ RSpec.describe 'List tab bar on a narrow row', type: :system do
     it 'keeps the tools on the screen of a 360 px phone: the inbox and the glossary' do
       on_a_phone(360) do
         visit organisation_notifications_path(organisation, viewport: 'mobile')
-        expect_tools_on_the_screen('Inbox')
-        expect_tools_above_tabs_that_keep_the_row('Inbox')
+        expect_tools_on_the_screen('Mitteilungen')
+        expect_tools_above_tabs_that_keep_the_row('Mitteilungen')
 
         visit organisation_glossary_terms_path(organisation, viewport: 'mobile')
         expect_tools_on_the_screen('Glossar')
@@ -141,7 +141,7 @@ RSpec.describe 'List tab bar on a narrow row', type: :system do
       on_a_phone(390) do
         visit organisation_notifications_path(organisation, viewport: 'mobile', project_id: project.id)
         expect(page).to have_select('project_id', selected: long_name)
-        expect_tools_on_the_screen('Inbox')
+        expect_tools_on_the_screen('Mitteilungen')
 
         visit organisation_glossary_terms_path(organisation, viewport: 'mobile', project_id: project.id)
         expect(page).to have_select('glossary-project-filter', selected: long_name)

@@ -4,15 +4,15 @@ en:
       conversations:
         shared:
           untitled: Conversation
-          section: Conversations
+          section: Messages
           new_message: New message
           people: Participants
           you: You
           project_label: "Project: %{project}"
         index:
-          title: Conversations
+          title: Messages
           list_label: Your conversations
-          empty_title: No conversations yet
+          empty_title: No messages yet
           empty_text: Write to somebody in this organisation.
           unread:
             one: "%{count} new"

@@ -386,7 +386,7 @@ RSpec.describe 'Bulk actions of the inbox above the organisations', :ci_guard, :
 
       expect(stream('inbox_unread_count').text.strip).to eq('2')
       nav = stream('all_inboxes_nav')
-      # The level's sidebar, with "Gesamt-Inbox" marked although the request is a bulk action.
+      # The level's sidebar, with "Alle Mitteilungen" marked although the request is a bulk action.
       current = nav.css('a[aria-current="page"]')
       expect(current.map { |a| a.text.squish }).to eq([I18n.t('navigation.all_inboxes')])
       expect(current.first['class']).to include('sidebar-row--active')

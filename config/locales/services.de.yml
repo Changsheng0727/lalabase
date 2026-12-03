@@ -9,15 +9,15 @@ de:
       unsupported_media_type: "Die Anmeldung nimmt nur JSON an (Content-Type application/json)."
     actors:
       conversations:
-        forbidden: "Das kannst du in dieser Konversation nicht tun."
+        forbidden: "Das kannst du in dieser Unterhaltung nicht tun."
         no_recipients: "Bitte wähle mindestens eine Person außer dir aus."
         invalid_recipient: "Teilnehmen können nur aktive Mitglieder der Organisation."
         invalid_project: "Dieses Projekt ist nicht verfügbar."
-        frozen: "Diese Konversation ist geschlossen. Neue Nachrichten sind nicht möglich."
-        alone: "In dieser Konversation ist sonst niemand mehr."
+        frozen: "Diese Unterhaltung ist geschlossen. Neue Nachrichten sind nicht möglich."
+        alone: "In dieser Unterhaltung ist sonst niemand mehr."
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
-        invalid_post: "Diese Nachricht gehört nicht zu der Konversation."
+        invalid_post: "Diese Nachricht gehört nicht zu der Unterhaltung."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
@@ -416,8 +416,8 @@ de:
       link: "Zur Ticketliste"
       someone: "Jemand"
       footer: "Diese E-Mail ging an %{email}, weil du mindestens eines der geänderten Tickets beobachtest."
-      preferences: "Benachrichtigungen einstellen"
-      unsubscribe: "Diese Benachrichtigungen abbestellen"
+      preferences: "Einstellungen für Mitteilungen"
+      unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     tickets_bulk_moved:
       subject:
         one: "1 Ticket in ein anderes Projekt verschoben"
@@ -438,8 +438,8 @@ de:
       link: "Zur Ticketliste"
       someone: "Jemand"
       footer: "Diese E-Mail ging an %{email}, weil du mindestens eines der verschobenen Tickets beobachtest."
-      preferences: "Benachrichtigungen einstellen"
-      unsubscribe: "Diese Benachrichtigungen abbestellen"
+      preferences: "Einstellungen für Mitteilungen"
+      unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     tickets_bulk_deleted:
       subject:
         one: "1 Ticket gelöscht"
@@ -460,8 +460,8 @@ de:
       link: "Zur Ticketliste"
       someone: "Jemand"
       footer: "Diese E-Mail ging an %{email}, weil du mindestens eines der gelöschten Tickets beobachtet hast."
-      preferences: "Benachrichtigungen einstellen"
-      unsubscribe: "Diese Benachrichtigungen abbestellen"
+      preferences: "Einstellungen für Mitteilungen"
+      unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     ticket_comment:
       subject: "Neuer Kommentar"
     ticket_assignment:
@@ -493,8 +493,17 @@ de:
       cta: "Repository prüfen"
     shared:
       manage_preferences: "E-Mail-Einstellungen verwalten: %{url}"
+    # The HTML layout of every notification mail (layouts/notification_mailer.html.erb).
+    # footer_change_html takes the link as %{link}; the text of that link is footer_settings.
+    layout:
+      title: "Mitteilung"
+      footer_reason: "Du erhältst diese Mail, weil du Mitteilungen per Mail für diese Art von Ereignis eingeschaltet hast."
+      footer_change_html: "Du kannst das in den %{link} ändern."
+      footer_settings: "Einstellungen für Mitteilungen"
+      unsubscribe_type: "Mitteilungen dieser Art per Mail abbestellen"
+      all_settings: "Alle Einstellungen für Mitteilungen"
     generic_notification:
-      subject: "Neue Benachrichtigung"
+      subject: "Neue Mitteilung"
   invitation_mailer:
     invite_email:
       subject: "Du bist zu einer Organisation eingeladen"

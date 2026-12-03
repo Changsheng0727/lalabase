@@ -91,7 +91,7 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `post_ids` (its comment says why). The lookups in fanout
   (`group_key_builder.rb`, `fanout_service.rb`, `score_calculator.rb`) deliberately continue to use
   `created_at`.
-* **The inbox above the organisations** (“Combined inbox”, `GET /inbox`, `AllInboxesController`,
+* **The inbox above the organisations** (“All notifications”, `GET /inbox`, `AllInboxesController`,
   since 13 November 2026): the same list as an organisation's inbox, with the person's reach
   (`PersonalAccessToken::Reach.for_person`). It reads through `InboxQuery.reading`, filters
   and paginates with `Inbox::MasterListPresenter`, and renders with the partials from

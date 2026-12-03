@@ -33,7 +33,7 @@ RSpec.describe 'Inbox above the organisations (System)', type: :system do
   end
 
   # Variant C (navigation plan D2): the select field at the list narrows; the sidebar
-  # marks nothing for it and keeps "Gesamt-Inbox" marked.
+  # marks nothing for it and keeps "Alle Mitteilungen" marked.
   it 'narrows to an organisation from the select field and opens a row in the lane of this page' do
     visit all_inboxes_path
 

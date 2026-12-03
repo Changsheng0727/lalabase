@@ -53,6 +53,9 @@ en:
     password_label: Password
     password_hint: Your current login password.
     request_button: Request export
+    # Lines of the README.txt in the archive (user_data_exports/readme_en.text.erb).
+    readme:
+      notification_preferences: Your notification settings
   user_data_export_mailer:
     ready:
       subject: Your Lalabase data export is ready

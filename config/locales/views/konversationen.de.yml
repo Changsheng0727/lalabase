@@ -3,16 +3,16 @@ de:
     organisations:
       conversations:
         shared:
-          untitled: Konversation
-          section: Konversationen
+          untitled: Unterhaltung
+          section: Nachrichten
           new_message: Neue Nachricht
           people: Teilnehmer
           you: Du
           project_label: "Projekt: %{project}"
         index:
-          title: Konversationen
-          list_label: Deine Konversationen
-          empty_title: Noch keine Konversationen
+          title: Nachrichten
+          list_label: Deine Unterhaltungen
+          empty_title: Noch keine Nachrichten
           empty_text: Schreib jemandem aus dieser Organisation.
           unread:
             one: "%{count} neu"
@@ -34,7 +34,7 @@ de:
           recipients_hint: Du kannst Mitglieder dieser Organisation hinzufügen, die du sehen darfst.
           no_recipients: Hier ist niemand, dem du schreiben kannst.
           conversation_title: Titel
-          conversation_title_hint: Optional. Ohne Titel heißt die Konversation nach den Teilnehmern.
+          conversation_title_hint: Optional. Ohne Titel heißt die Unterhaltung nach den Teilnehmern.
           project: Projekt zuordnen
           project_hint: Optional. Das Projekt ist nur ein Etikett und gibt niemandem ein Recht.
           no_project: Kein Projekt
@@ -51,7 +51,7 @@ de:
             other: "%{count} neue Nachrichten"
           new_divider: Neu
           empty: Noch keine Nachrichten.
-          system_entry: Die Konversation wurde geändert.
+          system_entry: Die Unterhaltung wurde geändert.
           written_at: "geschrieben am %{time}"
         composer:
           label: Antwort

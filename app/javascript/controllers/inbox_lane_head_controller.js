@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { listActionAddress } from "inbox_live"
 
 // The head of the lane on the inbox above the organisations ("Als gelesen",
-// "Archivieren", "Zurück in die Inbox"). Its answer redraws the list, so its
+// "Archivieren", "Zurück zu den Mitteilungen"). Its answer redraws the list, so its
 // form takes the list state the page's address names when it leaves, and the
 // pages the endless scroll has loaded, as the bulk bar does: a search typed
 // after the lane opened must survive the action. The open row stays the one

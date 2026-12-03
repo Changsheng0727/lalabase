@@ -2,7 +2,7 @@
 
 <%# A page below the inbox (F45 of the UI table): the head names the inbox,
     the crumb line the way back and this page, as on every page below a
-    section. On a phone the fixed head says "Inbox" and the crumb stays
+    section. On a phone the fixed head says "Mitteilungen" and the crumb stays
     (MobileNavigationHelper#mobile_head_echo). Head, crumb and content are one
     block: the layout's content column puts its gap between its children. %>
 <div>
@@ -15,7 +15,7 @@
   <p class="mb-6 text-sm text-muted"><%= t('views.organisations.notifications.preferences.subtitle') %></p>
 
   <!-- ================================================================== -->
-  <!-- Ticket-Benachrichtigungen (neues einfaches System)                -->
+  <!-- Mitteilungen zu Tickets (neues einfaches System)                 -->
   <!-- ================================================================== -->
   <%= form_with url: preferences_organisation_notifications_path(current_organisation),
                 method: :patch,

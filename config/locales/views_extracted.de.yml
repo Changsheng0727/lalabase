@@ -60,8 +60,8 @@ de:
           showing_count: Zeige %{count} von maximal 100 Activities
       users:
         notification_settings:
-          title: Benachrichtigungseinstellungen
-          ticket_notifications: Ticket-Benachrichtigungen
+          title: Einstellungen für Mitteilungen
+          ticket_notifications: Mitteilungen zu Tickets
           on_status_change: Bei Statusänderung
           on_priority_change: Bei Prioritätsänderung
           on_comment: Bei Kommentar
@@ -116,7 +116,7 @@ de:
           mockup_step_invite_team: Team einladen
       sessions:
         new:
-          mockup_eyebrow: Deine Inbox wartet
+          mockup_eyebrow: Deine Mitteilungen warten
           mockup_new_tickets: 3 neue Tickets warten
           mockup_commented: Maria hat kommentiert
           mockup_time_tracking: Zeiterfassung läuft
@@ -310,8 +310,8 @@ de:
             Chats, Dokumente, Zeiterfassung) organisiert.
       select:
         unread_title:
-          one: 1 ungelesene Benachrichtigung
-          other: "%{count} ungelesene Benachrichtigungen"
+          one: 1 ungelesene Mitteilung
+          other: "%{count} ungelesene Mitteilungen"
         faq_heading: Hilfe & Erklärungen
         faq_q_org: Was ist eine Organisation?
         faq_q_project: Was ist ein Projekt?
@@ -338,7 +338,7 @@ de:
             one: 1 Sache braucht dich
             other: "%{count} Dinge brauchen dich"
           subtitle: Über alle deine Organisationen hinweg.
-          all_inboxes: Alle Meldungen
+          all_inboxes: Alle Mitteilungen
           tasks_count:
             one: 1 Aufgabe
             other: "%{count} Aufgaben"
@@ -369,7 +369,7 @@ de:
           importance_label: Wichtigkeit
           importance_help: Wie streng gefiltert wird.
           importance:
-            notifications: Nur Benachrichtigungen
+            notifications: Nur Mitteilungen
             notifications_help: Nur Ungelesenes.
             important: Wichtiges
             important_help: Ungelesenes + überfällige / hohe Priorität.
@@ -563,7 +563,7 @@ de:
       more_activities:
         one: und 1 weitere Aktivität
         other: und %{count} weitere Aktivitäten
-      fallback_message: 'Benachrichtigung: %{actor} hat eine Aktion zu %{notifiable}
+      fallback_message: '%{actor} hat eine Aktion zu %{notifiable}
         durchgeführt'
       document_fallback: Dokument
     neo:
@@ -576,5 +576,5 @@ de:
           override_inactive: Manuell deaktiviert
           text_active: Aktiv
           text_inactive: Aus
-          title_deactivate: Benachrichtigungen deaktivieren
-          title_activate: Benachrichtigungen aktivieren
+          title_deactivate: Mitteilungen deaktivieren
+          title_activate: Mitteilungen aktivieren

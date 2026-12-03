@@ -28,6 +28,36 @@ RSpec.describe Neo::SubscriberListComponent, type: :component do
     render_inline(described_class.new(item: ticket, current_user: current_user, open: open))
   end
 
+  # The two controls that add and remove another person say what happens to that
+  # person: they are told, or no longer. "Mitteilungen" ("Notifications") is the name
+  # of each person's own list, and nobody is added to it or removed from it here.
+  describe 'adding and removing another person, in words' do
+    words = {
+      de: { remove: 'Other Person nicht mehr benachrichtigen?', add: 'Subscriber Bot auch benachrichtigen',
+            list: /Mitteilung|Benachrichtigung/ },
+      en: { remove: 'Stop notifying Other Person?', add: 'Notify Subscriber Bot too', list: /notifications/i }
+    }.freeze
+
+    before do
+      NotificationSubscription.where(subscribable: ticket).destroy_all
+      NotificationSubscription.subscribe_other(user: other_user, item: ticket, subscribed_by: current_user)
+    end
+
+    words.each do |locale, word|
+      it "uses the verb in #{locale}" do
+        result = I18n.with_locale(locale) do
+          render_inline(described_class.new(item: ticket, current_user: current_user, mode: 'compact'))
+        end
+        questions = result.css('[data-turbo-confirm]').pluck('data-turbo-confirm')
+        titles = result.css('button[title]').pluck('title')
+
+        expect(questions).to eq([word[:remove]])
+        expect(titles).to include(word[:add])
+        expect([*questions, word[:add]].grep(word[:list])).to be_empty
+      end
+    end
+  end
+
   describe 'the collapsed line' do
     it 'renders the container with correct DOM id and the label' do
       result = render_component

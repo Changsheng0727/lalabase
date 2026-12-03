@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The inbox above the organisations ("Gesamt-Inbox", GET /inbox): the list of the
+# The inbox above the organisations ("Alle Mitteilungen", GET /inbox): the list of the
 # organisation's inbox with a wider reach, for a person with several organisations.
 # Every row names its organisation; a row the lane has a kind for (a ticket, a
 # note, an event of a project: Inbox::LaneKind) opens in the lane of this page

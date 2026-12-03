@@ -33,7 +33,7 @@ RSpec.describe 'Account layer of the sidebar', type: :request do
   end
 
   # The pages of NavigationHelper::ACCOUNT_PAGES, written out: a reordered or shrunk list is red.
-  # Since PR 3 of the navigation plan without "Alle Organisationen" and "Gesamt-Inbox".
+  # Since PR 3 of the navigation plan without "Alle Organisationen" and "Alle Mitteilungen".
   def account_pages
     [edit_user_registration_path, billing_accounts_path, user_data_export_path,
      users_personal_access_tokens_path, edit_user_preferences_path]

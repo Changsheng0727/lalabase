@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# The sidebar "Inbox" item is one <li><a> with a bell icon; only the label
+# The sidebar "Mitteilungen" item is one <li><a> with a bell icon; only the label
 # inside it lives in the permanent Turbo frame `nav_notifications_count`.
 # Four places write that frame with a replace action: three turbo_stream
 # templates of the notifications controller and the Turbo broadcast fired for

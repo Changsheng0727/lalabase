@@ -4,7 +4,7 @@ require 'rails_helper'
 
 # What: the sidebar of the level above the organisations (Belegungstabelle F48, navigation
 #       plan PR 1): the same rows on the cockpit ("Übersicht") and on the inbox above the
-#       organisations ("Gesamt-Inbox"), every organisation with an active membership as a
+#       organisations ("Alle Mitteilungen"), every organisation with an active membership as a
 #       way INTO it, with its unread count.
 # Why:  the pages run without a tenant and list organisations across tenants. What the
 #       sidebar must not show (an organisation the person left) and what it must not do
@@ -103,7 +103,7 @@ RSpec.describe 'The sidebar of the level above the organisations', :ci_guard, :r
     end
 
     { 'the inbox' => -> { all_inboxes_path }, 'the narrowed inbox' => -> { all_inboxes_path(org: south.id) } }.each do |where, path|
-      it "marks \"Gesamt-Inbox\" on #{where} and never an organisation" do
+      it "marks \"Alle Mitteilungen\" on #{where} and never an organisation" do
         doc = page_at(instance_exec(&path))
         inbox = link(doc, I18n.t('navigation.all_inboxes'))
         expect(inbox['aria-current']).to eq('page')
@@ -176,7 +176,7 @@ RSpec.describe 'The sidebar of the level above the organisations', :ci_guard, :r
     it 'names it so in its heading and in the browser title, in German' do
       doc = page_at(select_organisation_path)
       expect(doc.at_css('main h1').text.squish).to eq('Übersicht')
-      # The title the page sets, in the form of the other pages that set one ("Gesamt-Inbox").
+      # The title the page sets, in the form of the other pages that set one ("Alle Mitteilungen").
       expect(doc.at_css('title').text).to eq('Übersicht')
     end
 
@@ -192,7 +192,7 @@ RSpec.describe 'The sidebar of the level above the organisations', :ci_guard, :r
   describe 'for a person with one organisation' do
     before { Prosopite.pause { south.memberships.where(user: user).delete_all } }
 
-    it 'shows "Übersicht" and the organisation, and no "Gesamt-Inbox"' do
+    it 'shows "Übersicht" and the organisation, and no "Alle Mitteilungen"' do
       doc = page_at(select_organisation_path)
       expect(row_names(doc)).to eq([I18n.t('navigation.overview'), 'Nord GmbH'])
     end

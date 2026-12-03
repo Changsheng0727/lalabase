@@ -17,8 +17,8 @@ en:
         unassigned: Assignment removed from %{assignee} (%{actor}) – %{display_name}
         updated: Updated (%{actor})
         moved: "Ticket moved from '%{from_project_name}' to '%{to_project_name}' (%{actor})"
-        subscriber_added: "%{actor} added %{subscriber} to notifications – %{display_name}"
-        subscriber_removed: "%{actor} removed %{subscriber} from notifications – %{display_name}"
+        subscriber_added: "%{actor} added %{subscriber} to the notified people – %{display_name}"
+        subscriber_removed: "%{actor} removed %{subscriber} from the notified people – %{display_name}"
       # Project-scoped activities (trackable = Project). Fallback for generic render
       # paths that call Activity#message; the timeline component formats these itself.
       project:
@@ -54,10 +54,10 @@ en:
       ai_package_selected: AI package switched
       ai_tier_selected: Service tier switched
     subscriber_added:
-      message: "%{actor} added %{subscriber_name} to notifications"
+      message: "%{actor} added %{subscriber_name} to the notified people"
       label: "Subscriber added"
     subscriber_removed:
-      message: "%{actor} removed %{subscriber_name} from notifications"
+      message: "%{actor} removed %{subscriber_name} from the notified people"
       label: "Subscriber removed"
     project:
       tickets_bulk_changed: Several tickets changed

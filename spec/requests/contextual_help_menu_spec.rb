@@ -239,7 +239,7 @@ RSpec.describe 'Contextual help menu', type: :request do
       'Rollen/Rechte' => [:medium, -> { organisation_roles_path(organisation) }],
       'Name/Domain' => [:medium, -> { organisation_settings_path(organisation) }],
       'Konto' => [:medium, -> { edit_user_registration_path }],
-      'Inbox' => [:quiet, -> { organisation_notifications_path(organisation, state_filters: ['unread']) }],
+      'Mitteilungen' => [:quiet, -> { organisation_notifications_path(organisation, state_filters: ['unread']) }],
       'Mitglieder' => [:medium, -> { organisation_memberships_path(organisation) }]
     }.each do |page_name, (form, path)|
       it "#{page_name}: #{form}" do

@@ -32,8 +32,8 @@ de:
         what_can_it_see: "Worauf kann der Chat zugreifen?"
         repository_context: "Wie nutze ich Code aus dem Repository im Chat?"
       inbox:
-        how_it_works: "Wie funktionieren Benachrichtigungen?"
-        what_reaches_me: "Was landet in meiner Inbox?"
+        how_it_works: "Wie funktionieren Mitteilungen?"
+        what_reaches_me: "Was landet in meinen Mitteilungen?"
       dashboard:
         customize_overview: "Wie passe ich die Übersicht an?"
         cockpit_vs_overview: "Was ist der Unterschied zu Cockpit?"
