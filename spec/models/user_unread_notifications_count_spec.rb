@@ -11,9 +11,11 @@ require 'rails_helper'
 #        of every organisation. No caller asked it that way, so the argument is
 #        required and the unruled count is gone. A count above the organisations
 #        reads Notifications::UnreadSignals.counts_for.
-# How:   one person with three unread rows: one they may read in the
-#        organisation, one about a conversation they no longer take part in,
-#        one in another organisation.
+# How:   one person with one unread row they may read in the organisation, and
+#        beside it, one at a time, each row the rule leaves out: a read one, an
+#        archived one, one of the mail channel, one about a conversation they
+#        no longer take part in, one of a project they may not read, one in
+#        another organisation. A row of a project they may read counts.
 RSpec.describe User, '#unread_notifications_count', :ci_guard do
   let(:user) { create(:user) }
   let(:organisation) { create(:organisation) }
@@ -49,8 +51,25 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     end
   end
 
+  # A row about a ticket of a project: the person may read tickets there, or
+  # holds no right in that project (one they lost, or never had).
+  def unread_row_of_a_project(org, readable:)
+    ActsAsTenant.with_tenant(org) do
+      project = create(:project, organisation: org)
+      create(:project_permission, user: user, project: project, tickets_access: 'read_only') if readable
+      ticket = create(:ticket, project: project, organisation: org, creator: create(:user))
+      unread_row(org, project: project, notifiable: ticket)
+    end
+  end
+
   def count_in(org)
     ActsAsTenant.with_tenant(org) { user.unread_notifications_count(org) }
+  end
+
+  # The same question with tenant scoping taken off: the organisation that is
+  # named decides, not the block the caller runs in.
+  def count_without_tenant(org)
+    ActsAsTenant.without_tenant { user.unread_notifications_count(org) }
   end
 
   def rule_in(org)
@@ -66,6 +85,35 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     unread_row(organisation)
 
     expect(count_in(organisation)).to eq(1)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
+  it 'counts unread rows only: not a read one, not an archived one' do
+    unread_row(organisation)
+    read = unread_row(organisation, state: 'read')
+    archived = unread_row(organisation, state: 'archived')
+
+    expect([read, archived]).to all(be_persisted)
+    expect(count_in(organisation)).to eq(1)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
+  it 'counts rows of the in-app channel only: not the row of a mail' do
+    unread_row(organisation)
+    mail = unread_row(organisation, channel: 'email')
+
+    expect(mail).to be_persisted
+    expect(count_in(organisation)).to eq(1)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
+  it 'counts the row of a project the person may read, and not the row of a project they may not' do
+    unread_row(organisation)
+    readable = unread_row_of_a_project(organisation, readable: true)
+    lost = unread_row_of_a_project(organisation, readable: false)
+
+    expect(unruled_rows).to include(readable, lost)
+    expect(count_in(organisation)).to eq(2)
     expect(count_in(organisation)).to eq(rule_in(organisation))
   end
 
@@ -85,6 +133,7 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     expect(unruled_rows).to include(elsewhere)
     expect(count_in(organisation)).to eq(1)
     expect(count_in(organisation)).to eq(rule_in(organisation))
+    expect(count_without_tenant(organisation)).to eq(1)
   end
 
   # Asked the way a page of the organisation would ask (under its tenant), and
