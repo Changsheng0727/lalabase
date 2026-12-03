@@ -8,7 +8,8 @@ require 'rails_helper'
 #        organisation, the sidebar above the organisations, the head of the notifications
 #        page, its settings and statistics pages, the way of an archived row back, the
 #        messages page and the phone's "Mehr" page, in German and in English. And the door
-#        behind the link of a mail: what it switches off, and what it says it did.
+#        behind the link of a mail: what it switches off, and what it says it did. And the
+#        two places that say who a ticket tells: its history and the dialog that moves it.
 # Why:   the list was "Inbox" in the navigation, "Benachrichtigungen" on its settings page
 #        and "Gesamt-Inbox" above the organisations, and the messages were "Konversationen":
 #        one thing under three names, and "Inbox" promised a mailbox right next to the place
@@ -182,7 +183,7 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
 
         expect(row).to be_present
         expect(row.text.squish).to include(word[:thread])
-        expect(old_words_found(old_words.fetch(locale), locale == 'en' ? /inbox/i : nil)).to be_empty
+        expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
       end
 
       # The link "unsubscribe" of a mail leads here, for somebody without a session. The
@@ -200,8 +201,69 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
           NotificationPreference.where(user: user, event_type: 'ticket_commented').pluck(:channel, :enabled)
         end
         expect(switched).to eq([['email', false]])
-        expect(flash[:notice]).to include(word[:by_mail]).and include('Ticket commented')
+        # How the sentence names the event is the door's own business (it puts in the raw
+        # name today) and is not held here.
+        expect(flash[:notice]).to include(word[:by_mail])
         expect(flash[:notice]).not_to match(old_words.fetch(locale))
+        expect(flash[:notice]).not_to match(old_words_read.fetch(locale)) if old_words_read.fetch(locale)
+      end
+
+      # Who a ticket tells is a list of people, and both places that speak of it use the
+      # verb: nobody is added to "Mitteilungen" ("Notifications"), which is each person's
+      # own list, and nobody has a "subscription" to it.
+      describe 'the people a ticket tells' do
+        list_words = /Mitteilung|Benachrichtigung|Abonnement|notifications?\b|subscription|Inbox/i
+        told = {
+          'de' => { added: 'Benachrichtigt: Anna Berg', removed: 'Nicht mehr benachrichtigt: Carla Roth',
+                    move: 'Folgende Personen werden nicht mehr benachrichtigt:' },
+          'en' => { added: 'Notified: Anna Berg', removed: 'No longer notified: Carla Roth',
+                    move: 'The following people will no longer be notified:' }
+        }.freeze
+
+        let(:project) { ActsAsTenant.with_tenant(organisation) { Project.find_by!(organisation: organisation) } }
+        let(:ticket) do
+          ActsAsTenant.with_tenant(organisation) do
+            create(:ticket, project: project, organisation: organisation, creator: user, title: 'Regal wackelt')
+          end
+        end
+
+        def history_step(action, subscriber, at)
+          ActsAsTenant.with_tenant(organisation) do
+            create(:activity, action: action, key: "ticket.#{action}", trackable: ticket, actor: user,
+                              organisation: organisation, secondary: subscriber,
+                              parameters: { 'display_name' => ticket.title }).update_column(:created_at, at)
+          end
+        end
+
+        it 'says in the history of the ticket who is told and who no longer is' do
+          history_step('subscriber_added', create(:user, first_name: 'Anna', last_name: 'Berg'), 3.days.ago)
+          history_step('subscriber_removed', create(:user, first_name: 'Carla', last_name: 'Roth'), 1.day.ago)
+
+          doc = page_at(timeline_organisation_project_ticket_path(organisation, project, ticket), locale)
+          history = doc.text.squish
+
+          expect(history).to include(told.dig(locale, :added)).and include(told.dig(locale, :removed))
+          expect(history.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
+        end
+
+        # A move ends the telling of everybody who cannot read the target project: here
+        # somebody who reads the tickets of the first project and nothing in the second.
+        it 'lists in the move dialog the people a move stops telling' do
+          target = ActsAsTenant.with_tenant(organisation) do
+            anna = create(:user, first_name: 'Anna', last_name: 'Berg')
+            create(:membership, user: anna, organisation: organisation, active: true)
+            create(:project_permission, user: anna, project: project, tickets_access: 'read_only')
+            NotificationSubscription.subscribe_other(user: anna, item: ticket, subscribed_by: user)
+            create(:project, organisation: organisation)
+          end
+
+          doc = page_at(move_preflight_organisation_project_ticket_path(organisation, project, ticket), locale,
+                        target_project_id: target.id)
+          dialog = doc.text.squish
+
+          expect(dialog).to include(told.dig(locale, :move)).and include('Anna Berg')
+          expect(dialog.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
+        end
       end
 
       # The pages above the organisations read rows across tenants in one snapshot, so

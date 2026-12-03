@@ -141,20 +141,25 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
     end
   end
 
-  # The mail about many tickets has a text part with lines of its own for the two links.
+  # The mail about many tickets has a text part with lines of its own for the two links, one
+  # set for each of its three events. They name the links as the foot of the HTML part does:
+  # it is the same mail, the same door and the same page.
   describe 'the text part of the mail about many tickets' do
-    %i[de en].each do |locale|
-      it "names both links in #{locale}, and the one that ends the mails says so" do
-        text = I18n.with_locale(locale) do
-          action = 'tickets_bulk_changed'
-          described_class.public_send(action, row_of(action, event_of.fetch(action))).text_part.body.to_s
-        end
-        ending, settings = %w[unsubscribe preferences].map do |name|
-          text.lines.find { |line| line.match?(%r{: https?://\S+#{name}}) }.to_s.split(': http').first
-        end
+    %w[tickets_bulk_changed tickets_bulk_moved tickets_bulk_deleted].each do |event|
+      %i[de en].each do |locale|
+        it "names both links of #{event} in #{locale} as the foot of the layout does" do
+          text = I18n.with_locale(locale) do
+            described_class.tickets_bulk_changed(row_of('tickets_bulk_changed', event)).text_part.body.to_s
+          end
+          ending, settings = %w[unsubscribe preferences].map do |name|
+            text.lines.find { |line| line.match?(%r{: https?://\S+#{name}}) }.to_s.split(': http').first
+          end
 
-        expect(settings).to include(new_word.fetch(locale).capitalize)
-        expect(ending).to include(new_word.fetch(locale)).and include(by_mail.fetch(locale))
+          expect(ending).to eq(I18n.t('notification_mailer.layout.unsubscribe_type', locale: locale))
+          expect(ending).to include(new_word.fetch(locale)).and include(by_mail.fetch(locale))
+          expect(settings.downcase).to eq(I18n.t('notification_mailer.layout.footer_settings', locale: locale).downcase)
+          expect(settings).to include(new_word.fetch(locale).capitalize)
+        end
       end
     end
   end

@@ -721,6 +721,9 @@ RSpec.describe Activity, type: :model do
 
       # The sentence names the people who are told about the ticket. "Mitteilungen"
       # ("notifications") is each person's own list: nobody is added to that.
+      # No page draws this sentence today: the history of a ticket words the two actions
+      # itself (TimelineHelper#timeline_change_line, held by the request spec of the
+      # words). It is held here so that the first page to draw it says the right thing.
       it 'says who is told now, in German and in English, and does not name the list' do
         activity = create_activity(
           action: 'subscriber_added', key: 'ticket.subscriber_added',
