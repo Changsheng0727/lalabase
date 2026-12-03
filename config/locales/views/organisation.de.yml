@@ -83,7 +83,7 @@ de:
           edit_details: Projektdetails bearbeiten
           danger_zone: Gefahrenzone
           archive_project: Projekt archivieren
-          archive_description: Das Projekt wird aus der Sidebar und Projektliste entfernt. Alle ungelesenen Benachrichtigungen werden archiviert.
+          archive_description: Das Projekt wird aus der Sidebar und Projektliste entfernt. Alle ungelesenen Mitteilungen werden archiviert.
           archive_button: Archivieren
           restore_project: Projekt wiederherstellen
           restore_description: Das Projekt wird wieder in der Sidebar und Projektliste angezeigt.

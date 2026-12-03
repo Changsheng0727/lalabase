@@ -1,7 +1,7 @@
 en:
   views:
     all_inboxes:
-      title: All inboxes
+      title: All notifications
       bulk:
         confirm_mark_read: "Mark %{number} notifications from %{organisations} as read?"
         confirm_archive: "Archive %{number} notifications from %{organisations}?"
@@ -16,9 +16,9 @@ en:
         index:
           new_message: Message
           new_message_title: New message
-          title: Inbox
+          title: Notifications
           ticket_exceptions: Ticket exceptions
-          settings: Notification settings
+          settings: Settings
           more_actions: More actions
           select_rows: Select
         periods:
@@ -105,7 +105,7 @@ en:
           mark_read: Mark read
           mark_unread: Mark unread
           archive: Archive
-          unarchive: Back to the inbox
+          unarchive: Back to notifications
         pane:
           new_activity_label: New since you last looked
           empty_title: Choose a notification on the left.
@@ -160,7 +160,7 @@ en:
               what: deleted a meeting
           close: Close
         stats:
-          title: Notification Statistics
+          title: Statistics
           description: Overview of your notification activity in this organization
           total_notifications: Total Notifications
           unread: Unread
@@ -168,7 +168,7 @@ en:
           archived: Archived
           last_7_days: Last 7 Days
         preferences:
-          page_title: Notification Preferences
+          page_title: Settings
           subtitle: Choose which notifications you receive
           ticket_notifications: Ticket Notifications
           ticket_notifications_desc: Choose what you get notified about for watched tickets
@@ -231,14 +231,14 @@ en:
           add_person: Add person
           search_placeholder: Name or email...
           remove: Remove
-          confirm_remove: Remove %{name} from notifications?
+          confirm_remove: "Stop notifying %{name}?"
           no_results: No results
           user_muted: Notifications muted
           toggle_follow: Enable notifications
           toggle_mute: Disable notifications
           not_subscribed: Not subscribed
           muted_label: Muted
-          click_to_add: Add %{name} to notifications
+          click_to_add: "Notify %{name} too"
           add_more: More...
       activities:
         activity:

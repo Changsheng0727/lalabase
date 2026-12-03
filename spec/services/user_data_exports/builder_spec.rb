@@ -157,6 +157,17 @@ RSpec.describe UserDataExports::Builder,
       expect(en_files['README.txt']).to include('https://public.example/datenschutz')
     end
 
+    # The line of the settings file names them as the settings page does ("Mitteilungen",
+    # "notification settings"); it was typed into each template.
+    it 'names the notification settings file in the words of each language' do
+      en_files = described_class.new(create(:user, language_preference: 'en')).files
+
+      expect(files['README.txt']).to match(/notification_preferences\.json +Deine Einstellungen für Mitteilungen$/)
+      expect(files['README.txt']).not_to match(/Benachrichtig|Inbox/)
+      expect(en_files['README.txt']).to match(/notification_preferences\.json +Your notification settings$/)
+      expect(en_files['README.txt']).not_to match(/inbox/i)
+    end
+
     it 'omits the privacy reference when no URL is configured' do
       readme = with_legal_identity { described_class.new(user).files['README.txt'] }
 

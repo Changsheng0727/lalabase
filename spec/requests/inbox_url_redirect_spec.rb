@@ -7,7 +7,7 @@ require 'rails_helper'
 #      (bookmarks, old email notification links stay functional).
 #   2. The new /inbox paths are actually reachable.
 #   3. Technical routes (API v1, unsubscribe) are NOT affected.
-#   4. i18n labels resolve to "Inbox" in both locales.
+#   4. i18n labels resolve to "Mitteilungen" in German and "Notifications" in English.
 #
 # See doc/inbox_feature_spec.md chapter 5 + doc/inbox_v1_plan.md PR-1.
 RSpec.describe 'Inbox URL rename', type: :request do
@@ -132,35 +132,37 @@ RSpec.describe 'Inbox URL rename', type: :request do
     end
   end
 
-  describe 'i18n: navigation label is "Inbox" in both locales' do
-    %i[de en].each do |locale|
-      it "resolves navigation.notifications → \"Inbox\" in #{locale.upcase}" do
-        expect(I18n.t('navigation.notifications', locale: locale)).to eq('Inbox')
+  # The address says /inbox, the label says "Mitteilungen" in German and "Notifications" in
+  # English (it said "Inbox" in both until the notifications got their own word).
+  describe 'i18n: the navigation label is "Mitteilungen" in German and "Notifications" in English' do
+    { de: 'Mitteilungen', en: 'Notifications' }.each do |locale, word|
+      it "resolves navigation.notifications → \"#{word}\" in #{locale.upcase}" do
+        expect(I18n.t('navigation.notifications', locale: locale)).to eq(word)
       end
 
-      it "resolves notifications_label static plural forms → \"Inbox\" in #{locale.upcase}" do
+      it "resolves notifications_label static plural forms → \"#{word}\" in #{locale.upcase}" do
         %i[zero one other].each do |form|
           expect(I18n.t("navigation.notifications_label.#{form}", locale: locale))
-            .to eq('Inbox')
+            .to eq(word)
         end
       end
 
       # Actual usage in app/helpers/application_helper.rb:475 is
       # I18n.t('navigation.notifications_label', count: count). Here all
-      # realistic count values must return "Inbox" (not the
-      # earlier plural-form mix "Benachrichtigung"/"Benachrichtigungen").
-      it "resolves notifications_label with count parameter → \"Inbox\" in #{locale.upcase}" do
+      # realistic count values must return the one word of the page (not a
+      # mix of singular and plural forms).
+      it "resolves notifications_label with count parameter → \"#{word}\" in #{locale.upcase}" do
         [0, 1, 2, 5, 100].each do |count|
           expect(
             I18n.t('navigation.notifications_label', count: count, locale: locale)
-          ).to eq('Inbox')
+          ).to eq(word)
         end
       end
 
-      it "resolves inbox index page title → \"Inbox\" in #{locale.upcase}" do
+      it "resolves inbox index page title → \"#{word}\" in #{locale.upcase}" do
         expect(
           I18n.t('views.organisations.notifications.index.title', locale: locale)
-        ).to eq('Inbox')
+        ).to eq(word)
       end
     end
   end
@@ -232,14 +234,14 @@ RSpec.describe 'Inbox URL rename', type: :request do
   end
 
   # Regression guard: the briefing-page notifications lane is preserved per
-  # spec 3.6 (position B) — and its section title remains
-  # "Benachrichtigungen", not "Inbox". This could easily have been
-  # accidentally overwritten during the locale sweep.
-  describe 'Briefing-Page section title NOT renamed (Spec 3.6, Position B)' do
-    it 'keeps "Benachrichtigungen" for briefing notifications lane in DE' do
+  # spec 3.6 (position B), and its section title is the word of the page it
+  # leads to: "Mitteilungen" in German (it said "Benachrichtigungen" while the
+  # page said "Inbox"), "Notifications" in English.
+  describe 'Briefing-Page section title says the word of the notifications page (Spec 3.6, Position B)' do
+    it 'says "Mitteilungen" for briefing notifications lane in DE' do
       expect(
         I18n.t('dashboard.briefing.sections.notifications.title', locale: :de)
-      ).to eq('Benachrichtigungen')
+      ).to eq('Mitteilungen')
     end
 
     it 'keeps "Notifications" for briefing notifications lane in EN' do

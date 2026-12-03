@@ -130,7 +130,7 @@ RSpec.describe 'Live inbox above the organisations', :ci_guard, :real_transactio
       expect(doc.at_css('turbo-stream[target="all_inboxes_drawn_stamp"] template [data-stamp]')['data-stamp']).to eq(stamp)
       nav = doc.at_css('turbo-stream[target="all_inboxes_nav"] template')
       expect(nav.inner_html).to include('Nordwind GmbH', 'Suedhang AG')
-      # The level's sidebar, "Gesamt-Inbox" marked although the request is the live redraw.
+      # The level's sidebar, "Alle Mitteilungen" marked although the request is the live redraw.
       current = nav.css('a[aria-current="page"]')
       expect(current.map { |a| a.text.squish }).to eq([I18n.t('navigation.all_inboxes')])
       expect(current.first['class']).to include('sidebar-row--active')

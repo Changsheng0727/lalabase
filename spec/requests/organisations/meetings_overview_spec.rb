@@ -56,6 +56,17 @@ RSpec.describe 'Organisations::MeetingsOverview', type: :request do
     page.all('#meetings_overview_results tr[data-meeting-id] h5').map { |title| title.text.strip }
   end
 
+  # The addresses of the sidebar's rows, in the order shown.
+  def sidebar_rows
+    Nokogiri::HTML(response.body).css('a.sidebar-row').map { |row| row['href'] }
+  end
+
+  # The sidebar's row to this list. Its label is "Meetings", a word a page says in other
+  # places too (a project tab), so the row is found by its address.
+  def sidebar_meetings_row
+    Nokogiri::HTML(response.body).at_css("a.sidebar-row[href='#{overview_path}']")
+  end
+
   describe 'access gate' do
     it 'renders for a user with meetings read access in at least one project' do
       sign_in user_with_access('read_only')
@@ -382,23 +393,26 @@ RSpec.describe 'Organisations::MeetingsOverview', type: :request do
     let(:tickets_user) { tickets_permission.user }
     let(:sidebar_path) { organisation_project_tickets_path(organisation, project_a) }
 
-    it 'hides "Alle Meetings" from a sidebar user without meetings access' do
+    it 'hides the row "Meetings" from a sidebar user without meetings access' do
       sign_in tickets_user
       get sidebar_path
       expect(response).to have_http_status(:ok)
+      expect(sidebar_rows).not_to be_empty
+      expect(sidebar_meetings_row).to be_nil
       expect(response.body).not_to include(I18n.t('navigation.all_meetings'))
     end
 
-    it 'shows "Alle Meetings" once the same user gains meetings read access' do
+    it 'shows the row "Meetings" once the same user gains meetings read access' do
       ActsAsTenant.with_tenant(organisation) { tickets_permission.update!(meetings_access: 'read_only') }
       sign_in tickets_user
       get sidebar_path
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t('navigation.all_meetings'))
+      expect(sidebar_meetings_row.text.squish).to eq(I18n.t('navigation.all_meetings'))
     end
   end
 
-  describe 'navigation collapsible group ("Zeiten" / "Alle Meetings")' do
+  describe 'navigation collapsible group ("Zeiten" / "Meetings")' do
     let(:base_permission) do
       user = create(:user)
       permission = nil
@@ -427,7 +441,7 @@ RSpec.describe 'Organisations::MeetingsOverview', type: :request do
       ActsAsTenant.with_tenant(organisation) { base_permission.update!(meetings_access: 'read_only') }
     end
 
-    it 'shows "Zeiten" AND "Alle Meetings" inline, "Zeiten" first, no "mehr …" reveal' do
+    it 'shows "Zeiten" AND "Meetings" inline, "Zeiten" first, no "mehr …" reveal' do
       grant_time_access!
       grant_meetings_access!
       sign_in sidebar_user
@@ -438,6 +452,8 @@ RSpec.describe 'Organisations::MeetingsOverview', type: :request do
       expect(response.body).not_to match(more_item_wrapping(times_path))
       expect(response.body).not_to match(more_item_wrapping(overview_path))
       expect(response.body.index(I18n.t('navigation.times'))).to be < response.body.index(I18n.t('navigation.all_meetings'))
+      expect(sidebar_meetings_row.text.squish).to eq(I18n.t('navigation.all_meetings'))
+      expect(sidebar_rows.index(times_path)).to be < sidebar_rows.index(overview_path)
     end
   end
 end

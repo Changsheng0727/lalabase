@@ -1,6 +1,6 @@
 de:
   tickets:
-    has_unread_notifications: Ungelesene Benachrichtigungen
+    has_unread_notifications: Ungelesene Mitteilungen
   kanban:
     unassigned: Nicht zugeordnet
     mobile_hint: Kanban-Board ist auf mobilen Geräten nicht verfügbar.
@@ -444,7 +444,7 @@ de:
           assigned_line: "Zugewiesen: %{name}"
           unassigned_line: "Zuweisung entfernt: %{name}"
           subscriber_added_line: "Benachrichtigt: %{name}"
-          subscriber_removed_line: "Benachrichtigung entfernt: %{name}"
+          subscriber_removed_line: "Nicht mehr benachrichtigt: %{name}"
           subscribers_changed: "Benachrichtigte geändert: %{names}"
           assignees_changed: "Zuweisung geändert: %{names}"
           created_object: "%{kind} erstellt"

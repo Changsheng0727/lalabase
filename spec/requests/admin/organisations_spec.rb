@@ -445,8 +445,8 @@ RSpec.describe 'Admin::Organisations project-chat toggle', type: :request do
       %i[de en].each do |locale|
         keys.each { |key| expect(I18n.exists?(key, locale, fallback: false)).to be(true), "missing #{locale} #{key}" }
       end
-      expect(I18n.t('admin.organisations.index.table.conversations', locale: :de)).to eq('Konversationen')
-      expect(I18n.t('admin.organisations.index.table.conversations', locale: :en)).to eq('Conversations')
+      expect(I18n.t('admin.organisations.index.table.conversations', locale: :de)).to eq('Nachrichten')
+      expect(I18n.t('admin.organisations.index.table.conversations', locale: :en)).to eq('Messages')
     end
   end
 end

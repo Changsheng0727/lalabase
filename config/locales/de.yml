@@ -78,7 +78,7 @@ de:
         domain: Domain
         email_subject_prefix: E-Mail-Präfix
         name: Name
-        notification_sender_email: Benachrichtigungs-E-Mail
+        notification_sender_email: Absenderadresse für Mitteilungen per Mail
         subdomain: Subdomain
         updated_at: Aktualisiert am
       project:
@@ -176,7 +176,7 @@ de:
           tickets_bulk_changed: Sammeländerung
           tickets_bulk_moved: Sammelverschiebung
           tickets_bulk_deleted: Sammellöschung
-          conversation_posted: Nachricht in einer Konversation
+          conversation_posted: Nachricht in einer Unterhaltung
         priority:
           critical: Kritisch
           high: Hoch
@@ -266,7 +266,7 @@ de:
       document: Dokument
       membership: Mitgliedschaft
       note: Notiz
-      notification: Benachrichtigung
+      notification: Mitteilung
       organisation: Organisation
       project: Projekt
       role: Rolle
@@ -464,7 +464,7 @@ de:
         conversations_on: An
         conversations_on_for_all: Für alle an (LALABASE_CONVERSATIONS)
         toggle_conversations: Umschalten
-        toggle_conversations_confirm: "Konversationen für %{name} umschalten?"
+        toggle_conversations_confirm: "Nachrichten für %{name} umschalten?"
         stats:
           costs_30d: Kosten (30d)
           own_credentials: Eigene Credentials
@@ -477,7 +477,7 @@ de:
           members: Mitglieder
           data_import: Datenimport
           assistant: Assistent
-          conversations: Konversationen
+          conversations: Nachrichten
           organisation: Organisation
           code_indexing: Code-Index
         table_title: Alle Organisationen
@@ -596,9 +596,9 @@ de:
         evening: Guten Abend
       global_overview_title: Übersicht
       unread_notifications_summary:
-        one: 1 ungelesene Benachrichtigung
-        other: "%{count} ungelesene Benachrichtigungen"
-      no_unread_notifications: Keine ungelesenen Benachrichtigungen.
+        one: 1 ungelesene Mitteilung
+        other: "%{count} ungelesene Mitteilungen"
+      no_unread_notifications: Keine ungelesenen Mitteilungen.
       since: seit %{time}
       someone: Jemand
       system: System
@@ -647,7 +647,7 @@ de:
         body: Sobald in deinen Projekten etwas passiert, erscheint es hier.
       footer:
         all_projects: Alle Projekte
-        all_notifications: Alle Benachrichtigungen
+        all_notifications: Alle Mitteilungen
       actions:
         time_tracking: Zeit erfassen
         created: erstellt
@@ -665,8 +665,8 @@ de:
             other: "%{count} weitere anzeigen"
           show_less: Weniger anzeigen
         notifications:
-          title: Benachrichtigungen
-          empty: Keine ungelesenen Benachrichtigungen.
+          title: Mitteilungen
+          empty: Keine ungelesenen Mitteilungen.
           view_all: Alle anzeigen
           count:
             one: 1 ungelesen
@@ -694,7 +694,7 @@ de:
       recent_tickets: Aktuelle Tickets
       recent_notes: Aktuelle Notizen
       team_members: Teammitglieder
-      notifications: Benachrichtigungen
+      notifications: Mitteilungen
       time_tracking: Zeiterfassung
       smart_folder_tickets: "Gespeicherter Filter"
       project_info: Projektinfo
@@ -720,7 +720,7 @@ de:
         label: Meine Tickets
         open: offen
       notifications:
-        label: Benachrichtigungen
+        label: Mitteilungen
         unread: ungelesen
       activities:
         label: Aktivitäten
@@ -763,12 +763,12 @@ de:
       source_admin: Admin
       source_role: 'via Rolle „%{role}“'
     notifications:
-      title: Benachrichtigungen
+      title: Mitteilungen
       view_all: Alle anzeigen
       all: Alle
-      notification: Benachrichtigung
+      notification: Mitteilung
       ago: her
-      no_notifications: Keine ungelesenen Benachrichtigungen
+      no_notifications: Keine ungelesenen Mitteilungen
     smart_folder_tickets:
       view_all: Alle anzeigen
       all: Alle
@@ -855,7 +855,7 @@ de:
       my_open_tickets: Meine offenen Tickets
       my_mentions: Erwähnungen
       billing_overview: Abrechnung
-      recent_notifications: Benachrichtigungen
+      recent_notifications: Mitteilungen
     configuration:
       title: Übersicht anpassen
       configure: Übersicht anpassen
@@ -872,7 +872,7 @@ de:
         mode_all: Alle Projekte
         mode_selected: Einzelne Projekte
         mode_pinned: Alle angepinnten Projekte
-        mode_with_entries: Projekte mit Einträgen (Benachrichtigungen oder offene Stunden)
+        mode_with_entries: Projekte mit Einträgen (Mitteilungen oder offene Stunden)
         select_projects: Projekte auswählen
         no_projects: Keine Projekte verfügbar.
     cards:
@@ -900,7 +900,7 @@ de:
     mentions:
       empty: Keine neuen Erwähnungen
     notifications:
-      empty: Keine Benachrichtigungen
+      empty: Keine Mitteilungen
       time_ago: vor %{time}
     billing:
       hours_unit: h
@@ -1276,7 +1276,7 @@ de:
         eyebrow: Willkommen zurück
         forgot_password: Passwort vergessen?
         forgot_password_short: Vergessen?
-        # Inbox-Beispieldaten des Kontext-Panels (Handoff 3a) - bewusst
+        # Beispieldaten der Mitteilungen im Kontext-Panel (Handoff 3a) - bewusst
         # generisch, der Besucher ist nicht angemeldet.
         inbox_comment_html: 'Maria hat auf <b>#142</b> kommentiert'
         inbox_minutes: 2 Min.
@@ -1291,7 +1291,7 @@ de:
         meta_title: Anmelden | Lalabase
         no_account: Noch kein Konto?
         panel_label: Während du weg warst
-        panel_title: Deine Inbox wartet.
+        panel_title: Deine Mitteilungen warten.
         password_label: Passwort
         register: Registrieren
         remember_me: Angemeldet bleiben
@@ -1493,15 +1493,15 @@ de:
         delimiter: "."
   navigation:
     meeting_inbox: Eingang für Meetings
-    conversations: Konversationen
-    all_meetings: Alle Meetings
+    conversations: Nachrichten
+    all_meetings: Meetings
     people: Personen
     glossary: Glossar
     overview: Übersicht
     all_organisations: Alle Organisationen
-    all_inboxes: Gesamt-Inbox
+    all_inboxes: Alle Mitteilungen
     across_organisations:
-      inbox: Inbox aller Organisationen
+      inbox: Mitteilungen aller Organisationen
       people: Personen aller Organisationen
     organisations: Organisationen
     all_projects: Alle Projekte
@@ -1548,16 +1548,16 @@ de:
     knowledge: Wissen
     documentation: Dokumentation
     notes: Notizen
-    notifications: Inbox
+    notifications: Mitteilungen
     notifications_label:
-      zero: Inbox
-      one: Inbox
-      other: Inbox
+      zero: Mitteilungen
+      one: Mitteilungen
+      other: Mitteilungen
     org_attention_count:
-      one: "%{count} ungelesene Meldung"
-      other: "%{count} ungelesene Meldungen"
+      one: "%{count} ungelesene Mitteilung"
+      other: "%{count} ungelesene Mitteilungen"
     organisation: Organisation
-    other_orgs_signal: Ungelesene Meldungen in anderen Organisationen
+    other_orgs_signal: Ungelesene Mitteilungen in anderen Organisationen
     profile: Account
     project: Projekt
     projects: Projekte
@@ -1624,43 +1624,44 @@ de:
     dropdown:
       bulk_error: Fehler bei der Massenverarbeitung
       bulk_success: Massenverarbeitung erfolgreich
-      empty_sub: Sie erhalten Benachrichtigungen, wenn etwas Wichtiges passiert
-      empty_title: Keine neuen Benachrichtigungen
+      empty_sub: Sie erhalten Mitteilungen, wenn etwas Wichtiges passiert
+      empty_title: Keine neuen Mitteilungen
       mark_all_read: Alle als gelesen markieren
-      menu_aria: Benachrichtigungsmenü
-      open_aria: Benachrichtigungen öffnen
-      open_menu_aria: Benachrichtigungsmenü öffnen
+      menu_aria: Menü der Mitteilungen
+      open_aria: Mitteilungen öffnen
+      open_menu_aria: Menü der Mitteilungen öffnen
       preferences: Einstellungen
-      shortcut_hint: Drücken Sie N für neue Benachrichtigungen
+      shortcut_hint: Drücken Sie N für neue Mitteilungen
       view_all: Alle anzeigen
+    fallback_message: "%{actor} hat eine Aktion zu %{subject} durchgeführt"
     index:
-      all_notifications_loaded: Alle Benachrichtigungen geladen
+      all_notifications_loaded: Alle Mitteilungen geladen
       archive_all: Archivieren
-      archive_all_confirm: Alle gelesenen Benachrichtigungen archivieren?
+      archive_all_confirm: Alle gelesenen Mitteilungen archivieren?
       errors:
         archive_error: Fehler beim Archivieren.
-        loading_error: Fehler beim Laden der Benachrichtigungen. Bitte versuchen Sie
+        loading_error: Fehler beim Laden der Mitteilungen. Bitte versuchen Sie
           es erneut.
         mark_read_error: Fehler beim Markieren als gelesen.
       loading_more: Lade weitere...
       mark_all_read: Alle lesen
-      mark_all_read_confirm: "%{count} Benachrichtigungen als gelesen markieren?"
-      no_notifications_found: Keine Benachrichtigungen gefunden
+      mark_all_read_confirm: "%{count} Mitteilungen als gelesen markieren?"
+      no_notifications_found: Keine Mitteilungen gefunden
       notifications_count:
-        one: "%{count} Benachrichtigung"
-        other: "%{count} Benachrichtigungen"
+        one: "%{count} Mitteilung"
+        other: "%{count} Mitteilungen"
       settings: Einstellungen
       showing_notifications: "%{shown} von %{total} angezeigt"
-      title: Alle Benachrichtigungen
+      title: Alle Mitteilungen
       go_to_ticket: "Zum Ticket"
       go_to_project: "Zum Projekt"
       mark_group_read: "Gruppe gelesen"
       archive_group: "Gruppe archivieren"
       try_different_filters: Versuche andere Filter oder setze sie zurück.
       unread_notifications:
-        one: "%{count} ungelesene Benachrichtigung"
-        other: "%{count} ungelesene Benachrichtigungen"
-      up_to_date: Du bist auf dem neuesten Stand! Neue Benachrichtigungen erscheinen
+        one: "%{count} ungelesene Mitteilung"
+        other: "%{count} ungelesene Mitteilungen"
+      up_to_date: Du bist auf dem neuesten Stand! Neue Mitteilungen erscheinen
         hier.
     item:
       archive: Archivieren
@@ -2050,18 +2051,18 @@ de:
         type_note: Notiz
         type_time_session: Zeiterfassung
         unread_notifications: Ungelesen
-        unread_notifications_label: Ungelesene Benachrichtigungen
+        unread_notifications_label: Ungelesene Mitteilungen
         updated_col: Aktualisiert
         more_projects: "%{count} weitere Projekte"
         more_tasks: weitere
         show_all_tasks: "Alle %{count} Tickets anzeigen"
         show_all_activities: "Alle %{count} Aktivitäten anzeigen"
         help_title: Ticketliste Erklärung
-        help_my_tasks_desc: "Zeigt Tickets mit ungelesenen Benachrichtigungen (auch geschlossene) sowie offene Tickets, die dir zugewiesen sind. Tickets mit Benachrichtigungen erscheinen immer zuerst, sortiert nach Priorität."
+        help_my_tasks_desc: "Zeigt Tickets mit ungelesenen Mitteilungen (auch geschlossene) sowie offene Tickets, die dir zugewiesen sind. Tickets mit Mitteilungen erscheinen immer zuerst, sortiert nach Priorität."
         help_all_tasks_desc: "Zeigt alle kürzlich aktualisierten offenen Tickets aus allen Projekten der letzten 90 Tage."
         help_highlights_title: Hervorhebungen
         help_highlight_priority: "Roter Rand links + roter Hintergrund = Ticket mit hoher Priorität (Urgent, Critical, High). Geschlossene oder erledigte Tickets werden nicht hervorgehoben."
-        help_highlight_badge: "Rotes Badge mit Zahl = Anzahl ungelesener Benachrichtigungen für dieses Ticket"
+        help_highlight_badge: "Rotes Badge mit Zahl = Anzahl ungelesener Mitteilungen für dieses Ticket"
         appearance_settings: Darstellung anpassen
         new_project: Neues Projekt erstellen
       show:
@@ -2183,7 +2184,7 @@ de:
       move_ticket_impact:
         new_number: "Neue Ticketnummer: #%{number}"
         lost_assignments_warning: "Folgende Zuweisungen werden entfernt (kein Zugriff auf Zielprojekt):"
-        lost_subscriptions_warning: "Folgende Benachrichtigungs-Abonnements werden entfernt:"
+        lost_subscriptions_warning: "Folgende Personen werden nicht mehr benachrichtigt:"
         time_sessions_info: "%{count} Zeitsession(s) werden mitverschoben."
         no_impact: Keine Auswirkungen – alle Zuweisungen und Abonnements bleiben erhalten.
     time_session_groups:
@@ -2343,7 +2344,7 @@ de:
             ⚙️ FEINSTEUERUNG PRO TICKET:
             Sie können diese Einstellung für einzelne Tickets überschreiben:
             → Im Ticket-Header mit dem Watch-Button (4 Modi verfügbar)
-            → Watch = Standard-Benachrichtigungen (diese Einstellungen)
+            → Watch = Standard-Mitteilungen (diese Einstellungen)
             → Following = Wichtige Updates folgen
             → Live Updates = ALLE Updates sofort
             → Muted = Komplett stumm (auch bei Zuweisung!)
@@ -2357,10 +2358,10 @@ de:
             
             ⚙️ FEINSTEUERUNG PRO TICKET:
             Überschreibbar mit dem Watch-Button im Ticket-Header:
-            → Muted = Keine Benachrichtigung, auch nicht bei Unassignment
-            → Live Updates = Sofortige Benachrichtigung bei jeder Änderung
+            → Muted = Keine Mitteilung, auch nicht bei Unassignment
+            → Live Updates = Sofortige Mitteilung bei jeder Änderung
             
-            💡 TIPP: Aktivieren Sie diese Benachrichtigung, um sicherzustellen, dass keine Tickets "verloren" gehen, wenn Zuweisungen entfernt werden.
+            💡 TIPP: Aktivieren Sie diese Mitteilung, um sicherzustellen, dass keine Tickets "verloren" gehen, wenn Zuweisungen entfernt werden.
           ticket_blocker: |
             🔔 WANN SIE BENACHRICHTIGT WERDEN:
             • Wenn ein Ticket als Blocker markiert wird
@@ -2372,7 +2373,7 @@ de:
             → Live Updates = Sofort über Blocker informiert werden
             → Muted = Auch kritische Blocker werden ignoriert (Vorsicht!)
             
-            ⚠️ WICHTIG: Blocker betreffen oft mehrere Team-Mitglieder. Überlegen Sie gut, bevor Sie diese Benachrichtigungen deaktivieren. Ein übersehener Blocker kann das ganze Team aufhalten!
+            ⚠️ WICHTIG: Blocker betreffen oft mehrere Team-Mitglieder. Überlegen Sie gut, bevor Sie diese Mitteilungen deaktivieren. Ein übersehener Blocker kann das ganze Team aufhalten!
           ticket_commented: |
             🔔 WANN SIE BENACHRICHTIGT WERDEN:
             • Wenn jemand einen Kommentar zu einem Ticket hinzufügt
@@ -2383,7 +2384,7 @@ de:
             Individuelle Kontrolle über den Watch-Button:
             → Following = Nur wichtige Kommentare
             → Live Updates = Jeden Kommentar sofort sehen
-            → Muted = Keine Kommentar-Benachrichtigungen
+            → Muted = Keine Mitteilungen zu Kommentaren
             
             💡 TIPP: "Daily digest" ist ideal für normale Projekte. Bei aktiven Diskussionen können Sie temporär auf "Live Updates" für das spezifische Ticket wechseln.
           document_added: |
@@ -2395,7 +2396,7 @@ de:
             ⚙️ FEINSTEUERUNG PRO TICKET:
             Für tickets-bezogene Dokumente über Watch-Button steuerbar:
             → Following = Nur wichtige Dokumente
-            → Muted = Keine Dokumenten-Benachrichtigungen
+            → Muted = Keine Mitteilungen zu Dokumenten
             
             💡 TIPP: Nützlich bei Projekten mit häufigen Dokumenten-Updates. Weekly digest reicht oft aus, es sei denn, Sie arbeiten aktiv mit den Dokumenten.
           ticket_status_changed: |
@@ -2432,7 +2433,7 @@ de:
             ⚙️ FEINSTEUERUNG:
             System-Nachrichten sind global und können nicht pro Ticket gesteuert werden.
             
-            ⚠️ WICHTIG: Wir empfehlen, diese Benachrichtigungen aktiviert zu lassen. Sie erhalten nur wichtige systemweite Informationen, keine Spam-Nachrichten.
+            ⚠️ WICHTIG: Wir empfehlen, diese Mitteilungen aktiviert zu lassen. Sie erhalten nur wichtige systemweite Informationen, keine Spam-Nachrichten.
           project_announcement: |
             🔔 WANN SIE BENACHRICHTIGT WERDEN:
             • Ankündigungen vom Projekt-Manager
@@ -2445,7 +2446,7 @@ de:
             💡 TIPP: "Weekly digest" ist oft ausreichend für allgemeine Ankündigungen. Bei zeitkritischen Projekten sollten Sie "Immediate" oder "Daily" wählen.
       fanout:
         errors:
-          processing_failed: 'Benachrichtigungsverarbeitung fehlgeschlagen: %{message}'
+          processing_failed: 'Verarbeitung der Mitteilungen fehlgeschlagen: %{message}'
       update_preferences:
         errors:
           organisation_required: Organisation erforderlich
@@ -2453,11 +2454,11 @@ de:
           user_required: Benutzer erforderlich
     preferences:
       help:
-        ticket_assigned: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Wenn Ihnen ein Ticket zugewiesen wird\n• Wenn Sie zu einem bestehenden Ticket hinzugefügt werden\n• Wenn ein automatischer Workflow Sie zuweist\n• Wenn ein Ticket an Ihr Team delegiert wird\n\n⚙️ FEINSTEUERUNG PRO TICKET:\nSie können für jedes einzelne Ticket die Benachrichtigungen anpassen:\n• Watch-Button im Ticket-Header nutzen\n• 4 Modi: Watch → Following → Live Updates → Muted\n• 'Muted' überschreibt ALLE globalen Einstellungen\n\n💡 TIPP: Diese Benachrichtigungen sind kritisch für Ihre Arbeit und sollten normalerweise aktiv bleiben."
+        ticket_assigned: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Wenn Ihnen ein Ticket zugewiesen wird\n• Wenn Sie zu einem bestehenden Ticket hinzugefügt werden\n• Wenn ein automatischer Workflow Sie zuweist\n• Wenn ein Ticket an Ihr Team delegiert wird\n\n⚙️ FEINSTEUERUNG PRO TICKET:\nSie können für jedes einzelne Ticket die Mitteilungen anpassen:\n• Watch-Button im Ticket-Header nutzen\n• 4 Modi: Watch → Following → Live Updates → Muted\n• 'Muted' überschreibt ALLE globalen Einstellungen\n\n💡 TIPP: Diese Mitteilungen sind kritisch für Ihre Arbeit und sollten normalerweise aktiv bleiben."
         ticket_unassigned: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Wenn Sie von einem Ticket entfernt werden\n• Wenn die Zuweisung geändert wird\n• Wenn ein Ticket neu zugewiesen wird\n\n⚙️ FEINSTEUERUNG PRO TICKET:\nÜber den Watch-Button im Ticket können Sie entscheiden:\n• Trotzdem weiter folgen (Following)\n• Komplett stummschalten (Muted)\n\n💡 TIPP: Hilfreich bei Team-Übergaben und um den Überblick zu behalten, welche Tickets nicht mehr in Ihrer Verantwortung liegen."
-        ticket_blocker: "⚠️ KRITISCH - BETRIFFT ALLE TICKETS!\n\n🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Wenn IRGENDEIN Ticket als Blocker markiert wird\n• Wenn die Priorität auf 'Critical' gesetzt wird\n• Gilt für ALLE Projekte mit Zugriff - nicht nur Ihre Tickets!\n\n⚙️ FEINSTEUERUNG PRO TICKET:\n• Nur über 'Muted' im Ticket-Header deaktivierbar\n• Muted überschreibt auch diese kritischen Alerts\n\n⚠️ WARNUNG: Diese Einstellung erzeugt potentiell VIELE Benachrichtigungen, da sie für alle Tickets in all Ihren Projekten gilt!"
-        ticket_status_changed: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Bei Statusänderungen Ihrer zugewiesenen Tickets\n• Bei Statusänderungen von Tickets denen Sie folgen\n• Beispiele: 'Open' → 'In Progress' → 'Review' → 'Done'\n\n⚙️ FEINSTEUERUNG PRO TICKET:\n• Watch-Button: Following für normale Updates\n• Watch-Button: Live Updates für sofortige Benachrichtigung\n• Watch-Button: Muted zum Stummschalten\n\n💡 TIPP: Bei vielen Tickets empfiehlt sich 'Daily Digest' statt 'Immediate', um nicht überflutet zu werden."
-        ticket_commented: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Neue Kommentare in Tickets die Sie erstellt haben\n• Neue Kommentare in Tickets die Ihnen zugewiesen sind\n• Neue Kommentare in Tickets denen Sie aktiv folgen\n• Antworten auf Ihre eigenen Kommentare\n\n⚙️ FEINSTEUERUNG PRO TICKET:\n• Watch-Button auf 'Muted' = keine Kommentar-Benachrichtigungen\n• Watch-Button auf 'Live Updates' = sofort bei jedem Kommentar\n\n💡 EMPFEHLUNG: Bei hohem Ticket-Volumen 'Daily Digest' wählen. Sie erhalten dann eine tägliche Zusammenfassung aller Kommentare."
+        ticket_blocker: "⚠️ KRITISCH - BETRIFFT ALLE TICKETS!\n\n🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Wenn IRGENDEIN Ticket als Blocker markiert wird\n• Wenn die Priorität auf 'Critical' gesetzt wird\n• Gilt für ALLE Projekte mit Zugriff - nicht nur Ihre Tickets!\n\n⚙️ FEINSTEUERUNG PRO TICKET:\n• Nur über 'Muted' im Ticket-Header deaktivierbar\n• Muted überschreibt auch diese kritischen Alerts\n\n⚠️ WARNUNG: Diese Einstellung erzeugt potentiell VIELE Mitteilungen, da sie für alle Tickets in all Ihren Projekten gilt!"
+        ticket_status_changed: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Bei Statusänderungen Ihrer zugewiesenen Tickets\n• Bei Statusänderungen von Tickets denen Sie folgen\n• Beispiele: 'Open' → 'In Progress' → 'Review' → 'Done'\n\n⚙️ FEINSTEUERUNG PRO TICKET:\n• Watch-Button: Following für normale Updates\n• Watch-Button: Live Updates für sofortige Mitteilung\n• Watch-Button: Muted zum Stummschalten\n\n💡 TIPP: Bei vielen Tickets empfiehlt sich 'Daily Digest' statt 'Immediate', um nicht überflutet zu werden."
+        ticket_commented: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Neue Kommentare in Tickets die Sie erstellt haben\n• Neue Kommentare in Tickets die Ihnen zugewiesen sind\n• Neue Kommentare in Tickets denen Sie aktiv folgen\n• Antworten auf Ihre eigenen Kommentare\n\n⚙️ FEINSTEUERUNG PRO TICKET:\n• Watch-Button auf 'Muted' = keine Mitteilungen zu Kommentaren\n• Watch-Button auf 'Live Updates' = sofort bei jedem Kommentar\n\n💡 EMPFEHLUNG: Bei hohem Ticket-Volumen 'Daily Digest' wählen. Sie erhalten dann eine tägliche Zusammenfassung aller Kommentare."
         document_added: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Neue Dokumente in Ihren Projekten\n• Neue Versionen bestehender Dokumente\n• Wichtige Anhänge und Dateien\n\n⚙️ FEINSTEUERUNG:\n• Aktuell nur global steuerbar\n• Projekt-spezifische Einstellungen kommen später\n\n💡 TIPP: Wichtig um keine Spezifikationen, Designs oder Dokumentationen zu verpassen."
         mention: "🚧 FEATURE IN ENTWICKLUNG\n\nDiese Funktion wird Sie benachrichtigen wenn:\n• Sie mit @IhrName in Kommentaren erwähnt werden\n• Jemand Sie direkt anspricht\n• Sie in eine Diskussion einbezogen werden\n\n⏳ STATUS: Die @-Mention Erkennung wird derzeit implementiert und bald verfügbar sein."
         project_announcement: "🔔 WANN SIE BENACHRICHTIGT WERDEN:\n• Wichtige Projektankündigungen\n• Release-Informationen\n• Deadline-Änderungen\n• Team-Meeting Einladungen\n\n⚙️ WICHTIG:\n• Meist zeitkritische Informationen\n• Betrifft alle Projektmitglieder\n\n💡 TIPP: Diese sollten Sie nicht deaktivieren, da sie oft wichtige organisatorische Informationen enthalten."
@@ -2765,8 +2766,8 @@ de:
     navigation:
       confirm_leave: Möchten Sie diese Seite wirklich verlassen?
     notification_bulk:
-      confirm_archive_all: Alle gelesenen Benachrichtigungen archivieren?
-      confirm_mark_all_read: Alle ungelesenen Benachrichtigungen als gelesen markieren?
+      confirm_archive_all: Alle gelesenen Mitteilungen archivieren?
+      confirm_mark_all_read: Alle ungelesenen Mitteilungen als gelesen markieren?
     personal_access_token:
       all_projects: "%{org}: alle Projekte"
       all_organisations: Alle Organisationen, in denen du aktiv bist, auch künftige, jeweils mit allen Projekten
@@ -3030,7 +3031,7 @@ de:
         coming_soon: Demnächst verfügbar
         datetime: Datum/Zeit
         general: Allgemein
-        notifications: Benachrichtigungen
+        notifications: Mitteilungen
       title: Einstellungen
     general:
       chronological_oldest_first: Chronologisch (älteste zuerst)
@@ -3071,6 +3072,6 @@ de:
       datetime_display: Datums- und Zeitanzeige
       general: Allgemein
       general_settings: Allgemeine Einstellungen
-      notifications: Benachrichtigungen
+      notifications: Mitteilungen
     settings_update_failed: Fehler beim Speichern der Einstellungen
     settings_updated: Einstellungen wurden erfolgreich gespeichert

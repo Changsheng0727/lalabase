@@ -185,6 +185,56 @@ RSpec.describe 'Mobile shell regressions', type: :system do
                                                                           deviceScaleFactor: 1, mobile: mobile)
   end
 
+  # The label of the bar's notifications item and the item around it, as the browser drew them.
+  def notifications_item_of_the_bar
+    page.evaluate_script(<<~JS, organisation_notifications_path(organisation))
+      (() => {
+        const item = Array.from(document.querySelectorAll('.mobile-bottom-links > a'))
+          .find(a => new URL(a.href).pathname === arguments[0])
+        const label = item.querySelector(':scope > span:last-of-type')
+        const box = item.getBoundingClientRect(), text = label.getBoundingClientRect()
+        const bar = item.parentElement, style = getComputedStyle(label)
+        return { text: label.textContent.trim(), lines: label.getClientRects().length,
+                 label_left: text.left, label_right: text.right, label_height: text.height,
+                 item_left: box.left, item_right: box.right, items: bar.children.length,
+                 line_height: parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5,
+                 weight: style.fontWeight, bar_overflow: bar.scrollWidth - bar.clientWidth }
+      })()
+    JS
+  end
+
+  def expect_label_on_one_line_inside_its_item(measured, word, weight)
+    expect(measured['text']).to eq(word)
+    expect(measured['weight']).to eq(weight), "the label is not in the weight this case is about: #{measured.inspect}"
+    expect(measured['items']).to eq(5), "the bar is at its fullest with five items: #{measured.inspect}"
+    expect(measured['lines']).to eq(1), "the label breaks: #{measured.inspect}"
+    expect(measured['label_height']).to be <= measured['line_height'] * 1.5, "the label is higher than a line: #{measured.inspect}"
+    expect(measured['label_left']).to be >= measured['item_left'] - 0.5, "the label leaves its item on the left: #{measured.inspect}"
+    expect(measured['label_right']).to be <= measured['item_right'] + 0.5, "the label leaves its item on the right: #{measured.inspect}"
+    expect(measured['bar_overflow']).to be <= 0, "the bar is wider than the screen: #{measured.inspect}"
+  end
+
+  # The bar shares the phone's width among five items. Its notifications item carries the
+  # longest word of the bar ("Mitteilungen", in English "Notifications"; it said "Inbox"): on
+  # the narrowest phones too it stands on one line and inside its own item, and the bar does
+  # not grow wider than the screen. Measured twice: beside another open page, and on the
+  # notifications page itself, where the label of the open page is bold and so at its widest.
+  { 'de' => 'Mitteilungen', 'en' => 'Notifications' }.each do |locale, word|
+    [320, 375].each do |width|
+      it "keeps the label \"#{word}\" of the bottom bar on one line and inside its item at #{width} px" do
+        phone_width(width)
+
+        visit organisation_project_tickets_path(organisation, project, viewport: 'mobile', locale: locale)
+        expect(page).to have_css('.mobile-bottom-links > a', minimum: 5)
+        expect_label_on_one_line_inside_its_item(notifications_item_of_the_bar, word, '400')
+
+        visit organisation_notifications_path(organisation, viewport: 'mobile', locale: locale)
+        expect(page).to have_css(".mobile-bottom-links > a.is-active[href='#{organisation_notifications_path(organisation)}']")
+        expect_label_on_one_line_inside_its_item(notifications_item_of_the_bar, word, '700')
+      end
+    end
+  end
+
   # The right edge of the open menu of `pill` and the screen's width.
   def menu_edge(pill)
     page.evaluate_script(<<~JS)

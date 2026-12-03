@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# What: the inbox above the organisations ("Gesamt-Inbox", GET /inbox). One list
+# What: the inbox above the organisations ("Alle Mitteilungen", GET /inbox). One list
 #       over every organisation a person is an active member of: each row names
 #       its organisation and leaves for that organisation's inbox with the row
 #       open. The rows are the ones the organisation's own inbox shows (the one
@@ -374,7 +374,7 @@ RSpec.describe 'Inbox above the organisations', :ci_guard, :real_transactions, t
       end
     end
 
-    it 'marks "Gesamt-Inbox" with and without a narrowed list, never an organisation; the select marks the choice' do
+    it 'marks "Alle Mitteilungen" with and without a narrowed list, never an organisation; the select marks the choice' do
       marks = lambda do |doc|
         doc.at_css('[data-all-inboxes-nav]').css('a').to_h { |a| [a.text.squish.sub(/ \d+\z/, ''), a['aria-current']] }
       end

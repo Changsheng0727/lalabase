@@ -98,7 +98,7 @@ de:
           name_placeholder: z. B. 'Claude Code – Klient Bank XY'
           name_help: Wähle einen Namen, der dir später hilft, den Token zuzuordnen.
           read_only_label: Nur-Lese-Zugriff
-          read_only_help: 'Aktiviert (Standard): Der Token kann nur lesen. Deaktivieren, um über MCP/API Tickets und Kommentare anzulegen, Status, Zuweisung und Titel von Tickets zu ändern, Zeit zu buchen und Benachrichtigungen als gelesen zu markieren.'
+          read_only_help: 'Aktiviert (Standard): Der Token kann nur lesen. Deaktivieren, um über MCP/API Tickets und Kommentare anzulegen, Status, Zuweisung und Titel von Tickets zu ändern, Zeit zu buchen und Mitteilungen als gelesen zu markieren.'
           expiry_label: Gültigkeit
           expiry_7_days: 7 Tage
           expiry_30_days: 30 Tage (empfohlen)
@@ -208,7 +208,7 @@ de:
       import_time_sessions: Möchten Sie %{count} Zeit-Einträge importieren?
       generate_descriptions: Kundenbeschreibungen für alle Sessions erstellen? Bereits vorhandene Beschreibungen werden übersprungen.
       regenerate_descriptions: Alle Kundenbeschreibungen neu generieren? Bereits vorhandene Beschreibungen werden überschrieben.
-      archive_project: Projekt '%{name}' archivieren? Alle ungelesenen Benachrichtigungen werden archiviert.
+      archive_project: Projekt '%{name}' archivieren? Alle ungelesenen Mitteilungen werden archiviert.
       restore_project: Projekt '%{name}' wiederherstellen?
       rollback_permanent: Sind Sie wirklich sicher? Diese Aktion löscht %{count} Objekte permanent!
       unmute_ticket: 'Stummschaltung für #%{number} aufheben?'
@@ -224,7 +224,7 @@ de:
       remove_user: Möchten Sie diesen Benutzer wirklich entfernen?
       unblock_user: Sperre aufheben? Danach gilt wieder, was die Rolle erlaubt.
       revoke_all_permissions: Möchten Sie diesem Benutzer alle Projektrechte entziehen?
-      save_notification_preferences: Alle Benachrichtigungseinstellungen speichern?
+      save_notification_preferences: Alle Einstellungen für Mitteilungen speichern?
       reprocess_embeddings: Möchten Sie wirklich alle pendenten Embeddings neu verarbeiten? Dies kann je nach Anzahl der Einträge einige Zeit dauern.
       delete_account_irreversible: Sind Sie sicher? Diese Aktion kann nicht rückgängig gemacht werden.
       delete_ai_credential: Sind Sie sicher, dass Sie dieses AI-Credential löschen möchten?
@@ -1023,14 +1023,14 @@ de:
         add_person: Person hinzufügen
         search_placeholder: Name oder E-Mail...
         remove: Entfernen
-        confirm_remove: "%{name} von Benachrichtigungen entfernen?"
+        confirm_remove: "%{name} nicht mehr benachrichtigen?"
         no_results: Keine Ergebnisse
-        user_muted: Benachrichtigungen stummgeschaltet
-        toggle_follow: Benachrichtigungen aktivieren
-        toggle_mute: Benachrichtigungen deaktivieren
+        user_muted: Mitteilungen stummgeschaltet
+        toggle_follow: Mitteilungen aktivieren
+        toggle_mute: Mitteilungen deaktivieren
         not_subscribed: Nicht abonniert
         muted_label: Stumm
-        click_to_add: "%{name} zu Benachrichtigungen hinzufügen"
+        click_to_add: "%{name} auch benachrichtigen"
         heading: Benachrichtigt
         change: ändern
         done: fertig
@@ -1126,8 +1126,8 @@ de:
   components:
     unread_marker:
       count_label:
-        one: 1 ungelesene Benachrichtigung
-        other: "%{count} ungelesene Benachrichtigungen"
+        one: 1 ungelesene Mitteilung
+        other: "%{count} ungelesene Mitteilungen"
     ticket_columns:
       unassigned: ohne Zuweisung
     neo_tag:

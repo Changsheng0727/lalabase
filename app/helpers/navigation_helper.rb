@@ -71,10 +71,10 @@ module NavigationHelper
 
   TIMES_TAB_CONTROLLERS = TIMES_TABS.map { |tab| tab[:controller_name] }.freeze
 
-  # The meetings area of the sidebar: "Alle Meetings" and the glossary. The
+  # The meetings area of the sidebar: "Meetings" and the glossary. The
   # glossary has no sidebar entry of its own (user, 04.11.2026: it only serves
   # the transcription of meetings); it is reached from the head of the
-  # meetings pages, and "Alle Meetings" stays lit while it is open.
+  # meetings pages, and "Meetings" stays lit while it is open.
   MEETINGS_SECTION_CONTROLLERS = %w[meetings_overview glossary].freeze
 
   # The controllers of the AI section: the hub (the section's entry in SETTINGS_TABS),
@@ -179,7 +179,7 @@ module NavigationHelper
   # the level or to the account (spec/architecture/sidebar_mode_guard_spec.rb).
   # `controller_names:` are the RAILS controller_names of the pages below the entry: the
   # row stays marked on each of them (the password, the display and the deletion of the
-  # account belong to "Profil"). "Alle Organisationen" and "Gesamt-Inbox" are no account
+  # account belong to "Profil"). "Alle Organisationen" and "Alle Mitteilungen" are no account
   # pages: the level above the organisations has a sidebar of its own (F48).
   ACCOUNT_PAGES = [
     { key: :profile,          label_key: 'navigation.profile',             path_helper: :edit_user_registration_path,

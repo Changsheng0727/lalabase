@@ -40,7 +40,7 @@ en:
       error: "Error deleting: %{error}"
       wrong_password: "The password is not correct. Your account was not deleted."
     notification_unsubscribes:
-      unsubscribed: "You have been unsubscribed from %{event_type} notifications."
+      unsubscribed: "You no longer get mails for %{event_type} notifications."
       link_expired: "This unsubscribe link has expired."
       link_invalid: "Invalid unsubscribe link."
       link_error: "Invalid or expired unsubscribe link."
@@ -61,7 +61,7 @@ en:
         toggle_success: "Code index for %{name} is now %{state}."
         toggle_data_import_success: "Data import for %{name} is now %{state}."
         toggle_assistant_success: "Assistant for %{name} is now %{state}."
-        toggle_conversations_success: "Conversations for %{name} are now %{state}."
+        toggle_conversations_success: "Messages for %{name} are now %{state}."
         quota_updated: "AI quota for %{name} has been updated."
       beusers:
         saved: "Data has been saved"
