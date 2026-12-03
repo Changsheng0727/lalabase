@@ -274,10 +274,11 @@ RSpec.describe 'Inbox rows about a conversation by the read rule of the conversa
     end
   end
 
-  # User#unread_notifications_count without an organisation counts outside the
-  # rule (a bare count of unread rows, for every type). Nothing asks it that
-  # way: every caller names the organisation. A caller that did would count the
-  # row of somebody who left.
+  # User#unread_notifications_count takes one organisation and no other call.
+  # Without one it once counted outside the rule (a bare count of unread rows,
+  # for every type), the row of somebody who left included. Every caller names
+  # the organisation; this reads the call sites under app/, so a call without
+  # one is red here before it raises on a page.
   describe 'the count without an organisation' do
     # `receiver.unread_notifications_count(...)` outside comments. The briefing
     # has a method of the same name that takes nothing and names its
