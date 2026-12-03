@@ -7,7 +7,8 @@
 # ConversationsHelper#conversation_live_source) and nothing else. The channel
 # streams only to a person Conversation.visible_to lets read it, in a session
 # that was not signed out since the connection was made, while conversations
-# are switched on; everybody else is rejected, whatever they kept from a page
+# are switched on in the conversation's organisation (the instance switch, else
+# the organisation's own); everybody else is rejected, whatever they kept from a page
 # they once had. There is no signed stream name to keep: a name signed by
 # Turbo would open the stream through Turbo::StreamsChannel for good, without
 # the rule, to whoever copied it (until 2026-11-30 the page carried one).
@@ -45,11 +46,23 @@ module Conversations
 
     # The id of the conversation as the database spells it, when this person
     # may listen to it now; nil for anything else (unknown, malformed, not
-    # taking part, a session that was signed out, conversations switched off).
+    # taking part, a session that was signed out, conversations switched off in
+    # its organisation).
     def listening_id(value)
-      return nil unless Conversations.enabled? && session_current?
+      return nil unless session_current?
 
-      readable_id(value)
+      id = readable_id(value)
+      id if id && Conversations.enabled_in? { organisation_of(id) }
+    end
+
+    # The organisation of a conversation this person reads, asked only while the
+    # instance switch is off. Found once through the read rule
+    # (Conversations::Locate, per organisation under its own tenant: a
+    # conversation never moves to another organisation), then loaded again for
+    # every signal, so a switch flipped since counts.
+    def organisation_of(id)
+      @organisation_id ||= Conversations::Locate.call(user: current_user, id: id)&.id
+      Organisation.find_by(id: @organisation_id) if @organisation_id
     end
 
     # The session this connection was made with is still the person's: signing

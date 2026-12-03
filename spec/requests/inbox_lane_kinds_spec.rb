@@ -937,4 +937,153 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(pills_of(doc)).to be_nil
     end
   end
+
+  # The switch of one organisation (organisations.conversations_enabled), with
+  # LALABASE_CONVERSATIONS unset: Lea is a member of Nord, switched on, and of Süd. A row of
+  # Süd written while Süd was on is drawn and opened, once Süd is switched off, exactly as
+  # every row about a conversation was before the switch existed; Nord's open as before.
+  describe 'a row about a conversation, the switch of one organisation' do
+    let(:sued) { create(:organisation, name: 'Süd GmbH') }
+    let(:stream) { { 'Accept' => 'text/vnd.turbo-stream.html' } }
+
+    before do
+      switch_conversations(on: false)
+      organisation.update!(conversations_enabled: true)
+      ActsAsTenant.with_tenant(sued) do
+        create(:membership, user: user, organisation: sued, role: create(:admin_role, organisation: sued), active: true)
+      end
+    end
+
+    def missing?(answer)
+      answer.at_css('turbo-frame#ticket_pane .inbox-lane-notice__title')&.text ==
+        I18n.t('views.organisations.notifications.pane.missing_title')
+    end
+
+    def frame_path(org, conversation)
+      organisation_conversation_path(org, conversation, frame: 'content', frame_id: 'ticket_display_frame')
+    end
+
+    def sued_lane(**query)
+      get organisation_notifications_path(sued, state_filters: %w[read unread], **query), headers: frame
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body)
+    end
+
+    it 'opens a row of the organisation that is on, and draws a row of the one switched off by its event' do
+      nord_row, nord_conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      sued.update!(conversations_enabled: true)
+      sued_row, sued_conversation = conversation_notification_row(organisation: sued, recipient: user, author: colleague,
+                                                                  title: 'Lager Süd')
+      expect(sued_lane(notification: sued_row.id).at_css('turbo-frame#ticket_display_frame')['src'])
+        .to eq(frame_path(sued, sued_conversation))
+      sued.update!(conversations_enabled: false)
+
+      expect(lane(nord_row).at_css('turbo-frame#ticket_display_frame')['src']).to eq(frame_path(organisation, nord_conversation))
+
+      pane = sued_lane(notification: sued_row.id).at_css('turbo-frame#ticket_pane')
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:non_ticket)
+      expect(pane.at_css('a.inbox-lane-notice__link')['href']).to start_with(open_organisation_notification_path(sued, sued_row))
+      expect_no_trace_of_conversation(pane.to_html, sued_conversation)
+
+      get organisation_notifications_path(sued, state_filters: %w[read unread])
+      label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
+      title = Nokogiri::HTML(response.body).at_css("[data-notification-id='#{sued_row.id}'] .inbox-row__title")
+      expect(title.text.strip).to eq(label)
+      expect_no_trace_of_conversation(response.body, sued_conversation)
+    end
+
+    it 'answers the row redraw of the organisation switched off with 404, and leads its row to its own target' do
+      nord_row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      sued_row, sued_conversation = conversation_notification_row(organisation: sued, recipient: user, author: colleague,
+                                                                  title: 'Lager Süd')
+      expect(ActsAsTenant.with_tenant(sued) { Notification.exists?(sued_row.id) }).to be(true)
+
+      get row_organisation_notification_path(organisation, nord_row), headers: stream
+      expect(response).to have_http_status(:ok)
+      get row_organisation_notification_path(sued, sued_row), headers: stream
+      expect(response).to have_http_status(:not_found)
+      expect(response.body).not_to include('turbo-stream')
+
+      get open_organisation_notification_path(organisation, nord_row)
+      expect(response.location).to include(organisation_conversation_path(organisation, nord_row.notifiable_id))
+      get open_organisation_notification_path(sued, sued_row)
+      expect(response).to have_http_status(:redirect)
+      expect(response.location).not_to include('/conversations')
+      expect(response.location).not_to include(sued_conversation.id)
+    end
+
+    it 'opens no lane for ?conversation= and ?new=conversation in the organisation switched off' do
+      _row, nord_conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: user)
+      _row, sued_conversation = conversation_notification_row(organisation: sued, recipient: colleague, author: user,
+                                                              title: 'Lager Süd')
+
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: nord_conversation.id),
+          headers: frame
+      expect(Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_display_frame')['src'])
+        .to eq(frame_path(organisation, nord_conversation))
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
+      expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
+
+      expect(missing?(sued_lane(conversation: sued_conversation.id))).to be(true)
+      expect(response.body).not_to include(sued_conversation.id)
+      expect(missing?(sued_lane(new: 'conversation'))).to be(true)
+      expect(response.body).not_to include('new_conversation_form')
+    end
+
+    it 'names each conversation row of the organisation that is on with as many statements for ten rows as for two' do
+      list = lambda do
+        capture_sql { get organisation_notifications_path(organisation, state_filters: %w[read unread], view_mode: 'chronological') }.size
+      end
+      rows = Array.new(2) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n}").first }
+      list.call # warm-up
+      with_two = list.call
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech 0', 'Gespraech 1')
+
+      rows += Array.new(8) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n + 2}").first }
+      with_ten = list.call
+
+      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech 9')
+      expect(rows.size).to eq(10)
+      expect(with_ten).to eq(with_two)
+    end
+  end
+
+  # The kind icon of a row follows the person who looks, not the row's organisation: in the
+  # list of an organisation that is off, a person with another organisation switched on sees
+  # the icons as everywhere else; nobody else does. The variable is unset.
+  describe 'the kind icon, the switch of one organisation' do
+    let(:sued) { create(:organisation, name: 'Süd GmbH') }
+
+    before do
+      switch_conversations(on: false)
+      ActsAsTenant.with_tenant(sued) do
+        create(:membership, user: user, organisation: sued, role: create(:admin_role, organisation: sued), active: true)
+      end
+    end
+
+    it 'is drawn on the row the lane draws again, for a person with an organisation that is on' do
+      organisation.update!(conversations_enabled: true)
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+
+      redrawn = lane(row).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
+
+      expect(redrawn.at_css('.inbox-row__title')).to be_present
+      expect(redrawn.at_css('.inbox-row__kind')).to be_present
+    end
+
+    it 'is drawn in the list of an organisation that is off for a person with another organisation on, and not otherwise' do
+      sued_row, = conversation_notification_row(organisation: sued, recipient: user, author: colleague, title: 'Lager Süd')
+      icon = "[data-notification-id='#{sued_row.id}'] .inbox-row__kind"
+      organisation.update!(conversations_enabled: true)
+
+      get organisation_notifications_path(sued, state_filters: %w[read unread])
+      expect(Nokogiri::HTML(response.body).at_css(icon)).to be_present
+
+      organisation.update!(conversations_enabled: false)
+      get organisation_notifications_path(sued, state_filters: %w[read unread])
+      expect(response).to have_http_status(:ok)
+      expect(Nokogiri::HTML(response.body).at_css("[data-notification-id='#{sued_row.id}']")).to be_present
+      expect(Nokogiri::HTML(response.body).at_css(icon)).to be_nil
+    end
+  end
 end

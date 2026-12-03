@@ -87,7 +87,8 @@ RSpec.describe Actors::StartConversation, :ci_guard, type: :service do
 
     expect(result).to be_success
     expect(result.resource.conversation_posts.count).to eq(1)
-    expect(Conversations::LiveSignal).to have_received(:call).with(conversation_id: result.resource.id, position: 1)
+    expect(Conversations::LiveSignal).to have_received(:call).with(conversation_id: result.resource.id, position: 1,
+                                                                   organisation: result.resource.organisation)
     expect(Rails.error).to have_received(:report).twice
   end
 

@@ -255,6 +255,18 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       expect(kind_icon_of(row_about(author))).to eq('bi-bell')
     end
 
+    # The list hands in whether the person who looks has conversations anywhere
+    # (InboxHelper#inbox_conversations_for_viewer?): every row of one list then has the same
+    # look, whatever organisation it belongs to.
+    it 'draws the kind icon as the list says for the person who looks, also with the variable unset' do
+      switch_conversations(on: false)
+      render_inline(described_class.new(notification: notification, kind_icons: true))
+      expect(page).to have_css('i.bi.inbox-row__kind[aria-hidden="true"]', visible: :all)
+
+      render_inline(described_class.new(notification: notification, kind_icons: false))
+      expect(page).not_to have_css('.inbox-row__kind', visible: :all)
+    end
+
     it 'draws no kind icon while conversations are switched off' do
       render_inline(described_class.new(notification: notification))
       expect(page).to have_css('.inbox-row__kind', visible: :all)

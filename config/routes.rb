@@ -17,6 +17,7 @@ Rails.application.routes.draw do
         patch :toggle_code_indexing # operator flips whether repositories are indexed
         patch :toggle_assistant    # operator flips the per-org assistant (S3a, §13-2)
         patch :toggle_data_import  # operator flips the per-org CodebaseHQ import
+        patch :toggle_conversations # operator flips the conversations of one organisation
         # the subdomain the organisation is shown under (doc/org_subdomains_plan.md, S1)
         patch :subdomain, to: 'organisation_subdomains#update'
       end
@@ -520,14 +521,18 @@ Rails.application.routes.draw do
     end
 
     # Conversations: messages between members of this organisation. The routes
-    # exist only while conversations are switched on (Conversations.enabled?,
-    # LALABASE_CONVERSATIONS): switched off, every address below answers 404,
-    # and the controllers ask the same question again (ConversationsSwitch).
+    # exist only while conversations are switched on for the organisation in the
+    # address (Conversations.enabled_for_id?: LALABASE_CONVERSATIONS for every
+    # organisation, else the organisation's own switch): switched off, every address
+    # below answers 404 to somebody who belongs to the organisation, and the
+    # controllers ask the same question again (ConversationsSwitch.shut?). Anybody
+    # else is answered as on any page of an organisation they cannot open, so no
+    # answer tells a stranger the switch.
     # `timeline` is a further page of the posts, `read` books what a page
     # showed (it takes up_to; opening a conversation reads nothing).
     # `recipients` is the part of the form that belongs to the organisation:
     # whom one may write to there and its projects (the form's "In" loads it).
-    constraints(->(_request) { Conversations.enabled? }) do
+    constraints(->(request) { !ConversationsSwitch.shut?(request.path_parameters[:organisation_id]) { ConversationsSwitch.person_of(request) } }) do
       resources :conversations, only: %i[index show new create] do
         get :recipients, on: :collection
         member do

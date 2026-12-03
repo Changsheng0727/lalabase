@@ -104,6 +104,15 @@ module Admin
       toggle_flag!(:data_import_enabled, label_prefix: 'data_import', flash_key: 'toggle_data_import_success')
     end
 
+    # PATCH /admin/organisations/:id/toggle_conversations
+    # Operator switch for the conversations of one organisation
+    # (Conversations.enabled_in?). Off for every organisation until the operator turns it
+    # on; LALABASE_CONVERSATIONS=1 switches every organisation on whatever it says. Flipping
+    # it writes and deletes nothing else: switched off, the doors close and the data stays.
+    def toggle_conversations
+      toggle_flag!(:conversations_enabled, label_prefix: 'conversations', flash_key: 'toggle_conversations_success')
+    end
+
     private
 
     # The two lanes the detail page states about this org. They are asked

@@ -8,8 +8,10 @@
 # What a row opens is not decided here: Inbox::LaneKind answers it (a ticket inline, an
 # object with a display of its own in a nested frame, a card for an event without one).
 #
-# While conversations are switched on (Conversations.enabled?) the lane also opens a
-# conversation: for its row (found by the row's type, Inbox::LaneKind), for
+# While conversations are switched on where the lane stands (#lane_conversations_on?: the
+# organisation of the inbox; above the organisations, the person) the lane also opens a
+# conversation: for its row (found by the row's type, Inbox::LaneKind, which asks the
+# row's organisation), for
 # ?conversation=<id> (the person's own conversation without a row, e.g. one they just
 # started) and the form that starts one (?new=conversation). One lane per address, in the
 # order notification, conversation, new. The conversation is found through the read rule,
@@ -126,12 +128,21 @@ module InboxLane
     params[:notification].present? || conversation_lane_param? || compose_lane_param?
   end
 
+  # The parameter is read first: an address without it asks no switch.
   def conversation_lane_param?
-    Conversations.enabled? && params[:conversation].is_a?(String) && params[:conversation].present?
+    params[:conversation].is_a?(String) && params[:conversation].present? && lane_conversations_on?
   end
 
   def compose_lane_param?
-    Conversations.enabled? && params[:new] == NEW_CONVERSATION
+    params[:new] == NEW_CONVERSATION && lane_conversations_on?
+  end
+
+  # Whether conversations are on where the lane stands: in the inbox of one organisation,
+  # that organisation's switch (Conversations.enabled_in?). The inbox above the
+  # organisations asks the person instead (AllInboxesController#lane_conversations_on?);
+  # what it opens there it finds through the organisations that are on.
+  def lane_conversations_on?
+    Conversations.enabled_in?(current_organisation)
   end
 
   # The conversation of a row, found through the read rule under the lane's organisation:

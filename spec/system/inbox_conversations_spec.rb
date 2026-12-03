@@ -582,6 +582,37 @@ RSpec.describe 'Conversations in the lane of the inbox', :ci_guard, :conversatio
       expect(page).to have_css('#sidebar [data-sidebar-header] summary', text: 'Nordlicht GmbH')
       expect(page).to have_no_css('#sidebar [data-sidebar-header] summary', text: 'Suedhang AG')
     end
+    # The switch of one organisation (organisations.conversations_enabled), the variable
+    # unset: south is switched on, Nordlicht is not. Above the organisations "+ Nachricht"
+    # stands, "In" names south alone, and the message goes out there.
+    it 'starts a conversation in the one organisation that is switched on, the variable unset' do
+      switch_conversations(on: false)
+      south.update!(conversations_enabled: true)
+      submit = I18n.t('views.organisations.conversations.new.submit')
+      login_as(ben, scope: :user)
+
+      visit all_inboxes_path(state_filters: %w[read unread])
+      wait_for_inbox_live_at_rest
+      wait_for_stimulus('a[data-inbox-new-message]', 'inbox-master-item')
+      find('a[data-inbox-new-message]').click
+
+      expect(page).to have_css('#ticket_pane #new_conversation_form')
+      expect(page).to have_css('#ticket_pane #new_conversation_form', text: 'Suedhang AG')
+      expect(page).to have_no_css('#ticket_pane #new_conversation_form', text: 'Nordlicht GmbH')
+      expect(page).to have_no_select('conversation_in')
+      expect(page).to have_css("#conversation_recipient_#{cleo.id}")
+      expect(page).to have_no_css("#conversation_recipient_#{dora.id}")
+
+      fill_in 'conversation_body', with: 'Ab Juni gilt die neue Lieferadresse.'
+      fill_in 'conversation_title', with: 'Lieferadresse'
+      check "conversation_recipient_#{cleo.id}"
+      within('#new_conversation_form') { click_button submit }
+
+      expect(page).to have_css("#{lane} [data-lane-title]", text: 'Lieferadresse')
+      expect(shown_texts).to eq(['Ab Juni gilt die neue Lieferadresse.'])
+      started = ActsAsTenant.with_tenant(south) { Conversation.find_by!(title: 'Lieferadresse') }
+      expect(page).to have_current_path(%r{\A/inbox\?.*conversation=#{started.id}})
+    end
   end
 
   it 'shows a message written in another browser in the open lane, without a reload' do

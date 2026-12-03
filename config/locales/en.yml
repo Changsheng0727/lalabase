@@ -404,6 +404,11 @@ en:
         assistant_on: "On"
         toggle_assistant: Toggle
         toggle_assistant_confirm: "Toggle assistant for %{name}?"
+        conversations_off: "Off"
+        conversations_on: "On"
+        conversations_on_for_all: On for all (LALABASE_CONVERSATIONS)
+        toggle_conversations: Toggle
+        toggle_conversations_confirm: "Toggle conversations for %{name}?"
         stats:
           costs_30d: Costs (30d)
           own_credentials: Own Credentials
@@ -416,6 +421,7 @@ en:
           members: Members
           data_import: Data import
           assistant: Assistant
+          conversations: Conversations
           organisation: Organisation
           code_indexing: Code index
         table_title: All Organisations

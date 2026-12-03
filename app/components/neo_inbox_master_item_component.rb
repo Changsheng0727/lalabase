@@ -12,8 +12,13 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
   include Notifications::Constants
 
   def initialize(notification:, selected: false, group_count: 1, group_unread: nil, query_context: nil,
-                 organisation_name: nil, conversation_facts: {})
+                 organisation_name: nil, conversation_facts: {}, kind_icons: nil)
     @notification = notification
+    # Whether the row carries its kind icon: the list's answer for the person who looks
+    # (InboxHelper#inbox_conversations_for_viewer?), so every row of one list has one look,
+    # whatever organisation it belongs to. A row drawn without the list's answer follows the
+    # switch of the instance (Conversations.enabled_for? of nobody).
+    @kind_icons = kind_icons
     # What the list read about the conversations of its rows (Conversations::RowFacts, by
     # conversation id), through the read rule, while conversations are switched on. A row
     # about a conversation with a fact names the conversation and its last message;
@@ -99,12 +104,16 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
     t('views.organisations.notifications.item.conversation_last_line', author: author, text: conversation_fact.last_line)
   end
 
-  # The kind icon before the title (Inbox::RowKind), drawn while conversations are switched
-  # on: switched off, the list looks as it did before the icons.
+  # The kind icon before the title (Inbox::RowKind), drawn while the person who looks has
+  # conversations in an organisation: without, the list looks as it did before the icons.
   def kind_icon
-    return unless Conversations.enabled?
+    return unless kind_icons?
 
     Inbox::RowKind.icon(notification, single: single_event?)
+  end
+
+  def kind_icons?
+    @kind_icons.nil? ? Conversations.enabled_for?(nil) : @kind_icons
   end
 
   # The small line under the title: who did what, and in which project. A

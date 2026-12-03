@@ -1257,6 +1257,29 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
+    # Without Rack::Attack in front (an instance may run without it, and in the public demo
+    # its bucket loads nobody) the first to load the user is the route of the conversations.
+    # It has to leave the session clock alone as well: until the review of the switch per
+    # organisation it loaded the user before the controller said so, and a live load kept an
+    # abandoned page signed in.
+    it 'leaves the session alone for a live load also without Rack::Attack in front' do
+      allow(Rack::Attack).to receive(:enabled).and_return(false)
+      as(ben).get conversation_path
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expires_at = response.parsed_body.fetch('expires_at')
+
+      travel 20.minutes
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1, live: 1), headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
+
+      # A click is the person's own, and counts.
+      get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+    end
+
     # A post a live load drew stands on screen, and the page books the read:
     # the page's request as well, said by the page (live=1). Until 2026-11-30
     # it was an ordinary request, and an open page nobody sat at stayed signed
@@ -1421,6 +1444,295 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       expect(response.location.to_s).not_to include(conversation.id)
       expect(response.location.to_s).not_to include('/conversations')
+    end
+  end
+
+  # The switch of one organisation (organisations.conversations_enabled, set by the operator
+  # in the admin area), with LALABASE_CONVERSATIONS unset: Ben is a member of Nord, switched
+  # on, and of Süd, switched off. Every door of Nord opens for him and every door of Süd
+  # answers 404 and writes nothing; somebody outside Nord gets the same answer whether it is
+  # switched on or off, so no answer tells a stranger the switch.
+  describe 'the switch of one organisation, the variable unset' do
+    let(:sued_role) { in_org(other_organisation) { create(:admin_role, organisation: other_organisation) } }
+    let(:sued_conversation) do
+      Prosopite.pause do
+        in_org(other_organisation) do
+          create(:membership, user: ada, organisation: other_organisation, role: sued_role, active: true)
+          create(:membership, user: ben, organisation: other_organisation, role: sued_role, active: true)
+          result = Actors::StartConversation.call(
+            organisation: other_organisation, current_user: ada,
+            params: { title: 'Lager-Erdmännchen', body: 'Süd: die Lieferung kommt.', recipient_ids: [ben.id] }
+          )
+          result.success? ? result.resource : raise(result.errors.to_s)
+        end
+      end
+    end
+
+    before do
+      switch_conversations(on: false)
+      organisation.update!(conversations_enabled: true)
+      sued_conversation
+    end
+
+    def doors_of(org, conv)
+      first = in_org(org) { ConversationPost.where(conversation_id: conv.id).in_order.first }
+      {
+        'the list' => -> { get organisation_conversations_path(org) },
+        'a conversation' => -> { get organisation_conversation_path(org, conv) },
+        'a page of its posts' => -> { get timeline_organisation_conversation_path(org, conv, after: 0), headers: stream_headers },
+        'the form' => -> { get new_organisation_conversation_path(org) },
+        'the recipients of the form' => -> { get recipients_organisation_conversations_path(org) },
+        'starting one' => lambda {
+          post organisation_conversations_path(org), params: { conversation: { body: 'Hallo', recipient_ids: [ada.id] } }
+        },
+        'a reply' => lambda {
+          post organisation_conversation_posts_path(org, conv), params: { post: { body: 'Antwort' } }, headers: stream_headers
+        },
+        'a read' => lambda {
+          patch read_organisation_conversation_path(org, conv), params: { up_to: first.id }, headers: stream_headers
+        }
+      }
+    end
+
+    def written_in(org)
+      in_org(org) do
+        [Conversation.count, ConversationPost.count, ConversationParticipant.sum(:last_read_position), Notification.unread.count]
+      end
+    end
+
+    it 'opens every door of the organisation that is switched on, and answers 404 at every door of the other, writing nothing there' do
+      expect(Conversations).not_to be_enabled
+      sued_before = written_in(other_organisation)
+
+      doors_of(organisation, conversation).each do |door, request|
+        sign_in ben # a request that ended in an error page leaves the test session signed out
+        request.call
+        expect(response.status).to be < 400, "Nord: #{door} answered #{response.status}"
+      end
+      doors_of(other_organisation, sued_conversation).each do |door, request|
+        sign_in ben
+        request.call
+        expect(response).to have_http_status(:not_found), "Süd: #{door} answered #{response.status}"
+      end
+
+      expect(written_in(other_organisation)).to eq(sued_before)
+    end
+
+    # The controller finds the organisation of the address through ActiveRecord, which reads
+    # more spellings of an id than the dashed one (braces, dashes after every four characters).
+    # The doors read the same organisation: a member cannot open Süd by spelling it otherwise.
+    it 'keeps every door of the organisation that is off shut, however its id is spelled' do
+      spell = ->(org) { [org.id.delete('-').scan(/.{4}/).join('-'), "{#{org.id}}"] }
+      sued_before = written_in(other_organisation)
+
+      spell.call(organisation).each do |nord|
+        as(ben).get organisation_conversations_path(nord)
+        expect(response).to have_http_status(:ok), nord
+      end
+      spell.call(other_organisation).each do |sued|
+        { 'the list' => -> { get organisation_conversations_path(sued) },
+          'a conversation' => -> { get organisation_conversation_path(sued, sued_conversation) },
+          'a reply' => lambda {
+            post organisation_conversation_posts_path(sued, sued_conversation), params: { post: { body: 'Antwort' } },
+                                                                                headers: stream_headers
+          } }.each do |door, request|
+          sign_in ben
+          request.call
+          expect(response).to have_http_status(:not_found), "#{sued}: #{door} answered #{response.status}"
+        end
+      end
+      expect(written_in(other_organisation)).to eq(sued_before)
+    end
+
+    # The routes ask the organisation of the address by themselves: with the second door
+    # (ConversationsSwitch) held open, Süd's address still names no route.
+    it 'closes the routes of the organisation that is off by themselves, without the second door' do
+      allow_any_instance_of(Organisations::ConversationsController).to receive(:require_conversations)
+      sign_in ben
+
+      get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+      get organisation_conversations_path(other_organisation)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # Not only the answer: the way to it runs the same statements for somebody outside, on or
+    # off (the membership is asked before the switch).
+    it 'runs the same statements for somebody outside the organisation, whether it is on or off' do
+      stranger = create(:user, first_name: 'Sina', last_name: 'Fremd')
+      in_org(other_organisation) { create(:membership, user: stranger, organisation: other_organisation, role: sued_role, active: true) }
+      as(ben).get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+
+      sign_in stranger
+      get organisation_conversations_path(organisation) # warm-up
+      counted = lambda do
+        sign_in stranger
+        statements = capture_sql { get organisation_conversations_path(organisation) }
+        [response.status, statements.size]
+      end
+      switched_on = counted.call
+      organisation.update!(conversations_enabled: false)
+
+      expect(counted.call).to eq(switched_on)
+      expect(switched_on.first).to be >= 300
+    end
+
+    # Somebody outside the organisation is answered as on any page of an organisation they
+    # cannot open (here the organisation picker), whether it is switched on or off: a 404 for
+    # "off" beside a picker for "on" would tell them the switch.
+    it 'answers somebody who is no member of the organisation the same, whether it is switched on or off' do
+      stranger = create(:user, first_name: 'Sina', last_name: 'Fremd')
+      in_org(other_organisation) { create(:membership, user: stranger, organisation: other_organisation, role: sued_role, active: true) }
+      as(ben).get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+
+      answers = lambda do
+        doors_of(organisation, conversation).map do |door, request|
+          sign_in stranger
+          request.call
+          [door, response.status]
+        end
+      end
+      switched_on = answers.call
+      organisation.update!(conversations_enabled: false)
+      switched_off = answers.call
+
+      expect(switched_on.map(&:last)).to all(be >= 300)
+      expect(switched_off).to eq(switched_on)
+      sign_in ben
+      get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # A deactivated member belongs to the organisation: the closed door answers them 404 before
+    # the membership is looked at, as the switch of the instance did; an open door leads them to
+    # the organisation picker like every other page of the organisation.
+    it 'answers a member deactivated in the organisation 404 while it is off, and the picker while it is on' do
+      in_org(other_organisation) { Membership.find_by(user: ben, organisation: other_organisation).update!(active: false) }
+
+      as(ben).get organisation_conversations_path(other_organisation)
+      expect(response).to have_http_status(:not_found)
+
+      other_organisation.update!(conversations_enabled: true)
+      as(ben).get organisation_conversations_path(other_organisation)
+      expect(response).to have_http_status(:redirect)
+      expect(response.location).not_to include('/conversations')
+    end
+
+    it 'answers somebody signed out the same, whether the organisation is switched on or off' do
+      as(ben).get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+      sign_out ben
+
+      get organisation_conversations_path(organisation)
+      switched_on = [response.status, response.location]
+      organisation.update!(conversations_enabled: false)
+      get organisation_conversations_path(organisation)
+
+      expect(switched_on.first).to eq(302)
+      expect([response.status, response.location]).to eq(switched_on)
+    end
+
+    # At a door that is off the route loads the person to ask whether they belong. A page
+    # left open by somebody who no longer belongs to the organisation is answered as any page
+    # of it (here, a session without an organisation of its own, the picker), and its live load
+    # moves that session's clock no more than an open door does (here without Rack::Attack in
+    # front, which would say it first).
+    it 'leaves the session alone for a live load and a live read of somebody who left an organisation that is off' do
+      allow(Rack::Attack).to receive(:enabled).and_return(false)
+      in_org(other_organisation) { Membership.where(user: ben, organisation: other_organisation).destroy_all }
+      sign_in ben
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expires_at = response.parsed_body.fetch('expires_at')
+
+      travel 20.minutes
+      get timeline_organisation_conversation_path(other_organisation, sued_conversation, after: 1, live: 1),
+          headers: stream_headers
+      expect(response).to have_http_status(:redirect)
+      first = in_org(other_organisation) { ConversationPost.where(conversation_id: sued_conversation.id).in_order.first }
+      patch read_organisation_conversation_path(other_organisation, sued_conversation, live: 1),
+            params: { up_to: first.id }, headers: stream_headers
+      expect(response).to have_http_status(:redirect)
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(response.parsed_body.fetch('expires_at')).to eq(expires_at)
+
+      get timeline_organisation_conversation_path(other_organisation, sued_conversation, after: 1), headers: stream_headers
+      expect(response).to have_http_status(:redirect)
+      get session_touch_path(check: 1), headers: { 'Accept' => 'application/json' }
+      expect(Time.zone.parse(response.parsed_body.fetch('expires_at'))).to be > Time.zone.parse(expires_at)
+    end
+
+    # A session that timed out ends where the person is first loaded. For somebody outside the
+    # organisation that has to be the same place whether it is on or off: ended in the route for
+    # one and in the controller for the other, the message came in another language
+    # (`?locale=` is read by the controller) and told the switch.
+    it 'ends a timed-out session of somebody outside the organisation with the same words, on or off' do
+      stranger = create(:user, first_name: 'Sina', last_name: 'Fremd')
+      in_org(other_organisation) { create(:membership, user: stranger, organisation: other_organisation, role: sued_role, active: true) }
+      as(ben).get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+
+      answer = lambda do
+        sign_in stranger
+        get organisation_notifications_path(other_organisation, state_filters: %w[read unread])
+        travel stranger.timeout_in + 1.minute
+        get organisation_conversations_path(organisation, locale: 'en')
+        [response.status, response.location, flash[:alert]].tap { travel_back }
+      end
+      switched_on = answer.call
+      organisation.update!(conversations_enabled: false)
+      switched_off = answer.call
+
+      expect(switched_on.first).to eq(302)
+      expect(switched_on.last).to be_present
+      expect(switched_off).to eq(switched_on)
+    end
+
+    # The route sees the person of the session alone; one it cannot see (a sign-in by the
+    # remember-me cookie, which only the controller's authentication reads) passes it, and the
+    # controller closes the door itself.
+    it 'closes the door in the controller as well, for a person the route could not see' do
+      allow(ConversationsSwitch).to receive(:person_of).and_return(nil)
+      sign_in ben
+
+      get organisation_conversations_path(organisation)
+      expect(response).to have_http_status(:ok)
+      get organisation_conversations_path(other_organisation)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'draws a refused form of the lane above the organisations with "In" on the organisations that are on only' do
+      west = create(:organisation, :conversations_enabled, name: 'West GmbH')
+      in_org(west) { create(:membership, user: ben, organisation: west, active: true) }
+      sign_in ben
+
+      post organisation_conversations_path(organisation),
+           params: { lane: 'above', conversation: { body: 'Aus der Spalte', recipient_ids: [] } },
+           headers: { 'Turbo-Frame' => 'ticket_pane' }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      options = Nokogiri::HTML(response.body).css('turbo-frame#ticket_pane select#conversation_in option').map(&:text)
+      expect(options).to include('Nord GmbH', 'West GmbH')
+      expect(options).not_to include('Süd GmbH')
+    end
+
+    it 'names the conversations in the sidebar and on the "Mehr" page of the organisation that is switched on, not of the other' do
+      nord_link = "a[href='#{organisation_conversations_path(organisation)}']"
+      sued_link = "a[href='#{organisation_conversations_path(other_organisation)}']"
+
+      as(ben).get organisation_notifications_path(organisation, state_filters: %w[read unread])
+      expect(page.at_css(nord_link).text).to include(I18n.t('navigation.conversations'))
+      as(ben).get organisation_mobile_more_path(organisation)
+      expect(page.at_css(nord_link).text).to include(I18n.t('navigation.conversations'))
+
+      as(ben).get organisation_notifications_path(other_organisation, state_filters: %w[read unread])
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css(sued_link)).to be_nil
+      as(ben).get organisation_mobile_more_path(other_organisation)
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css(sued_link)).to be_nil
+      expect(response.body).not_to include('/conversations')
     end
   end
 end

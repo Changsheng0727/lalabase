@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-01)
+# Map: app/services (as of 2026-12-02)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -153,9 +153,13 @@ Directory overview (selection):
   `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
   posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
   `row_facts.rb` (what the two inbox lists say about a conversation row: name and last message,
-  per organisation under its tenant, never per row, one message read per conversation) and `locate.rb` (the organisation of a
-  conversation above the organisations, per organisation under its tenant); `Conversations.organisations_for`
-  is the one list of organisations a person may write in above them;
+  per organisation under its tenant, never per row, one message read per conversation; only rows of
+  an organisation where conversations are on) and `locate.rb` (the organisation of a
+  conversation above the organisations, per organisation under its tenant, every active one: the door
+  asks the switch); `Conversations.organisations_for` is the one list of organisations a person may
+  write in above them, only those where conversations are on. The questions of the switch live in
+  `conversations.rb`: `enabled?` (the instance), `enabled_in?` (an organisation), `enabled_for_id?`
+  (an address), `enabled_for?` (a person); root `CLAUDE.md`, "The switch";
   `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content).
   What follows the commit of a conversation write never raises into the actor in production
   (`notifications/announce_rows.rb`, `LiveSignal#draw` and `#deliver`): a written message is answered

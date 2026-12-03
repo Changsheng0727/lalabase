@@ -56,6 +56,181 @@ RSpec.describe Conversations, :ci_guard do
     end
   end
 
+  # The switch of one organisation, set by the operator in the admin area
+  # (organisations.conversations_enabled). The variable still switches every
+  # organisation on; without it, each organisation's own switch counts. Every
+  # example here hands the environment in, so none depends on the machine's.
+  describe '.enabled_in?' do
+    let(:on) { build(:organisation, :conversations_enabled) }
+    let(:off) { build(:organisation) }
+
+    it 'is the organisation\'s own switch while the variable is unset' do
+      expect(described_class.enabled_in?(on, {})).to be(true)
+      expect(described_class.enabled_in?(off, {})).to be(false)
+    end
+
+    it 'is on for every organisation while the variable is set' do
+      expect(described_class.enabled_in?(on, flag => '1')).to be(true)
+      expect(described_class.enabled_in?(off, flag => '1')).to be(true)
+    end
+
+    it 'is off for no organisation unless the variable is set' do
+      expect(described_class.enabled_in?(nil, {})).to be(false)
+      expect(described_class.enabled_in?(nil, flag => '1')).to be(true)
+    end
+
+    it 'reads no row: it asks the record it is handed' do
+      saved = create(:organisation, :conversations_enabled)
+
+      expect(capture_sql { described_class.enabled_in?(saved, {}) }).to be_empty
+      expect(described_class.enabled_in?(saved, {})).to be(true)
+    end
+
+    it 'asks for the organisation in a block only while the variable is unset' do
+      asked = 0
+      expect(described_class.enabled_in?(nil, flag => '1') { (asked += 1) && off }).to be(true)
+      expect(asked).to eq(0)
+
+      expect(described_class.enabled_in?(nil, {}) { (asked += 1) && on }).to be(true)
+      expect(described_class.enabled_in?(nil, {}) { (asked += 1) && off }).to be(false)
+      expect(asked).to eq(2)
+    end
+
+    it 'takes a record, never an id' do
+      expect { described_class.enabled_in?(create(:organisation).id, {}) }.to raise_error(NoMethodError)
+    end
+  end
+
+  describe '.enabled_for_id?' do
+    let!(:on) { create(:organisation, :conversations_enabled) }
+    let!(:off) { create(:organisation) }
+
+    it 'is the switch of the organisation with that id while the variable is unset' do
+      expect(described_class.enabled_for_id?(on.id, {})).to be(true)
+      expect(described_class.enabled_for_id?(off.id, {})).to be(false)
+    end
+
+    it 'takes the id as an address spells it, with or without dashes, in any case' do
+      expect(described_class.enabled_for_id?(on.id.upcase, {})).to be(true)
+      expect(described_class.enabled_for_id?(on.id.delete('-'), {})).to be(true)
+    end
+
+    # The controller finds the organisation of the address through ActiveRecord, which reads more
+    # spellings of an id than the dashed one: the switch has to read the same organisation.
+    it 'reads every spelling of the id ActiveRecord reads, for an organisation that is on and one that is off' do
+      spellings = lambda do |id|
+        hex = id.delete('-')
+        ["{#{id}}", hex.scan(/.{4}/).join('-'), "{#{hex.upcase}}"]
+      end
+
+      spellings.call(on.id).each { |spelling| expect(described_class.enabled_for_id?(spelling, {})).to be(true), spelling }
+      spellings.call(off.id).each { |spelling| expect(described_class.enabled_for_id?(spelling, {})).to be(false), spelling }
+      expect(Organisation.find(spellings.call(off.id).first)).to eq(off)
+    end
+
+    it 'is off for an unknown, a malformed and a missing id while the variable is unset, without a statement for the last two' do
+      expect(described_class.enabled_for_id?(SecureRandom.uuid, {})).to be(false)
+      statements = capture_sql do
+        expect(described_class.enabled_for_id?('not-an-id', {})).to be(false)
+        expect(described_class.enabled_for_id?(nil, {})).to be(false)
+        expect(described_class.enabled_for_id?('', {})).to be(false)
+      end
+      expect(statements).to be_empty
+    end
+
+    it 'is on for every id while the variable is set, and asks the database nothing then' do
+      statements = capture_sql do
+        expect(described_class.enabled_for_id?(off.id, flag => '1')).to be(true)
+        expect(described_class.enabled_for_id?(SecureRandom.uuid, flag => '1')).to be(true)
+      end
+      expect(statements).to be_empty
+    end
+
+    it 'asks the organisation once, and no membership' do
+      statements = capture_sql { described_class.enabled_for_id?(on.id, {}) }
+
+      expect(statements.size).to eq(1)
+      expect(statements.first).to include('"organisations"')
+      expect(statements.first).not_to include('memberships')
+    end
+  end
+
+  describe '.doors_shut?' do
+    let(:off) { create(:organisation) }
+    let(:member) { create(:user, organisation: off) }
+
+    it 'loads nobody and reads nothing while the variable is set' do
+      id = off.id
+      statements = capture_sql do
+        expect(described_class.doors_shut?(id, flag => '1') { raise 'the person was loaded' }).to be(false)
+      end
+
+      expect(statements).to eq([])
+      expect(described_class.doors_shut?(off.id, {}) { member }).to be(true)
+    end
+  end
+
+  describe '.organisations_for' do
+    let(:on) { create(:organisation, :conversations_enabled, name: 'Alpha Werkstatt') }
+    let(:off) { create(:organisation, name: 'Beta Werkstatt') }
+    let(:also_on) { create(:organisation, :conversations_enabled, name: 'Gamma Werkstatt') }
+    let(:left_on) { create(:organisation, :conversations_enabled, name: 'Delta Werkstatt') }
+    let(:user) { create(:user, organisation: on) }
+
+    before do
+      ActsAsTenant.with_tenant(off) { create(:membership, user: user, organisation: off) }
+      ActsAsTenant.with_tenant(also_on) { create(:membership, user: user, organisation: also_on) }
+      ActsAsTenant.with_tenant(left_on) { create(:membership, user: user, organisation: left_on, active: false) }
+    end
+
+    it 'lists only the active organisations that are switched on while the variable is unset, by name' do
+      expect(described_class.organisations_for(user, {}).to_a).to eq([on, also_on])
+    end
+
+    it 'lists every active organisation while the variable is set, by name, as before' do
+      expect(described_class.organisations_for(user, flag => '1').to_a).to eq([on, off, also_on])
+    end
+
+    it 'lists none for nobody' do
+      expect(described_class.organisations_for(nil, {}).to_a).to eq([])
+      expect(described_class.organisations_for(nil, flag => '1').to_a).to eq([])
+    end
+  end
+
+  describe '.enabled_for?' do
+    let(:on) { create(:organisation, :conversations_enabled) }
+    let(:off) { create(:organisation) }
+
+    it 'is on for a person with an active organisation that is switched on, while the variable is unset' do
+      with_one_on = create(:user, organisation: off)
+      ActsAsTenant.with_tenant(on) { create(:membership, user: with_one_on, organisation: on) }
+      only_off = create(:user, organisation: off)
+
+      expect(described_class.enabled_for?(with_one_on, {})).to be(true)
+      expect(described_class.enabled_for?(only_off, {})).to be(false)
+    end
+
+    it 'is off for a person whose membership in the switched-on organisation is deactivated' do
+      left = create(:user, organisation: off)
+      ActsAsTenant.with_tenant(on) { create(:membership, user: left, organisation: on, active: false) }
+      stays = create(:user, organisation: on)
+
+      expect(described_class.enabled_for?(stays, {})).to be(true)
+      expect(described_class.enabled_for?(left, {})).to be(false)
+    end
+
+    it 'is the variable alone while it is set, without a statement, also for nobody' do
+      only_off = create(:user, organisation: off)
+
+      statements = capture_sql do
+        expect(described_class.enabled_for?(only_off, flag => '1')).to be(true)
+        expect(described_class.enabled_for?(nil, flag => '1')).to be(true)
+      end
+      expect(statements).to be_empty
+      expect(described_class.enabled_for?(nil, {})).to be(false)
+    end
+  end
+
   it 'says in its header how it is entered and that only doors ask it' do
     header = Rails.root.join('app/services/conversations.rb').read.lines.take_while { |line| !line.start_with?('module ') }.join
 
@@ -67,12 +242,17 @@ RSpec.describe Conversations, :ci_guard do
   # and only they: the routes, the two controllers (through the concern), the
   # navigation, the way from a notification, the live signal and its channel. A caller among the models, the
   # policies or the services would make a rule of the data hang on the
-  # environment; a new door joins this list.
+  # environment; a new door joins this list. Since the switch of one organisation the doors
+  # ask the organisation they open (enabled_in?, enabled_for_id?, the shut doors of
+  # ConversationsSwitch.shut?) or the person (enabled_for?); the bare instance switch is
+  # held to its two places by spec/architecture/conversation_switch_guard_spec.rb. The
+  # operator's list of organisations is no door: it asks the instance switch to say that
+  # the variable switches every organisation on.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
       code = File.readlines(path).reject { |line| line.strip.start_with?('#', '<%#') }
-      code.any? { |line| line.match?(/\bConversations\.enabled\?/) }
+      code.any? { |line| line.match?(/\bConversations\.enabled(?:_in|_for_id|_for)?\?|\bConversationsSwitch\.shut\?/) }
     end
 
     expect(callers.map { |path| Pathname(path).relative_path_from(Rails.root).to_s }).to match_array(
@@ -89,7 +269,8 @@ RSpec.describe Conversations, :ci_guard do
         app/services/conversations/row_facts.rb
         app/components/neo_inbox_master_item_component.rb
         app/helpers/inbox_helper.rb
-        app/views/organisations/notifications/_inbox_page.html.erb
+        app/controllers/all_inboxes_controller.rb
+        app/views/admin/organisations/index.html.erb
       ]
     )
   end

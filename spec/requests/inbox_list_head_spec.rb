@@ -335,6 +335,22 @@ RSpec.describe 'Inbox list head', type: :request do
       expect(new_message(doc_for(state_filters: %w[read unread]))).to be_nil
     end
 
+    it 'stands in the head of an organisation that is switched on, not of one that is off, the variable unset' do
+      switch_conversations(on: false)
+      other = create(:organisation, name: 'Süd GmbH')
+      ActsAsTenant.with_tenant(other) do
+        create(:membership, user: user, organisation: other, role: create(:admin_role, organisation: other), active: true)
+      end
+      organisation.update!(conversations_enabled: true)
+
+      expect(new_message(doc_for(state_filters: %w[read unread]))).to be_present
+
+      get organisation_notifications_path(other, state_filters: %w[read unread])
+      expect(response).to have_http_status(:ok)
+      expect(new_message(Nokogiri::HTML(response.body))).to be_nil
+      expect(response.body).not_to include('new=conversation')
+    end
+
     it 'is not drawn while conversations are switched off' do
       switch_conversations(on: true)
       expect(new_message(doc_for(state_filters: %w[read unread]))).to be_present

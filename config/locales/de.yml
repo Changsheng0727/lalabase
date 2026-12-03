@@ -460,6 +460,11 @@ de:
         assistant_on: An
         toggle_assistant: Umschalten
         toggle_assistant_confirm: "Assistent für %{name} umschalten?"
+        conversations_off: Aus
+        conversations_on: An
+        conversations_on_for_all: Für alle an (LALABASE_CONVERSATIONS)
+        toggle_conversations: Umschalten
+        toggle_conversations_confirm: "Konversationen für %{name} umschalten?"
         stats:
           costs_30d: Kosten (30d)
           own_credentials: Eigene Credentials
@@ -472,6 +477,7 @@ de:
           members: Mitglieder
           data_import: Datenimport
           assistant: Assistent
+          conversations: Konversationen
           organisation: Organisation
           code_indexing: Code-Index
         table_title: Alle Organisationen

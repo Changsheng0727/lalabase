@@ -69,10 +69,11 @@ class Organisations::NotificationsController < Organisations::BaseController
   # the lane show it without a reload, as after the 5 s timer of another row (update): a
   # row read in the view of the unread leaves it. Found through the policy scope like every
   # action on a row; the list state travels in the address (the page's, when the lane
-  # asks). A stream only. A door of the conversations: switched off it does not exist.
+  # asks). A stream only. A door of the conversations: switched off in this organisation
+  # it does not exist.
   def row
     authorize @notification, :show?
-    return head(:not_found) unless Conversations.enabled?
+    return head(:not_found) unless Conversations.enabled_in?(current_organisation)
 
     @unread_count = current_user.unread_notifications_count(current_organisation)
     @lane_kind = lane_kind_for_head(@notification)
@@ -649,13 +650,13 @@ class Organisations::NotificationsController < Organisations::BaseController
   end
 
   # Where a row about a conversation leads: to the conversation, while
-  # conversations are switched on. The row is its recipient's only while they
+  # conversations are switched on in this organisation. The row is its recipient's only while they
   # read the conversation (NotificationPolicy, Notification.readable), and the
   # page there asks the read rule again. Nothing is read on the way: the
   # conversation's page says what it showed. Switched off, the row leads where
   # it led before, and names no conversation.
   def conversation_redirect_target(notification)
-    return notification_redirect_target_with_params(notification) unless Conversations.enabled?
+    return notification_redirect_target_with_params(notification) unless Conversations.enabled_in?(current_organisation)
 
     append_notification_redirect_params(organisation_conversation_path(current_organisation, notification.notifiable_id))
   end

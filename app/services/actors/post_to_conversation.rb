@@ -71,10 +71,15 @@ module Actors
     # After the commit: the pages that show this conversation learn that
     # something was posted, by a stamp and nothing else
     # (Conversations::LiveSignal). Each asks for the post through the read rule.
+    # The signal is handed the conversation's organisation and asks its switch;
+    # this writer asks none.
     def signal_open_pages
       conversation_id = @conversation.id
       position = @post.position
-      enqueue_after_commit { Conversations::LiveSignal.call(conversation_id: conversation_id, position: position) }
+      organisation = @conversation.organisation
+      enqueue_after_commit do
+        Conversations::LiveSignal.call(conversation_id: conversation_id, position: position, organisation: organisation)
+      end
     end
 
     def write_post

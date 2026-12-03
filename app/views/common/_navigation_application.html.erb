@@ -74,8 +74,9 @@
           <%= render 'notifications/nav_link', organisation: current_organisation, unread_count: unread_count, across_organisations: across_organisations %>
 
           <%# The conversations of this organisation, under the inbox and without a
-              count (the inbox counts their rows). Only while they are switched on. %>
-          <% if Conversations.enabled? %>
+              count (the inbox counts their rows). Only while they are switched on in
+              this organisation (the instance switch or its own). %>
+          <% if Conversations.enabled_in?(current_organisation) %>
             <%= render 'common/navigation_item', name: t('navigation.conversations'),
                        path: organisation_conversations_path(organisation_id: current_organisation.id),
                        icon: 'bi bi-chat', active: %w[conversations conversation_posts].include?(controller_name) %>
