@@ -165,7 +165,8 @@ The full license text is in [LICENSE](LICENSE). Contributions are also available
 [Apache License 2.0](LICENSES/Apache-2.0.txt); their commits end with the line
 `License: Apache-2.0`.
 
-Bug reports, ideas and questions are welcome as issues, and pull requests are welcome from
+Bug reports and ideas are welcome as issues, questions in the
+[discussions](https://github.com/lalabase/lalabase/discussions), and pull requests from
 anybody. Only the maintainer merges, once every check is green. For a larger change, an issue
 first saves you time. Details in [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-pull-requests).
 Bundled third-party components keep their own licenses, listed in

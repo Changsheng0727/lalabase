@@ -84,6 +84,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   27 September 2026, the regression specs from #895 and #896 ran nowhere. New specs for permissions,
   tenant boundaries or fixed vulnerabilities: add the tag **and** the path.
   The full suite and full `erblint` still run locally (known drift, separate cleanup).
+  Locally the same list runs with `script/guards` (`--list` prints it; it reads the rspec
+  steps through `Lalabase::CiGuardList`, the reader of the guard above).
 * **Docker** (`Dockerfile`, `compose.yml`, `compose.build.yml`, `.env.docker.example`): for
   self-hosters only, our servers deploy with Capistrano and never run the image. Each published
   release builds `ghcr.io/lalabase/lalabase:<version>` for amd64 and arm64

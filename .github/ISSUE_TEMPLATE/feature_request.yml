@@ -1,0 +1,30 @@
+name: Feature request
+description: An idea for something Lalabase should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem first, then your idea. For a larger change, agree on the way in this issue before you write code.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what stands in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How Lalabase could solve it. Other ways you considered are welcome too.
+    validations:
+      required: true
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to build it?
+      options:
+        - "No, just the idea"
+        - "Yes, with some guidance"
+        - "Yes, I know my way around Rails"

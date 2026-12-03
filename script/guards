@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Runs the specs the CI job `guards` runs (.github/workflows/guards.yml), so a
+# pull request can be checked before it is pushed. The full suite is not the
+# measure: it carries known failures that CI does not run (CONTRIBUTING.md,
+# "Checks").
+#
+#   script/guards            every spec of the job (browser specs included)
+#   script/guards --list     print the paths instead of running them
+#   script/guards ARGS...    further arguments go to rspec (--fail-fast, -e ...)
+
+require_relative '../lib/lalabase/ci_guard_list'
+
+root = File.expand_path('..', __dir__)
+paths = Lalabase::CiGuardList.rspec_paths(root)
+abort "No rspec step found in #{Lalabase::CiGuardList::WORKFLOW}." if paths.empty?
+
+if ARGV.delete('--list')
+  puts paths
+else
+  Dir.chdir(root)
+  exec('bundle', 'exec', 'rspec', *paths, *ARGV)
+end
