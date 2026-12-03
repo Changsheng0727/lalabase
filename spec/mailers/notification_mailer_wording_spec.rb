@@ -6,9 +6,9 @@ require 'rails_helper'
 #        calls it a "Benachrichtigung", the foot of the layout gives its reason and its links
 #        in the language the mail is drawn in, and the links name the settings for
 #        "Mitteilungen" ("notification settings").
-# Why:   the foot was typed into the layout in German, so a mail closed in German whatever
-#        language it was drawn in, and the mails had a word of their own ("Benachrichtigung")
-#        for what the page calls "Mitteilungen".
+# Why:   the foot was two English sentences typed into the layout, so a mail closed in English
+#        whatever language it was drawn in, and one subject had a word of its own
+#        ("Benachrichtigung") for what the page calls "Mitteilungen".
 # How:   the mails are read from the class, so a new one is asked the same questions and
 #        needs a row here. Seven of the thirteen ask a record for a reader it does not have
 #        (`absent` below) and raise before they draw a line. That is a defect of those mails,
