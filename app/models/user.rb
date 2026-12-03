@@ -310,9 +310,11 @@ class User < ApplicationRecord
     organisations.order(Membership.arel_table[:created_at].asc, Membership.arel_table[:id].asc).first
   end
 
-  def unread_notifications_count(organisation = nil)
-    return notifications.channel_in_app.unread.count unless organisation
-
+  # The unread count of ONE organisation's inbox, by the one rule of the inbox
+  # (Notification.inbox_unread). The organisation is required: called without
+  # one, this once counted the person's unread rows with no read rule at all. A
+  # count above the organisations reads Notifications::UnreadSignals.counts_for.
+  def unread_notifications_count(organisation)
     Notification.inbox_unread(self, organisation).count
   end
 
