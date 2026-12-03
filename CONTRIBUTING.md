@@ -107,24 +107,44 @@ npm run copy:fonts          # copy Bootstrap icon fonts into public/fonts
 
 bin/rails db:setup          # create, load schema, and seed
 bin/rails tailwindcss:build # build the Tailwind stylesheet
+bin/build-tree-sitter-parsers # grammars for the code import (needs a C compiler)
 
 bin/dev                         # Tailwind watcher + Solid Queue
 bin/rails server -b 0.0.0.0     # the web server, in a second terminal
 ```
 
 `bin/dev` does not start the web server, so both processes are needed.
+Without a `DATABASE_URL`, Rails connects to the local PostgreSQL as `postgres`
+with the password `postgres`; set `DATABASE_USERNAME` and `DATABASE_PASSWORD`
+for other credentials. No key or `.env` file is needed for development.
+
+The seeds create a small demo: sign in at <http://localhost:3000> as
+`anna@example.com` with the password `lalabase-demo`.
 
 > 💡 To run a release instead of working on the code, use the Docker setup in the
 > [README](README.md#self-host-with-docker).
 
 ### Checks
 
+A pull request has to pass the same checks CI runs:
+
 ```bash
-bundle exec rspec                # tests
-bundle exec rubocop              # Ruby style
-bundle exec erblint --lint-all   # ERB style
-bundle exec brakeman             # security scanner
+bundle exec rspec spec/path/to/your_spec.rb   # the specs you wrote or touched
+script/guards                                 # the specs of the CI job `guards`
+bundle exec rubocop                           # Ruby style, against a frozen baseline
+bundle exec brakeman                          # security scanner, against a frozen baseline
+npm test                                      # JavaScript unit tests
 ```
+
+`script/guards` runs the curated list of the CI job `guards` (about 850 files,
+browser specs with Chrome included; up to an hour). `script/guards --list`
+prints it, and further arguments go to rspec (`script/guards --fail-fast`).
+
+The **full suite** (`bundle exec rspec` alone) still carries known failures
+that CI does not run. A red example there that your change does not touch is
+not yours to fix. A new spec for permissions, tenant boundaries or a fixed
+vulnerability carries the tag `:ci_guard` and a line in
+`.github/workflows/guards.yml` (CLAUDE.md, "CI").
 
 ## License
 
@@ -144,5 +164,10 @@ stays fully AGPLv3 and complete on its own.
 
 ## Questions?
 
-Open an issue. Thank you for helping build a privacy-first alternative for
+Ask in the [discussions](https://github.com/lalabase/lalabase/discussions).
+Looking for a first task? Issues labelled
+[`good first issue`](https://github.com/lalabase/lalabase/labels/good%20first%20issue)
+are small and explained.
+
+Thank you for helping build a privacy-first alternative for
 DACH teams. 💚

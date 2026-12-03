@@ -14,16 +14,12 @@ require 'yaml'
 #   Running the list locally does not catch it either, because the obvious way
 #   to run it is to extract the paths and pipe the existing ones to rspec.
 module CiGuardList
-  WORKFLOW = '.github/workflows/guards.yml'
+  WORKFLOW = Lalabase::CiGuardList::WORKFLOW
 
-  # The paths handed to the one step that runs rspec. Other steps legitimately
-  # name spec/javascript/*.test.js, which node runs, not rspec.
-  def self.rspec_paths(workflow = YAML.safe_load_file(Rails.root.join(WORKFLOW), aliases: true))
-    steps = workflow.fetch('jobs').values.flat_map { |job| job['steps'] || [] }
-    steps.filter_map { |step| step['run'] }
-         .select { |run| run.include?('bundle exec rspec') }
-         .flat_map { |run| run.scan(%r{spec/[A-Za-z0-9_/.-]+}) }
-         .uniq
+  # The paths handed to the steps that run rspec (Lalabase::CiGuardList, which
+  # script/guards reads as well).
+  def self.rspec_paths(workflow = nil)
+    workflow ? Lalabase::CiGuardList.paths_in(workflow) : Lalabase::CiGuardList.rspec_paths(Rails.root.to_s)
   end
 
   # A spec file is covered when the list names it or a directory above it. rspec

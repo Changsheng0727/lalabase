@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. A security problem does **not** belong here: please report it privately (see SECURITY.md).
+        Leave out anything private: no real names, addresses, customer data, keys or host names. Screenshots too.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project
+        2. Click on ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you run (for Docker the image tag), or the commit for a development setup.
+      placeholder: 2026.11.2
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Setup
+      options:
+        - Docker (self-hosted)
+        - Development setup (from the repository)
+        - Lalabase Cloud
+        - Other
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Firefox 150 on Linux, Safari on iPhone
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines or error messages
+      description: Remove anything private first.
+      render: text

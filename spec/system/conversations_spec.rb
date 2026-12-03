@@ -419,11 +419,23 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
     end
 
-    # The membership is deactivated while the page listens. The signal still
-    # arrives. The page's question is answered with the way to the organisation
-    # picker (in front of every controller of an organisation), which is no
-    # 404: until 2026-11-30 the page took a redirect for "no answer" and stayed,
-    # with its messages, its reply field and its stream.
+    # The tab is looked at again (visibilitychange): the page asks once,
+    # whatever the stamps say (conversation-live#lookedAt). Somebody who no
+    # longer reads the conversation hears no signal (Conversations::LiveChannel
+    # stops the stream), so this is how such a page asks next.
+    def look_at_the_tab_again
+      page.execute_script('document.dispatchEvent(new Event("visibilitychange"))')
+    end
+
+    # The membership is deactivated while the page listens. The channel passes
+    # no signal on to them any more; the page's next question (here: the tab is
+    # looked at again) is answered with the way to the organisation picker (in
+    # front of every controller of an organisation), which is no 404: until
+    # 2026-11-30 the page took a redirect for "no answer" and stayed, with its
+    # messages, its reply field and its stream.
+    # Until 2026-12-03 the example waited for the page to leave by itself. It
+    # did only when the question the page asks once its stream connects came in
+    # after the deactivation, and a slow runner turned it red.
     it 'leaves the page of a member who was deactivated, and never shows them the next message' do
       sign_in ben
       visit organisation_conversation_path(organisation, started)
@@ -432,6 +444,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
       Membership.where(user_id: ben.id, organisation_id: organisation.id).update_all(active: false)
       post_by(ada, 'Nur noch fuer Cleo')
+      look_at_the_tab_again
 
       expect(page).to have_no_css('#conversation_posts', wait: 10)
       expect(page).to have_current_path(select_organisation_path)
@@ -440,10 +453,11 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(page).to have_no_text('Nur noch fuer Cleo')
     end
 
-    # The participation ends while the page listens. The signal still arrives
-    # (it says nothing), the page asks for the message, the answer is the 404 of
-    # a conversation that is not there, and the page leaves. The message is
-    # never drawn.
+    # The participation ends while the page listens. The channel passes no
+    # signal on to them any more; the page's next question (the tab is looked
+    # at again) is answered with the 404 of a conversation that is not there,
+    # and the page leaves. The message is never drawn. (The same race as above
+    # until 2026-12-03.)
     it 'leaves the page of somebody whose participation ended, and never shows them the next message' do
       sign_in ben
       visit organisation_conversation_path(organisation, started)
@@ -452,6 +466,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
       ConversationParticipant.where(conversation_id: started.id, user_id: ben.id).delete_all
       post_by(ada, 'Nur noch fuer Cleo')
+      look_at_the_tab_again
 
       expect(page).to have_no_css('#conversation_reply', wait: 10)
       expect(page).to have_no_css('#conversation_posts')
