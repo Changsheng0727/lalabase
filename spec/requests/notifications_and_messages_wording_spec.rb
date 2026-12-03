@@ -204,7 +204,8 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         # How the sentence names the event is the door's own business (it puts in the raw
         # name today) and is not held here. That it names one is: the answer is the
         # sentence of the locale file with a word in every place of its placeholder,
-        # wherever in the sentence that stands.
+        # wherever in the sentence that stands. A word is three letters in a row here: a
+        # blank or punctuation is no name, and every event's name has a word that long.
         sentence = I18n.t('flash.notification_unsubscribes.unsubscribed', locale: locale, event_type: "\n")
         expect(sentence).to include("\n")
         around_the_name = sentence.split("\n", -1).map { |part| Regexp.escape(part) }
@@ -231,8 +232,9 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         }.freeze
         # A sentence that says somebody is "no longer" told claims they were told before.
         no_longer = /nicht mehr benachrichtigt|no longer (?:be )?notified/i
-        # One that gives "no access to the target project" as the reason claims they cannot open it.
-        no_access = /kein Zugriff|no access/i
+        # One that gives missing access to the target project as the reason claims they
+        # cannot open it. A tripwire for the wordings at hand, not for every way to say it.
+        no_access = /kein\w* Zugriff|ohne Zugriff|no access|cannot access|without access/i
 
         let(:project) { ActsAsTenant.with_tenant(organisation) { Project.find_by!(organisation: organisation) } }
         let(:ticket) do
@@ -288,6 +290,9 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         # target and can open it. So the sentence says what holds after the move for all
         # three: it claims no change, and it gives no reason that holds for some of them
         # only. Should the list ever leave muted people out, it may say "no longer".
+        # The fourth person loses an assignment: the line about assignments stands above
+        # with a reason of its own, which this example does not hold, so what the block
+        # of the people may not say is asked of that block and not of the whole dialog.
         it 'lists in the move dialog everybody who is not told after the move, and claims nothing more about them' do
           target = ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) }
           lena = ActsAsTenant.with_tenant(organisation) do
@@ -295,6 +300,7 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
             NotificationSubscription.subscribe_other(user: anna, item: ticket, subscribed_by: user)
             mia = reader_of_the_first_project('Mia', 'Kurz')
             NotificationSubscription.toggle_for(user: mia, item: ticket, mode: 'mute')
+            TicketAssignment.create!(ticket: ticket, user: reader_of_the_first_project('Paul', 'Ast'))
             reader_of_the_first_project('Lena', 'Kern').tap do |person|
               create(:project_permission, user: person, project: target, documents_access: 'read_only')
               NotificationSubscription.subscribe_other(user: person, item: ticket, subscribed_by: user)
@@ -310,11 +316,15 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
           doc = page_at(move_preflight_organisation_project_ticket_path(organisation, project, ticket), locale,
                         target_project_id: target.id)
           dialog = doc.text.squish
+          lists = doc.css('turbo-frame#move-ticket-impact ul')
+          expect(lists.size).to eq(2)
+          sentence = doc.css('turbo-frame#move-ticket-impact p').find { |line| line.text.squish == told.dig(locale, :move) }
+          expect(sentence).to be_present, "no line of the dialog reads exactly #{told.dig(locale, :move).inspect}: #{dialog}"
+          people = sentence.parent.text.squish
 
-          expect(dialog).to include(told.dig(locale, :move))
-          expect(dialog).to include('Anna Berg').and include('Mia Kurz').and include('Lena Kern')
+          expect(people).to include('Anna Berg').and include('Mia Kurz').and include('Lena Kern')
+          expect(people).not_to match(no_access)
           expect(dialog).not_to match(no_longer)
-          expect(dialog).not_to match(no_access)
           expect(dialog.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
         end
       end
