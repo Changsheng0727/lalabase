@@ -2184,7 +2184,7 @@ de:
       move_ticket_impact:
         new_number: "Neue Ticketnummer: #%{number}"
         lost_assignments_warning: "Folgende Zuweisungen werden entfernt (kein Zugriff auf Zielprojekt):"
-        lost_subscriptions_warning: "Folgende Personen werden nach dem Verschieben nicht benachrichtigt (kein Zugriff auf Zielprojekt):"
+        lost_subscriptions_warning: "Folgende Personen werden nach dem Verschieben nicht benachrichtigt:"
         time_sessions_info: "%{count} Zeitsession(s) werden mitverschoben."
         no_impact: Keine Auswirkungen – alle Zuweisungen und Abonnements bleiben erhalten.
     time_session_groups:

@@ -203,12 +203,14 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         expect(switched).to eq([['email', false]])
         # How the sentence names the event is the door's own business (it puts in the raw
         # name today) and is not held here. That it names one is: the answer is the
-        # sentence of the locale file with a name in the place of its placeholder.
-        before_name, after_name = I18n.t('flash.notification_unsubscribes.unsubscribed', locale: locale,
-                                                                                         event_type: "\n").split("\n", 2)
-        expect(after_name).to be_present
-        expect(flash[:notice]).to start_with(before_name).and end_with(after_name)
-        expect(flash[:notice].length).to be > (before_name + after_name).length
+        # sentence of the locale file with a word in every place of its placeholder,
+        # wherever in the sentence that stands.
+        sentence = I18n.t('flash.notification_unsubscribes.unsubscribed', locale: locale, event_type: "\n")
+        expect(sentence).to include("\n")
+        around_the_name = sentence.split("\n", -1).map { |part| Regexp.escape(part) }
+        names = flash[:notice].match(/\A#{around_the_name.join('(.+)')}\z/)&.captures
+        expect(names).to be_present
+        expect(names).to all(match(/\p{L}{3}/))
         expect(flash[:notice]).to include(word[:by_mail])
         expect(flash[:notice]).not_to match(old_words.fetch(locale))
         expect(flash[:notice]).not_to match(old_words_read.fetch(locale)) if old_words_read.fetch(locale)
@@ -222,15 +224,15 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         told = {
           'de' => { added: 'Benachrichtigt: Anna Berg', removed: 'Nicht mehr benachrichtigt: Carla Roth',
                     changed: 'Benachrichtigte geändert: Dora Lang, Emil Voss',
-                    move: 'Folgende Personen werden nach dem Verschieben nicht benachrichtigt ' \
-                          '(kein Zugriff auf Zielprojekt):' },
+                    move: 'Folgende Personen werden nach dem Verschieben nicht benachrichtigt:' },
           'en' => { added: 'Notified: Anna Berg', removed: 'No longer notified: Carla Roth',
                     changed: 'Notified people changed: Dora Lang, Emil Voss',
-                    move: 'The following people will not be notified after the move ' \
-                          '(no access to target project):' }
+                    move: 'The following people will not be notified after the move:' }
         }.freeze
         # A sentence that says somebody is "no longer" told claims they were told before.
         no_longer = /nicht mehr benachrichtigt|no longer (?:be )?notified/i
+        # One that gives "no access to the target project" as the reason claims they cannot open it.
+        no_access = /kein Zugriff|no access/i
 
         let(:project) { ActsAsTenant.with_tenant(organisation) { Project.find_by!(organisation: organisation) } }
         let(:ticket) do
@@ -280,29 +282,39 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
           end
         end
 
-        # The dialog lists everybody with a row for the ticket who cannot read the target
-        # project: somebody who follows it, and somebody who muted it and was told nothing
-        # before the move either. So the sentence says what holds after the move and claims
-        # no change. Should the list ever leave muted people out, it may say "no longer".
-        it 'lists in the move dialog the people who are not told after the move, a muted one too' do
-          target = ActsAsTenant.with_tenant(organisation) do
+        # The dialog lists everybody with a row for the ticket who cannot read the tickets
+        # of the target project: somebody who follows it, somebody who muted it and was
+        # told nothing before the move either, and somebody who reads another area of the
+        # target and can open it. So the sentence says what holds after the move for all
+        # three: it claims no change, and it gives no reason that holds for some of them
+        # only. Should the list ever leave muted people out, it may say "no longer".
+        it 'lists in the move dialog everybody who is not told after the move, and claims nothing more about them' do
+          target = ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) }
+          lena = ActsAsTenant.with_tenant(organisation) do
             anna = reader_of_the_first_project('Anna', 'Berg')
             NotificationSubscription.subscribe_other(user: anna, item: ticket, subscribed_by: user)
             mia = reader_of_the_first_project('Mia', 'Kurz')
             NotificationSubscription.toggle_for(user: mia, item: ticket, mode: 'mute')
-            create(:project, organisation: organisation)
+            reader_of_the_first_project('Lena', 'Kern').tap do |person|
+              create(:project_permission, user: person, project: target, documents_access: 'read_only')
+              NotificationSubscription.subscribe_other(user: person, item: ticket, subscribed_by: user)
+            end
           end
-          modes = ActsAsTenant.with_tenant(organisation) do
-            NotificationSubscription.where(subscribable: ticket).joins(:user).pluck('users.first_name', :mode)
+          modes, lena_opens_the_target = ActsAsTenant.with_tenant(organisation) do
+            [NotificationSubscription.where(subscribable: ticket).joins(:user).pluck('users.first_name', :mode),
+             AccessCheck::ProjectAccessService.can_access_project?(lena, target)]
           end
-          expect(modes).to include(%w[Anna follow], %w[Mia mute])
+          expect(modes).to include(%w[Anna follow], %w[Mia mute], %w[Lena follow])
+          expect(lena_opens_the_target).to be(true)
 
           doc = page_at(move_preflight_organisation_project_ticket_path(organisation, project, ticket), locale,
                         target_project_id: target.id)
           dialog = doc.text.squish
 
-          expect(dialog).to include(told.dig(locale, :move)).and include('Anna Berg').and include('Mia Kurz')
+          expect(dialog).to include(told.dig(locale, :move))
+          expect(dialog).to include('Anna Berg').and include('Mia Kurz').and include('Lena Kern')
           expect(dialog).not_to match(no_longer)
+          expect(dialog).not_to match(no_access)
           expect(dialog.scan(/.{0,40}(?:#{list_words.source}).{0,40}/i)).to be_empty
         end
       end
