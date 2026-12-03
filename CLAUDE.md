@@ -1485,6 +1485,37 @@ a token. Guards: `spec/architecture/ticket_token_lookup_guard_spec.rb` (also ref
 finders and `TicketRelation.visible_to` without a token on the token surfaces) and
 `ticket_relation_actor_callers_guard_spec.rb`.
 
+**A project opens through the project gate, never through `ProjectPolicy#show?`** (2026-12-03,
+API 1.16.1, MCP 0.19.1). The gate is the token's reach and
+`AccessCheck::ProjectAccessService.can_access_project?`, and everything else is one "not found":
+`Mcp::ToolCall#authorized_project` for a project tool, `Api::V1::ReadableProject` for a REST door
+with a project in its path (the ticket list, the ticket write, the ticket fields, knowledge,
+meetings), `Meetings::Intake` for a meeting sent to a named project. A write the owner may not do
+in a project they can open stays 403.
+
+* `ProjectPolicy#show?` is another rule: a role that reads every project passes it where a grant
+  shuts its holder out of this one, and its refusal is a 403 that tells the project exists. Until
+  2026-12-03 the three ticket doors of REST asked it, and one handed the ticket fields of a
+  project to somebody shut out of it. Guard: `spec/architecture/api_project_gate_guard_spec.rb`
+  (a tripwire: it sees `authorize <...>project, :show?` and the policy asked by hand, not a project
+  under another name). A new door joins `spec/requests/api/project_not_openable_spec.rb`
+  (`:ci_guard`), which knocks at each door with a project that is shut, ungranted, archived and
+  missing and compares the answers.
+* ⚠️ **The fields of a project's tickets are part of its tickets.** Their names, labels and
+  options, the status keys among them, are read through `TicketAttributeDefinitionPolicy::Scope`
+  (whoever reads the project's tickets, the rule of `TicketPolicy::Scope`): the REST field list,
+  and `meta.available_statuses` of both ticket lists through `Tickets::Filter#available_statuses`.
+  A reader who opens the project for another area gets an empty list and no status. The table has
+  no tenant of its own, so that scope never answers `all`. Guard:
+  `spec/requests/api/ticket_fields_access_spec.rb` (`:ci_guard`).
+* **A meeting names one state only, to an account admin**: `project_archived`. To a member an
+  archived project is closed, so it is not found like on every other door. The owner's access is
+  asked before anything about the project is told; until 2026-12-03 "forbidden",
+  "project_archived" and "not_found" told any caller which ids are projects and which are archived.
+* **Not the glossary, on purpose.** `project_id` of `Glossary::Lookup` takes any project of the
+  organisation within the token: the glossary right covers the whole organisation, the heard forms
+  of projects its holder cannot open included, and the glossary page names those projects.
+
 **`/api/v1` for programs** (REST R0, 2026-10-28; the terminal client moves from MCP to REST
 feature by feature):
 
@@ -1549,7 +1580,8 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
 **Ticket view** (REST R1, 2026-10-29, API 1.3.0):
 
 * `GET /projects/:project_id/tickets` names `meta.available_statuses`, the project's status
-  keys from the same source as MCP `list_tickets`.
+  keys from the same source as MCP `list_tickets`, to a reader of the project's tickets (see
+  "A project opens through the project gate" above).
 * `GET /tickets/:id` takes opt-in pages: any one of `posts_page`, `posts_per_page` (at most
   50, above is 422), `posts_order` (`oldest`, `newest`), `attachments_page` (10 per page)
   switches the answer to the paged fields of MCP `get_ticket` (`posts_total`,

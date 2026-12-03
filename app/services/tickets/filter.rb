@@ -11,7 +11,8 @@ module Tickets
   # type leaks in: ActionController::Parameters (controller) and a symbol-keyed
   # Hash (tool) both support indifferent key access for the keys we read. The
   # caller still owns authorization scoping (policy_scope) and the includes it
-  # needs — Filter only shapes the query it is handed.
+  # needs: Filter only shapes the query it is handed. One read is scoped here,
+  # because both lists name it beside their rows: #available_statuses.
   class Filter
     MAX_PER_PAGE = 100
     DEFAULT_PER_PAGE = 25
@@ -40,6 +41,17 @@ module Tickets
       else
         scope.order(updated_at: :desc)
       end
+    end
+
+    # meta.available_statuses of both lists: the status keys of one project, so a
+    # client filters by a status the project has. They are the project's own words
+    # and part of its tickets, so they come through the policy scope of the fields
+    # (TicketAttributeDefinitionPolicy::Scope: whoever reads the project's tickets),
+    # under the caller's tenant. Until 2026-12-03 both lists read them bare and named
+    # them to a reader whose rows were empty for want of that right. A class method
+    # asked of a relation reads inside it, which is what narrows the lookup here.
+    def available_statuses(project)
+      Pundit.policy_scope!(@current_user, TicketAttributeDefinition).ordered_value_keys_for(project, 'status')
     end
 
     # The tag filter groups inside a subquery, so the scope stays ungrouped and

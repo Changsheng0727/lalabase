@@ -137,15 +137,18 @@ module Lalabase
       def self.meta_for(filter, scope, context, coverage)
         meta = {
           page: filter.page, per_page: filter.per_page, total: filter.total(scope),
-          available_statuses: available_statuses(context)
+          available_statuses: available_statuses(filter, context)
         }
         meta[:coverage] = coverage if coverage
         meta
       end
       private_class_method :meta_for
 
-      def self.available_statuses(context)
-        return TicketAttributeDefinition.ordered_value_keys_for(context.project, 'status') if context.project
+      # One project: through the policy scope of the fields, like the REST list
+      # (Tickets::Filter#available_statuses), so a caller who opens the project
+      # without reading its tickets gets no rows and no status names either.
+      def self.available_statuses(filter, context)
+        return filter.available_statuses(context.project) if context.project
 
         TicketAttributeDefinition.active
                                  .where(project_id: context.scope.project_ids(area: :tickets),

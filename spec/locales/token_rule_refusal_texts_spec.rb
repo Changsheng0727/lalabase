@@ -56,4 +56,28 @@ RSpec.describe 'Token write rule refusal texts' do
       expect(placeholders.call(:de)).to eq(placeholders.call(:en))
     end
   end
+
+  # Meetings::Intake names its refusals as constants, not as a list. Both doors word a
+  # refusal under services.meetings.intake.<reason>, all but "not found": REST answers
+  # that as its 404 and the MCP tool in the fixed words of the project gate. Until
+  # 2026-12-03 the tool looked that one up as well and answered "Translation missing".
+  describe 'Meetings::Intake' do
+    let(:worded) do
+      refusals = Meetings::Intake.constants.map { |name| Meetings::Intake.const_get(name) }.grep(Meetings::Intake::Refusal)
+      refusals.reject { |refusal| refusal.code == :not_found }.map { |refusal| refusal.reason.to_s }
+    end
+
+    it 'finds the refusals it reads' do
+      expect(worded).to include('project_archived', 'meeting_inbox_missing')
+      expect(worded).not_to include('not_found')
+    end
+
+    %i[de en].each do |locale|
+      it "has a #{locale} text for every refusal a door words, and no other" do
+        texts = stored(locale, :services, :meetings, :intake) || {}
+        expect(texts.keys.map(&:to_s)).to match_array(worded)
+        expect(texts.values).to all(be_present)
+      end
+    end
+  end
 end

@@ -30,7 +30,11 @@ RSpec.describe TermApplication, :ci_guard, type: :model do
   end
 
   let(:organisation) { create(:organisation) }
-  let(:user) { create(:user) }
+  # A member who writes the meetings of the project: the intake asks the project gate
+  # about its writer and answers anybody else "not found" before the recorder runs.
+  let(:user) do
+    create(:user).tap { |writer| make_token_owner_a_member(writer, organisation, projects: [project], area: :meetings) }
+  end
   let(:project) { create(:project, organisation: organisation) }
   let(:term) { create(:glossary_term, organisation: organisation, term: 'Lala Base') }
   let(:target) { create(:glossary_term, organisation: organisation, term: 'Lalabase') }

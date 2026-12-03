@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "d25bab5f903932a1919fb8992f1ef1e9db2cc202",
-    "core_dirty": false,
-    "contract_sha256": "0d5d5fb0a70be738ffe6d8bd20949398cfdf2fbda11a42035781c39391eed79b"
+    "core_commit": "879dff6b7c509caa5c165bdc2f0e68d6f7ecbf1d",
+    "core_dirty": true,
+    "contract_sha256": "deaf955d6826a2ed22f68cc1408a416fbde09558a4180f6e3f5fd7d1d24e72bc"
   },
   "contract": {
     "mcp": {
@@ -42,7 +42,7 @@
               },
               "serverInfo": {
                 "name": "lalabase",
-                "version": "0.19.0"
+                "version": "0.19.1"
               }
             }
           }
@@ -5294,7 +5294,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.16.0",
+                "api_version": "1.16.1",
                 "capabilities": [
                   "app_session.revoke",
                   "app_sessions",
@@ -5370,7 +5370,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.16.0",
+                "api_version": "1.16.1",
                 "capabilities": [
                   "app_session.revoke",
                   "app_sessions",

@@ -66,7 +66,15 @@ module Mcp
     # 0.19 = arrived_at on the rows of list_notifications, when a row's latest event
     # reached the inbox, and arrived_since, the cursor on it to poll by; last_event_at
     # and since keep their meaning (when that event happened).
-    SERVER_VERSION = '0.19.0'
+    # 0.19.1 = two answers narrowed on purpose, released as a fix (no tool, no argument
+    # and no field changed). list_tickets names meta.available_statuses only to a caller
+    # who reads the project's tickets; one who opens the project for another area got
+    # the status names beside an empty list. create_meeting answers a project its
+    # caller cannot open as not_found, in the words of the project gate: it used to
+    # tell "forbidden" (the project exists) and "project_archived" apart for any
+    # project of the organisation, and worded a missing one "Translation missing".
+    # project_archived stays for an account admin, who opens an archived project.
+    SERVER_VERSION = '0.19.1'
 
     # MCP surface — sourced from the single tool registry (D6): the :mcp set is the
     # ONE definition of this surface, so a registry refactor can't drift it (R3);

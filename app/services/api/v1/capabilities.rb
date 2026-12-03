@@ -35,7 +35,15 @@ module Api
       # its last_event_at when the delivery ran late), and the cursor
       # arrived_since, which cuts and orders on it; last_event_at and since keep
       # their meaning.
-      API_VERSION = '1.16.0'
+      # A patch narrows who is answered and changes no name, field or meaning:
+      # 1.16.1 opens tickets.list, tickets.create and
+      # projects.ticket_attribute_definitions through the project gate of the other
+      # project doors (404 for a project the token's owner cannot open, where it was
+      # 403 or, for a role that reads every project, an answer), hands the ticket
+      # fields and meta.available_statuses only to a reader of the project's tickets
+      # (empty otherwise), and answers meetings.create for a named project its owner
+      # cannot open as 404, whatever state the project is in.
+      API_VERSION = '1.16.1'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
