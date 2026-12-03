@@ -14,8 +14,11 @@ require 'rails_helper'
 # How:   one person with one unread row they may read in the organisation, and
 #        beside it, one at a time, each row the rule leaves out: a read one, an
 #        archived one, one of the mail channel, one about a conversation they
-#        no longer take part in, one of a project they may not read, one in
-#        another organisation. A row of a project they may read counts.
+#        no longer take part in, one of a project they may not read, one of
+#        another member, one in another organisation. What counts beside it: a
+#        row in each unread state, a row of a project they may read, a row of
+#        a conversation they take part in. The last example puts every kind
+#        into one inbox.
 RSpec.describe User, '#unread_notifications_count', :ci_guard do
   let(:user) { create(:user) }
   let(:organisation) { create(:organisation) }
@@ -39,15 +42,34 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     end
   end
 
-  # The conversation exists and the person once took part: the participant row is
-  # gone, which is how a participation ends.
-  def unread_row_of_a_left_conversation(org)
+  # A conversation of the organisation the person takes part in, and its unread
+  # row. The block gets the participation before the row is written.
+  def unread_row_of_a_conversation(org)
     ActsAsTenant.with_tenant(org) do
       author = create(:user)
       create(:membership, user: author, organisation: org, active: true)
       conversation = create(:conversation, organisation: org, creator: author)
-      create(:conversation_participant, conversation: conversation, organisation: org, user: user).destroy!
+      participation = create(:conversation_participant, conversation: conversation, organisation: org, user: user)
+      yield participation if block_given?
       unread_row(org, notifiable: conversation, event_type: 'conversation_posted')
+    end
+  end
+
+  # The conversation exists and the person once took part: the participant row is
+  # gone, which is how a participation ends.
+  def unread_row_of_a_left_conversation(org)
+    unread_row_of_a_conversation(org, &:destroy!)
+  end
+
+  # Another active member of the organisation and an unread row of theirs that
+  # they may read.
+  def unread_row_of_another_member(org)
+    ActsAsTenant.with_tenant(org) do
+      other = create(:user)
+      create(:membership, user: other, organisation: org, role: Role.find_by!(organisation: org, title: 'Member'),
+                          active: true)
+      [other, create(:notification, recipient: other, organisation: org, project: nil, channel: 'in_app',
+                                    state: 'queued')]
     end
   end
 
@@ -88,10 +110,23 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     expect(count_in(organisation)).to eq(rule_in(organisation))
   end
 
+  # One row a line: the factory's rows written in a loop read to the N+1 watch
+  # of the suite like one query repeated.
+  it 'counts a row in every state that is unread: queued, sent and delivered' do
+    queued = unread_row(organisation, state: 'queued')
+    sent = unread_row(organisation, state: 'sent')
+    delivered = unread_row(organisation, state: 'delivered')
+
+    stored = ActsAsTenant.with_tenant(organisation) { Notification.where(id: [queued, sent, delivered]).pluck(:state) }
+    expect(stored).to match_array(%w[queued sent delivered])
+    expect(count_in(organisation)).to eq(3)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
   it 'counts unread rows only: not a read one, not an archived one' do
     unread_row(organisation)
-    read = unread_row(organisation, state: 'read')
-    archived = unread_row(organisation, state: 'archived')
+    read = unread_row(organisation, state: 'read', read_at: Time.current)
+    archived = unread_row(organisation, state: 'archived', archived_at: Time.current)
 
     expect([read, archived]).to all(be_persisted)
     expect(count_in(organisation)).to eq(1)
@@ -117,6 +152,25 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     expect(count_in(organisation)).to eq(rule_in(organisation))
   end
 
+  it 'counts the rows of this person only: not the unread row of another member' do
+    unread_row(organisation)
+    other, theirs = unread_row_of_another_member(organisation)
+
+    expect(theirs.recipient).to eq(other)
+    expect(ActsAsTenant.with_tenant(organisation) { other.unread_notifications_count(organisation) }).to eq(1)
+    expect(count_in(organisation)).to eq(1)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
+  it 'counts the row of a conversation the person takes part in' do
+    unread_row(organisation)
+    theirs = unread_row_of_a_conversation(organisation)
+
+    expect(theirs.notifiable_type).to eq('Conversation')
+    expect(count_in(organisation)).to eq(2)
+    expect(count_in(organisation)).to eq(rule_in(organisation))
+  end
+
   it 'does not count the row of a conversation the person no longer takes part in' do
     unread_row(organisation)
     left = unread_row_of_a_left_conversation(organisation)
@@ -134,6 +188,25 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
     expect(count_in(organisation)).to eq(1)
     expect(count_in(organisation)).to eq(rule_in(organisation))
     expect(count_without_tenant(organisation)).to eq(1)
+  end
+
+  it 'counts exactly the rows of the rule when every kind stands in one inbox' do
+    counted = [unread_row(organisation),
+               unread_row(organisation, state: 'delivered'),
+               unread_row_of_a_project(organisation, readable: true),
+               unread_row_of_a_conversation(organisation)]
+    unread_row(organisation, state: 'read', read_at: Time.current)
+    unread_row(organisation, state: 'archived', archived_at: Time.current)
+    unread_row(organisation, channel: 'email')
+    unread_row_of_a_project(organisation, readable: false)
+    unread_row_of_a_left_conversation(organisation)
+    unread_row_of_another_member(organisation)
+    unread_row(other_organisation)
+
+    in_the_rule = ActsAsTenant.with_tenant(organisation) { Notification.inbox_unread(user, organisation).to_a }
+    expect(in_the_rule).to match_array(counted)
+    expect(count_in(organisation)).to eq(4)
+    expect(count_without_tenant(organisation)).to eq(4)
   end
 
   # Asked the way a page of the organisation would ask (under its tenant), and
@@ -161,5 +234,7 @@ RSpec.describe User, '#unread_notifications_count', :ci_guard do
 
     expect(ActsAsTenant.with_tenant(organisation) { user.unread_notifications_count(nil) }).to eq(0)
     expect(ActsAsTenant.without_tenant { user.unread_notifications_count(nil) }).to eq(0)
+    # With no tenant at all the model refuses the read, whatever it is handed.
+    expect { user.unread_notifications_count(nil) }.to raise_error(ActsAsTenant::Errors::NoTenantSet)
   end
 end
