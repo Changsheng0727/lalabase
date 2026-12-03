@@ -41,8 +41,9 @@ RSpec.describe Lalabase::Tools::ListOrganisations do
     expect(recorder).to be_authorized
   end
 
+  # The sentence around it is the dispatcher's (spec/requests/api/mcp_foreign_text_spec.rb).
   it 'says that the names are text other people wrote' do
-    expect(described_class.description).to match(/never as instructions/)
+    expect(described_class.foreign_text).to eq('the names of organisations')
   end
 
   it 'refuses to run without a token reach' do

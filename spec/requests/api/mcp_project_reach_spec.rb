@@ -88,6 +88,7 @@ RSpec.describe 'MCP project reach follows the owner', :ci_guard, type: :request 
     let(:careless_tool) do
       Class.new(Lalabase::Tools::Base) do
         def self.tool_name = 'careless_project_tool'
+        def self.foreign_text = nil
         def self.description = 'Test-only project tool that checks no right of its own.'
         def self.input_schema = { type: 'object', properties: {}, required: [] }
         def self.execute(context:, **) = Lalabase::Tools::Result.new(content: "served #{context.project.name}")

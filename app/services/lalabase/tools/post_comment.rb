@@ -46,6 +46,16 @@ module Lalabase
         'post_comment'
       end
 
+      # Only what the caller just wrote comes back: the comment, under their own name.
+      def self.foreign_text
+        nil
+      end
+
+      # Adds a comment and loses nothing; a repeat without an idempotency_key adds another.
+      def self.destructive?
+        false
+      end
+
       def self.description
         'Posts a comment on a ticket, identified by its UUID. Requires a body. ' \
           'Set is_private: true to make the comment visible only to you. Returns ' \

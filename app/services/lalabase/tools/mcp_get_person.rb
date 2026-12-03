@@ -16,7 +16,11 @@ module Lalabase
       end
 
       def self.description
-        "#{super} #{TOKEN_NOTE}"
+        "#{without_data_note(super)} #{TOKEN_NOTE}"
+      end
+
+      def self.foreign_text
+        'the name, function, department, company and contact details'
       end
 
       def self.input_schema

@@ -22,6 +22,10 @@ module Lalabase
         'get_capability_details'
       end
 
+      def self.foreign_text
+        "the capability's name, description and key modules, generated from the project's repository"
+      end
+
       def self.description
         'Fetches full details of a single project capability by UUID, ' \
           'including its description and key_modules (file/class references). ' \
