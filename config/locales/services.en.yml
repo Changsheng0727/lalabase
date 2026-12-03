@@ -484,6 +484,15 @@ en:
       cta: "Check repository"
     shared:
       manage_preferences: "Manage email preferences: %{url}"
+    # The HTML layout of every notification mail (layouts/notification_mailer.html.erb).
+    # footer_change_html takes the link as %{link}; the text of that link is footer_settings.
+    layout:
+      title: "Notification"
+      footer_reason: "You receive this mail because you have notifications by mail switched on for this kind of event."
+      footer_change_html: "You can change that in the %{link}."
+      footer_settings: "notification settings"
+      unsubscribe_type: "Unsubscribe from this kind of notification"
+      all_settings: "All notification settings"
     generic_notification:
       subject: "New notification"
   invitation_mailer:
