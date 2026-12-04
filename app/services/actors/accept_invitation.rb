@@ -60,8 +60,8 @@ module Actors
       @invitation
     end
 
-    # The account this call registered, or nil. Only meaningful after a
-    # successful #call.
+    # The account this call registered, or nil. Also nil when a later step failed
+    # and the transaction took the account back (see the end of #perform).
     attr_reader :created_user
 
     # The account this call tried to register and could not save, or nil. It
@@ -86,6 +86,11 @@ module Actors
       accept_invitation
       create_membership
       track_activities
+      # Named only now, after the last step: a step that fails takes the account
+      # back with the transaction, and a caller must not be handed a row that no
+      # longer exists. (The record itself cannot be asked: under a savepoint it
+      # keeps saying "persisted" after the rollback.)
+      @created_user = @new_account
     end
 
     private
@@ -132,7 +137,7 @@ module Actors
     def track_activities
       organisation = @invitation.organisation
       @user.track_invitation_accepted(organisation: organisation)
-      @user.track_registration(request: @request, organisation: organisation) if created_user?
+      @user.track_registration(request: @request, organisation: organisation) if @new_account
     end
 
     # Normalised the way Devise stores addresses (case_insensitive_keys,
@@ -154,7 +159,7 @@ module Actors
         @unsaved_user = account
         raise ActiveRecord::RecordInvalid, account
       end
-      @created_user = @user = account
+      @new_account = @user = account
     end
 
     # Name and language only when the door knows them: the acceptance page asks

@@ -573,6 +573,19 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
         expect(actor.call).to be_success
         expect(actor.unsaved_user).to be_nil
       end
+
+      # The account was saved, then the membership failed and the transaction took
+      # the account back. A caller that asked created_user? would sign in a row
+      # that does not exist.
+      it 'names no created account when a later step rolls the account back' do
+        allow_any_instance_of(Membership).to receive(:valid?).and_return(false)
+        actor = acceptance
+
+        expect(actor.call).not_to be_success
+        expect(User.exists?(email: new_email)).to be(false)
+        expect(actor.created_user?).to be(false)
+        expect(actor.created_user).to be_nil
+      end
     end
 
     context 'an existing account' do
