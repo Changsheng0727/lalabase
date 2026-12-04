@@ -114,6 +114,82 @@ RSpec.describe 'Ticket writing surface', type: :request do
     end
   end
 
+  # The assignee field names a person as every other people picker does, through the
+  # name display seam (viewer_display_name), in the order of the head menu. Until
+  # 2026-12-04 it read the raw first and last name, which is " " for a member who came
+  # through the invitation form (it asks for no name): the member stood in the list as
+  # an empty option at its end and could not be found.
+  describe 'the people of the assignee field' do
+    let(:admin_role) { Membership.find_by!(user: user, organisation: organisation).role }
+
+    def member(**attributes)
+      create(:user, **attributes).tap do |person|
+        create(:membership, user: person, organisation: organisation, role: admin_role)
+      end
+    end
+
+    def assignee_options
+      surface.css('select[name="ticket[assignee_ids][]"] option').reject { |option| option['value'].blank? }
+    end
+
+    def assignee_labels
+      assignee_options.to_h { |option| [option['value'], option.text] }
+    end
+
+    def open_new_form
+      get new_organisation_project_ticket_path(organisation, project, source: 'index_page'), headers: frame_headers
+      expect(response).to have_http_status(:ok)
+    end
+
+    it 'names a member without a name by the email they show' do
+      invitee = member(first_name: nil, last_name: nil, email: 'neu.hier@example.com')
+
+      open_new_form
+
+      expect(assignee_labels).to include(invitee.id => 'neu.hier')
+      expect(assignee_labels.values).to all(match(/\S/))
+    end
+
+    it 'names a member without a name who shows no email by the neutral word' do
+      hidden = member(first_name: nil, last_name: nil, email: 'verborgen@example.com', email_visibility: 'none')
+
+      open_new_form
+
+      expect(assignee_labels).to include(hidden.id => I18n.t('users.unnamed'))
+      expect(response.body).not_to include('verborgen')
+    end
+
+    it 'spells the names as the viewer chose' do
+      erika = member(first_name: 'Erika', last_name: 'Musterfrau')
+      user.update!(preferences: { 'name_display' => 'first_last_initial' })
+
+      open_new_form
+
+      expect(assignee_labels).to include(erika.id => 'Erika M.')
+    end
+
+    it 'lists the viewer first and the others by the name shown' do
+      zoe = member(first_name: 'Zoe', last_name: 'Zander')
+      invitee = member(first_name: nil, last_name: nil, email: 'bert@example.com')
+      anna = member(first_name: 'Anna', last_name: 'Adler')
+
+      open_new_form
+
+      expect(assignee_options.pluck('value')).to eq([user.id, anna.id, invitee.id, zoe.id])
+    end
+
+    it 'keeps an assigned member without a name selected under their label when editing' do
+      invitee = member(first_name: nil, last_name: nil, email: 'neu.hier@example.com')
+      assigned = create(:ticket, project: project, organisation: organisation, creator: user, assignees: [invitee])
+
+      get edit_organisation_project_ticket_path(organisation, project, assigned), headers: frame_headers
+      expect(response).to have_http_status(:ok)
+
+      selected = assignee_options.select { |option| option.key?('selected') }
+      expect(selected.map { |option| [option['value'], option.text] }).to eq([[invitee.id, 'neu.hier']])
+    end
+  end
+
   describe 'POST create' do
     it 'creates the ticket, clears the modal frame and shows the new ticket' do
       expect do

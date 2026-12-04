@@ -65,8 +65,9 @@
         <aside class="writing-surface__meta">
           <div data-controller="slim-select">
             <%= form.label :assignee_ids, t('views.organisations.tickets.writing_surface.assigned_users'), class: "writing-surface__label" %>
+            <%# Named through the name display seam and listed as the head menu lists them (the viewer first, then by the name shown). The raw first and last name is a blank for a member who never entered one. %>
             <%= form.collection_select :assignee_ids,
-                  assignable_users_for(project, form.object), :id, :full_name,
+                  viewer_ordered_users(assignable_users_for(project, form.object)), :id, method(:viewer_display_name),
                   { prompt: t('views.organisations.tickets.writing_surface.select_user_prompt') },
                   { class: "select writing-surface__select", multiple: true, data: { slim_select_target: "select" } } %>
             <%# Empty array when nothing is selected, so an emptied assignment is saved. %>
