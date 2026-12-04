@@ -239,6 +239,33 @@ RSpec.describe 'Page title edge', type: :system do
     end
   end
 
+  # A list that follows its head without a bar of tabs keeps the title box's own
+  # 24 px, as the content under a head without a crumb does. Until 2026-12-04 the
+  # head of Nachrichten dropped that margin like the heads that stand on a bar
+  # (Personen, Glossar, the inbox), and the list's ink line sat right under the
+  # organisation's name.
+  it 'keeps the list of Nachrichten 24 px under its title box', :conversations_on do
+    other = create(:user)
+    ActsAsTenant.with_tenant(organisation) do
+      create(:membership, user: other, organisation: organisation, role: role, active: true)
+      result = Actors::StartConversation.call(organisation: organisation, current_user: user,
+                                              params: { title: 'Abstimmung', body: 'Hallo', recipient_ids: [other.id] })
+      raise result.errors.to_s unless result.success?
+    end
+
+    visit organisation_conversations_path(organisation)
+    expect(page).to have_css('.conversations-page .people-list')
+    measured = page.evaluate_script(<<~JS)
+      (function () {
+        var box = document.querySelector('.conversations-page .people-head > :first-child').getBoundingClientRect();
+        var list = document.querySelector('.conversations-page .people-list').getBoundingClientRect();
+        return Math.round(list.top - box.bottom);
+      })()
+    JS
+
+    expect(measured).to eq(24), "distance under the title box of Nachrichten: #{measured.inspect} px, not 24"
+  end
+
   # A file name may have no break point at all, and the crumb shows it twice:
   # as the way back on the pages below a file, as the page on the file's own
   # page. Until 2026-11-11 the way back widened the page on a phone
