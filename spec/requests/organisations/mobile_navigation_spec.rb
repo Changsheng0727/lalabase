@@ -65,6 +65,15 @@ RSpec.describe 'Mobile application navigation', type: :request do
     expect(html.at_css('[data-action="personal-tasks-drawer#open"]')).to be_present
   end
 
+  it 'draws the meetings row of More with the icon of the sidebar' do
+    get organisation_mobile_more_path(organisation)
+    expect(response).to have_http_status(:ok)
+    link = html.at_css(%(.mobile-menu-list a[href="#{organisation_meetings_path(organisation)}"]))
+    expect(link).to be_present
+    expect(link.text.squish).to eq(I18n.t('navigation.all_meetings'))
+    expect(link.at_css('i')['class'].split).to contain_exactly('bi', 'bi-chat-quote')
+  end
+
   it 'keeps the table response on desktop' do
     get organisation_project_tickets_path(organisation, project)
     expect(response).to have_http_status(:ok)

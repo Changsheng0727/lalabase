@@ -2,8 +2,8 @@
 
 require 'rails_helper'
 
-# Stage 1 interaction: the labelled "Suche" nav item opens a body-level overlay; the close
-# button, Escape, and the Cmd/Ctrl+K shortcut all drive it via search_overlay_controller.
+# The search field on top of the sidebar opens a body-level overlay; the close button,
+# Escape, and the Cmd/Ctrl+K shortcut all drive it via search_overlay_controller.
 #
 # NOTE: the default system driver disables CSS, so we assert on the `hidden` class
 # (toggled by the controller) instead of Capybara visibility — same approach as
@@ -27,13 +27,16 @@ RSpec.describe 'Global search overlay', type: :system do
     sign_in user
     # Search lives in the app sidebar; Appearance has the management sidebar.
     visit organisation_root_path(organisation)
+    # The first example of a run meets a cold browser: a click before the controller
+    # connected does nothing (spec/support/stimulus_helpers.rb).
+    wait_for_stimulus('body', 'search-overlay')
   end
 
   def overlay
     page.find('[data-search-overlay-target="overlay"]', visible: :all)
   end
 
-  it 'starts closed and opens when clicking the "Suche" nav item' do
+  it 'starts closed and opens when clicking the search field' do
     expect(overlay[:class]).to include('hidden')
     find('[data-action="search-overlay#open"]').click
     expect(overlay[:class]).not_to include('hidden')
@@ -81,26 +84,25 @@ RSpec.describe 'Global search overlay', type: :system do
     expect(overlay[:class]).to include('hidden')
   end
 
-  context 'when search is pinned (Stage 2b)' do
-    before do
-      user.sidebar_pins.pin_global!(organisation, 'search')
-      visit organisation_root_path(organisation)
-    end
+  # The search field on top of the sidebar is the layer's door: a button, so Enter on it
+  # opens the layer, and Escape gives the focus back to it (keyboard users).
+  it 'opens from the focused field with Enter and gives the focus back to the field on Escape' do
+    field = find('#global-search-nav button[data-action="search-overlay#open"]')
+    page.execute_script("document.querySelector('#global-search-nav button').focus()")
+    field.send_keys(:enter)
+    expect(overlay[:class]).not_to include('hidden')
 
-    it 'renders the persistent inline search bar' do
-      expect(page).to have_css('#global-search-inline-bar', visible: :all)
-    end
+    page.send_keys(:escape)
+    expect(overlay[:class]).to include('hidden')
+    expect(page.evaluate_script("document.activeElement === document.querySelector('#global-search-nav button')")).to be true
+  end
 
-    it 'focuses the inline bar text input instead of opening the overlay on the "Suche" item' do
-      find('[data-action="search-overlay#open"]').click
+  it 'still holds the project choice and the text input in the layer opened from the field' do
+    find('#global-search-nav button[data-action="search-overlay#open"]').click
+    expect(overlay[:class]).not_to include('hidden')
 
-      expect(overlay[:class]).to include('hidden')
-      # Assert the focused element IS the inline bar's text input — not merely "somewhere
-      # in the bar" (which a loose closest() check would also accept for the select/button).
-      focused_text_input = page.evaluate_script(
-        %{!!(document.activeElement && document.activeElement.matches('#global-search-inline-bar input[type="text"]'))}
-      )
-      expect(focused_text_input).to be true
-    end
+    expect(overlay).to have_css('select[name="project_id"]', visible: :all)
+    expect(overlay).to have_css('input[type="text"][name="power_search_query"]', visible: :all)
+    expect(page.evaluate_script('document.activeElement && document.activeElement.name')).to eq('power_search_query')
   end
 end

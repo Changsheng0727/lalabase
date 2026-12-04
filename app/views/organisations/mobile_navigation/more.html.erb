@@ -24,7 +24,7 @@
       <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat', aria: { hidden: true }), content_tag(:span, t('navigation.conversations'))]), organisation_conversations_path(current_organisation) %></li>
     <% end %>
     <% if show_meetings %>
-      <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat-left', aria: { hidden: true }), content_tag(:span, t('navigation.all_meetings'))]), organisation_meetings_path(current_organisation) %></li>
+      <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat-quote', aria: { hidden: true }), content_tag(:span, t('navigation.all_meetings'))]), organisation_meetings_path(current_organisation) %></li>
     <% end %>
     <% if show_people %>
       <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-people', aria: { hidden: true }), content_tag(:span, t('navigation.people'))]), organisation_people_path(current_organisation) %></li>

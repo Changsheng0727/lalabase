@@ -1543,7 +1543,7 @@ de:
     assistant: Assistent
     search_in_organisation: Suche in %{organisation}
     search_close: Suche schließen
-    search_placeholder: Suchen...
+    search_placeholder: Suchen …
     create_new: Neu erstellen
     knowledge: Wissen
     documentation: Dokumentation
@@ -1594,8 +1594,6 @@ de:
     unpin_project: Projekt lösen
     pin_section: Menüpunkt anpinnen
     unpin_section: Menüpunkt lösen
-    pin_search: Suche anpinnen
-    unpin_search: Suche lösen
     new_project: Neues Projekt
     projects_label: Projekte
     no_projects_yet: Noch keine Projekte.

@@ -3,10 +3,10 @@
 require 'rails_helper'
 
 # Stage 1 of the global-search redesign: the search entry point moved from a tiny icon
-# beside the logo into a LABELLED "Suche" item in the org navigation that opens a
-# body-level overlay (search_overlay_controller). This request spec pins the server-rendered
-# wiring without JS:
-#   - the labelled nav button is present and wired to the overlay controller's #open
+# beside the logo into the org navigation, today the search field on top of its rows, which
+# opens a body-level overlay (search_overlay_controller). This request spec pins the
+# server-rendered wiring without JS:
+#   - the labelled search field is present and wired to the overlay controller's #open
 #   - the search-overlay controller is mounted on <body> (common ancestor of trigger + overlay)
 #   - the overlay is rendered ONCE at body level with the shared search form
 #   - the OLD logo icon trigger (sidebar-search) is gone -> regression guard against re-adding it
@@ -40,24 +40,14 @@ RSpec.describe 'Global search navigation (Stage 1)', type: :request do
     # where the search would be missing for everybody.
     before { get organisation_notifications_path(organisation, state_filters: %w[read unread]) }
 
-    it 'renders the labelled "Suche" nav button wired to the overlay controller' do
+    it 'renders the labelled search field wired to the overlay controller' do
       expect(response).to have_http_status(:ok)
       button = nav_doc.at_css('li#global-search-nav button[data-action="search-overlay#open"]')
       expect(button).to be_present
       # The visible LABEL (not just an icon) is the whole point of the redesign — assert it
       # lives INSIDE the button, so a stray "Suche" elsewhere in the chrome can't pass this.
-      expect(button.text).to include(I18n.t('navigation.search'))
-    end
-
-    it 'renders the pin toggle as a PATCH form to the search-pin path' do
-      # button_to renders <form method="post"> + a hidden _method=patch. Pin the method
-      # and target path so a regression to GET / the wrong route fails here, not silently
-      # in the (behaviour-only) system spec which seeds pins directly.
-      form = nav_doc.at_css(
-        %(li#global-search-nav form[action="#{organisation_search_pin_path(organisation_id: organisation.id)}"])
-      )
-      expect(form).to be_present
-      expect(form.at_css('input[name="_method"]')[:value]).to eq('patch')
+      # Since the search became a field its words are those of an empty input.
+      expect(button.at_css('.nav-search__label').text.squish).to eq(I18n.t('navigation.search_placeholder'))
     end
 
     it 'mounts the search-overlay controller on <body>' do

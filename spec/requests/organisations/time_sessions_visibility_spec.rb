@@ -291,11 +291,16 @@ RSpec.describe 'Organisations::TimeSessions visibility', type: :request do
       expect(response).to have_http_status(:found)
     end
 
-    it 'bekommt auch die globale Suche nicht (derselbe Riegel, search_pins#update)' do
-      patch organisation_search_pin_path(organisation_id: organisation.id),
-            headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+    # The search's doors are the field in the sidebar and the search layer of the page
+    # (the field's old pin toggle, which asked the same gate, is gone). Asked on a page
+    # every member may open: their own notifications.
+    it 'bekommt auch die globale Suche nicht (derselbe Riegel: kein Suchfeld, keine Suchebene)' do
+      get organisation_notifications_path(organisation, state_filters: %w[read unread])
 
-      expect(response).to have_http_status(:forbidden)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('id="sidebar"')
+      expect(response.body).not_to include('id="global-search-nav"')
+      expect(response.body).not_to include('data-search-overlay-target="overlay"')
     end
 
     it 'bekommt beides mit einem Sichtflag (die Zeile allein war nie der Grund)' do
@@ -304,9 +309,10 @@ RSpec.describe 'Organisations::TimeSessions visibility', type: :request do
       get organisation_time_sessions_path(organisation)
       expect(response).to have_http_status(:ok)
 
-      patch organisation_search_pin_path(organisation_id: organisation.id),
-            headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+      get organisation_notifications_path(organisation, state_filters: %w[read unread])
       expect(response).to have_http_status(:ok)
+      expect(response.body).to include('id="global-search-nav"')
+      expect(response.body).to include('data-search-overlay-target="overlay"')
     end
   end
 

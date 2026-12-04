@@ -323,130 +323,38 @@ RSpec.describe User::SidebarPins, type: :model do
     expect(reloaded.sidebar_pins.pins_for(org)['projects']).to eq([pid_b, pid_a])
   end
 
-  # Org-level (non-project) pins, stored under the 'global' key — currently the
-  # persistent search bar (Stage 2b). Mirrors the section-whitelist discipline and,
-  # crucially, must NOT alter the pins_for contract that the rest of the suite pins.
-  describe 'global (org-level) pins' do
-    it 'pins and unpins the search bar scoped to the organisation' do
-      pins.pin_global!(org, 'search')
+  # An org slot may still hold a 'global' key: ["search"] pinned the search as a bar
+  # under its row until the search became a field on top of the sidebar. The value
+  # stays where it is and does nothing; these examples hold both halves.
+  describe 'an old pin of the search under the global key' do
+    let(:old_pin) { { 'global' => ['search'] } }
 
-      expect(pins.global_pinned?(org, 'search')).to be true
-      expect(pins.global_pinned?(other_org, 'search')).to be false
+    before { user.update!(preferences: { 'sidebar_pins' => { org.id.to_s => old_pin } }) }
 
-      pins.unpin_global!(org, 'search')
-      expect(pins.global_pinned?(org, 'search')).to be false
-    end
-
-    it 'leaves the pins_for contract shape untouched (projects/sections only)' do
-      pins.pin_global!(org, 'search')
-
+    it 'is answered by nothing: the class has no list and no method of global pins' do
+      expect(described_class.const_defined?(:GLOBAL_PINNABLE, false)).to be false
+      %i[global_pins_for global_pinned? pin_global! unpin_global!].each { |name| expect(pins).not_to respond_to(name) }
       expect(pins.pins_for(org)).to eq({ 'projects' => [], 'sections' => {} })
     end
 
-    it 'pinning the same global key twice keeps it once (set union)' do
-      pins.pin_global!(org, 'search')
-      pins.pin_global!(org, 'search')
-
-      expect(pins.global_pins_for(org)).to eq(['search'])
-    end
-
-    # Positive whitelist iteration over the HARDCODED contract list (not the constant),
-    # so a shrinking whitelist fails loudly instead of silently dropping the example.
-    %w[search].each do |key|
-      it "accepts #{key.inspect} as a pinnable global item" do
-        pins.pin_global!(org, key)
-
-        expect(pins.global_pins_for(org)).to eq([key])
-      end
-    end
-
-    # Case / whitespace / blank / unknown stay rejected: exact string match only.
-    ['Search', 'search ', '', 'admin'].each do |bad|
-      it "silently ignores the non-whitelisted global key #{bad.inspect}" do
-        pins.pin_global!(org, bad)
-
-        expect(pins.global_pins_for(org)).to eq([])
-      end
-    end
-
-    it 'accepts a symbol global key and stores it as a string' do
-      pins.pin_global!(org, :search)
-
-      expect(pins.global_pins_for(org)).to eq(['search'])
-    end
-
-    it 'coexists with project and section pins in the same org slot' do
-      pins.pin_section!(org, pid_a, 'tickets')
-      pins.pin_global!(org, 'search')
-
-      expect(pins.project_pinned?(org, pid_a)).to be true
-      expect(pins.pinned_sections_for(org, pid_a)).to eq(['tickets'])
-      expect(pins.global_pinned?(org, 'search')).to be true
-    end
-
-    it 'keeps the org slot alive while only the global pin remains' do
+    it 'survives a project pinned and unpinned in the same slot, unchanged' do
       pins.pin_project!(org, pid_a)
-      pins.pin_global!(org, 'search')
+      expect(user.reload.preferences['sidebar_pins'][org.id.to_s]['global']).to eq(['search'])
 
       pins.unpin_project!(org, pid_a)
 
-      expect(pins.global_pinned?(org, 'search')).to be true
-      expect(user.reload.preferences.fetch('sidebar_pins', {})).to have_key(org.id.to_s)
+      expect(pins.project_pinned?(org, pid_a)).to be false
+      expect(user.reload.preferences['sidebar_pins'][org.id.to_s]).to eq(old_pin.merge('projects' => [], 'sections' => {}))
     end
 
-    it 'removes the org slot once projects, sections and global are all empty' do
-      pins.pin_global!(org, 'search')
+    it 'survives a section unpinned in the same slot and leaves other slots alone' do
+      pins.pin_section!(org, pid_a, 'tickets')
+      pins.pin_project!(other_org, pid_b)
+      pins.unpin_section!(org, pid_a, 'tickets')
 
-      pins.unpin_global!(org, 'search')
-
-      expect(user.reload.preferences.fetch('sidebar_pins', {})).not_to have_key(org.id.to_s)
-    end
-
-    it 'reads [] for a legacy slot without a global key' do
-      user.update!(preferences: { 'sidebar_pins' => { org.id.to_s => { 'projects' => [pid_a] } } })
-
-      expect(pins.global_pins_for(org)).to eq([])
-      expect(pins.global_pinned?(org, 'search')).to be false
-    end
-
-    it 'persists the global pin across reload' do
-      pins.pin_global!(org, 'search')
-
-      expect(User.find(user.id).sidebar_pins.global_pinned?(org, 'search')).to be true
-    end
-
-    it 'drops only the global key (not the whole slot) when other pins survive' do
-      # The "all empty -> slot deleted" path masks a broken delete('global'): a surviving
-      # project pin keeps the slot alive, so the delete must be observable here. A mutant
-      # turning delete('global') into a no-op would leave the key and fail this.
-      pins.pin_project!(org, pid_a)
-      pins.pin_global!(org, 'search')
-
-      pins.unpin_global!(org, 'search')
-
-      expect(pins.global_pinned?(org, 'search')).to be false
-      expect(pins.project_pinned?(org, pid_a)).to be true
-      expect(user.reload.preferences['sidebar_pins'][org.id.to_s]).not_to have_key('global')
-    end
-
-    it 'does not persist anything for a non-whitelisted global key (silent no-op)' do
-      # Mirrors the section-whitelist no-op test: a mutant dropping the GLOBAL_PINNABLE
-      # guard in pin_global! would write 'admin' and change preferences -> caught here.
-      expect { pins.pin_global!(org, 'admin') }.not_to(change { user.reload.preferences })
-    end
-
-    it 'treats unpinning a non-whitelisted global key as a harmless no-op' do
-      # unpin_global! deliberately has NO whitelist guard (you must be able to remove a
-      # key that was later delisted). Pin that intended asymmetry so it is not "fixed".
-      expect { pins.unpin_global!(org, 'admin') }.not_to raise_error
-      expect(user.reload.preferences.fetch('sidebar_pins', {})).not_to have_key(org.id.to_s)
-    end
-
-    it 'isolates the global pin per user (no leak to another user)' do
-      other_user = create(:user)
-      pins.pin_global!(org, 'search')
-
-      expect(other_user.sidebar_pins.global_pinned?(org, 'search')).to be false
+      expect(pins.pinned_sections_for(org, pid_a)).to eq([])
+      expect(user.reload.preferences['sidebar_pins'][org.id.to_s]['global']).to eq(['search'])
+      expect(pins.pins_for(other_org)['projects']).to eq([pid_b])
     end
   end
 end

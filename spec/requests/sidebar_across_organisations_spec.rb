@@ -31,7 +31,9 @@ RSpec.describe 'Globe to the pages above the organisations in the sidebar', :rea
     expect(response).to have_http_status(:ok), response.location.to_s
     nav_row = Nokogiri::HTML5(response.body).at_css("a.sidebar-row[href='#{organisation_people_path(north)}']")
     expect(nav_row).to be_present # the page rendered its sidebar with the people row
-    nav_row.ancestors('ul').first
+    # The block around both lists of app rows: the inbox row stands above the
+    # hairline, the people row below it.
+    nav_row.ancestors('ul').first.parent
   end
 
   def row_item(sidebar, path)
