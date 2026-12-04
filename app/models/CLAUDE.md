@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-02)
+# Map: app/models (as of 2026-12-04)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -175,7 +175,7 @@ inferred from the directory layout — this map groups them:
   K5c (8 November 2026): a run over ONE document (`scope` kind `document`, `document_version_id` in the same org); only `organisation` runs set the incremental cutoff.
   Only `DocumentVersion#text_status` determines whether a version has text (button, start, run, `GetDocument`).
 * **Activity/Notifications**: `activity`, `user_activity`, `outbox_event`, `notification`,
-  `notification_preference`, `notification_subscription`, `email_log` — related services under
+  `notification_preference`, `notification_subscription`, `email_log` (a row per mail: a notification, or `source` = the mailer for every other mail, see `EmailLogs::RecordDelivery`) — related services under
   `app/services/notifications/` (separate map there)
 * **Views/SmartFolders**: `smart_folder{,_rule,_rule_group,_share}`, `view_configuration`,
   `view_state`, `dashboard_configuration`, `overview_configuration` (+ `smart_folders/`, `overview/`)

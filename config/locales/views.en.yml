@@ -260,6 +260,7 @@ en:
           table_subject: Subject
           table_organisation: Organisation
           table_status: Status
+          table_kind: Kind
           table_sent_at: Sent At
           table_actions: Actions
           email_preview: Email Preview
@@ -267,6 +268,7 @@ en:
         show:
           from: From
           to: To
+          kind: Kind
           subject: Subject
           sent: Sent
           delivery_status: Delivery Status
@@ -282,8 +284,21 @@ en:
           html_content: HTML Content
           text_content: Text Content
           no_content: No email content available
+          body_not_stored: "The text of this kind of mail is not stored: it can carry a link that works like a key (invitation, password, confirmation)."
           additional_info: Additional Information
           resend_email: Resend Email
+        # Kind of a mail: EmailLog#source_key ("notification" or the mailer and
+        # its action). A source without a key here shows as "Class#action".
+        sources:
+          notification: Notification
+          invitation_mailer_invite_email: Invitation
+          devise_mailer_confirmation_instructions: Confirm address
+          devise_mailer_reset_password_instructions: Reset password
+          devise_mailer_unlock_instructions: Unlock account
+          devise_mailer_email_changed: Email address changed
+          devise_mailer_password_change: Password changed
+          user_data_export_mailer_ready: Data export ready
+          founder_signup_mailer_new_request: Founder request
       sessions:
         new:
           title: Backend Login

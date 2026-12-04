@@ -344,7 +344,7 @@ module Admin
         # Write headers
         yielder << CSV.generate_line(['ID', 'Organisation', 'Recipient', 'Subject', 'Status',
                                       'Sent At', 'Delivered At', 'Opened At', 'Bounced At',
-                                      'Open Count', 'Click Count', 'Bounce Type', 'Failure Reason'])
+                                      'Open Count', 'Click Count', 'Bounce Type', 'Failure Reason', 'Kind'])
 
         # The Enumerator body streams AFTER the around_action :without_tenant has
         # unwound, so re-establish the tenant-less context here. Otherwise the
@@ -380,7 +380,8 @@ module Admin
                 log.open_count || 0,
                 log.click_count || 0,
                 log.bounce_type,
-                log.failure_reason&.truncate(200)
+                log.failure_reason&.truncate(200),
+                log.source_key
               ]
               yielder << CSV.generate_line(Lalabase::CsvSafe.row(row))
             end

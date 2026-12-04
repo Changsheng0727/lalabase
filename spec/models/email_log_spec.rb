@@ -23,12 +23,13 @@
 #  recipient_email      :string
 #  retry_count          :integer          default(0)
 #  sent_at              :datetime
+#  source               :string
 #  status               :integer          default("queued"), not null
 #  subject              :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
-#  notification_id      :uuid             not null
-#  organisation_id      :uuid             not null
+#  notification_id      :uuid
+#  organisation_id      :uuid
 #  provider_message_id  :string
 #  resent_from_id       :uuid
 #
@@ -80,8 +81,10 @@ RSpec.describe EmailLog, type: :model do
   describe 'associations' do
     subject { build_log }
 
-    it { is_expected.to belong_to(:notification) }
-    it { is_expected.to belong_to(:organisation) }
+    # Both optional since 2026-12-04: a mail that is no notification is logged
+    # with its mailer (`source`), an account mail of Devise without an organisation.
+    it { is_expected.to belong_to(:notification).optional }
+    it { is_expected.to belong_to(:organisation).without_validating_presence }
   end
 
   # ---------------------------------------------------------------------------
@@ -93,12 +96,32 @@ RSpec.describe EmailLog, type: :model do
       expect(log).to be_valid
     end
 
-    it 'requires notification' do
+    it 'requires a notification or the mailer that sent it' do
       with_tenant(organisation) do
-        log = build(:email_log, notification: nil, organisation: organisation)
+        log = build(:email_log, notification: nil, source: nil, organisation: organisation)
         expect(log).not_to be_valid
-        expect(log.errors[:notification]).to be_present
+        expect(log.errors[:base]).to include(I18n.t('activerecord.errors.models.email_log.attributes.base.notification_or_source'))
       end
+    end
+
+    it 'is valid with a mailer instead of a notification, also without an organisation' do
+      log = ActsAsTenant.without_tenant do
+        build(:email_log, notification: nil, organisation: nil, source: 'Devise::Mailer#reset_password_instructions')
+      end
+      expect(log).to be_valid
+    end
+
+    it 'requires the organisation of a notification row' do
+      log = ActsAsTenant.without_tenant { build(:email_log, organisation: nil) }
+      expect(log).not_to be_valid
+      expect(log.errors[:organisation]).to be_present
+    end
+
+    it 'is held by the database as well (email_logs_notification_or_source)' do
+      log = ActsAsTenant.without_tenant do
+        build(:email_log, notification: nil, organisation: nil, source: 'X#y').tap(&:save!)
+      end
+      expect { log.update_column(:source, nil) }.to raise_error(ActiveRecord::StatementInvalid, /email_logs_notification_or_source/)
     end
 
     it 'requires status' do

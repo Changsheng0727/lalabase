@@ -55,6 +55,21 @@ RSpec.describe UserDataExports::Builder,
                                   'notification_preferences.json', 'preferences.json')
   end
 
+  # Devise's account mails are logged without an organisation (since
+  # 2026-12-04), so the per-organisation email history cannot hold them.
+  it "exports the log of the user's account mails, and nobody else's" do
+    ActsAsTenant.without_tenant do
+      create(:email_log, notification: nil, organisation: nil, source: 'Devise::Mailer#reset_password_instructions',
+                         recipient_email: user.email, subject: 'Passwort zuruecksetzen', status: 'sent')
+      create(:email_log, notification: nil, organisation: nil, source: 'Devise::Mailer#reset_password_instructions',
+                         recipient_email: other_user.email, subject: 'Fremde Mail', status: 'sent')
+    end
+
+    rows = JSON.parse(files['account_email_history.json'])
+    expect(rows.map { |row| row['subject'] }).to eq(['Passwort zuruecksetzen'])
+    expect(rows.first.keys).to match_array(%w[subject status sent_at created_at])
+  end
+
   it 'exports account data without any credential material' do
     expect(files['account.json']).to include(user.email)
     expect(files['account.json']).not_to include('encrypted_password', 'reset_password_token')

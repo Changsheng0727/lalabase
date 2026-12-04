@@ -117,12 +117,13 @@
 #  recipient_email      :string
 #  retry_count          :integer          default(0)
 #  sent_at              :datetime
+#  source               :string
 #  status               :integer          default("queued"), not null
 #  subject              :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
-#  notification_id      :uuid             not null
-#  organisation_id      :uuid             not null
+#  notification_id      :uuid
+#  organisation_id      :uuid
 #  provider_message_id  :string
 #  resent_from_id       :uuid
 #
@@ -148,11 +149,15 @@ class EmailLog < ApplicationRecord
   # Multi-tenancy - CRITICAL SECURITY FIX
   # EmailLogs must be isolated by organization to prevent data leaks
   # NOTE: In admin context, use EmailLog.unscoped to bypass tenant restrictions
-  acts_as_tenant(:organisation)
+  # Optional: a mail that belongs to no organisation (the account mails of
+  # Devise) is logged without one and is seen only by the admin area.
+  acts_as_tenant(:organisation, optional: true)
 
   # Associations
-  belongs_to :notification
-  belongs_to :organisation
+  # A row either belongs to a notification (written by EmailDeliveryJob) or
+  # names the mailer that sent it in `source` (EmailLogs::RecordDelivery, for
+  # every other mail). The check email_logs_notification_or_source holds it.
+  belongs_to :notification, optional: true
 
   # Enums
   enum :status, {
@@ -169,8 +174,9 @@ class EmailLog < ApplicationRecord
   }, prefix: true
 
   # Validations
-  validates :notification, presence: true
   validates :status, presence: true
+  validates :organisation, presence: true, if: :notification
+  validate :notification_or_source
 
   # Scopes
   scope :successful, -> { where(status: %i[sent delivered opened clicked]) }
@@ -342,6 +348,16 @@ class EmailLog < ApplicationRecord
   end
 
   # Instance methods
+
+  # The kind of mail, as a key under views.admin.email_logs.sources:
+  # "notification", or the mailer and its action
+  # ("Devise::Mailer#reset_password_instructions" -> "devise_mailer_reset_password_instructions").
+  def source_key
+    return 'notification' if notification_id?
+
+    source.to_s.underscore.tr('/#', '__')
+  end
+
   def successful?
     status_sent? || status_opened? || status_clicked?
   end
@@ -363,6 +379,10 @@ class EmailLog < ApplicationRecord
   end
 
   def disable_all_email_notifications!
+    # Preferences belong to a notification's recipient; a mail of another kind
+    # (an invitation, an account mail) has none to switch off.
+    return unless notification
+
     user = notification.recipient
     event_types = Notifications::Constants::VALID_EVENT_TYPES
 
@@ -407,6 +427,8 @@ class EmailLog < ApplicationRecord
   end
 
   def disable_single_event_email_notification!
+    return unless notification
+
     user = notification.recipient
 
     NotificationPreference.find_or_create_by(
@@ -453,6 +475,8 @@ class EmailLog < ApplicationRecord
 
   # Check if email can be resent (only failed/bounced/deferred emails)
   def can_resend?
+    # A resend runs EmailDeliveryJob again, which only knows notifications.
+    return false unless notification_id?
     return false unless can_retry
     return false unless status_failed? || status_bounced? || status_deferred?
     return false if retry_count && retry_count >= 3
@@ -593,11 +617,19 @@ class EmailLog < ApplicationRecord
   end
 
   def handle_status_change
+    return unless notification
+
     if status_bounced? || status_complaint?
       check_and_disable_notifications
     elsif status_opened? || status_clicked?
       notification.mark_as_delivered! if notification.state_sent?
     end
+  end
+
+  def notification_or_source
+    return if notification_id? || source.present?
+
+    errors.add(:base, :notification_or_source)
   end
 
   def check_and_disable_notifications

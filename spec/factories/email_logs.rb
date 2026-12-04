@@ -23,12 +23,13 @@
 #  recipient_email      :string
 #  retry_count          :integer          default(0)
 #  sent_at              :datetime
+#  source               :string
 #  status               :integer          default("queued"), not null
 #  subject              :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
-#  notification_id      :uuid             not null
-#  organisation_id      :uuid             not null
+#  notification_id      :uuid
+#  organisation_id      :uuid
 #  provider_message_id  :string
 #  resent_from_id       :uuid
 #

@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-02)
+# Map: app/services/notifications (as of 2026-12-04)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -284,6 +284,9 @@ Important:
 1. Event types/mappings live in `app/models/concerns/notifications/constants.rb` — always
    use fully qualified references in jobs/services (`Notifications::Constants::…`, thread safety).
 2. Email delivery follows downstream: `EmailDeliveryJob` → `notification_mailer.rb` → `email_log`.
+   Every OTHER mailer (invitations, Devise, data export, founder request) is logged by the
+   delivery callback in `config/initializers/email_log.rb` through `EmailLogs::RecordDelivery`
+   (since 2026-12-04): a row with `source` instead of a notification, never a body.
 3. User preference checks go through the User facades (`app/models/user/notification_settings.rb`,
    via `delegate` in `user.rb`) — hot path; do not change signatures without checking fanout.
 4. Testing pitfall: `after_create_commit` fanout fires unreliably in request specs —

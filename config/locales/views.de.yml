@@ -261,6 +261,7 @@ de:
           table_subject: Betreff
           table_organisation: Organisation
           table_status: Status
+          table_kind: Art
           table_sent_at: Gesendet am
           table_actions: Aktionen
           email_preview: E-Mail-Vorschau
@@ -268,6 +269,7 @@ de:
         show:
           from: Von
           to: An
+          kind: Art
           subject: Betreff
           sent: Gesendet
           delivery_status: Zustellstatus
@@ -283,8 +285,21 @@ de:
           html_content: HTML-Inhalt
           text_content: Text-Inhalt
           no_content: Kein E-Mail-Inhalt verfügbar
+          body_not_stored: "Der Text dieser Art von E-Mail wird nicht gespeichert: Er kann einen Link enthalten, der wie ein Schlüssel wirkt (Einladung, Passwort, Bestätigung)."
           additional_info: Zusätzliche Informationen
           resend_email: E-Mail erneut senden
+        # Kind of a mail: EmailLog#source_key ("notification" or the mailer and
+        # its action). A source without a key here shows as "Class#action".
+        sources:
+          notification: Benachrichtigung
+          invitation_mailer_invite_email: Einladung
+          devise_mailer_confirmation_instructions: Adresse bestätigen
+          devise_mailer_reset_password_instructions: Passwort zurücksetzen
+          devise_mailer_unlock_instructions: Konto entsperren
+          devise_mailer_email_changed: E-Mail-Adresse geändert
+          devise_mailer_password_change: Passwort geändert
+          user_data_export_mailer_ready: Datenexport fertig
+          founder_signup_mailer_new_request: Gründer-Anfrage
       sessions:
         new:
           title: Backend Login

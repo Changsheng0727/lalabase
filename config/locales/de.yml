@@ -249,6 +249,10 @@ de:
         # length-Regel (Projektname, Prozess-Titel) den "Translation missing"-Block.
         too_long: ist zu lang (maximal %{count} Zeichen)
       models:
+        email_log:
+          attributes:
+            base:
+              notification_or_source: Ein Eintrag braucht eine Benachrichtigung oder den Mailer, der die E-Mail gesendet hat
         user:
           attributes:
             avatar:

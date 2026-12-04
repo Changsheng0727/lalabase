@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -687,13 +687,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   end
 
   create_table "email_logs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "notification_id", null: false
+    t.uuid "notification_id"
     t.string "provider_message_id"
     t.integer "status", default: 0, null: false
     t.jsonb "metadata", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.uuid "organisation_id", null: false
+    t.uuid "organisation_id"
     t.binary "body_html_compressed"
     t.text "body_text"
     t.text "body_preview"
@@ -713,6 +713,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.uuid "resent_from_id"
     t.boolean "can_retry", default: true
     t.integer "lock_version", default: 0, null: false
+    t.string "source"
     t.index ["notification_id", "status"], name: "index_email_logs_on_notification_id_and_status"
     t.index ["organisation_id", "sent_at"], name: "index_email_logs_on_organisation_id_and_sent_at"
     t.index ["organisation_id", "status", "created_at"], name: "idx_email_logs_dashboard"
@@ -722,6 +723,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.index ["resent_from_id"], name: "index_email_logs_on_resent_from_id"
     t.index ["sent_at"], name: "index_email_logs_on_sent_at"
     t.index ["status", "created_at"], name: "index_email_logs_on_status_and_created_at"
+    t.check_constraint "notification_id IS NOT NULL OR source IS NOT NULL", name: "email_logs_notification_or_source"
   end
 
   create_table "embedding_spaces", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
