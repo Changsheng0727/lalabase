@@ -369,9 +369,17 @@ module Users
     # The sign-up form with an invitation token opens in the language of the
     # invitation unless the person chose one (ApplicationController#request_locale).
     # The token of the address for the form, the hidden field for its POST: this
-    # controller reads its form anyway. Whatever shape arrives, the reader takes it.
+    # controller reads its form anyway. Read as #invitation_from_token reads it
+    # (#sent_token), so the page that shows an invitation opens in its language,
+    # however the token was spelled.
     def invitation_default_locale
-      Invitation.locale_for_token(params[:token])
+      Invitation.locale_for_token(sent_token)
+    end
+
+    # The token of the request as a text: to_s guards the shape, delete("\0") the
+    # content (see #invitation_from_token, which finds the invitation by it).
+    def sent_token
+      params[:token].to_s.delete("\0")
     end
 
     def invitation_from_token
@@ -396,7 +404,7 @@ module Users
       # an ArgumentError), so ?token=%00 would 500 the public form -- and on a
       # CLOSED instance it 500s inside ensure_registration_allowed, BEFORE the bot
       # trap runs. Stripping NUL leaves a value that simply matches no invitation.
-      token = params[:token].to_s.delete("\0")
+      token = sent_token
       @invitation = token.blank? ? nil : Invitation.find_by(token: token)
       # rubocop:enable Naming/MemoizedInstanceVariableName
     end

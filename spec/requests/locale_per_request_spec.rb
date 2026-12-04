@@ -204,8 +204,6 @@ RSpec.describe 'The language of a request', type: :request do
     end
   end
 
-  # The profile answers for a signed-in user, not the last public page: someone who chose
-  # German and glanced at /en/pricing keeps a German application.
   # One rung between the remembered choice and the browser: the language of an
   # invitation, on the two pages that take its token and nowhere else. It is a default
   # somebody else set, so it is never remembered.
@@ -266,6 +264,8 @@ RSpec.describe 'The language of a request', type: :request do
     end
   end
 
+  # The profile answers for a signed-in user, not the last public page: someone who chose
+  # German and glanced at /en/pricing keeps a German application.
   it 'answers a signed-in user in the profile language, whatever public page came before' do
     sign_in create(:user, language_preference: 'de')
     get english_page

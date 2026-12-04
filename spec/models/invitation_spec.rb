@@ -308,6 +308,35 @@ RSpec.describe Invitation, :ci_guard, type: :model do
       end
     end
 
+    # Asked when the language is named, not at every save. An invitation whose stored
+    # language left the configuration is still written when it is sent again and when
+    # it is accepted; checked there, both would fail on a value nobody can change then.
+    describe 'a stored language the application no longer offers' do
+      let(:invitation) { create(:invitation, organisation: organisation, locale: 'en', sent_at: 1.hour.ago) }
+
+      before { invitation.update_column(:locale, 'fr') }
+
+      it 'does not stop another write of the invitation' do
+        invitation.reload
+
+        expect(invitation.update(sent_at: Time.current)).to be(true)
+        expect(invitation.update(accepted_at: Time.current)).to be(true)
+        expect(invitation.reload.locale).to eq('fr')
+      end
+
+      it 'is still refused when it is named again' do
+        invitation.reload
+        invitation.locale = 'it'
+
+        expect(invitation).not_to be_valid
+        expect(invitation.errors.attribute_names).to eq([:locale])
+      end
+
+      it 'can be replaced by a language the application offers' do
+        expect(invitation.reload.update(locale: 'de')).to be(true)
+      end
+    end
+
     it 'names the field in German and in English' do
       names = %i[de en].map { |locale| I18n.with_locale(locale) { described_class.human_attribute_name(:locale) } }
 
@@ -385,10 +414,13 @@ RSpec.describe Invitation, :ci_guard, type: :model do
         end
       end
 
-      it 'asks the database nothing for a value that is no text' do
-        queries = capture_sql { described_class.locale_for_token({ 'a' => '1' }) }
+      { 'a value that is no text' => { 'a' => '1' }, 'an empty text' => '', 'a text of spaces' => '   ',
+        'a text with a NUL byte' => "tok3n\u0000" }.each do |shape, value|
+        it "asks the database nothing for #{shape}" do
+          queries = capture_sql { described_class.locale_for_token(value) }
 
-        expect(queries).to be_empty
+          expect(queries).to be_empty
+        end
       end
 
       it 'reads one column of one row' do

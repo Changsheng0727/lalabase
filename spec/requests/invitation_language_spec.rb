@@ -241,6 +241,40 @@ RSpec.describe 'The language of an invitation', type: :request do
     end
   end
 
+  # The sign-up form takes a token with NUL bytes in it for the token without them
+  # (the database cannot bind such a byte, and the form reads past it). The page that
+  # shows an invitation opens in its language, however its token was spelled.
+  describe 'a token the sign-up form reads past a NUL byte' do
+    it 'shows the invitation, in its language' do
+      get sign_up_page(token: "#{invitation.token}\u0000"), headers: german_browser
+
+      expect(page_language).to eq('en')
+      expect(page.at_css('input[name="token"]')['value']).to eq(invitation.token)
+    end
+  end
+
+  # The language is checked when it is named, not at every save: an invitation whose
+  # stored language left the configuration can still be accepted, at both doors. The
+  # page follows the usual order then, and so does the new account.
+  describe 'an invitation whose language the application no longer offers' do
+    before { invitation.update_column(:locale, 'fr') }
+
+    it 'is accepted on the acceptance page' do
+      accept_on_the_page(headers: german_browser)
+
+      expect(response).to redirect_to(organisation_root_path(organisation_id: organisation.id))
+      expect(invitation.reload).to have_attributes(accepted?: true, locale: 'fr')
+      expect(invitee.language_preference).to eq('de')
+    end
+
+    it 'is accepted on the sign-up form' do
+      sign_up_with_the_token(headers: german_browser)
+
+      expect(invitation.reload).to have_attributes(accepted?: true, locale: 'fr')
+      expect(invitee.language_preference).to eq('de')
+    end
+  end
+
   describe 'an invitation that can no longer be accepted' do
     it 'says so in its language when it was accepted' do
       invitation.update_column(:accepted_at, 1.minute.ago)
@@ -285,13 +319,21 @@ RSpec.describe 'The language of an invitation', type: :request do
     end
 
     # On purpose: carrying the invitation's language to the sign-in would take the
-    # session or `?locale=`, and both would make it stick to the browser.
-    it 'is sent to a sign-in that follows the usual order, not the invitation' do
+    # session or `?locale=`, and both would make it stick to the browser. The page
+    # follows the usual order. The one notice above it is the invitation page's: it
+    # was written there, in the language the inviter chose for this person, and it
+    # travels once.
+    it 'is sent to a sign-in that follows the usual order, under a notice the invitation page wrote' do
       get acceptance_page, headers: german_browser
 
       expect(response).to redirect_to(new_user_session_path)
       expect(session[:public_locale]).to be_nil
       expect(flash[:alert]).to eq(I18n.t('flash.accept_invitations.sign_in_required', locale: :en))
+
+      follow_redirect!(headers: german_browser)
+
+      expect(page_language).to eq('de')
+      expect(session[:public_locale]).to be_nil
     end
   end
 
@@ -399,6 +441,19 @@ RSpec.describe 'The language of an invitation', type: :request do
         expect(response).to have_http_status(:redirect).or have_http_status(:unprocessable_content)
         expect(sent_invitation&.locale).to eq('de').or be_nil
       end
+    end
+
+    it 'sends an invitation again whose language the application no longer offers, in the language of the request' do
+      invite(locale: 'en')
+      sent_invitation.update_column(:locale, 'fr')
+      clear_enqueued_jobs
+
+      expect { post resend_organisation_invitation_path(organisation, sent_invitation) }
+        .to have_enqueued_mail(InvitationMailer, :invite_email).once
+      expect(response).to have_http_status(:see_other)
+      expect(sent_invitation.reload.locale).to eq('fr')
+      expect(InvitationMailer.with(invitation: sent_invitation).invite_email.subject)
+        .to eq(I18n.t('invitation_mailer.invite_email.subject', locale: :de))
     end
 
     it 'sends the mail again in the language of the invitation' do
