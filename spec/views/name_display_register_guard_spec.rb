@@ -44,6 +44,22 @@ NAME_DISPLAY_ALLOWED_RAW_FULL_NAME = {
 # symbols share the method name but have nothing to do with user names.
 NAME_DISPLAY_NON_USER_FULL_NAME = /repo\.full_name|repository\.full_name|:full_name|full_name_label|full_name_hint/
 
+# The same raw name handed over as a method NAME: `collection_select ..., :id, :full_name`,
+# `options_from_collection_for_select(users, :id, :full_name)`, `users.map(&:full_name)`.
+# The dot pattern above never saw this form. The ticket form's assignee select stood
+# like that until 2026-12-04 and showed a member without a name as an empty option.
+# A hash key (`data[:full_name]`) is no call and is not read.
+NAME_DISPLAY_FULL_NAME_AS_METHOD_NAME = /(?<!\[):full_name\b/
+
+# path => reason. Only ProjectRepository#full_name (the "owner/repo" string) may
+# stand here: a repository has no name display setting.
+NAME_DISPLAY_ALLOWED_FULL_NAME_AS_METHOD_NAME = {
+  'app/components/neo/repository/connect_component.html.erb' =>
+    'Formularfeld eines Repositorys ("owner/repo"), keine Person',
+  'app/views/organisations/documentation_sets/_form.html.erb' =>
+    'Auswahl eines Repositorys ("owner/repo"), keine Person'
+}.freeze
+
 RSpec.describe 'Name display register guard' do
   def offending_files
     files = Dir[Rails.root.join('app/views/**/*.erb'), Rails.root.join('app/components/**/*.{rb,erb}')]
@@ -51,6 +67,16 @@ RSpec.describe 'Name display register guard' do
       File.readlines(file).any? do |line|
         line.match?(/\.full_name\b/) && !line.match?(NAME_DISPLAY_NON_USER_FULL_NAME) &&
           !line.strip.start_with?('#', '<%#')
+      end
+    end
+    offenders.map { |f| Pathname.new(f).relative_path_from(Rails.root).to_s }.sort
+  end
+
+  def method_name_offending_files
+    files = Dir[Rails.root.join('app/views/**/*.erb'), Rails.root.join('app/components/**/*.{rb,erb}')]
+    offenders = files.select do |file|
+      File.readlines(file).any? do |line|
+        line.match?(NAME_DISPLAY_FULL_NAME_AS_METHOD_NAME) && !line.strip.start_with?('#', '<%#')
       end
     end
     offenders.map { |f| Pathname.new(f).relative_path_from(Rails.root).to_s }.sort
@@ -91,6 +117,32 @@ RSpec.describe 'Name display register guard' do
     expect(stale).to be_empty, <<~MSG
       Allowlist-Eintraege ohne verbleibende Fundstelle (bitte entfernen,
       sonst deckt die Liste irgendwann etwas Ungeprueftes):
+
+      #{stale.map { |e| "  - #{e}" }.join("\n")}
+    MSG
+  end
+
+  it 'no people list is labelled through full_name as a method name' do
+    unexpected = method_name_offending_files - NAME_DISPLAY_ALLOWED_FULL_NAME_AS_METHOD_NAME.keys
+
+    expect(unexpected).to be_empty, <<~MSG
+      `:full_name` als Methodenname ausserhalb des Namensanzeige-Registers gefunden:
+
+      #{unexpected.map { |f| "  - #{f}" }.join("\n")}
+
+      Eine Auswahl von Personen bekommt ihre Beschriftung ueber viewer_display_name
+      (etwa `collection_select ..., :id, method(:viewer_display_name)`). Der rohe
+      Name ist " " fuer ein Mitglied, das nie einen Namen eingetragen hat. Ist es
+      kein Personenname, den Pfad MIT Grund in
+      NAME_DISPLAY_ALLOWED_FULL_NAME_AS_METHOD_NAME eintragen.
+    MSG
+  end
+
+  it 'the method name allowlist carries no stale entries (shrink-only)' do
+    stale = NAME_DISPLAY_ALLOWED_FULL_NAME_AS_METHOD_NAME.keys - method_name_offending_files
+
+    expect(stale).to be_empty, <<~MSG
+      Allowlist-Eintraege ohne verbleibende Fundstelle (bitte entfernen):
 
       #{stale.map { |e| "  - #{e}" }.join("\n")}
     MSG
