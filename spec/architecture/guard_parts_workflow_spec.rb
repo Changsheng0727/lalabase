@@ -13,13 +13,16 @@ require 'yaml'
 #         skipped job as passed where a status is required;
 #       * the reporting job content with anything but success: a cancelled part
 #         checked nothing.
+#       And one way it could check nothing at all: a workflow GitHub refuses to
+#       read starts no job (the expression in the step of the list, below).
 #       Lalabase::GuardParts holds the other half: the parts together are the
 #       whole list (spec/lib/lalabase/guard_parts_spec.rb).
 RSpec.describe 'The guard list in parts' do
   let(:workflow) { YAML.safe_load_file(Rails.root.join(Lalabase::CiGuardList::WORKFLOW), aliases: true) }
   let(:parts) { workflow.fetch('jobs').fetch('specs') }
   let(:status) { workflow.fetch('jobs').fetch('guards') }
-  let(:step) { parts.fetch('steps').filter_map { |step| step['run'] }.find { |run| run.lstrip.start_with?('script/guards') } }
+  let(:list_step) { parts.fetch('steps').find { |step| step['run'].to_s.lstrip.start_with?('script/guards') } }
+  let(:step) { list_step.fetch('run') }
 
   it 'numbers the parts 1 to N, each once' do
     numbers = parts.fetch('strategy').fetch('matrix').fetch('part')
@@ -29,7 +32,22 @@ RSpec.describe 'The guard list in parts' do
   end
 
   it 'hands each job its own number and the number of jobs, not a typed total' do
-    expect(step).to include('--shard ${{ matrix.part }}/${{ strategy.job-total }}')
+    expect(list_step.fetch('env')).to include('PART' => '${{ matrix.part }}', 'PARTS' => '${{ strategy.job-total }}')
+    expect(step).to include('--shard "$PART/$PARTS"')
+  end
+
+  # GitHub reads a `run` that holds an expression as one expression, and refuses
+  # the whole workflow when it is longer than 21000 characters: "Exceeded max
+  # expression length", and not one job starts. The first cut of the matrix put
+  # the part number into this step that way, and the list is twice that long.
+  it 'keeps every expression out of the step that holds the list' do
+    expect(step).not_to include('${{')
+  end
+
+  it 'has no step with an expression that GitHub would refuse for its length' do
+    runs = workflow.fetch('jobs').values.flat_map { |job| job['steps'] || [] }.filter_map { |step| step['run'] }
+
+    expect(runs.select { |run| run.include?('${{') && run.size > 21_000 }).to be_empty
   end
 
   it 'hands the list to the script in that same step' do

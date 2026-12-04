@@ -136,9 +136,16 @@ jobs:
       # part (spec/lib/lalabase/guard_parts_spec.rb). A new spec is a new line here,
       # as before. The last five lines are the mobile browser regressions, a step of
       # their own until the list was split.
+      # ⚠️ No expression in this `run`: the part number comes in through `env`.
+      # GitHub reads a `run` with an expression in it as one expression and refuses
+      # the whole workflow above 21000 characters ("Exceeded max expression length",
+      # no job starts). The list alone is twice that.
       - name: Run guard specs (curated list, this job's part)
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
         run: >-
-          script/guards --shard ${{ matrix.part }}/${{ strategy.job-total }} --jobs 3
+          script/guards --shard "$PART/$PARTS" --jobs 3
           spec/architecture/
           spec/requests/csv_exports_spec.rb
           spec/services/codebase_import/progress_serialization_spec.rb
