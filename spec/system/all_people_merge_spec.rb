@@ -16,13 +16,13 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
   let(:user) { create(:user, first_name: 'Vera', last_name: 'Viewer') }
   let(:north) { create(:organisation, name: 'Nord GmbH') }
   let(:south) { create(:organisation, name: 'Sued AG') }
+  let!(:north_kai) { person_in(north, name: 'Kai Kontakt', function: 'Einkauf', company: 'Nordlicht AG') }
+  let!(:south_kai) { person_in(south, name: 'Kai Kontakt (Sued)', function: 'Vertrieb', company: 'Suedwind AG') }
 
   before do
     Prosopite.pause
     join_organisation(user, north, admin: true)
     join_organisation(user, south, admin: true)
-    person_in(north, name: 'Kai Kontakt', function: 'Einkauf', company: 'Nordlicht AG')
-    person_in(south, name: 'Kai Kontakt (Sued)', function: 'Vertrieb', company: 'Suedwind AG')
     person_in(south, name: 'Sina Sued')
     sign_in user
     page.driver.browser.manage.window.resize_to(1400, 900)
@@ -34,44 +34,39 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
   end
 
   def row(name)
-    find('tr[data-all-people-row]', text: name, match: :prefer_exact)
-  end
-
-  def rows_named(name)
-    all('tr[data-all-people-row]').select { |candidate| candidate.find('.all-people-row__name').text == name }
+    find('.all-people-row__name', exact_text: name).ancestor('tr[data-all-people-row]')
   end
 
   # The organisations a row names: the chip of its lead source and the others its "+N"
   # names in its title (D14).
   def chips(name)
-    row = rows_named(name).sole
-    more = row.all('[data-row-more]', minimum: 0).first
-    row.all('[data-organisation-chip]').map(&:text) + (more ? more[:title].split(', ') : [])
+    person_row = row(name)
+    more = person_row.all('[data-row-more]', minimum: 0).first
+    person_row.all('[data-organisation-chip]').map(&:text) + (more ? more[:title].split(', ') : [])
   end
 
   def tick(name)
-    rows_named(name).sole.find('input[type="checkbox"]').check
+    row(name).find('input[type="checkbox"]').check
   end
 
   # The first click of a file can meet a browser that has not connected the controller yet.
-  def open_list
+  def open_list(expected_rows: 4)
     visit all_people_path
-    expect(page).to have_css('tr[data-all-people-row]', count: 4)
+    expect(page).to have_css('tr[data-all-people-row]', count: expected_rows)
     wait_for_stimulus('[data-all-people]', 'all-people-merge')
   end
 
   def open_menu(name)
-    menu = rows_named(name).sole.find('details.more-menu')
+    menu = row(name).find('details.more-menu')
     wait_for_stimulus('tr[data-person-key] details.more-menu', 'details-autoclose')
     menu.find('summary').click
-    menu
   end
 
   let(:bar) { 'form#all-people-merge' }
   let(:merge_button) { I18n.t('views.all_people.merge.submit') }
   let(:split_button) { I18n.t('views.all_people.merge.split') }
 
-  it 'merges two ticked rows into one row with two chips, and takes the merge apart again only after a yes' do
+  it 'merges two selected contacts into one row with both organisations' do
     open_list
     expect(page).to have_css(bar, visible: :hidden)
     expect(chips('Kai Kontakt')).to eq(['Nord GmbH'])
@@ -87,29 +82,42 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     expect(find("#{bar} [data-all-people-merge-target='count']")).to have_text('2', exact: true)
     click_button merge_button
 
-    expect(page).to have_text(I18n.t('controllers.people.merge.success'))
     expect(page).to have_css('tr[data-all-people-row]', count: 3)
     expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
-    expect(rows_named('Kai Kontakt (Sued)')).to be_empty
+    expect(page).to have_no_css('.all-people-row__name', exact_text: 'Kai Kontakt (Sued)')
     expect(page).to have_css('[data-all-people-count]', text: I18n.t('views.all_people.count', count: 3))
     expect(page).to have_css(bar, visible: :hidden)
     expect([PersonGroup.count, PersonGroupEntry.count]).to eq([1, 2])
+  end
 
-    # "No" keeps the merge.
-    menu = open_menu('Kai Kontakt')
-    dismiss_confirm(I18n.t('views.confirm.split_merged_person', name: 'Kai Kontakt')) { menu.click_button split_button }
-    expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
-    expect(PersonGroup.count).to eq(1)
+  context 'with two contacts already merged' do
+    let(:group) { create(:person_group, owner: user) }
+    let(:prompt) { I18n.t('views.confirm.split_merged_person', name: 'Kai Kontakt') }
 
-    # "Yes" restores the two rows.
-    menu = open_menu('Kai Kontakt') unless menu.matches_css?('[open]')
-    accept_confirm { menu.click_button split_button }
+    before do
+      create(:person_group_entry, person_group: group, organisation: north, person_id: north_kai.id)
+      create(:person_group_entry, person_group: group, organisation: south, person_id: south_kai.id)
+      open_list(expected_rows: 3)
+      expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
+      open_menu('Kai Kontakt')
+    end
 
-    expect(page).to have_text(I18n.t('controllers.people.split.success'))
-    expect(page).to have_css('tr[data-all-people-row]', count: 4)
-    expect(chips('Kai Kontakt')).to eq(['Nord GmbH'])
-    expect(chips('Kai Kontakt (Sued)')).to eq(['Sued AG'])
-    expect(PersonGroup.count).to eq(0)
+    it 'keeps the merged row when the user cancels' do
+      dismiss_confirm(prompt) { click_button split_button }
+
+      open_list(expected_rows: 3)
+      expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
+      expect(group.entries.pluck(:person_id)).to contain_exactly(north_kai.id, south_kai.id)
+    end
+
+    it 'restores both contacts to separate rows when the user confirms' do
+      accept_confirm(prompt) { click_button split_button }
+
+      expect(page).to have_css('tr[data-all-people-row]', count: 4)
+      expect(chips('Kai Kontakt')).to eq(['Nord GmbH'])
+      expect(chips('Kai Kontakt (Sued)')).to eq(['Sued AG'])
+      expect(PersonGroup.exists?(group.id)).to be(false)
+    end
   end
 
   it 'offers no menu on a row no merge joined, and clears the ticks with the bar' do
@@ -148,7 +156,7 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     find('#all-people-search').send_keys('Suedwind')
 
     expect(page).to have_css('tr[data-all-people-row]', count: 1)
-    expect(rows_named('Kai Kontakt')).to be_empty
+    expect(page).to have_no_css('.all-people-row__name', exact_text: 'Kai Kontakt')
     # The row is out of sight; the bar still counts it and names it.
     expect(page).to have_css(bar, visible: :visible)
     expect(find("#{bar} [data-all-people-merge-target='count']")).to have_text('1', exact: true)
@@ -159,10 +167,9 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     expect(find("#{bar} [data-all-people-merge-target='names']")).to have_text('Kai Kontakt, Kai Kontakt (Sued)', exact: true)
     click_button merge_button
 
-    expect(page).to have_text(I18n.t('controllers.people.merge.success'))
+    expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
     expect(PersonGroupEntry.count).to eq(2)
     expect(page).to have_current_path(/q=Suedwind/)
-    expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
   end
 
   it 'ticks a chosen row again when the search brings it back, and forgets it once it is unticked' do
@@ -176,8 +183,8 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     find('#all-people-search').send_keys([:backspace] * 4)
 
     expect(page).to have_css('tr[data-all-people-row]', count: 4)
-    expect(rows_named('Kai Kontakt').sole.find('input[type="checkbox"]')).to be_checked
-    rows_named('Kai Kontakt').sole.find('input[type="checkbox"]').uncheck
+    expect(row('Kai Kontakt').find('input[type="checkbox"]')).to be_checked
+    row('Kai Kontakt').find('input[type="checkbox"]').uncheck
     expect(page).to have_css(bar, visible: :hidden)
   end
 
@@ -231,7 +238,7 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     expect(find("#{bar} [data-all-people-merge-target='count']")).to have_text('2', exact: true)
     click_button merge_button
 
-    expect(page).to have_text(I18n.t('controllers.people.merge.success'))
+    expect(page).to have_css('tr[data-all-people-row] details.more-menu', count: 1)
     expect(PersonGroup.count).to eq(1)
     expect(PersonGroupEntry.pluck(:person_id)).to contain_exactly(retry_west.id, retry_east.id)
   ensure

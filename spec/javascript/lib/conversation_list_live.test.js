@@ -10,7 +10,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  FIRST_RETRY_MS, LAST_RETRY_MS, asking, current, due, heard, lookedAt, settled, verdict, watch
+  FIRST_RETRY_MS, LAST_RETRY_MS, asking, current, due, heard, lookedAt, settled, verdict, watch, wrote
 } from "../../../app/javascript/lib/conversation_list_live.js"
 
 const quiet = { visible: true, busy: false, waiting: false }
@@ -74,6 +74,40 @@ test("a tab looked at again asks once, whatever it heard", () => {
 
   assert.equal(due(state, quiet), true)
   assert.equal(due(settled(asking(state), "drawn"), quiet), false)
+})
+
+// The reader answers in the lane beside the list. Their own message is unread
+// for nobody on this page, so no count changes and nothing else would ask:
+// the row would keep its place and its last line until somebody else writes.
+test("the reader's own reply asks once, though no number changed", () => {
+  const state = wrote(watch(2))
+
+  assert.equal(due(state, quiet), true)
+  assert.equal(state.known, 2, "the number the list knows is still the one it heard")
+  assert.equal(due(asking(state), quiet), false, "once")
+  assert.equal(due(state, { ...quiet, visible: false }), false, "and not from a tab nobody looks at")
+})
+
+test("a reply the server took asks again after a refusal: the session is alive", () => {
+  const refused = settled(asking(heard(watch(0), 1)), "refused")
+  assert.equal(due(lookedAt(refused), quiet), false)
+
+  const state = wrote(refused)
+  assert.equal(state.refused, false)
+  assert.equal(due(state, quiet), true)
+})
+
+test("a reply leaves a pause that grew as it is", () => {
+  const failed = settled(asking(heard(watch(0), 1)), "again")
+  assert.equal(failed.pause, FIRST_RETRY_MS * 2)
+
+  assert.equal(wrote(failed).pause, failed.pause)
+})
+
+test("a reply asks nothing on a page that is over", () => {
+  const over = settled(asking(heard(watch(0), 1)), "gone")
+
+  assert.equal(due(wrote(over), quiet), false)
 })
 
 test("one request at a time: nothing is asked while one is under way or a pause runs", () => {
@@ -207,6 +241,7 @@ test("the rules change no state they were handed", () => {
   assert.doesNotThrow(() => {
     heard(state, 1)
     lookedAt(state)
+    wrote(state)
     asking(state)
     for (const outcome of ["drawn", "dropped", "refused", "gone", "leave", "again", "broken"]) settled(state, outcome)
   })

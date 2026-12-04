@@ -50,6 +50,16 @@ RSpec.describe 'Merging people above the organisations', :ci_guard, type: :reque
     Nokogiri::HTML(response.body)
   end
 
+  def follow_list_redirect(notice:)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(all_people_path)
+    expect(flash[:notice]).to eq(notice)
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    assert_select '#flash', text: notice, count: 1
+    Nokogiri::HTML(response.body)
+  end
+
   def rows(doc)
     doc.css('tr[data-all-people-row]')
   end
@@ -85,10 +95,7 @@ RSpec.describe 'Merging people above the organisations', :ci_guard, type: :reque
 
       merge(source(people[:north]), source(people[:south]))
 
-      expect(response).to redirect_to(all_people_path)
-      expect(response).to have_http_status(:see_other)
-      expect(flash[:notice]).to eq(I18n.t('controllers.people.merge.success'))
-      doc = page
+      doc = follow_list_redirect(notice: I18n.t('controllers.people.merge.success'))
       expect(shown(doc)).to include('Kai Kontakt' => ['Nord GmbH', 'Sued AG'])
       expect(shown(doc)).not_to have_key('Kai Kontakt (Sued)')
       expect(doc.at_css('[data-all-people-count]').text).to eq(I18n.t('views.all_people.count', count: 3))
@@ -209,10 +216,9 @@ RSpec.describe 'Merging people above the organisations', :ci_guard, type: :reque
     it 'restores the two rows' do
       delete all_people_merge_path(PersonGroup.sole.id)
 
-      expect(response).to redirect_to(all_people_path)
-      expect(flash[:notice]).to eq(I18n.t('controllers.people.split.success'))
+      doc = follow_list_redirect(notice: I18n.t('controllers.people.split.success'))
       expect(stored).to eq([0, 0])
-      expect(shown(page)).to include('Kai Kontakt' => ['Nord GmbH'], 'Kai Kontakt (Sued)' => ['Sued AG'])
+      expect(shown(doc)).to include('Kai Kontakt' => ['Nord GmbH'], 'Kai Kontakt (Sued)' => ['Sued AG'])
     end
 
     it 'answers the group of another person and a missing id alike, and deletes nothing' do

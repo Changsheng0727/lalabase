@@ -113,6 +113,12 @@ async function fixture({ messages = 0, rows = ["a"], told = true } = {}) {
   return {
     controller, requests, timers, visits, reported, focused, answers, document, window, page, listOf,
     count(detail) { window.emit("notifications:count-updated", { detail }) },
+    // A form of the page ended (turbo:submit-end). An answer that wrote a reply
+    // names its post in the header X-Conversation-Sent.
+    submitted({ success = true, sent = null, response = true } = {}) {
+      const fetchResponse = response ? { header: (name) => (name === "X-Conversation-Sent" ? sent : null) } : undefined
+      document.emit("turbo:submit-end", { detail: { success, fetchResponse } })
+    },
     hide() {
       document.visibilityState = "hidden"
       document.emit("visibilitychange")
@@ -162,6 +168,63 @@ test("draws the list of the answer in the place of the one on the page, and noth
   assert.deepEqual(f.page.parts, ["head", fresh, "lane"])
   assert.equal(f.requests.length, 1, "the list is current: nothing more to ask")
   assert.equal(f.timers.length, 0, "and nothing is asked by the clock")
+})
+
+// The lane beside the list is no part of this controller's element: the reply
+// form ends on the document. Only an answer that wrote a reply names a post.
+test("a reply the server wrote asks once for the rows, and no other form does", async () => {
+  const f = await fixture({ messages: 1 })
+
+  f.submitted()
+  f.submitted({ sent: "p1", success: false })
+  f.submitted({ response: false })
+  assert.equal(f.requests.length, 0, "a form that wrote no reply is not the list's business")
+
+  f.submitted({ sent: "p1" })
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].url, ADDRESS)
+  const fresh = f.listOf("a")
+  f.answers.set("answer", fresh)
+  await f.answer(0, respond("answer"))
+  assert.equal(f.page.list, fresh)
+  assert.equal(f.requests.length, 1, "once")
+})
+
+// The reply goes through the gate every signal goes through. Asked beside a
+// request under way, the earlier answer could be drawn over the later one;
+// asked during a pause, a throttled page would ask on at every reply.
+test("a reply while a request is under way asks once more after it, never beside it", async () => {
+  const f = await fixture()
+  f.count({ count: 0, messages: 1 })
+
+  f.submitted({ sent: "p1" })
+  f.submitted({ sent: "p2" })
+  assert.equal(f.requests.length, 1, "none beside the one under way")
+
+  f.answers.set("first", f.listOf("b", "a"))
+  await f.answer(0, respond("first"))
+  assert.equal(f.requests.length, 2, "once more after it")
+
+  f.answers.set("second", f.listOf("a", "b"))
+  await f.answer(1, respond("second"))
+  assert.deepEqual(f.shown(), ["a", "b"])
+  assert.equal(f.requests.length, 2)
+})
+
+test("a reply during a pause after a failure waits for it, and does not shorten the next one", async () => {
+  const f = await fixture()
+  f.count({ count: 0, messages: 1 })
+  await f.answer(0, respond("slow down", { status: 429 }))
+  assert.deepEqual(f.timers.map((timer) => timer.delay), [1000])
+
+  f.submitted({ sent: "p1" })
+  assert.equal(f.requests.length, 1, "the pause holds")
+
+  f.timers[0].callback()
+  assert.equal(f.requests.length, 2)
+  await f.answer(1, respond("slow down", { status: 429 }))
+  assert.deepEqual(f.timers.map((timer) => timer.delay), [1000, 2000])
 })
 
 test("an event that changes only the notifications asks nothing", async () => {
@@ -242,6 +305,8 @@ test("an answer that arrives after the page went is not drawn, and the request i
   assert.deepEqual(f.shown(), ["a"])
   assert.equal(f.window.listening("notifications:count-updated"), false)
   assert.equal(f.document.listening("visibilitychange"), false)
+  assert.equal(f.document.listening("turbo:submit-end"), false)
+  f.submitted({ sent: "p9" })
   f.count({ count: 0, messages: 5 })
   assert.equal(f.requests.length, 1, "a page that went hears nothing")
 })

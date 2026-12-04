@@ -16,7 +16,10 @@ require 'rails_helper'
 #   answer of a read still finds it;
 # * a hidden tab sends nothing, and exactly one request when it is shown again;
 # * the lane beside the list, a draft in it, its caret and its scroll position
-#   are not touched, and the open row keeps its mark.
+#   are not touched, and the open row keeps its mark;
+# * the reader's own reply in the lane, which changes no count, still moves
+#   its row to the top;
+# * a list drawn with unread conversations asks nothing until the number moves.
 #
 # The broadcast of the count is a job (Notifications::BroadcastService). The
 # examples hold the jobs on the test adapter and run the broadcasts once the
@@ -325,5 +328,70 @@ RSpec.describe 'The open list of conversations follows what others write', :conv
     expect(page).to have_css("#{row(first)} a.selected-row")
     expect(page).to have_no_css("#{row(second)} a.selected-row")
     expect(page_marks).to eq(%w[kept kept])
+  end
+  # Somebody's own reply is unread for nobody on their page: no count changes,
+  # so no signal says that the row of that conversation now leads the list and
+  # ends with what they wrote. The list hears the reply end and asks once.
+  it 'moves the conversation the reader answers in the lane to the top, with what they wrote' do
+    older = start(ada, ben, title: 'Messestand', body: 'Wer baut am Montag auf?')
+    newer = start(ada, ben, title: 'Katalog', body: 'Die Druckdaten sind da.')
+    [older, newer].each { |conversation| read_all(ben, conversation) }
+    older.update_columns(last_post_at: 20.minutes.ago)
+    newer.update_columns(last_post_at: 10.minutes.ago)
+    send_broadcasts
+
+    sign_in ben
+    visit list_path
+    expect(shown_rows).to eq([newer.id, older.id])
+    open_row(older)
+    expect(page).to have_css(lane_title, text: 'Messestand')
+    expect_list_listening
+    mark_page
+
+    wait_for_stimulus('#conversation_composer form', 'neo-chat-composer')
+    field = find_by_id('conversation_reply')
+    field.set('Ich bringe die Leiter mit')
+    field.send_keys(:enter)
+    expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 2)
+
+    own_line = I18n.t('views.organisations.notifications.item.conversation_last_line',
+                      author: I18n.t('views.organisations.conversations.shared.you'), text: 'Ich bringe die Leiter mit')
+    expect(page).to have_css("#{row(older)} [data-conversation-last]", text: own_line)
+    page.document.synchronize do
+      shown_rows == [older.id, newer.id] or raise Capybara::ExpectationNotMet, "the rows are #{shown_rows.inspect}"
+    end
+    expect_asked(1)
+    # The lane, the mark of its row and the page are the ones the reader had.
+    expect(page).to have_css(lane_title, text: 'Messestand')
+    expect(page).to have_css("#{row(older)} a.selected-row")
+    expect(page).to have_current_path(list_path(conversation: older.id))
+    expect(page_marks).to eq(%w[kept kept])
+  end
+
+  # The number the list knows at the start is the one its rows were drawn with,
+  # written by the page. The navigation says its numbers when the page connects:
+  # a list that knew another one would ask at once, on every page with something
+  # unread. Two notifications about tickets are unread beside the conversation:
+  # the number of the list is the one at "Nachrichten", not everything unread.
+  it 'asks nothing for the unread conversations it was drawn with, and once when another one comes' do
+    first = start(ada, ben, title: 'Messestand', body: 'Wer baut am Montag auf?')
+    unread_ticket_rows(recipient: ben, project: create(:project, organisation: organisation), count: 2)
+    send_broadcasts
+
+    sign_in ben
+    visit list_path
+    expect_list_listening
+    expect_messages_count('1')
+    expect(shown_rows).to eq([first.id])
+    expect(find(live)['data-conversation-list-live-messages-value']).to eq('1')
+    expect(asked).to eq(0)
+
+    second = start(ada, ben, title: 'Katalog', body: 'Die Druckdaten sind da.')
+    send_broadcasts
+
+    expect_messages_count('2')
+    expect(page).to have_css(row(second))
+    expect_asked(1)
+    expect(shown_rows).to contain_exactly(first.id, second.id)
   end
 end
