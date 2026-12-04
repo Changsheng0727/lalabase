@@ -123,10 +123,31 @@ jobs:
       # Browser specs use Chrome already installed on the runner. No package is
       # installed from that source, so it goes before the update; libvips and
       # ImageMagick come from Ubuntu's own repositories.
+      # Fetching is bounded and apart from installing. In 17 of 188 runs before the
+      # list was split, this step stood still for 4 to 20 minutes (27 seconds is its
+      # median); in the six logs read, each time before the first package was
+      # unpacked: while it updated the index or downloaded. It was quiet, so no log
+      # says which. With six jobs, close to every second run would meet one. So a
+      # connection is given up after 15 seconds, a fetch after 150, and it is tried
+      # three times; what is cut short is only ever a download. The fetch is no
+      # longer quiet: when it stalls again, the log names the server it waited for.
+      # The last line installs as the step always did, without a limit: after a
+      # fetch that got through it downloads nothing, and after three that did not
+      # it is the old step, so this one does not fail where the old one got through.
       - name: Install libvips and ImageMagick (variant processing, BMP conversion)
         run: |
           sudo rm -f /etc/apt/sources.list.d/google-chrome.*
-          sudo apt-get update -qq
+          fetch() {
+            sudo timeout 150 apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 "$@"
+          }
+          echo "::group::Fetch the packages"
+          for try in 1 2 3; do
+            if fetch update && fetch install -y --download-only --no-install-recommends libvips-dev imagemagick; then
+              break
+            fi
+            echo "::warning::Fetching the packages failed or stood still (try $try of 3)."
+          done
+          echo "::endgroup::"
           sudo apt-get install -y -qq --no-install-recommends libvips-dev imagemagick
 
       # script/guards splits the list below into the parts of the matrix by recorded
