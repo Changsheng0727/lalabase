@@ -51,6 +51,10 @@ class Membership < ApplicationRecord
   scope :active, -> { where(active: true) }
   scope :inactive, -> { where(active: false) }
 
+  # Set by a caller that decided the role itself, "no role" included
+  # (Actors::AcceptInvitation): the default role is then not filled in.
+  attr_accessor :role_decided
+
   # Callbacks
   after_create :assign_default_role
   # As soon as a user has >=2 ACTIVE orgs, their orgs automatically receive distinct
@@ -80,7 +84,7 @@ class Membership < ApplicationRecord
 
   # Assign the default role when none was specified
   def assign_default_role
-    return if role.present?
+    return if role_decided || role.present?
 
     # Find or create the default role for the organisation
     default_role = organisation.find_or_create_default_role

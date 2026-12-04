@@ -45,6 +45,10 @@ class Permission < ApplicationRecord
   # billable: false role. Adding a new action to either category -- even a
   # read-only/harmless-looking one -- automatically joins that Verbotsliste.
   # Check deliberately whenever this hash grows.
+  #
+  # The same holds for Role::INVITATION_FORBIDDEN_CATEGORIES: every action in
+  # :accounts keeps its role out of invitations (Role#grantable_by_invitation?),
+  # and a new action there joins that rule by itself.
   CATEGORIES = {
     accounts: %w[
       add_edit_delete_roles
@@ -138,6 +142,14 @@ class Permission < ApplicationRecord
   # miss this write path (Fund 3), so the same rule is enforced here too.
   validate :validate_not_forbidden_for_guest_role
 
+  # A role that pending invitations carry cannot gain a right that keeps a role
+  # out of invitations (Role#grantable_by_invitation?): somebody invited with
+  # this role would arrive with administration power nobody meant to send by
+  # link. Like the guest rule above it is enforced on the row, because the rows
+  # are saved one by one. Only the step to "allowed" is refused, so a row that
+  # is stored stays savable.
+  validate :validate_not_forbidden_while_invited
+
   private
 
   def validate_action_for_category
@@ -155,5 +167,19 @@ class Permission < ApplicationRecord
     return unless Role::FORBIDDEN_BILLABLE_FALSE_CATEGORIES.include?(category)
 
     errors.add(:allowed, :forbidden_for_guest_role)
+  end
+
+  def validate_not_forbidden_while_invited
+    return unless allowed && Role::INVITATION_FORBIDDEN_CATEGORIES.include?(category)
+    return unless new_record? || will_save_change_to_allowed? || will_save_change_to_category? ||
+                  will_save_change_to_role_id?
+    return unless role&.persisted? && invited_with?(role)
+
+    errors.add(:allowed, :forbidden_while_invited)
+  end
+
+  # Read under the role's own organisation, whatever tenant the caller stands in.
+  def invited_with?(role)
+    ActsAsTenant.with_tenant(role.organisation) { role.invitations.pending.exists? }
   end
 end

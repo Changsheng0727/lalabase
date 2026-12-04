@@ -58,7 +58,6 @@ RSpec.describe 'page width guard' do
       'app/views/organisations/codebase_import_files/select_project.html.erb' => 1,
       'app/views/organisations/codebase_import_files/show.html.erb' => 2,
       'app/views/organisations/documentation_sets/new.html.erb' => 1,
-      'app/views/organisations/invitations/new.html.erb' => 1,
       'app/views/organisations/new.html.erb' => 1,
       'app/views/organisations/power_search/index.html.erb' => 1,
       'app/views/organisations/project_permissions/index.html.erb' => 1,

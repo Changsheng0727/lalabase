@@ -945,6 +945,9 @@ jobs:
           spec/services/actors/accept_invitation_concurrency_spec.rb
           spec/requests/invitation_acceptance_doors_spec.rb
           spec/models/invitation_spec.rb
+          spec/requests/organisations/invitations_role_spec.rb
+          spec/models/role_spec.rb
+          spec/models/permission_spec.rb
           spec/requests/organisations/attribute_option_color_xss_spec.rb
           spec/helpers/tickets_helper_spec.rb
           spec/models/ticket_attribute_definition_spec.rb

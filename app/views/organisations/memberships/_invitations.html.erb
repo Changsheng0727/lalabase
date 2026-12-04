@@ -3,6 +3,7 @@
   <ul><% @invitations.each do |invitation| %>
     <li class="members-invitation-row">
       <span class="min-w-0 flex-1 truncate text-sm text-heading"><%= invitation.email %></span>
+      <span class="text-xs text-muted"><%= t('member_management.invitation_role', role: invitation.role ? membership_role_name(invitation.role) : t('member_management.default_role')) %></span>
       <span class="text-xs text-muted"><%= t('member_management.sent') %> <time class="font-mono"><%= invitation.sent_at ? l(invitation.sent_at.to_date, format: :default) : '–' %></time></span>
       <details class="more-menu" data-action="keydown.esc->membership-workspace#closeMenu">
         <summary class="more-menu__trigger" title="<%= t('member_management.actions_for', name: invitation.email) %>" aria-label="<%= t('member_management.actions_for', name: invitation.email) %>"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>

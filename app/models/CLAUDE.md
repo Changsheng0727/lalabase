@@ -14,6 +14,19 @@ inferred from the directory layout — this map groups them:
   picture and displayed email from the account tab, without a password), `membership`,
   `role`, `permission`, `project_permission`, `invitation`, `account` (billing layer ABOVE orgs),
   `current` (`Current.user` = audit actor of the Activity chain)
+  ⚠️ An invitation may name the role its acceptance gives (`invitations.role_id`, optional;
+  without one the default role applies). ONE rule says which roles: `Role#grantable_by_invitation?`
+  (not `account_admin`, no allowed right of `Role::INVITATION_FORBIDDEN_CATEGORIES`, today
+  `accounts`), because an invitation link can be forwarded. The invitation form, its controller,
+  `Invitation`, `Permission` and `Actors::AcceptInvitation` ask it; there is no second list and no
+  SQL twin. While a pending invitation carries a role, the role is not deleted
+  (`RolesController#destroy`) and gains no such right (a validation of `Permission`). The
+  acceptance decides again under the lock: the named role, else the default role, else none,
+  each only while the rule allows it. `belongs_to :role` stands BEFORE `acts_as_tenant` in
+  `Invitation`, next to a check of its own that also holds without a tenant. A new action in
+  `Permission::CATEGORIES[:accounts]` joins the rule by itself. Guards:
+  `spec/requests/organisations/invitations_role_spec.rb`, `role_spec.rb`, `permission_spec.rb`,
+  `invitation_spec.rb`.
 * **Tickets**: `ticket`, `ticket_assignment`, `ticket_attribute_definition`, `ticket_document`,
   `tag`, `tagging`, `ticket_relation` (typed relation between two tickets in one organisation,
   `doc/ticket_relations_plan.md`: ONE row per relation; “blocked by”/“follows” are

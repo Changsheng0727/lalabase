@@ -363,4 +363,102 @@ RSpec.describe Role, type: :model do
       expect(membership.reload.role_id).to be_nil
     end
   end
+
+  # The ONE rule for which roles an invitation may carry. A link can be forwarded,
+  # so no role with administration power travels in one: not the account admin
+  # role and no role that holds a right of the category `accounts`. The form, the
+  # controller, Invitation, Permission and the acceptance all ask this method.
+  describe '#grantable_by_invitation?', :ci_guard do
+    def grant(role, category, action)
+      create(:permission, role: role, category: category, action: action, allowed: true)
+    end
+
+    it 'is true for a role without any right' do
+      expect(create(:role)).to be_grantable_by_invitation
+    end
+
+    it 'is false for the account admin role' do
+      expect(create(:admin_role)).not_to be_grantable_by_invitation
+    end
+
+    it 'knows the five rights of the category (a new one joins the rule by itself)' do
+      expect(Permission::CATEGORIES.fetch(:accounts)).to contain_exactly(
+        'add_edit_delete_roles', 'create_account_admins', 'manage_users', 'remove_account_admins', 'close_account'
+      )
+      expect(Role::INVITATION_FORBIDDEN_CATEGORIES).to eq(%w[accounts])
+    end
+
+    Permission::CATEGORIES.fetch(:accounts).each do |action|
+      it "is false for a role that is allowed #{action}" do
+        role = create(:role)
+        grant(role, 'accounts', action)
+
+        expect(role.reload).not_to be_grantable_by_invitation
+      end
+    end
+
+    it 'is true while the rights of the category are stored and not allowed' do
+      role = create(:role)
+      Permission::CATEGORIES.fetch(:accounts).each do |action|
+        create(:permission, role: role, category: 'accounts', action: action, allowed: false)
+      end
+
+      expect(role.reload).to be_grantable_by_invitation
+    end
+
+    it 'is true for a role with rights of every other category' do
+      role = create(:role)
+      Permission::CATEGORIES.except(:accounts).each { |category, actions| grant(role, category.to_s, actions.first) }
+
+      expect(role.reload.permissions.count).to eq(Permission::CATEGORIES.size - 1)
+      expect(role).to be_grantable_by_invitation
+    end
+
+    # A stored row of an action the code no longer knows still counts, as it does
+    # for the guest rule: nobody can say what it once opened.
+    it 'is false for an allowed row of the category whose action the code no longer knows' do
+      role = create(:role)
+      build(:permission, role: role, category: 'accounts', action: 'retired_right', allowed: true).save!(validate: false)
+
+      expect(role.reload).not_to be_grantable_by_invitation
+    end
+
+    # A role that is not billable can hold no right of the category at all.
+    it 'is true for a role that is not billable' do
+      expect(create(:role, billable: false)).to be_grantable_by_invitation
+    end
+
+    it 'asks the database nothing when the rights are preloaded' do
+      refused = create(:role)
+      grant(refused, 'accounts', 'manage_users')
+      create(:role)
+      roles = described_class.includes(:permissions).order(:created_at).to_a
+
+      statements = capture_sql { roles.each(&:grantable_by_invitation?) }
+
+      expect(statements).to be_empty
+      expect(roles.map(&:grantable_by_invitation?)).to eq([false, true])
+    end
+  end
+
+  describe 'invitations' do
+    it 'empties the role of its invitations when destroyed' do
+      role = create(:role, organisation: organisation)
+      invitation = create(:invitation, organisation: organisation, role: role)
+
+      expect { role.destroy! }.not_to change(Invitation, :count)
+
+      expect(invitation.reload.role_id).to be_nil
+    end
+
+    # An organisation is destroyed without a tenant set.
+    it 'does not stand in the way when the role is destroyed without a tenant' do
+      role = create(:role, organisation: organisation)
+      invitation = create(:invitation, organisation: organisation, role: role)
+
+      ActsAsTenant.without_tenant { role.destroy! }
+
+      expect(invitation.reload.role_id).to be_nil
+    end
+  end
 end

@@ -1843,6 +1843,10 @@ en:
           one: '%{count} error prevents saving'
           other: '%{count} errors prevent saving'
         form_title: Send new invitation
+        role_hint: The person gets this role as soon as they accept the invitation.
+        role_label: Role
+        role_prompt: Choose a role …
+        role_unavailable: This role is not available. Please choose another one.
         send_invitation: Send invitation
         title: Invite Member
     memberships:

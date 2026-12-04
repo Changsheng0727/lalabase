@@ -13,11 +13,17 @@
 #  updated_at      :datetime         not null
 #  inviter_id      :uuid             not null
 #  organisation_id :uuid             not null
+#  role_id         :uuid
 #
 # Indexes
 #
 #  index_invitations_on_organisation_id  (organisation_id)
+#  index_invitations_on_role_id          (role_id)
 #  index_invitations_on_token            (token) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (role_id => roles.id) ON DELETE => nullify
 #
 FactoryBot.define do
   factory :invitation do

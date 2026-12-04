@@ -115,9 +115,13 @@ module UserTrackable
 
   # Permissions & Roles
 
-  def track_role_assignment(role, project: nil, assigned_by: nil)
+  # organisation: where the role was given or taken. Without it the activity
+  # lands in the account's first organisation, which for somebody who belongs
+  # to several is not necessarily the one of the role.
+  def track_role_assignment(role, project: nil, assigned_by: nil, organisation: nil)
     track_activity(UserActivity::ACTIONS[:role_assigned],
                    trackable: project,
+                   organisation: organisation,
                    metadata: {
                      role_name: role.title,
                      role_id: role.id,
@@ -127,9 +131,10 @@ module UserTrackable
                    })
   end
 
-  def track_role_removal(role, project: nil, removed_by: nil)
+  def track_role_removal(role, project: nil, removed_by: nil, organisation: nil)
     track_activity(UserActivity::ACTIONS[:role_removed],
                    trackable: project,
+                   organisation: organisation,
                    metadata: {
                      role_name: role.title,
                      role_id: role.id,
@@ -172,11 +177,17 @@ module UserTrackable
                    })
   end
 
-  def track_invitation_accepted(organisation: nil)
+  # invited_role_id / granted_role_id / role_fallback: the role the invitation
+  # named, the one the acceptance gave, and whether the second is a fallback
+  # (Actors::AcceptInvitation#decide_role).
+  def track_invitation_accepted(organisation: nil, invited_role_id: nil, granted_role_id: nil, role_fallback: false)
     track_activity(UserActivity::ACTIONS[:invitation_accepted],
                    organisation: organisation,
                    metadata: {
-                     accepted_at: Time.current
+                     accepted_at: Time.current,
+                     invited_role_id: invited_role_id,
+                     granted_role_id: granted_role_id,
+                     role_fallback: role_fallback
                    })
   end
 
