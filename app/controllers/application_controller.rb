@@ -369,8 +369,18 @@ class ApplicationController < ActionController::Base
   #    that follow without a locale parameter.
   # 2. The signed-in user's profile language.
   # 3. The last language this session chose explicitly (1. on an earlier page).
-  # 4. The browser's best supported Accept-Language entry.
-  # 5. German.
+  # 4. The language of the invitation the request names (#invitation_default_locale),
+  #    on the two pages that take an invitation token and nowhere else.
+  # 5. The browser's best supported Accept-Language entry.
+  # 6. German.
+  #
+  # 4. is a default somebody else set, not a choice of the person: it is never
+  # passed to remember_chosen_locale, so nothing of it reaches the session or the
+  # next request. Below 3., because a person who picks another language on the
+  # invitation page sends the form without `?locale=`: the session holds that
+  # choice, and it has to win, or the page would jump back on submit. Above 5.,
+  # because the inviter knows the person; the browser of a shared or company
+  # machine does not.
   #
   # There used to be a rung above all of these: a language in the PATH, which won
   # over every implicit preference. It went with D5
@@ -399,7 +409,15 @@ class ApplicationController < ActionController::Base
     end
 
     profile_locale = supported_locale(current_user.language_preference) if user_signed_in?
-    profile_locale || remembered_chosen_locale || browser_locale || I18n.default_locale
+    profile_locale || remembered_chosen_locale || invitation_default_locale || browser_locale || I18n.default_locale
+  end
+
+  # The language of an invitation this request names, or nil. Nil here: only the
+  # two controllers whose pages take an invitation token override it
+  # (Organisations::AcceptInvitationsController, Users::RegistrationsController),
+  # each through Invitation.locale_for_token.
+  def invitation_default_locale
+    nil
   end
 
   # A string, because the cookie session is JSON and would hand a symbol back as one.

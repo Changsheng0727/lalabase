@@ -1847,6 +1847,8 @@ en:
         role_label: Role
         role_prompt: Choose a role …
         role_unavailable: This role is not available. Please choose another one.
+        locale_label: Language of the invitation
+        locale_hint: The mail arrives in this language, and the page for accepting opens in it. The person can change the language at any time.
         send_invitation: Send invitation
         title: Invite Member
     memberships:

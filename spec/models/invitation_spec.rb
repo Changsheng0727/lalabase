@@ -288,6 +288,118 @@ RSpec.describe Invitation, :ci_guard, type: :model do
     end
   end
 
+  describe 'language' do
+    it 'is optional: an invitation without one behaves as before' do
+      expect(build(:invitation, organisation: organisation, locale: nil)).to be_valid
+    end
+
+    it 'takes every language the application offers' do
+      I18n.available_locales.each do |locale|
+        expect(build(:invitation, organisation: organisation, locale: locale.to_s)).to be_valid
+      end
+    end
+
+    ['fr', 'DE', 'de-DE', ' de', 'deutsch', ''].each do |value|
+      it "refuses #{value.inspect}" do
+        invitation = build(:invitation, organisation: organisation, locale: value)
+
+        expect(invitation).not_to be_valid
+        expect(invitation.errors.attribute_names).to eq([:locale])
+      end
+    end
+
+    it 'names the field in German and in English' do
+      names = %i[de en].map { |locale| I18n.with_locale(locale) { described_class.human_attribute_name(:locale) } }
+
+      expect(names).to eq(['Sprache der Einladung', 'Language of the invitation'])
+    end
+
+    describe '#known_locale' do
+      it 'is the language as I18n names it' do
+        expect(build(:invitation, locale: 'en').known_locale).to eq(:en)
+      end
+
+      it 'is nil without a language' do
+        expect(build(:invitation, locale: nil).known_locale).to be_nil
+      end
+
+      it 'is nil for a stored language the application does not know' do
+        invitation = create(:invitation, organisation: organisation)
+        invitation.update_column(:locale, 'fr')
+
+        expect(invitation.reload.known_locale).to be_nil
+      end
+    end
+
+    describe '.locale_for_token' do
+      let!(:invitation) { create(:invitation, organisation: organisation, token: 'tok3n-with-a-language', locale: 'en') }
+
+      it 'answers the language of the invitation the token names' do
+        expect(described_class.locale_for_token('tok3n-with-a-language')).to eq(:en)
+      end
+
+      it 'answers without a tenant and under another organisation as tenant' do
+        ActsAsTenant.current_tenant = nil
+        expect(described_class.locale_for_token('tok3n-with-a-language')).to eq(:en)
+
+        ActsAsTenant.with_tenant(create(:organisation)) do
+          expect(described_class.locale_for_token('tok3n-with-a-language')).to eq(:en)
+        end
+      end
+
+      it 'still answers for an invitation that was accepted or ran out' do
+        invitation.update_columns(accepted_at: 1.day.ago, sent_at: 1.year.ago)
+
+        expect(described_class.locale_for_token('tok3n-with-a-language')).to eq(:en)
+      end
+
+      it 'answers nil for an invitation without a language' do
+        invitation.update_column(:locale, nil)
+
+        expect(described_class.locale_for_token('tok3n-with-a-language')).to be_nil
+      end
+
+      it 'answers nil for a stored language the application does not know' do
+        invitation.update_column(:locale, 'fr')
+
+        expect(described_class.locale_for_token('tok3n-with-a-language')).to be_nil
+      end
+
+      # Whatever a request sends as `token`. Only a text names an invitation; every
+      # other shape is no invitation, and none of them is an error.
+      {
+        'nil' => nil,
+        'an empty text' => '',
+        'blanks' => '   ',
+        'an unknown text' => 'nobody-sent-this',
+        'a text with a NUL byte' => "tok3n-with-a-language\u0000",
+        'bytes that are no UTF-8' => "tok3n\xFF".b.force_encoding(Encoding::UTF_8),
+        'a hash' => { 'a' => 'tok3n-with-a-language' },
+        'request parameters' => ActionController::Parameters.new(a: 'tok3n-with-a-language'),
+        'a list' => ['tok3n-with-a-language'],
+        'a number' => 1,
+        'a symbol' => :'tok3n-with-a-language'
+      }.each do |shape, value|
+        it "answers nil for #{shape}" do
+          expect(described_class.locale_for_token(value)).to be_nil
+        end
+      end
+
+      it 'asks the database nothing for a value that is no text' do
+        queries = capture_sql { described_class.locale_for_token({ 'a' => '1' }) }
+
+        expect(queries).to be_empty
+      end
+
+      it 'reads one column of one row' do
+        queries = capture_sql { described_class.locale_for_token('tok3n-with-a-language') }
+
+        expect(queries.size).to eq(1)
+        expect(queries.first).to match(/SELECT "invitations"\."locale" FROM "invitations"/)
+      end
+    end
+  end
+
   describe 'tenant scope' do
     it 'hides invitations of another organisation' do
       mine = create(:invitation, organisation: organisation)

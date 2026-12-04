@@ -55,5 +55,12 @@
         <%= render(Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, type: :submit)) { t('views.organisations.accept_invitations.show.submit') } %>
       <% end %>
     <% end %>
+
+    <%# The page opens in the language of the invitation; this is the way to the other one. %>
+    <p class="mt-6 text-sm text-gray-700">
+      <%= safe_join(invitation_other_language_links(link_class: 'font-medium text-cobalt-700 underline hover:text-cobalt-800') { |locale|
+            organisation_accept_invitation_path(organisation_id: @invitation.organisation_id, token: @invitation.token, locale: locale)
+          }, ' ') %>
+    </p>
   </div>
 </div>

@@ -7,6 +7,7 @@
 #  id              :uuid             not null, primary key
 #  accepted_at     :datetime
 #  email           :string
+#  locale          :string
 #  sent_at         :datetime
 #  token           :string
 #  created_at      :datetime         not null

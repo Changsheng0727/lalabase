@@ -7,9 +7,11 @@ class Organisations::InvitationsController < Organisations::BaseController
   # before_action :set_organisation
 
   def new
-    @invitation = Invitation.new
+    # The inviter's own language is the start: on a page of an organisation that
+    # is the language of this request.
+    @invitation = Invitation.new(locale: I18n.locale.to_s)
     @invitation.organisation = @current_organisation
-    @organisation = @current_organisation  # For compatibility with the view
+    @organisation = @current_organisation # For compatibility with the view
     authorize @invitation
     load_roles
   end
@@ -18,7 +20,10 @@ class Organisations::InvitationsController < Organisations::BaseController
     @invitation = @current_organisation.invitations.build(invitation_params)
     @invitation.sent_at = Time.current
     @invitation.inviter = current_user
-    @organisation = @current_organisation  # For compatibility with the view
+    # No language sent, or an empty one: the inviter's. One the application does
+    # not offer is refused by the model.
+    @invitation.locale = I18n.locale.to_s if @invitation.locale.blank?
+    @organisation = @current_organisation # For compatibility with the view
     authorize @invitation
     name_role
 
@@ -62,7 +67,7 @@ class Organisations::InvitationsController < Organisations::BaseController
   private
 
   def invitation_params
-    params.require(:invitation).permit(:email)
+    params.require(:invitation).permit(:email, :locale)
   end
 
   # The role the form names, never assigned as it came: it is looked up among

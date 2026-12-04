@@ -366,6 +366,14 @@ module Users
       Rails.application.config.x.signup_location.url
     end
 
+    # The sign-up form with an invitation token opens in the language of the
+    # invitation unless the person chose one (ApplicationController#request_locale).
+    # The token of the address for the form, the hidden field for its POST: this
+    # controller reads its form anyway. Whatever shape arrives, the reader takes it.
+    def invitation_default_locale
+      Invitation.locale_for_token(params[:token])
+    end
+
     def invitation_from_token
       # Memoised per request: ensure_registration_allowed, #create, bot_trap_reject
       # and valid_invitation each ask for it, so without this a single registration

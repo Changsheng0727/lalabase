@@ -240,6 +240,7 @@ de:
           password_label: Passwort
           password_confirmation_label: Passwort bestätigen
           submit: Einladung annehmen
+          other_language: Seite auf %{language} anzeigen
           signed_in_hint: Sie sind mit dieser E-Mail-Adresse angemeldet. Die Einladung wird Ihrem bestehenden Konto hinzugefügt.
           wrong_account_hint: Sie sind als %{email} angemeldet. Melden Sie sich ab und öffnen Sie den Einladungslink erneut, oder bitten Sie um eine Einladung an diese Adresse.
         success:

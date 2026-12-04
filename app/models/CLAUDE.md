@@ -27,6 +27,12 @@ inferred from the directory layout — this map groups them:
   `Permission::CATEGORIES[:accounts]` joins the rule by itself. Guards:
   `spec/requests/organisations/invitations_role_spec.rb`, `role_spec.rb`, `permission_spec.rb`,
   `invitation_spec.rb`.
+  An invitation also carries the language its inviter chose (`invitations.locale`, optional):
+  the mail is written in it, and the two pages that take the token open in it by default.
+  `Invitation.locale_for_token` is the ONE reader for the language of a request (it takes
+  whatever shape a request sends and reads without the tenant); `#known_locale` skips a stored
+  language the application no longer offers. The order of a request's language stands in the
+  root `CLAUDE.md`, "A Request's Language".
 * **Tickets**: `ticket`, `ticket_assignment`, `ticket_attribute_definition`, `ticket_document`,
   `tag`, `tagging`, `ticket_relation` (typed relation between two tickets in one organisation,
   `doc/ticket_relations_plan.md`: ONE row per relation; “blocked by”/“follows” are

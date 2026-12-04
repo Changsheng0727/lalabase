@@ -57,9 +57,18 @@ module Organisations
 
     private
 
-    # Only a text names an invitation; a token of another shape counts as not sent.
+    # The page opens in the language of its invitation unless the person chose one
+    # (ApplicationController#request_locale). The token of the ADDRESS: the form
+    # posts to an address that carries it, so GET and PATCH both name it, and the
+    # body is not read on the way.
+    def invitation_default_locale
+      Invitation.locale_for_token(request.query_parameters['token'])
+    end
+
+    # Only a text names an invitation; a token of another shape counts as not sent,
+    # and so does one with a NUL byte, which the database refuses to bind.
     def find_invitation(token)
-      if token.is_a?(String) && token.present?
+      if token.is_a?(String) && token.present? && token.exclude?("\0")
         ActsAsTenant.without_tenant do
           @invitation = Invitation.find_by(token: token)
         end

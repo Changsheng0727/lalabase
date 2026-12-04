@@ -7,7 +7,12 @@ class InvitationMailer < ApplicationMailer
     @organisation = @invitation.organisation
     @user = @invitation.inviter
     @url = organisation_accept_invitation_url(organisation_id: @invitation.organisation_id, token: @invitation.token)
-    mail(to: @invitation.email, subject: I18n.t('invitation_mailer.invite_email.subject'))
+    # In the language of the invitation, subject and body. Without one (an
+    # invitation sent before the column) the surrounding language, as before:
+    # the job carries the language of the request that enqueued it.
+    I18n.with_locale(@invitation.known_locale || I18n.locale) do
+      mail(to: @invitation.email, subject: I18n.t('invitation_mailer.invite_email.subject'))
+    end
   end
 
   private
