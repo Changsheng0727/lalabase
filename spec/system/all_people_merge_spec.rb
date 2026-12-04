@@ -72,6 +72,10 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
   let(:split_button) { I18n.t('views.all_people.merge.split') }
 
   it 'merges two ticked rows into one row with two chips, and takes the merge apart again only after a yes' do
+    # Keep both notices visible until WebDriver can read them after the redirect.
+    allow(NeoFlashComponent).to receive(:new).and_wrap_original do |build, **options|
+      build.call(**options, auto_hide: false)
+    end
     open_list
     expect(page).to have_css(bar, visible: :hidden)
     expect(chips('Kai Kontakt')).to eq(['Nord GmbH'])
@@ -87,7 +91,7 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     expect(find("#{bar} [data-all-people-merge-target='count']")).to have_text('2', exact: true)
     click_button merge_button
 
-    expect(page).to have_text(I18n.t('controllers.people.merge.success'))
+    expect(page).to have_css('#flash', text: I18n.t('controllers.people.merge.success'))
     expect(page).to have_css('tr[data-all-people-row]', count: 3)
     expect(chips('Kai Kontakt')).to eq(['Nord GmbH', 'Sued AG'])
     expect(rows_named('Kai Kontakt (Sued)')).to be_empty
@@ -105,7 +109,7 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
     menu = open_menu('Kai Kontakt') unless menu.matches_css?('[open]')
     accept_confirm { menu.click_button split_button }
 
-    expect(page).to have_text(I18n.t('controllers.people.split.success'))
+    expect(page).to have_css('#flash', text: I18n.t('controllers.people.split.success'))
     expect(page).to have_css('tr[data-all-people-row]', count: 4)
     expect(chips('Kai Kontakt')).to eq(['Nord GmbH'])
     expect(chips('Kai Kontakt (Sued)')).to eq(['Sued AG'])
