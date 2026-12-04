@@ -123,14 +123,21 @@ jobs:
       # Browser specs use Chrome already installed on the runner. No package is
       # installed from that source, so it goes before the update; libvips and
       # ImageMagick come from Ubuntu's own repositories.
+      # The library, not its headers. `libvips-tools` brings the same libvips42 that
+      # `libvips-dev` brought, without the headers of everything libvips is built
+      # from: nothing here compiles against libvips (ruby-vips loads the library at
+      # run time). The headers were 113 of the 189 packages and 38 of the 56 MB this
+      # step fetched. The package is named by its tools because that name does not
+      # change with the library's version.
       # Fetching is bounded and apart from installing. In 17 of 188 runs before the
       # list was split, this step stood still for 4 to 20 minutes (27 seconds is its
-      # median); in the six logs read, each time before the first package was
-      # unpacked: while it updated the index or downloaded. It was quiet, so no log
-      # says which. With six jobs, close to every second run would meet one. So a
-      # connection is given up after 15 seconds, a fetch after 150, and it is tried
-      # three times; what is cut short is only ever a download. The fetch is no
-      # longer quiet: when it stalls again, the log names the server it waited for.
+      # median); in the six logs read, before the first package was unpacked, and quiet.
+      # A run of 2026-12-04 showed where: the runner's Ubuntu mirror sent those 56 MB
+      # at 0.6 MB a second. With six jobs, close to every second run would meet that.
+      # So there is less to fetch, a connection is given up after 15 seconds, a fetch
+      # after 150, and it is tried three times; a new try keeps what the last one
+      # got, and what is cut short is only ever a download. The fetch is no longer
+      # quiet: the log names the server and the speed.
       # The last line installs as the step always did, without a limit: after a
       # fetch that got through it downloads nothing, and after three that did not
       # it is the old step, so this one does not fail where the old one got through.
@@ -142,13 +149,13 @@ jobs:
           }
           echo "::group::Fetch the packages"
           for try in 1 2 3; do
-            if fetch update && fetch install -y --download-only --no-install-recommends libvips-dev imagemagick; then
+            if fetch update && fetch install -y --download-only --no-install-recommends libvips-tools imagemagick; then
               break
             fi
             echo "::warning::Fetching the packages failed or stood still (try $try of 3)."
           done
           echo "::endgroup::"
-          sudo apt-get install -y -qq --no-install-recommends libvips-dev imagemagick
+          sudo apt-get install -y -qq --no-install-recommends libvips-tools imagemagick
 
       # script/guards splits the list below into the parts of the matrix by recorded
       # run time (spec/guard_timings.txt) and runs this job's part in three processes,
