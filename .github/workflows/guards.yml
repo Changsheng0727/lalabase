@@ -942,6 +942,7 @@ jobs:
           spec/requests/organisations/ticket_custom_attributes_kept_spec.rb
           spec/requests/organisations/accept_invitation_account_takeover_spec.rb
           spec/services/actors/accept_invitation_spec.rb
+          spec/services/actors/accept_invitation_concurrency_spec.rb
           spec/models/invitation_spec.rb
           spec/requests/organisations/attribute_option_color_xss_spec.rb
           spec/helpers/tickets_helper_spec.rb

@@ -518,5 +518,220 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
         expect(result.resource).to eq(invitation)
       end
     end
+
+    # Both doors (the acceptance page and the sign-up form with a token) end here,
+    # so the actor takes what either of them knows and does every write itself.
+    context 'a new account, as the sign-up form hands it over' do
+      let(:new_email) { 'new_user@example.com' }
+      let(:invitation) do
+        create(:invitation, organisation: organisation, email: new_email, inviter: inviter, sent_at: 1.hour.ago)
+      end
+
+      def acceptance(**extra)
+        described_class.new(invitation: invitation, current_user: nil,
+                            **{ password: 'securePassword1!', password_confirmation: 'securePassword1!' }.merge(extra))
+      end
+
+      def new_user
+        User.find_by(email: new_email)
+      end
+
+      it 'gives the account the name and the language it was handed' do
+        expect(acceptance(first_name: 'Otto', last_name: 'Neuling', language: 'en').call).to be_success
+
+        expect(new_user).to have_attributes(first_name: 'Otto', last_name: 'Neuling', language_preference: 'en')
+      end
+
+      it 'keeps the default language when none is handed over' do
+        expect(acceptance.call).to be_success
+
+        expect(new_user.language_preference).to eq('de')
+      end
+
+      it 'writes nothing for a language the application does not know' do
+        result = acceptance(language: 'fr').call
+
+        expect(result).not_to be_success
+        expect(result.code).to eq(:validation_failed)
+        expect(new_user).to be_nil
+        expect(invitation.reload.accepted_at).to be_nil
+      end
+
+      it 'keeps the account it could not save, with its errors, for the form' do
+        actor = acceptance(first_name: 'Otto', password_confirmation: 'different456')
+
+        expect(actor.call).not_to be_success
+        expect(actor.created_user).to be_nil
+        expect(actor.unsaved_user).to be_new_record
+        expect(actor.unsaved_user).to have_attributes(email: new_email, first_name: 'Otto')
+        expect(actor.unsaved_user.errors).to be_of_kind(:password_confirmation, :confirmation)
+      end
+
+      it 'names no unsaved account after a success' do
+        actor = acceptance
+
+        expect(actor.call).to be_success
+        expect(actor.unsaved_user).to be_nil
+      end
+    end
+
+    context 'an existing account' do
+      let(:existing_user) do
+        create(:user, first_name: 'Olga', last_name: 'Alt', language_preference: 'de', password: 'theirOwnPass1!')
+      end
+      let(:invitation) do
+        create(:invitation, organisation: organisation, email: existing_user.email, inviter: inviter,
+                            sent_at: 1.hour.ago)
+      end
+
+      # The form of another door may send a name, a language and a password. None of
+      # them belongs to an account that already exists.
+      it 'keeps its name, its language and its password, whatever the caller hands over' do
+        result = described_class.new(invitation: invitation, current_user: existing_user,
+                                     first_name: 'Otto', last_name: 'Neuling', language: 'en',
+                                     password: 'somebodyElse1!', password_confirmation: 'somebodyElse1!').call
+
+        expect(result).to be_success
+        expect(existing_user.reload).to have_attributes(first_name: 'Olga', last_name: 'Alt',
+                                                        language_preference: 'de')
+        expect(existing_user.valid_password?('theirOwnPass1!')).to be(true)
+      end
+    end
+
+    context 'the activities' do
+      let(:request) do
+        double('request', remote_ip: '192.0.2.7', user_agent: 'Spec/1.0', session: double('session', id: 'sid-1'))
+      end
+
+      def activities_of(user)
+        UserActivity.where(user_id: user.id).pluck(:action, :organisation_id)
+      end
+
+      it 'records "invitation accepted" and "registered" for an account it creates' do
+        invitation = create(:invitation, organisation: organisation, email: 'new_user@example.com',
+                                         inviter: inviter, sent_at: 1.hour.ago)
+
+        result = described_class.new(invitation: invitation, current_user: nil, request: request,
+                                     password: 'securePassword1!', password_confirmation: 'securePassword1!').call
+
+        expect(result).to be_success
+        user = User.find_by(email: 'new_user@example.com')
+        expect(activities_of(user)).to contain_exactly(['invitation_accepted', organisation.id],
+                                                       ['registered', organisation.id])
+        registered = UserActivity.find_by(user_id: user.id, action: 'registered')
+        expect(registered).to have_attributes(ip_address: '192.0.2.7', user_agent: 'Spec/1.0', session_id: 'sid-1')
+      end
+
+      # UserActivity falls back to the account's first organisation when none is named.
+      # For somebody who already belongs elsewhere that would be the wrong one.
+      it 'records only "invitation accepted" for an existing account, in the inviting organisation' do
+        elsewhere = create(:organisation)
+        existing_user = create(:user)
+        create(:membership, user: existing_user, organisation: elsewhere,
+                            role: ActsAsTenant.with_tenant(elsewhere) { create(:role, organisation: elsewhere) })
+        invitation = create(:invitation, organisation: organisation, email: existing_user.email,
+                                         inviter: inviter, sent_at: 1.hour.ago)
+
+        expect(described_class.new(invitation: invitation, current_user: existing_user, request: request).call)
+          .to be_success
+
+        expect(activities_of(existing_user)).to eq([['invitation_accepted', organisation.id]])
+      end
+
+      it 'records nothing when the acceptance fails' do
+        invitation = create(:invitation, organisation: organisation, email: 'new_user@example.com',
+                                         inviter: inviter, sent_at: 1.hour.ago)
+
+        expect do
+          described_class.new(invitation: invitation, current_user: nil, request: request,
+                              password: 'securePassword1!', password_confirmation: 'different456').call
+        end.not_to change(UserActivity, :count)
+      end
+    end
+
+    # The two doors arrive with different tenants (one sets the organisation, one
+    # lifts the tenant), and the callbacks of the membership run on commit, after
+    # #perform. So the actor sets the tenant itself, over the whole transaction.
+    context 'the tenant' do
+      let(:existing_user) { create(:user) }
+      let(:invitation) do
+        create(:invitation, organisation: organisation, email: existing_user.email, inviter: inviter,
+                            sent_at: 1.hour.ago)
+      end
+
+      def membership_role
+        ActsAsTenant.without_tenant { Membership.find_by!(user: existing_user, organisation: organisation).role }
+      end
+
+      it 'accepts when the caller set no tenant' do
+        invitation
+        ActsAsTenant.current_tenant = nil
+
+        result = described_class.new(invitation: invitation, current_user: existing_user).call
+
+        expect(result).to be_success
+        expect(membership_role.organisation_id).to eq(organisation.id)
+      end
+
+      it 'writes into the inviting organisation when the caller stands in another one' do
+        invitation
+        other = create(:organisation)
+        ActsAsTenant.current_tenant = other
+
+        result = described_class.new(invitation: invitation, current_user: existing_user).call
+
+        expect(result).to be_success
+        expect(membership_role.organisation_id).to eq(organisation.id)
+        expect(ActsAsTenant.without_tenant { Role.where(organisation_id: other.id).count }).to eq(0)
+        expect(ActsAsTenant.current_tenant).to eq(other)
+      end
+    end
+
+    # The state is read again under the lock on the row: a copy loaded before
+    # somebody else accepted or withdrew the invitation decides nothing.
+    context 'an invitation that changed after the caller loaded it' do
+      let(:invitation) do
+        create(:invitation, organisation: organisation, email: 'new_user@example.com', inviter: inviter,
+                            sent_at: 1.hour.ago)
+      end
+
+      def accept(copy)
+        described_class.new(invitation: copy, current_user: nil,
+                            password: 'securePassword1!', password_confirmation: 'securePassword1!').call
+      end
+
+      it 'refuses a copy that was accepted elsewhere meanwhile' do
+        stale = Invitation.find(invitation.id)
+        invitation.update!(accepted_at: Time.current)
+
+        result = accept(stale)
+
+        expect(result).not_to be_success
+        expect(result.errors).to eq(['invitation_already_accepted'])
+        expect(User.exists?(email: 'new_user@example.com')).to be(false)
+      end
+
+      it 'refuses a copy that ran out meanwhile' do
+        stale = Invitation.find(invitation.id)
+        invitation.update!(sent_at: 4.days.ago)
+
+        result = accept(stale)
+
+        expect(result.errors).to eq(['invitation_out_of_date'])
+        expect(User.exists?(email: 'new_user@example.com')).to be(false)
+      end
+
+      it 'refuses cleanly when the invitation was withdrawn meanwhile' do
+        stale = Invitation.find(invitation.id)
+        invitation.destroy!
+
+        result = accept(stale)
+
+        expect(result).not_to be_success
+        expect(result.errors).to eq(['invitation_out_of_date'])
+        expect(User.exists?(email: 'new_user@example.com')).to be(false)
+        expect(Membership.where(organisation: organisation).count).to eq(1)
+      end
+    end
   end
 end
