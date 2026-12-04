@@ -33,9 +33,13 @@
      <%= tag.attributes(data: conversations_page_data(viewport_mode: @viewport_mode)) %>>
   <% list = capture do %>
     <%# On a phone the fixed head names the page and the title box keeps only its
-        tool (MobileNavigationHelper#mobile_head_echo), the "+", 40 px there. %>
+        tool (MobileNavigationHelper#mobile_head_echo), the "+", 40 px there.
+        The box keeps its own 24 px below: no bar of tabs stands between the
+        head and the list, as it does on Personen, Glossar and the inbox (their
+        heads drop that margin for the bar). Without it the ink line of the
+        list sat right under the organisation's name (until 2026-12-04). %>
     <div class="people-head">
-      <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.index.title'), variant: :organisation, margin_bottom: nil) do |box| %>
+      <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.index.title'), variant: :organisation) do |box| %>
         <% if policy(Conversation).create? %>
           <% box.with_title_action do %>
             <% if mobile %>
