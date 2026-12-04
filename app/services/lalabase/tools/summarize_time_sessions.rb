@@ -35,6 +35,10 @@ module Lalabase
         'summarize_time_sessions'
       end
 
+      def self.foreign_text
+        'the title of a ticket the filter names'
+      end
+
       def self.description
         'Sums the booked time of the project by billing state, from the database. ' \
           'Returns minutes, hours and session counts for three buckets: billed ' \

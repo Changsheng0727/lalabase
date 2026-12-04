@@ -22,6 +22,10 @@ module Lalabase
         'get_symbol_details'
       end
 
+      def self.foreign_text
+        "names, signatures and file paths from the project's repository"
+      end
+
       def self.description
         'Fetches details for code symbols matching a fully-qualified name ' \
           '(e.g. "Chatpost#destroy"). Returns signature, file path, line ' \

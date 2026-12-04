@@ -32,6 +32,21 @@ module Lalabase
         'mark_notification_read'
       end
 
+      # No text comes back: id, state and read_at.
+      def self.foreign_text
+        nil
+      end
+
+      # Sets a mark and loses nothing: the row and its text stay.
+      def self.destructive?
+        false
+      end
+
+      # A row that is read stays read (Notification#mark_as_read!).
+      def self.idempotent?
+        true
+      end
+
       def self.description
         'Marks one of your inbox notifications as read, by the id list_notifications ' \
           'returned. A row that is already read stays read. Returns id, state and read_at.'

@@ -4,6 +4,7 @@ module Api
   module V1
     class TicketsController < BaseController
       include Api::V1::ReadableTicket
+      include Api::V1::ReadableProject
 
       idempotent :create, :update, :changes
 
@@ -26,12 +27,15 @@ module Api
         stale_object: :conflict
       }.freeze
 
+      # The project opens through the gate of every project door (ReadableProject):
+      # one 404 for a project that is missing, beyond the token or closed to its owner.
+      # Until 2026-12-03 this asked ProjectPolicy#show?, which is wider (a role that
+      # reads every project passes it where a grant shuts its holder out) and answered
+      # 403 for a project that exists.
       def index
-        project = load_project_without_tenant(params[:project_id])
+        project = readable_project(params[:project_id])
 
-        with_project_scope(project) do
-          authorize project, :show?
-
+        ActsAsTenant.with_tenant(project.organisation) do
           # Filtering/ordering/pagination is shared with the MCP list_tickets tool
           # via Tickets::Filter so the two surfaces cannot drift (cf. the shared
           # Tickets::Serializer). Authorization scoping stays here in the controller.
@@ -43,19 +47,20 @@ module Api
             data: filter.paginate(scope).map { |t| ticket_serializer.summary(t) },
             # available_statuses: the project's status keys, the source MCP
             # list_tickets names them from (REST R1), so a client filters by a
-            # status the project actually has.
+            # status the project actually has. None for a reader without the
+            # tickets (Tickets::Filter#available_statuses).
             meta: { page: filter.page, per_page: filter.per_page, total: filter.total(scope),
-                    available_statuses: TicketAttributeDefinition.ordered_value_keys_for(project, 'status') }
+                    available_statuses: filter.available_statuses(project) }
           }
         end
       end
 
       # POST /api/v1/projects/:project_id/tickets
+      # The same gate; a project the owner opens and may not write in stays 403.
       def create
-        project = load_project_without_tenant(params[:project_id])
+        project = readable_project(params[:project_id])
 
-        with_project_scope(project) do
-          authorize project, :show?
+        ActsAsTenant.with_tenant(project.organisation) do
           authorize project.tickets.build, :create?
 
           result = Actors::SaveTicket.call(
@@ -313,14 +318,6 @@ module Api
         render_error(error: outcome.reason, code: 'refused', reason: outcome.reason,
                      errors: [I18n.t("services.ticket_change_failure.#{outcome.failure}"), *outcome.messages],
                      status: :unprocessable_entity)
-      end
-
-      # --- Loaders ---------------------------------------------------------
-
-      def load_project_without_tenant(id)
-        raise ActiveRecord::RecordNotFound if id.blank?
-
-        ActsAsTenant.without_tenant { Project.find(id) }
       end
 
       # --- Pagination (ticket list filtering/ordering lives in Tickets::Filter) --

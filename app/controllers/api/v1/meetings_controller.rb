@@ -56,8 +56,9 @@ module Api
                                         input: meeting_input)
           next render_refusal(intake.refusal) if intake.refusal
 
+          # The intake has asked the project gate (the token's reach and the owner's
+          # access); a project that passed it and may not be written in is the 403.
           with_project_scope(intake.project) do
-            authorize intake.project, :show?
             authorize intake.meeting_for_policy, :create?
             answer(intake)
           end

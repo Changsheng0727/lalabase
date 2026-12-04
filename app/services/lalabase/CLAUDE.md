@@ -1,4 +1,4 @@
-# Map: app/services/lalabase (as of 2026-11-08)
+# Map: app/services/lalabase (as of 2026-12-03)
 
 AI/RAG domain (product name “Lalabase”): everything related to LLM calls, embeddings and
 codebase understanding.
@@ -165,6 +165,18 @@ codebase understanding.
   after the write, so such a key used to write, fail with -32603 and write again on the
   retry. The rule is `Mcp::IdempotencyStore`'s, shared with the REST header; a read tool is
   not offered the key and ignores it. Guard: `spec/requests/api/mcp_idempotency_key_bound_spec.rb`.
+  **What a client is told before it calls a tool** (MCP 0.20.0, 2026-12-03). Every tool of the
+  `:mcp` set answers `Base.foreign_text` itself: a short phrase naming the text in its answer
+  that other people wrote, or `nil` with the reason in a comment (the answer holds only what
+  the caller just wrote, or no text). `Mcp::Dispatcher` ends the description with ONE sentence
+  around the phrase (`FOREIGN_TEXT_NOTE`) and sends `INSTRUCTIONS` with `initialize`. A tool
+  never words that sentence in its own description (the twins of the people tools take the
+  assistant's out, `PeopleTool.without_data_note`). The annotations come from `mutating?`
+  (readOnlyHint, the flag the read-only gate refuses by); a write tool overrides
+  `destructive?` and `idempotent?` only where the careful default is wrong. A new tool gets
+  its line in `spec/requests/api/mcp_foreign_text_spec.rb` (`:ci_guard`). ⚠️ Hints, not a gate:
+  the assistant's own loop is guarded at its channel (`Runner#tool_result_message`), a client's
+  model is only told.
 * `indexer/` — codebase indexing (populates `project_index`, `code_symbol`, `fragment`)
 * `project_rag/` — retrieval for project-scoped chats; org threads (S3a T3) use only the
   content layer through `Fragment.for_context_map` (project set narrowed per area)

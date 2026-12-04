@@ -9,6 +9,8 @@ module Lalabase
     # name of its own class, like McpFindPeople; only in the :mcp set, a write.
     class CreateMeeting < Base
       ORGANISATION_NOT_REACHABLE = 'organisation not found or not reachable with this token'
+      # The words of the project gate, as list_notifications and get_glossary answer.
+      PROJECT_NOT_REACHABLE = Notifications::InboxQuery::PROJECT_NOT_REACHABLE
 
       def self.requires_actor?
         true
@@ -28,6 +30,16 @@ module Lalabase
 
       def self.tool_name
         'create_meeting'
+      end
+
+      # Only what the caller just wrote comes back: the meeting's title.
+      def self.foreign_text
+        nil
+      end
+
+      # Adds a meeting and loses nothing; a repeat without an idempotency_key adds another.
+      def self.destructive?
+        false
       end
 
       def self.description
@@ -101,9 +113,13 @@ module Lalabase
 
       # The refusal is the decision here, as in the REST controller; the policy has
       # no record to ask about yet.
+      #
+      # A project that is not found has no text of its own in the locale files: it
+      # is answered in the fixed words of the gate. Until 2026-12-03 it was looked
+      # up there like the others and came back as "Translation missing".
       def self.refused(refusal, context)
         context.authorization&.record!
-        message = I18n.t("services.meetings.intake.#{refusal.reason}")
+        message = refusal.code == :not_found ? PROJECT_NOT_REACHABLE : I18n.t("services.meetings.intake.#{refusal.reason}")
         Result.new(error: message, code: refusal.code, reason: refusal.reason)
       end
       private_class_method :refused

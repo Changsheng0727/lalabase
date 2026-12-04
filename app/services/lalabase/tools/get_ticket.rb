@@ -82,6 +82,10 @@ module Lalabase
         'get_ticket'
       end
 
+      def self.foreign_text
+        'the title, description, custom attributes, comments, file names, the text of attached files and the names of people'
+      end
+
       def self.description
         'Fetches a single ticket as JSON: head fields, description, custom ' \
           'attributes and discussion posts (oldest first). Address the ticket ' \

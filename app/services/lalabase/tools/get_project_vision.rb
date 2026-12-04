@@ -24,6 +24,10 @@ module Lalabase
         'get_project_vision'
       end
 
+      def self.foreign_text
+        "the vision, generated from the project's repository"
+      end
+
       def self.description
         'Returns the high-level project Vision (Layer 4): a multi-paragraph ' \
           'summary of what the project is and what the main building blocks are. ' \

@@ -346,6 +346,9 @@ jobs:
           spec/requests/api/v1/ticket_changes_side_effects_spec.rb
           spec/requests/api/v1/knowledge_spec.rb
           spec/requests/api/v1/terms_spec.rb
+          spec/requests/api/ticket_fields_access_spec.rb
+          spec/requests/api/project_not_openable_spec.rb
+          spec/requests/api/mcp_foreign_text_spec.rb
           spec/models/codebase_import_mapping_spec.rb
           spec/services/codebase_import/time_session_importer_spec.rb
           spec/services/codebase_import/duplicate_prevention_spec.rb

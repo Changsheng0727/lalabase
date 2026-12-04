@@ -113,11 +113,22 @@ module Meetings
       return resolve_inbox if @input[:project_id].blank?
 
       @project = @organisation.projects.find_by(id: @input[:project_id])
-      return NOT_FOUND unless @reach.project?(@project)
+      return NOT_FOUND unless @reach.project?(@project) && openable?(@project)
 
       # Asked here, not left to the policy: its area check lets an account admin
-      # write into an archived project (see MeetingPolicy#move?).
+      # write into an archived project (see MeetingPolicy#move?). Only an admin gets
+      # this far with an archived project: to a member it is closed, so not found.
       PROJECT_ARCHIVED if @project.archived?
+    end
+
+    # The owner's side of the project gate (Mcp::ToolCall#authorized_project,
+    # Api::V1::ReadableProject), asked before anything about the project is told:
+    # a project the writer cannot open is not found, whatever state it is in. Until
+    # 2026-12-03 only the token's reach was asked here, and the answers behind it
+    # ("forbidden" from the policy, "project_archived") told a caller which ids are
+    # projects of the organisation and which of them are archived.
+    def openable?(project)
+      AccessCheck::ProjectAccessService.can_access_project?(@viewer, project)
     end
 
     def resolve_inbox

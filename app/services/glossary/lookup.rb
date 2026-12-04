@@ -199,6 +199,10 @@ module Glossary
 
       id = Lalabase::Uuid.dashed(value) if value.is_a?(String)
       raise NotFound unless id && (@project_ids.nil? || @project_ids.include?(id))
+      # On purpose not the reader's access to the project, unlike every other door that
+      # takes a project id: the glossary right covers the whole organisation, the heard
+      # forms of projects its holder cannot open included, and the glossary page names
+      # those projects to them. So this tells a holder nothing the right does not.
       raise NotFound unless Project.exists?(organisation_id: @organisation.id, id: id)
 
       id

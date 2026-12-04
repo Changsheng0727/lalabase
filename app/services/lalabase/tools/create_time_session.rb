@@ -32,6 +32,16 @@ module Lalabase
         'create_time_session'
       end
 
+      # Only what the caller just wrote comes back: the booking with its descriptions.
+      def self.foreign_text
+        nil
+      end
+
+      # Adds a booking and loses nothing; a repeat without an idempotency_key adds another.
+      def self.destructive?
+        false
+      end
+
       def self.description
         'Books time on a ticket (identified by its UUID) for you, the token owner. Give ' \
           'the duration as duration ("1:30" for hours:minutes, "90" for minutes, "1.5" for ' \

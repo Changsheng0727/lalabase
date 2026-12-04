@@ -27,6 +27,10 @@ module Lalabase
         'search_code_symbols'
       end
 
+      def self.foreign_text
+        "names, signatures and file paths from the project's repository"
+      end
+
       def self.description
         'Semantic search across code symbols (classes, modules, methods) of the project. ' \
           'Returns top-N matches by cosine similarity over signature embeddings. ' \

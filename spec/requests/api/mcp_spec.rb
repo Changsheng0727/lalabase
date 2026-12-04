@@ -299,6 +299,7 @@ RSpec.describe 'API MCP endpoint', type: :request do
       let(:broken_token_tool) do
         Class.new(Lalabase::Tools::Base) do
           def self.tool_name = 'broken_token_tool'
+          def self.foreign_text = nil
           def self.description = 'Test-only token-scoped record tool that forgets to authorize.'
           def self.input_schema = { type: 'object', properties: {}, required: [] }
           def self.scope_mode = :token
@@ -817,6 +818,7 @@ RSpec.describe 'API MCP endpoint', type: :request do
     let(:broken_tool) do
       Class.new(Lalabase::Tools::Base) do
         def self.tool_name = 'broken_record_tool'
+        def self.foreign_text = nil
         def self.description = 'Test-only record tool that forgets to authorize.'
         def self.input_schema = { type: 'object', properties: {}, required: [] }
         def self.authorization_mode = :record
@@ -843,6 +845,7 @@ RSpec.describe 'API MCP endpoint', type: :request do
     let(:mutating_tool) do
       Class.new(Lalabase::Tools::Base) do
         def self.tool_name = 'stub_write_tool'
+        def self.foreign_text = nil
         def self.description = 'Test-only mutating tool.'
         def self.input_schema = { type: 'object', properties: {}, required: [] }
         def self.mutating? = true
