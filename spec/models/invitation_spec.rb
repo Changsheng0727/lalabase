@@ -403,6 +403,8 @@ RSpec.describe Invitation, :ci_guard, type: :model do
         'an unknown text' => 'nobody-sent-this',
         'a text with a NUL byte' => "tok3n-with-a-language\u0000",
         'bytes that are no UTF-8' => "tok3n\xFF".b.force_encoding(Encoding::UTF_8),
+        'bytes that are no UTF-8 in a text that calls itself binary' => "tok3n\xFF".b,
+        'bytes that are no UTF-8 in a text of another encoding' => "tok3n\xE9".b.force_encoding(Encoding::ISO_8859_1),
         'a hash' => { 'a' => 'tok3n-with-a-language' },
         'request parameters' => ActionController::Parameters.new(a: 'tok3n-with-a-language'),
         'a list' => ['tok3n-with-a-language'],
@@ -414,8 +416,15 @@ RSpec.describe Invitation, :ci_guard, type: :model do
         end
       end
 
+      # A text that calls itself binary is valid in its own encoding whatever it holds,
+      # and the database refuses its bytes: they are read as the UTF-8 they would be sent as.
+      it 'reads the bytes of a token, whatever encoding the text names' do
+        expect(described_class.locale_for_token('tok3n-with-a-language'.b)).to eq(:en)
+      end
+
       { 'a value that is no text' => { 'a' => '1' }, 'an empty text' => '', 'a text of spaces' => '   ',
-        'a text with a NUL byte' => "tok3n\u0000" }.each do |shape, value|
+        'a text with a NUL byte' => "tok3n\u0000",
+        'bytes that are no UTF-8 in a text that calls itself binary' => "tok3n\xFF".b }.each do |shape, value|
         it "asks the database nothing for #{shape}" do
           queries = capture_sql { described_class.locale_for_token(value) }
 

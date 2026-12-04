@@ -69,11 +69,16 @@ class Invitation < ApplicationRecord
   # reader for the language of a request, so it takes whatever the request sent:
   # only a text names an invitation (a hash, a list, a NUL byte the database
   # refuses to bind and bytes that are no UTF-8 name none), and none of them is an
-  # error. Read without the tenant, because the pages that take a token have none.
-  # An accepted or expired invitation still answers: the page that says "no longer
-  # valid" may say it in that language.
+  # error. The bytes are read as UTF-8, the way they are sent to the database: a
+  # text that calls itself binary is valid in its own encoding whatever it holds.
+  # Read without the tenant, because the pages that take a token have none.
+  # An accepted or expired invitation still answers: its pages still open for the
+  # token, and a form refused there is answered in that language.
   def self.locale_for_token(token)
-    return unless token.is_a?(String) && token.valid_encoding? && token.present? && token.exclude?("\0")
+    return unless token.is_a?(String)
+
+    token = token.dup.force_encoding(Encoding::UTF_8)
+    return unless token.valid_encoding? && token.present? && token.exclude?("\0")
 
     known_locale(ActsAsTenant.without_tenant { where(token: token).pick(:locale) })
   end

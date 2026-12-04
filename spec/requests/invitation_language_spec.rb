@@ -119,6 +119,15 @@ RSpec.describe 'The language of an invitation', type: :request do
         expect(page_language).to eq('de')
       end
 
+      # A language the application does not offer is no choice: the invitation's stands,
+      # and nothing is remembered.
+      it 'reads a language in the address that the application does not offer as none' do
+        get send(address, locale: 'fr'), headers: german_browser
+
+        expect(page_language).to eq('en')
+        expect(session[:public_locale]).to be_nil
+      end
+
       # The invitation's language is never remembered: the page after it follows the
       # usual order again.
       it 'leaves nothing behind: no language in the session, and the next page follows the browser' do
@@ -245,11 +254,17 @@ RSpec.describe 'The language of an invitation', type: :request do
   # (the database cannot bind such a byte, and the form reads past it). The page that
   # shows an invitation opens in its language, however its token was spelled.
   describe 'a token the sign-up form reads past a NUL byte' do
-    it 'shows the invitation, in its language' do
-      get sign_up_page(token: "#{invitation.token}\u0000"), headers: german_browser
+    before { get sign_up_page(token: "#{invitation.token}\u0000"), headers: german_browser }
 
+    it 'shows the invitation, in its language' do
       expect(page_language).to eq('en')
-      expect(page.at_css('input[name="token"]')['value']).to eq(invitation.token)
+    end
+
+    # Read from the bytes of the answer: an HTML parser drops a NUL byte by itself, and
+    # a browser sends a replacement character in its place, which names no invitation.
+    it 'names the token of the invitation in its form, without the byte' do
+      expect(response.body).not_to include("\u0000")
+      expect(response.body[/<input[^>]*name="token"[^>]*>/]).to include(%(value="#{invitation.token}"))
     end
   end
 
@@ -275,21 +290,31 @@ RSpec.describe 'The language of an invitation', type: :request do
     end
   end
 
+  # An invitation that was accepted or ran out still names its language: both pages
+  # still open for its token, and what they answer is said in that language.
   describe 'an invitation that can no longer be accepted' do
-    it 'says so in its language when it was accepted' do
-      invitation.update_column(:accepted_at, 1.minute.ago)
+    states = { 'was accepted' => { accepted_at: 1.minute.ago }, 'ran out' => { sent_at: 1.year.ago } }.freeze
 
-      get sign_up_page, headers: german_browser
+    states.each do |state, columns|
+      context "when it #{state}" do
+        before { invitation.update_columns(columns) }
 
-      expect(page_language).to eq('en')
-    end
+        pages.each do |name, (address, _send_form)|
+          it "still opens #{name} in its language, with the link to the other one" do
+            get send(address), headers: german_browser
 
-    it 'says so in its language when it ran out' do
-      invitation.update_column(:sent_at, 1.year.ago)
+            expect(page_language).to eq('en')
+            expect(page.at_css('a[hreflang="de"]')['href']).to include('locale=de')
+          end
+        end
 
-      get sign_up_page, headers: german_browser
+        it 'refuses a form sent on the acceptance page in its language' do
+          accept_on_the_page(headers: german_browser)
 
-      expect(page_language).to eq('en')
+          expect(page_language).to eq('en')
+          expect(invitee).to be_nil
+        end
+      end
     end
   end
 
