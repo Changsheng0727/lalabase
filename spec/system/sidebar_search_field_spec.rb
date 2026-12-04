@@ -35,6 +35,9 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
     visit organisation_notifications_path(organisation, state_filters: %w[read unread])
     page.execute_script("window.__lbTheme.set('#{theme}')")
     expect(page).to have_css(field_css)
+    # The rows ease their colours (transition-colors): a colour read right after the switch is
+    # a frame of the old theme. Wait until the open row stands in this theme's white.
+    wait_for("the open row in the #{theme} theme") { style(open_row_css, 'backgroundColor') == token('white') }
   end
 
   def style(selector, property)
