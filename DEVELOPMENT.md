@@ -120,8 +120,9 @@ bundle exec brakeman                   # security scanner
 bin/rails tailwindcss:build            # build the CSS once (needed in a fresh worktree)
 ```
 
-**CI** does not run the full suite. `.github/workflows/guards.yml` runs six jobs on pull
-requests: a curated list of guard specs, the JavaScript tests, the Python tests of `bin/lala`,
+**CI** does not run the full suite. `.github/workflows/guards.yml` runs six checks on pull
+requests: a curated list of guard specs (split over several jobs that run side by side),
+the JavaScript tests, the Python tests of `bin/lala`,
 RuboCop, Brakeman and a dependency audit. `.github/workflows/leaks.yml` checks every pull
 request and every push to `main` for secrets. A red run means a convention was actually
 broken, not legacy drift.

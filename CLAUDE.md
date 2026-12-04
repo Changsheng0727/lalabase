@@ -57,14 +57,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   Resolution is owned by `LocalChrome` in `spec/support/capybara.rb`, guard:
   `spec/architecture/chrome_driver_binary_guard_spec.rb`. None of this applies on Mac;
   Selenium Manager remains responsible there.
-* **CI**: `.github/workflows/guards.yml` runs six jobs on every PR, with no path filter
+* **CI**: `.github/workflows/guards.yml` runs six checks on every PR, with no path filter
   (not on a push to main, and a new push cancels the superseded run; by hand via
   `workflow_dispatch`, reasons in the workflow header):
-  `guards` (curated specs plus `browser_database_cleanup_spec.rb`,
+  `guards` (the curated specs, among them `browser_database_cleanup_spec.rb`,
   `mobile_ticket_navigation_spec.rb`, `mobile_assistant_layout_spec.rb`,
   `mobile_shell_regressions_spec.rb` and `phone_page_head_spec.rb`),
   `javascript` (Node unit tests), `lala` (Python tests of `bin/lala`, `spec/python/`),
   `rubocop`, `brakeman` and `dependencies`.
+  **The curated list runs in parts side by side** (in one process it took close to an hour):
+  the jobs `specs (n/N)` of a matrix, each with three processes and a database per process.
+  `guards`, the status branch protection requires, is a job of its own that only reports
+  them: it always runs and is green for `success` alone, because a skipped job counts as
+  passed where a status is required (guard: `spec/architecture/guard_parts_workflow_spec.rb`,
+  which also holds the part numbers to 1 to N, each once). The split
+  (`Lalabase::GuardParts`, by the run times in `spec/guard_timings.txt`) only decides WHERE
+  a file runs: every file of the list lands in exactly one part, whatever the timings say
+  (guard: `spec/lib/lalabase/guard_parts_spec.rb`). A red `guards` names no spec; the red
+  `specs` job does, below its folded parts and in its summary.
+  ⚠️ **Processes of one job share `tmp/` and nothing else.** A spec that writes a fixed
+  file name there, or expects to be alone on a port, fails only when run side by side.
+  The timings are refreshed from a real run: `gh run download <run> -p 'guard-results-*'
+  -D tmp/ci-results`, then `script/guards --timings tmp/ci-results`. A file missing there
+  counts as the median of its kind.
   The Rails/browser job needs no `RAILS_MASTER_KEY` (Rails generates a local test secret); npm lifecycle scripts are disabled
   with `npm ci --ignore-scripts`, and fonts are copied explicitly. Browser fixtures
   are nontransactional so Puma can read them; failure artifacts include
@@ -84,8 +99,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   27 September 2026, the regression specs from #895 and #896 ran nowhere. New specs for permissions,
   tenant boundaries or fixed vulnerabilities: add the tag **and** the path.
   The full suite and full `erblint` still run locally (known drift, separate cleanup).
-  Locally the same list runs with `script/guards` (`--list` prints it; it reads the rspec
-  steps through `Lalabase::CiGuardList`, the reader of the guard above).
+  Locally the same list runs with `script/guards` (`--list` prints it; it reads the list
+  through `Lalabase::CiGuardList`, the reader of the guard above). `--jobs 4` runs it in
+  four processes, each with a test database of its own (the configured one, then `_2` to
+  `_4`, created when missing); paths on the command line run instead of the list
+  (`script/guards --jobs 4 spec/requests`).
 * **Docker** (`Dockerfile`, `compose.yml`, `compose.build.yml`, `.env.docker.example`): for
   self-hosters only, our servers deploy with Capistrano and never run the image. Each published
   release builds `ghcr.io/lalabase/lalabase:<version>` for amd64 and arm64
@@ -1268,6 +1286,18 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   `wait_until_still` of its own any more. Not seen: motion a script drives, a row a stream
   inserts above the target. Guard: `spec/system/click_waits_for_still_layout_spec.rb` (it
   asks when the click arrived, not whether it hit).
+* ⚠️ **The first page of a browser is held until its scripts listen** (since 2026-12-04).
+  Stimulus loads every controller as a module after the page shows. A Chrome with an empty
+  cache asks the server for each one, and for that long a click or a change is heard by
+  nobody. The list runs in parts side by side, every process starts browsers of its own, and
+  the file that comes first in a process met that gap: four of the 47 browser files failed
+  every time they ran first, and a new split of the list picks other files. `FirstPageListens`
+  (`spec/support/capybara.rb`) lets the first `visit` of each browser (a second session of
+  `using_session` included) return only when every controller of the importmap is
+  registered. Later pages are not held: an example that acts right after a visit still
+  waits for its controller (`wait_for_stimulus`, `spec/support/stimulus_helpers.rb`).
+  Guard: `spec/system/browser_first_page_spec.rb`. To see what a file does on an empty
+  cache, run its first example alone: a process of its own is a Chrome of its own.
 * ⚠️ After a Turbo visit the assistant panel may load its frame again and restore the draft
   into a NEW composer: `turbo_visit_awaiting_panel_frame` (`spec/support/assistant_panel_helpers.rb`).
 

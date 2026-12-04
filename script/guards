@@ -6,19 +6,185 @@
 # measure: it carries known failures that CI does not run (CONTRIBUTING.md,
 # "Checks").
 #
-#   script/guards            every spec of the job (browser specs included)
-#   script/guards --list     print the paths instead of running them
-#   script/guards ARGS...    further arguments go to rspec (--fail-fast, -e ...)
+#   script/guards                 every spec of the job (browser specs included)
+#   script/guards --jobs 4        the same in four processes side by side, each with a
+#                                 test database of its own (the configured one, then
+#                                 the same name with _2, _3, _4; created when missing,
+#                                 their schema loaded fresh)
+#   script/guards --shard 2/6     the second of six parts of about equal run time
+#                                 (what one job of the CI matrix runs); with --jobs
+#                                 that part runs in several processes
+#   script/guards spec/requests   these paths instead of the list (files, folders)
+#   script/guards --list          print the paths instead of running them
+#                                 (with --shard: the files of that part)
+#   script/guards --timings       write spec/guard_timings.txt from the results of
+#                                 the last run in several processes (tmp/guards), or
+#                                 from the folders named behind it
+#   script/guards ARGS...         further arguments go to rspec (--fail-fast, -e ...)
 
+require 'fileutils'
+require 'json'
 require_relative '../lib/lalabase/ci_guard_list'
+require_relative '../lib/lalabase/guard_parts'
+
+# Runs the parts of the list side by side and reports them as one run.
+class GuardRun
+  LOGS = 'tmp/guards'
+  RSPEC_SUMMARY = /\AFinished in|examples?, \d+ failures?|\Arspec \./
+
+  def initialize(root:, parts:, rspec_args:)
+    @root = root
+    @parts = parts.reject(&:empty?)
+    @rspec_args = rspec_args
+  end
+
+  def call
+    FileUtils.mkdir_p(File.join(@root, LOGS))
+    prepare_databases
+    started = now
+    pids = {}
+    @parts.each_index { |index| pids[start(index)] = index } # no index_by: plain Ruby
+    red = wait_for(pids)
+    @parts.each_index { |index| report(index) }
+    verdict = format('%<parts>d parts in %<minutes>.1f minutes, %<result>s', parts: @parts.size, minutes: (now - started) / 60,
+                                                                             result: red.empty? ? 'all green' : "RED: part #{red.map(&:next).join(', ')}")
+    conclude(verdict, failures(red))
+    red.empty?
+  end
+
+  private
+
+  def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+  def log(index, name = 'log') = File.join(@root, LOGS, "part-#{index + 1}.#{name}")
+
+  # The first part keeps the configured database, every other one gets the same
+  # name with its number: config/database.yml reads TEST_ENV_NUMBER, and a
+  # DATABASE_URL (CI, a worktree with a database of its own) gets the suffix here.
+  def env(index)
+    suffix = index.zero? ? '' : "_#{index + 1}"
+    url = ENV.fetch('DATABASE_URL', nil)
+    env = { 'TEST_ENV_NUMBER' => suffix, 'RAILS_ENV' => 'test' }
+    env['DATABASE_URL'] = url.sub(%r{(/[^/?]+)(\?.*)?\z}) { "#{Regexp.last_match(1)}#{suffix}#{Regexp.last_match(2)}" } if url
+    env
+  end
+
+  # The databases of the parts after the first: created when missing, the schema
+  # loaded fresh. The first one is the developer's (or the CI step's) own.
+  def prepare_databases
+    threads = @parts.each_index.drop(1).map do |index|
+      Thread.new do
+        system(env(index), 'bin/rails', 'db:create', 'db:schema:load', chdir: @root, out: log(index, 'db.log'), err: %i[child out]) ||
+          abort("Could not prepare the database of part #{index + 1}, see #{log(index, 'db.log')}.")
+      end
+    end
+    threads.each(&:join)
+  end
+
+  def start(index)
+    command = ['bundle', 'exec', 'rspec', *@parts.fetch(index), *@rspec_args,
+               '--format', 'progress', '--format', 'json', '--out', log(index, 'json')]
+    Process.spawn(env(index), *command, chdir: @root, out: log(index), err: %i[child out])
+  end
+
+  # Waits for every part and returns the ones that failed. An interrupt (Ctrl-C,
+  # a cancelled CI run) goes on to the parts, so none of them runs on alone.
+  def wait_for(pids)
+    %w[INT TERM].each { |signal| trap(signal) { pids.each_key { |pid| Process.kill(signal, pid) rescue nil } } } # rubocop:disable Style/RescueModifier
+    pids.keys.map { |pid| Process.wait2(pid) }.reject { |_, status| status.success? }.map { |pid, _| pids.fetch(pid) }.sort
+  end
+
+  # The whole output of a part in one piece: side by side, the dots of several
+  # processes say nothing. GitHub folds each part.
+  def report(index)
+    output = File.read(log(index))
+    title = "part #{index + 1} (#{@parts.fetch(index).size} files)"
+    if ENV['GITHUB_ACTIONS']
+      puts "::group::#{title}", output, '::endgroup::'
+    else
+      puts "\n=== #{title}, #{log(index)}", output.lines.grep(RSPEC_SUMMARY).join
+    end
+  end
+
+  # What failed, in one place below the parts. A part that failed without a
+  # failed example (a file rspec could not load) says so: its log has the reason.
+  def failures(red)
+    red.flat_map do |index|
+      examples = File.readlines(log(index)).grep(/\Arspec \./).map(&:chomp)
+      examples.empty? ? ["part #{index + 1} failed outside of its examples, see its output above"] : examples
+    end
+  end
+
+  def conclude(verdict, failures)
+    puts '', verdict, failures
+    summary = ENV.fetch('GITHUB_STEP_SUMMARY', nil) or return
+    File.write(summary, "#{verdict}\n\n#{"```\n#{failures.join("\n")}\n```\n" if failures.any?}", mode: 'a')
+  end
+end
+
+# The value behind a flag, taken out of the arguments: `--jobs 4`.
+def flag(name)
+  index = ARGV.index(name) or return
+  ARGV.delete_at(index)
+  ARGV.delete_at(index) or abort("#{name} needs a value.")
+end
+
+# spec/guard_timings.txt from the results of runs in several processes: the
+# numbers on file, replaced where a result knows better, without files that left.
+def write_timings(root, folders)
+  results = folders.flat_map { |folder| Dir[File.join(folder, '**/part-*.json')] }.filter_map do |file|
+    JSON.parse(File.read(file))
+  rescue JSON::ParserError
+    warn "No result in #{file} (a part that did not finish), left out."
+  end
+  abort "No results under #{folders.join(', ')}: run script/guards --jobs N first." if results.empty?
+
+  seconds = Lalabase::GuardParts.timings(root).merge(Lalabase::GuardParts.seconds_from(results))
+  seconds.select! { |file, _| file.end_with?('_spec.rb') && File.exist?(File.join(root, file)) }
+  File.write(File.join(root, Lalabase::GuardParts::TIMINGS), Lalabase::GuardParts.timings_text(seconds))
+  puts format('%<files>d files, %<minutes>d minutes in one process: %<path>s', files: seconds.size, minutes: seconds.values.sum / 60,
+                                                                               path: Lalabase::GuardParts::TIMINGS)
+end
 
 root = File.expand_path('..', __dir__)
-paths = Lalabase::CiGuardList.rspec_paths(root)
+
+if ARGV.delete('--timings')
+  write_timings(root, ARGV.empty? ? [File.join(root, GuardRun::LOGS)] : ARGV)
+  exit
+end
+
+list = ARGV.delete('--list')
+jobs = Integer(flag('--jobs') || 1)
+shard = flag('--shard')
+given = ARGV.grep(%r{\Aspec/})
+ARGV.reject! { |argument| given.include?(argument) }
+
+paths = given.empty? ? Lalabase::CiGuardList.rspec_paths(root) : given
 abort "No rspec step found in #{Lalabase::CiGuardList::WORKFLOW}." if paths.empty?
 
-if ARGV.delete('--list')
-  puts paths
+if shard
+  number, of = shard.split('/').map { |value| Integer(value, exception: false) }
+  abort '--shard takes PART/PARTS, as in 2/6.' unless number && of && number.between?(1, of)
+end
+abort '--jobs takes a number from 1.' unless jobs.positive?
+
+if !shard && jobs == 1
+  # One process, the paths as they were named: what this script always did.
+  if list
+    puts paths
+  else
+    Dir.chdir(root)
+    exec('bundle', 'exec', 'rspec', *paths, *ARGV)
+  end
+  exit
+end
+
+files = Lalabase::GuardParts.files(root, paths)
+weights = Lalabase::GuardParts.weights(root, files)
+weights = weights.slice(*Lalabase::GuardParts.split(weights, of).fetch(number - 1)) if shard
+
+if list
+  puts weights.keys.sort
 else
-  Dir.chdir(root)
-  exec('bundle', 'exec', 'rspec', *paths, *ARGV)
+  exit(GuardRun.new(root: root, parts: Lalabase::GuardParts.split(weights, jobs), rspec_args: ARGV).call ? 0 : 1)
 end

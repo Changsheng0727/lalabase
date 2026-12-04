@@ -17,12 +17,21 @@ RSpec.describe 'The preferences page', type: :system do
     ActsAsTenant.current_tenant = organisation
     create(:membership, user: lena, organisation: organisation, role: role, active: true)
     sign_in lena
-    visit edit_user_preferences_path
+    open_preferences
   end
 
   after do
     ActsAsTenant.current_tenant = nil
     Prosopite.resume
+  end
+
+  # A change is saved by the controller of its section, and Stimulus connects that
+  # after the page shows. A change made before it listens is heard by nobody: nothing
+  # is sent, and no "saved" ever appears. On the first page a Chrome loads, that gap
+  # is wide enough for the first example of this file to fall into it every time.
+  def open_preferences
+    visit edit_user_preferences_path
+    wait_for_stimulus('#section-general', 'preferences-autosave')
   end
 
   def saved_text = I18n.t('user_preferences.edit.autosave.saved')
@@ -114,7 +123,7 @@ RSpec.describe 'The preferences page', type: :system do
   it 'goes back to the date defaults after asking, and saves that too' do
     lena.update!(preferences: lena.preferences.merge('date_display' => { 'global_format' => 'german',
                                                                          'areas' => { 'posts' => 'international' } }))
-    visit edit_user_preferences_path
+    open_preferences
 
     within(section('datetime')) do
       accept_confirm { click_button I18n.t('user_preferences.edit.actions.reset_defaults') }

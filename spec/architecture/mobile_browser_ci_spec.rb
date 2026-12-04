@@ -5,7 +5,9 @@ require 'yaml'
 
 RSpec.describe 'Mobile browser CI configuration' do
   let(:workflow) { YAML.load_file(Rails.root.join('.github/workflows/guards.yml')) }
-  let(:steps) { workflow.fetch('jobs').fetch('guards').fetch('steps') }
+  # The job that runs the list; `guards` only reports its parts
+  # (spec/architecture/guard_parts_workflow_spec.rb).
+  let(:steps) { workflow.fetch('jobs').fetch('specs').fetch('steps') }
 
   it 'uploads both Rails and Capybara failure screenshots' do
     upload = steps.find { |step| step['uses']&.start_with?('actions/upload-artifact@') }
