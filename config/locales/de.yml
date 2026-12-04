@@ -1557,6 +1557,10 @@ de:
       zero: Mitteilungen
       one: Mitteilungen
       other: Mitteilungen
+    messages_label:
+      zero: Nachrichten
+      one: "Nachrichten, %{count} Unterhaltung mit ungelesenen Nachrichten"
+      other: "Nachrichten, %{count} Unterhaltungen mit ungelesenen Nachrichten"
     org_attention_count:
       one: "%{count} ungelesene Mitteilung"
       other: "%{count} ungelesene Mitteilungen"

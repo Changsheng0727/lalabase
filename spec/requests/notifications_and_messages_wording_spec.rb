@@ -64,9 +64,20 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
     Nokogiri::HTML(response.body)
   end
 
-  # The label of a link without its count.
+  # The label of a link as the eye reads it, without its count. Words that stand in the
+  # link for a screen reader alone (.sr-only: what a number counts) are left out here and
+  # asked by #spoken.
   def label(link)
-    link.text.squish.sub(/\A\d+ /, '').sub(/ ?\d+\z/, '')
+    seen = link.dup
+    seen.css('.sr-only').each(&:remove)
+    seen.text.squish.sub(/\A\d+ /, '').sub(/ ?\d+\z/, '')
+  end
+
+  # The same link as a screen reader says it: without what is hidden from it.
+  def spoken(link)
+    heard = link.dup
+    heard.css('[aria-hidden="true"]').each(&:remove)
+    heard.text.squish
   end
 
   # What a person reads or hears of the answer: its text and the attributes that carry words.
@@ -98,6 +109,9 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
 
         expect(label(sidebar_row(doc, organisation_notifications_path(organisation)))).to eq(word[:list])
         expect(label(sidebar_row(doc, organisation_conversations_path(organisation)))).to eq(word[:messages])
+        # The row of the messages shows its name to the eye and says its words to a screen
+        # reader; with nothing unread both are the name of the place, once each.
+        expect(spoken(sidebar_row(doc, organisation_conversations_path(organisation)))).to eq(word[:messages])
         expect(label(sidebar_row(doc, organisation_meetings_path(organisation)))).to eq(word[:meetings])
         expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
       end
@@ -179,7 +193,9 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
           end
         end
         doc = page_at(organisation_conversations_path(organisation), locale)
-        row = doc.at_css("main a[href='#{organisation_conversation_path(organisation, thread)}']")
+        # A row opens its conversation in the lane beside the list: the address of the list
+        # with the conversation named.
+        row = doc.at_css("main a[href='#{organisation_conversations_path(organisation, conversation: thread.id)}']")
 
         expect(row).to be_present
         expect(row.text.squish).to include(word[:thread])

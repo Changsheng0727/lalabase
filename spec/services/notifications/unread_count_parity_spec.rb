@@ -172,6 +172,55 @@ RSpec.describe 'Unread count parity across surfaces', :ci_guard do
     expect(counts).to eq(expected)
   end
 
+  # The navigation of an organisation shows two numbers: the notifications, and the
+  # messages (one per conversation with something unread). Together they are the inbox
+  # rule, whether conversations are switched on in the organisation or not: switched
+  # off, everything is a notification. The row about a conversation in org_member is the
+  # one message; the one in org_admin counts nowhere (the person does not take part).
+  describe 'the two numbers of the navigation (Notifications::UnreadSplit)' do
+    def split
+      per_organisation do |org|
+        counts = Notifications::UnreadSplit.call(user: user, organisation: org)
+        [counts.notifications, counts.messages]
+      end
+    end
+
+    def inbox_rule
+      per_organisation { |org| Notification.inbox_unread(user, org).count }
+    end
+
+    it 'are the inbox rule as notifications alone where conversations are off' do
+      expect(split).to eq(org_admin.id => [2, 0], org_member.id => [3, 0])
+      expect(split.transform_values(&:sum)).to eq(inbox_rule).and eq(expected)
+    end
+
+    it 'add up to the inbox rule where conversations are on', :conversations_on do
+      expect(split).to eq(org_admin.id => [2, 0], org_member.id => [2, 1])
+      expect(split.transform_values(&:sum)).to eq(inbox_rule).and eq(expected)
+    end
+
+    it 'are what the bottom bar of a phone shows and marks (NeoMobileNavComponent)', :conversations_on do
+      counts = per_organisation do |org|
+        bar = NeoMobileNavComponent.new(user: user, organisation: org)
+        [bar.send(:unread_count), bar.send(:messages_count)]
+      end
+      expect(counts).to eq(split).and eq(org_admin.id => [2, 0], org_member.id => [2, 1])
+    end
+
+    it 'resolve project access once per area for both numbers', :conversations_on do
+      event_areas = Activities::AreaRegistry.project_actions_by_area.keys - [Activities::AreaRegistry::PROJECT_LEVEL]
+      [nil, *Notification::AREA_BY_NOTIFIABLE_TYPE.values, *event_areas].uniq.each do |area|
+        expect(AccessCheck::ProjectAccessService).to receive(:accessible_projects)
+          .with(user, org_member, area: area).once.and_call_original
+      end
+
+      ActsAsTenant.with_tenant(org_member) do
+        Notifications::UnreadSplit.call(user: user, organisation: org_member)
+        NeoMobileNavComponent.new(user: user, organisation: org_member).send(:unread_count)
+      end
+    end
+  end
+
   it 'bell dropdown (NeoNotificationDropdownComponent)' do
     counts = per_organisation do |org|
       NeoNotificationDropdownComponent.new(user: user, organisation: org).send(:unread_count)

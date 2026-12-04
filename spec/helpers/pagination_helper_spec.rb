@@ -290,6 +290,22 @@ RSpec.describe PaginationHelper, type: :helper do
         expect(url).to include('/org/abc/projects/def/tickets?')
         expect(url).to include('page=2')
       end
+
+      # A list a page asks for again by itself says so in its address (live=1).
+      # The bar drawn in such an answer links to the page a person opens.
+      it 'keeps the filter of a request the page sent by itself and drops the word that says so' do
+        allow(helper).to receive(:request).and_return(
+          instance_double('ActionDispatch::Request',
+                          protocol: 'http://',
+                          host_with_port: 'localhost:3000',
+                          path: '/org/abc/conversations',
+                          path_info: '/org/abc/conversations',
+                          query_parameters: { 'live' => '1', 'search' => 'offer', 'page' => '3' })
+        )
+        url = helper.pagination_page_url(pagy, 2)
+
+        expect(url).to eq('/org/abc/conversations?page=2&search=offer')
+      end
     end
   end
 

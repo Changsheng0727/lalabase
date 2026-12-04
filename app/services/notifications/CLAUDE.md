@@ -33,7 +33,8 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
 * `broadcast_service.rb` — in-app delivery via Turbo Streams. The “New notifications” banner
   (`notifications/_new_notifications_banner`, shared with the combined inbox) REPLACES the empty
   placeholder, in the recipient's language; until 13 November 2026, the text ended up inside the hidden
-  placeholder and was never visible.
+  placeholder and was never visible. The badge broadcast writes the two unread numbers of the
+  navigation (`unread_split.rb`) as plain integers, enqueued in the recipient's language.
 * `announce_rows.rb` — `broadcast_creation` for rows a write just made, after its commit, under
   the rows' tenant. Reports a row that cannot be announced (database or queue away) and never
   raises it: raised after the commit, a failure turned a written reply to a conversation into
@@ -47,6 +48,20 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   **A third name without an organisation** (since S2a): `all_inboxes(user)`, only for the
   combined inbox. It carries only a stamp, never a count, a title or an organisation;
   no organisation page subscribes to it (`spec/requests/all_inboxes_live_spec.rb`).
+* `unread_split.rb`: **the two unread numbers of an organisation's navigation** (since 2026-12-04):
+  `notifications` at "Mitteilungen" and `messages` at "Nachrichten" (one per conversation with
+  something unread, never one per post). Where conversations are on in the organisation
+  (`Conversations.enabled_in?`), `Notification.inbox_unread` is cut in two (`.notifications_unread`,
+  `.messages_unread`); where they are off, everything is a notification and messages are 0. The sum
+  is always `inbox_unread`, which the organisation switcher, the cockpit and the list's "Ungelesen"
+  pill keep counting. The ONE place that decides which number stands where: a page reads it through
+  `ApplicationController#sidebar_unread` (sidebar, hidden count frame, phone bar, "Mehr" page), and
+  every writer of the count frames (`notifications/_unread_count_streams`: `nav_notifications_count`,
+  `nav_messages_count`, `notification_count_data`) hands both numbers from it
+  (`sidebar_unread.stream_locals`, the broadcast and the fanout the value itself), counted after its
+  own write, never worked out at the call site. The markup of both rows is
+  `UnreadCountsHelper`. Guards: `unread_split_spec.rb`, `broadcast_unread_counts_spec.rb`,
+  `spec/requests/organisations/sidebar_unread_counts_spec.rb`.
 * `unread_signals.rb` + `app/jobs/notifications/unread_signals_job.rb` — the dot on the
   organisation switcher: unread notifications in the OTHER organisations, counted by
   the same rule as the inbox (`Notification.inbox_unread`, also used by
@@ -223,7 +238,8 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
 * **One counting rule for “unread in organisation X”** (since 2 October 2026): cockpit tile,
   badge, mobile navigation, bell dropdown, organisation switcher, inbox list and token inbox
   count through `Notification.inbox_unread` / `Notification.readable` (active projects the
-  person can read, plus rows without a project). **Per area since 7 October 2026:** a notification
+  person can read, plus rows without a project). The sidebar and the phone bar show that number cut
+  into notifications and messages (`unread_split.rb`). **Per area since 7 October 2026:** a notification
   for a ticket, note or document counts only while the person may read that
   area (`Notification::AREA_BY_NOTIFIABLE_TYPE`, a mapping also used by
   fanout, `gated_area_for`). **Since 8 October 2026, also notifications ABOUT THE PROJECT** (moved

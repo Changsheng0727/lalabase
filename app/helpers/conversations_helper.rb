@@ -6,8 +6,126 @@ module ConversationsHelper
   # showed it (the conversation-read controller, PATCH read with up_to).
   READ_AFTER_MS = 5000
 
+  # The lane beside the list of the conversations. Its frame is the one the lane
+  # partials of the inbox draw into and the draft guard watches (lane-draft-guard),
+  # so the list shares both instead of copying them.
+  LIST_LANE_FRAME_ID = 'ticket_pane'
+  # The parameter of the list's address that names the conversation open in the lane.
+  LIST_LANE_PARAM = 'conversation'
+
   def conversation_read_after_ms
     READ_AFTER_MS
+  end
+
+  # The address of the list with a conversation open in its lane: what a row links to,
+  # what the lane's frame asks for, and where a start in the lane leads.
+  def conversation_in_list_path(conversation)
+    organisation_conversations_path(current_organisation, LIST_LANE_PARAM => conversation.id)
+  end
+
+  # The address of the list with the form that starts a conversation in its lane.
+  def conversation_compose_in_list_path
+    organisation_conversations_path(current_organisation, new: InboxLane::NEW_CONVERSATION)
+  end
+
+  # The data of the page wrapper. On a desk: the lane (layout-toggle, index-page, as on
+  # the other pages of a list with a lane), the question before typed text is lost in it
+  # (lane-draft-guard) and the switch to the phone's page. A phone has no lane: its page
+  # carries the switch alone.
+  def conversations_page_data(viewport_mode:)
+    viewport = { viewport_breakpoint_value: MeetingsHelper::LANE_FULL_PAGE_BELOW_PX,
+                 viewport_current_mode_value: viewport_mode }
+    return viewport.merge(controller: 'viewport') if viewport_mode == 'mobile'
+
+    viewport.merge(
+      controller: 'layout-toggle index-page lane-draft-guard viewport',
+      lane_draft_guard_question_value: t('views.organisations.notifications.pane.discard_draft'),
+      layout_toggle_detail_frame_id_value: LIST_LANE_FRAME_ID,
+      layout_toggle_content_selector_value: '.inbox-lane-content',
+      layout_toggle_selected_row_selector_value: '.selected-row[data-conversation-open]',
+      layout_toggle_selection_params_value: [LIST_LANE_PARAM].to_json,
+      layout_toggle_storage_key_value: 'layoutState:conversations',
+      index_page_param_name_value: LIST_LANE_PARAM,
+      index_page_frame_id_value: LIST_LANE_FRAME_ID,
+      index_page_content_selector_value: '.inbox-lane-content',
+      index_page_placeholder_class_value: 'inbox-lane-hint',
+      index_page_placeholder_title_value: t('views.organisations.conversations.lane.empty_title'),
+      index_page_selected_row_selector_value: '.selected-row[data-conversation-open]',
+      index_page_skip_if_content_visible_value: 'true',
+      index_url: organisation_conversations_path(current_organisation),
+      lane_params: lane_params_json(selection: [LIST_LANE_PARAM], form: %w[new])
+    )
+  end
+
+  # The mount around the rows of the list that keeps them current
+  # (conversation-list-live): the address the list asks for its rows again, and the
+  # number of unread conversations the rows were drawn with. The script hears the
+  # count of the navigation change (notifications:count-updated) and asks when its
+  # number of messages is another one than this.
+  def conversation_list_live_data
+    {
+      controller: 'conversation-list-live',
+      conversation_list_live_url_value: conversation_list_live_path,
+      conversation_list_live_messages_value: sidebar_unread.messages_count
+    }
+  end
+
+  # The address the open list asks for its rows again: this page's own, as it was
+  # asked (the page of the list, the page size, the viewport), with live=1, which
+  # says that the page asks by itself and not the person
+  # (Rack::Attack.conversation_list_live?). Written by the server and never put
+  # together from the address bar: while a visit is under way the bar already
+  # names the next page.
+  def conversation_list_live_path
+    query = request.query_parameters.merge('live' => '1')
+    "#{organisation_conversations_path(current_organisation)}?#{query.to_query}"
+  end
+
+  # What makes a row of the list the opener of its conversation (list-row, the one
+  # opener of a list with a lane): the list's own address with the conversation named,
+  # loaded into the lane's frame. The frame is named on the link as well, so the draft
+  # guard hears the click before the row opens anything.
+  def conversation_row_data(conversation)
+    {
+      conversation_open: true,
+      turbo_frame: LIST_LANE_FRAME_ID,
+      controller: 'list-row',
+      action: 'click->list-row#click',
+      list_row_url_value: conversation_in_list_path(conversation),
+      list_row_id_value: conversation.id,
+      list_row_param_value: LIST_LANE_PARAM,
+      list_row_params_value: [LIST_LANE_PARAM].to_json,
+      list_row_frame_value: LIST_LANE_FRAME_ID
+    }
+  end
+
+  # What makes the "+" of the list open the form in the lane (lane-link): the address
+  # gets ?new=conversation and loses the open conversation, and the message field takes
+  # the focus once the form stands.
+  def conversation_compose_link_data
+    {
+      conversation_new: true,
+      turbo_frame: LIST_LANE_FRAME_ID,
+      controller: 'lane-link',
+      action: 'click->lane-link#click',
+      lane_link_url_value: organisation_conversations_path(current_organisation),
+      lane_link_frame_value: LIST_LANE_FRAME_ID,
+      lane_link_set_value: { new: InboxLane::NEW_CONVERSATION }.to_json,
+      lane_link_remove_value: [LIST_LANE_PARAM].to_json,
+      lane_link_focus_value: '#conversation_body'
+    }
+  end
+
+  # "Du: ..." or "<name>: ...": the newest message of a conversation as a list names it
+  # under the conversation, nil without a text. One wording for every list that does (the
+  # rows of an inbox and the list of the conversations; the line itself is read by
+  # Conversations::LastMessages). An author whose account was erased is no longer
+  # loaded: viewer_display_name names them as unknown, as the conversation's page does.
+  def conversation_last_line(text:, author:, own:)
+    return if text.blank?
+
+    who = own ? t('views.organisations.conversations.shared.you') : viewer_display_name(author)
+    t('views.organisations.notifications.item.conversation_last_line', author: who, text: text)
   end
 
   # Every opening owns its replies and timeline pages. A late answer must not

@@ -13,6 +13,7 @@ en:
     projects: "Projects"
     times: "Time"
     more: "More"
+    more_unread_messages: "More, unread messages"
     loading_projects: "Loading projects …"
     search_projects: "Search projects …"
     switch: "switch"

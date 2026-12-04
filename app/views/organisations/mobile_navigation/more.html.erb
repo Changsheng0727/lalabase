@@ -21,7 +21,19 @@
   <h2 class="mobile-section-label"><%= t('mobile.organisation') %></h2>
   <ul class="mobile-menu-list">
     <% if show_conversations %>
-      <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat', aria: { hidden: true }), content_tag(:span, t('navigation.conversations'))]), organisation_conversations_path(current_organisation) %></li>
+      <%# The conversations with something unread, as the sidebar's "Nachrichten"
+          row counts them (sidebar_unread). The row follows the live count like
+          the dot at "Mehr" in the bar below it: the link says the words, the
+          pill shows the number and stays out of sight at zero. %>
+      <% messages = sidebar_unread.messages_count %>
+      <li><%= link_to organisation_conversations_path(current_organisation),
+                      aria: { label: t('navigation.messages_label', count: messages) },
+                      data: nav_count_listener_data(:messages, messages) do %>
+        <i class="bi bi-chat" aria-hidden="true"></i>
+        <span><%= t('navigation.conversations') %></span>
+        <%= render Neo::UnreadMarkerComponent.new(count: messages, live: true, class: 'ms-auto', aria: { hidden: true },
+                                                  data: { notification_count_listener_target: 'indicator' }) %>
+      <% end %></li>
     <% end %>
     <% if show_meetings %>
       <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat-quote', aria: { hidden: true }), content_tag(:span, t('navigation.all_meetings'))]), organisation_meetings_path(current_organisation) %></li>

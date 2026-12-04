@@ -5,6 +5,16 @@ module Organisations
   # the list, one conversation with its posts a page at a time, the form that
   # starts one, and the read of what was shown.
   #
+  # The list is a list with a lane: the address names what the lane beside it
+  # holds, a conversation (?conversation=<id>) or the form that starts one
+  # (?new=conversation), and the lane's frame asks that same address for the
+  # lane alone. The lane is the one of the inbox (InboxLane, its loaders and
+  # its partials) without the rows. An id that names nothing the reader reads
+  # here (unknown, somebody else's, another organisation's, malformed) is one
+  # answer: the lane that says so, with the list beside it. A phone has no lane:
+  # its page is the list alone, and an address that names a lane leads on to the
+  # page of the conversation or of the form.
+  #
   # Behind the switch (ConversationsSwitch): with conversations switched off every
   # action answers 404, also a request sent by hand.
   #
@@ -18,10 +28,16 @@ module Organisations
   # read. The page says what it showed (PATCH read with up_to, the id of the
   # newest post it drew, sent by the conversation-read controller once that post
   # was on screen), and Actors::MarkConversationRead books up to that post.
+  #
+  # The open list follows what others write without a stream: no stream may
+  # carry a conversation. When the count of unread conversations changes, or the
+  # tab is looked at again, the page asks the list's own address with live=1
+  # (conversation-list-live) and gets the list alone, through the same rule.
   class ConversationsController < BaseController
     include ConversationsSwitch
     include Pageable
     include ViewportSwitchable
+    include InboxLane
 
     # On a live answer: more posts stand behind the page it brings
     # (conversation_live_controller asks again).
@@ -33,12 +49,13 @@ module Organisations
       head :not_found
     end
 
-    # What an open conversation sends by itself is the page's, not the
-    # person's: the live load, and the read of a post a live load drew
-    # (PATCH read?live=1). Neither keeps a session alive nor says the person
-    # was here. Otherwise colleagues who write now and then would hold an
-    # abandoned page signed in for good, and the warning before the timeout
-    # would never come. Said before anything loads the user (the locale does),
+    # What a page of the conversations sends by itself is the page's, not the
+    # person's: the live load of a conversation, the read of a post a live
+    # load drew (PATCH read?live=1), and the refetch of the open list
+    # (GET ?live=1). None keeps a session alive nor says the person was here.
+    # Otherwise colleagues who write now and then would hold an abandoned page
+    # signed in for good, and the warning before the timeout would never
+    # come. Said before anything loads the user (the locale does),
     # as in SessionTouchController: Devise still ends a session that timed out,
     # and leaves last_request_at alone. With Rack::Attack in front its bucket
     # loads the user even earlier and says the same
@@ -49,9 +66,16 @@ module Organisations
     before_action :set_viewport_mode
     before_action :set_conversation, only: %i[show timeline read]
 
+    helper_method :list_lane
+
     def index
-      @pagy, @conversations = paginate(policy_scope(Conversation).with_people.order(last_post_at: :desc, id: :desc))
-      @unread = unread_counts(@conversations)
+      return render_list_alone if list_live?
+
+      load_list_lane
+      return answer_without_list { redirect_to phone_lane_page } if phone_lane_page
+      return answer_without_list { render(**list_lane, layout: false) } if lane_alone?
+
+      load_list
     end
 
     def show
@@ -113,6 +137,7 @@ module Organisations
       else
         @form_error = result.errors.to_sentence
         prepare_form
+        return render_compose_in_list if compose_lane == InboxLane::MESSAGES_LANE
         return render_compose_lane if compose_lane
 
         render :new, status: :unprocessable_content
@@ -130,15 +155,109 @@ module Organisations
       return head(result.code == :forbidden ? :not_found : :unprocessable_content) unless result.success?
 
       respond_to do |format|
+        # The row of this conversation in the list beside the lane, and both numbers of
+        # the navigation: everything read after the read was booked (read.turbo_stream).
         format.turbo_stream do
-          render partial: 'notifications/unread_count_streams', formats: :turbo_stream,
-                 locals: { unread_count: current_user.unread_notifications_count(current_organisation) }
+          load_read_row
+          render :read
         end
         format.any { head :no_content }
       end
     end
 
     private
+
+    # What the lane of the list holds, by its address, in the states of InboxLane: a
+    # conversation (:kind), the form (:compose), or :missing for an id that names nothing
+    # the reader reads here. Without a lane parameter, and for a form the person may not
+    # send, there is no lane.
+    def load_list_lane
+      if conversation_lane_param?
+        @pane_state = :missing
+        load_conversation_lane_by_id
+      elsif compose_lane_param?
+        # list: this page's address keeps no list state for the form to carry back.
+        load_compose_lane(lane: InboxLane::MESSAGES_LANE, list: {})
+      end
+    end
+
+    # The frame of the lane asked: the answer is the lane alone.
+    def lane_alone?
+      turbo_frame_request_id == ConversationsHelper::LIST_LANE_FRAME_ID
+    end
+
+    # An answer of the list's address that draws no list: the lane alone, or the way on
+    # for a phone. The lane's loader asked the rule or the policy for what it shows, so
+    # the list's own scope is not asked.
+    def answer_without_list
+      skip_policy_scope
+      yield
+    end
+
+    # What draws the lane, as the arguments of a render: for the page and for the lane
+    # alone. Only a conversation that was found and the form are drawn as what they are;
+    # every other state of a named lane is the one missing answer, so a conversation never
+    # tells that it exists to somebody who does not read it.
+    def list_lane
+      case @pane_state
+      when :kind
+        { partial: 'organisations/conversations/lane', locals: { kind: @lane_kind, eyebrow: current_organisation.name } }
+      when :compose then { partial: 'organisations/notifications/pane_compose' }
+      when nil then { partial: 'organisations/conversations/lane_empty' }
+      else { partial: 'organisations/conversations/lane_missing' }
+      end
+    end
+
+    # A phone has no lane. An address that names one leads on: to the page of the
+    # conversation, or of the form. A conversation the reader does not read leads
+    # nowhere; the list is drawn, as for an id that names nothing.
+    def phone_lane_page
+      return unless @viewport_mode == 'mobile'
+
+      case @pane_state
+      when :kind
+        organisation_conversation_path(current_organisation, @lane_kind.target, viewport: 'mobile')
+      when :compose then new_organisation_conversation_path(current_organisation)
+      end
+    end
+
+    # The list alone, for the page that asked for its rows again by itself: the one
+    # element the page draws them in (the partial the page renders too), read through
+    # the rule like the page. No layout and no lane: the lane is not asked about, so
+    # the address of a conversation named beside live=1 is looked up nowhere, and no
+    # row is marked as the open one. The opener of a row marks it from the address of
+    # the page when it connects (list-row).
+    def render_list_alone
+      load_list
+      render partial: 'organisations/conversations/list', formats: [:html], layout: false,
+             locals: { conversations: @conversations, unread: @unread, last_messages: @last_messages,
+                       pagy: @pagy, viewport_mode: @viewport_mode, open: nil }
+    end
+
+    # The rows of the list, through the rule, with what each of them shows: the people,
+    # the reader's unread count and the newest message, each read once for the page.
+    def load_list
+      @pagy, @conversations = paginate(policy_scope(Conversation).with_people.order(last_post_at: :desc, id: :desc))
+      @unread = unread_counts(@conversations)
+      @last_messages = last_messages(@conversations)
+    end
+
+    # The conversation as a row of the list, for the answer of a read: found through the
+    # rule again, with its people (the write locked the record, which drops what was
+    # loaded with it), and with the reader's unread count and the newest message as they
+    # stand after the read. No row for somebody who reads the conversation no longer.
+    def load_read_row
+      @listed = policy_scope(Conversation).with_people.find_by(id: @conversation.id)
+      return unless @listed
+
+      @unread = unread_counts([@listed])
+      @last_messages = last_messages([@listed])
+    end
+
+    # The newest message of each conversation, read once for all of them.
+    def last_messages(conversations)
+      Conversations::LastMessages.call(user: current_user, conversation_ids: conversations.map(&:id))
+    end
 
     # The conversation in the frame the lane of an inbox holds (Inbox::ObjectFrame, as a
     # note or a document is drawn there): the one partial of the page without the page's
@@ -157,8 +276,15 @@ module Organisations
       Rack::Attack.conversation_live_load?(request)
     end
 
-    # A live load, or the read of a post a live load drew. One answer for the
-    # buckets of Rack::Attack and for the session.
+    # The open list asks for its rows again by itself (GET ?live=1): the answer is
+    # the list alone. The page says so in the address, and the one predicate that
+    # picks the bucket and leaves the session alone reads it there.
+    def list_live?
+      Rack::Attack.conversation_list_live?(request)
+    end
+
+    # A live load, the read of a post a live load drew, or the refetch of the
+    # open list. One answer for the buckets of Rack::Attack and for the session.
     def sent_by_the_page?
       Rack::Attack.conversation_live_request?(request)
     end
@@ -184,22 +310,26 @@ module Organisations
       @form = conversation_params
     end
 
-    # The inbox lane the form was sent from (a hidden field of the form in a lane), or nil
-    # for the form's own page.
+    # The lane the form was sent from (a hidden field of the form in a lane: an inbox, or
+    # the list of the conversations), or nil for the form's own page.
     def compose_lane
       lane = params[:lane]
       lane if InboxLane::COMPOSE_LANES.include?(lane)
     end
 
     # Where a started conversation is shown: its page, or, for the form in a lane, the
-    # lane of the inbox it came from with the new conversation open (?conversation=: the
-    # starter has no row until somebody answers). The frame of the lane follows this
-    # answer, and the inbox address becomes this one.
+    # lane it came from with the new conversation open (?conversation=: in an inbox the
+    # starter has no row until somebody answers). In an inbox the frame of the lane
+    # follows this answer, and the inbox address becomes this one. In the list of the
+    # conversations the form leaves the frame (organisations/conversations/_compose), so
+    # the answer is the page: the list with the new conversation as a row, and it open
+    # in the lane.
     def after_start_path(conversation)
       case compose_lane
       when 'organisation'
         organisation_notifications_path(current_organisation, **lane_list.except(:org), conversation: conversation.id)
       when 'above' then all_inboxes_path(**lane_list.except(:project_id), conversation: conversation.id)
+      when InboxLane::MESSAGES_LANE then helpers.conversation_in_list_path(conversation)
       else organisation_conversation_path(current_organisation, conversation)
       end
     end
@@ -209,7 +339,20 @@ module Organisations
       @lane_list ||= InboxLane.list_state(params[:list]).symbolize_keys
     end
 
-    # A refused form in a lane: drawn again in the lane, with its text and why.
+    # A refused form of the list of the conversations: the page again, with the form in
+    # its lane, its text and why. The page and not the lane alone, because this form
+    # leaves the frame.
+    def render_compose_in_list
+      @compose = InboxLane.compose_state(
+        organisation: current_organisation, lane: InboxLane::MESSAGES_LANE, recipients: @recipients, projects: @projects,
+        form: @form, error: @form_error, list: {}
+      )
+      @pane_state = :compose
+      load_list
+      render :index, status: :unprocessable_content
+    end
+
+    # A refused form in a lane of an inbox: drawn again in the lane, with its text and why.
     def render_compose_lane
       @compose = InboxLane.compose_state(
         organisation: current_organisation, lane: compose_lane, recipients: @recipients, projects: @projects,

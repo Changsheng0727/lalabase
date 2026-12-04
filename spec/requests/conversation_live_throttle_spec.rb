@@ -75,7 +75,7 @@ RSpec.describe 'The throttle buckets of a live load of a conversation', :ci_guar
         'a load of the read path' => request_to("#{read_path}?live=1"),
         'a post to the read path' => request_to("#{read_path}?live=1", method: 'POST'),
         'a reply' => request_to('/org/nord/conversations/2b0e2c8e-7c0f-4c43-9f5a-2f1c3c1c9b10/posts?live=1', method: 'POST'),
-        'another page' => request_to('/org/nord/conversations?live=1') }.each do |what, request|
+        'another page' => request_to('/org/nord/inbox?live=1') }.each do |what, request|
         expect(bucket('conversation_live/user', request)).to be_nil, what
         expect(bucket('requests/ip', request)).to eq('192.168.0.1'), what
       end

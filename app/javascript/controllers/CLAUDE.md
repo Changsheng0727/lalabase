@@ -64,7 +64,8 @@ Conventions:
   on a narrow page a modified or middle click opens the full view in another tab. ⚠️ Chrome sends a
   middle click as `auxclick`, never as `click` (the right button too): the controller hears
   `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
-* `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
+* `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on, and since
+  2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
   replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
   (`href=""`, the word of the new-rows banner) or one Turbo does not follow (`target="_top"`,
@@ -321,6 +322,30 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   `spec/javascript/lib/conversation_live.test.js`. ⚠️ A post can arrive twice (with one's own
   answer and with the signal); it is replaced where it stands, so a spec reads the list in one
   `evaluate_script`, not element by element.
+
+* `conversation_list_live_controller` (since 2026-12-04) keeps the open LIST of the conversations
+  ("Nachrichten", `organisations/conversations/index`) current. No stream carries a conversation, so
+  the list hears only that something changed and asks for its rows again over HTTP: the window event
+  `notifications:count-updated` with another `detail.messages` than it knows (the `messages` value,
+  the number the rows were drawn with; a changed `count` alone asks nothing), or the tab being
+  looked at again. Never by the clock, and a hidden tab asks nothing. It fetches the `url` value,
+  the list's own address with `live=1`, written by the server (`conversation_list_live_data`), and
+  puts the answer's `list` target (`organisations/conversations/_list`) in the place of the one on
+  the page, nothing else: the head, the lane, a draft, its caret and its scroll position stay. The
+  answer marks no row; `list-row` marks the open one from the address when it connects. It asks as
+  a script and follows no redirect: 401 is no answer (nothing asked again until another number is
+  said), a redirect makes the page leave, a 404 (conversations switched off) ends the asking;
+  network, 408, 429 and 5xx are asked again with a growing pause; an error of its own code is
+  passed to `reportError` and not asked again. One request at a time, a signal during one asks once
+  more, an answer for a list that was swapped meanwhile is dropped, a disconnect aborts. The request
+  is the page's, not the person's (`Rack::Attack.conversation_list_live?`: per-person bucket, no
+  session clock). `data-conversation-list-live-asked` on its element counts the requests it sent.
+  Rules: `lib/conversation_list_live.js`. Node tests:
+  `spec/javascript/lib/conversation_list_live.test.js`,
+  `spec/javascript/controllers/conversation_list_live_controller.test.js`; the answer:
+  `spec/requests/conversation_list_live_spec.rb`; two browsers:
+  `spec/system/conversation_list_live_spec.rb`. ⚠️ A read in the lane changes the number too, so it
+  costs one request of the list.
 
 ## Rich text (since inline images package 2, 2026-08-23)
 

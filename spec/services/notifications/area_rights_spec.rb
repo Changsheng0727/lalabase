@@ -128,10 +128,12 @@ RSpec.describe 'Notifications by area rights', :ci_guard do
     end
 
     # Delivery sends the badge the inbox count, by the rule (no project badge:
-    # its target was never in any page and it is gone, review of #976).
+    # its target was never in any page and it is gone, review of #976). The
+    # count travels as the two numbers of the navigation; without conversations
+    # all of it is notifications.
     it 'badge count sent by delivery' do
       expect(Notifications::BroadcastService).to receive(:new)
-        .with(rows[:note], precomputed_unread_count: 3)
+        .with(rows[:note], precomputed_unread: Notifications::UnreadSplit::Counts.new(notifications: 3, messages: 0))
         .and_return(instance_double(Notifications::BroadcastService, broadcast_creation: nil))
       in_tenant { Notifications::FanoutService.allocate.send(:batch_broadcast, [rows[:note]]) }
     end

@@ -49,6 +49,9 @@
   .mobile-nav-icon { position: relative; font-size: 21px; line-height: 25px; }
   /* Colour and shape come from Neo::UnreadMarkerComponent; only the seat on the icon lives here. */
   .mobile-inbox-count { position: absolute; top: -3px; left: 14px; }
+  /* The dot at "Mehr": unread messages stand behind it. Size and colour are utility classes in
+     NeoMobileNavComponent; only the seat at the icon's upper right lives here. */
+  .mobile-more-dot { position: absolute; top: 2px; right: -5px; }
   .mobile-bottom-actions { display: flex; height: var(--mobile-bar-row); padding: 4px 16px; gap: 12px; }
   .mobile-bottom-actions > :first-child { flex: 1; }
   /* The line "n new messages" of an open conversation is pinned to the foot of

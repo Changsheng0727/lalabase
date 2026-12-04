@@ -458,25 +458,26 @@ module Notifications
     end
 
     # Batch broadcast for all created in_app notifications.
-    # Computes unread counts per recipient in ONE query instead of per-notification.
+    # Counts the unread numbers once per recipient instead of once per notification.
     def batch_broadcast(notifications)
       return if notifications.empty?
 
       recipient_ids = notifications.map(&:recipient_id).uniq
       recipients_by_id = User.where(id: recipient_ids).index_by(&:id)
 
-      # Use the user method path per recipient so that the broadcast count
-      # applies the same accessible_for filtering as the HTTP render path.
+      # The two numbers of each recipient's navigation, by the rule the HTTP
+      # render path counts by (Notifications::UnreadSplit), so the broadcast
+      # writes what a page load would show.
       # Notifications from one fanout belong to the same organisation.
       organisation = notifications.first.organisation
-      unread_counts = recipients_by_id.transform_values do |user|
-        user.unread_notifications_count(organisation)
+      unread = recipients_by_id.transform_values do |user|
+        Notifications::UnreadSplit.call(user: user, organisation: organisation)
       end
 
       notifications.each do |notification|
         Notifications::BroadcastService.new(
           notification,
-          precomputed_unread_count: unread_counts[notification.recipient_id] || 0
+          precomputed_unread: unread[notification.recipient_id] || Notifications::UnreadSplit::NONE
         ).broadcast_creation
       end
     end

@@ -319,6 +319,20 @@ class Notification < ApplicationRecord
     where(recipient: user, organisation: organisation).channel_in_app.unread.accessible_for(user, organisation)
   }
 
+  # The two halves of inbox_unread, cut by the subject of a row: what people
+  # wrote to the reader in a conversation (one row per conversation with
+  # something unread, however many posts it holds), and everything else. Rules
+  # of the data, so neither asks whether conversations are switched on: where
+  # they are off, an organisation has one place and one number. Which half
+  # counts where is decided in one place, Notifications::UnreadSplit.
+  scope :notifications_unread, lambda { |user, organisation|
+    # IS DISTINCT FROM, as in .readable: a row without a type is no row about a conversation.
+    inbox_unread(user, organisation).where(arel_table[:notifiable_type].is_distinct_from(CONVERSATION_TYPE))
+  }
+  scope :messages_unread, lambda { |user, organisation|
+    inbox_unread(user, organisation).where(notifiable_type: CONVERSATION_TYPE)
+  }
+
   # PERFORMANCE OPTIMIZED SCOPES - Prevent N+1 queries
   scope :with_users, -> { includes(:recipient, :actor) }
   scope :with_email_logs, -> { includes(:email_logs) }

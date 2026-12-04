@@ -54,15 +54,21 @@
             <%= render 'common/navigation_item', name: t('navigation.org_dashboard'), path: organisation_root_path(organisation_id: current_organisation.id), icon: 'bi bi-speedometer2', active: controller_name == 'briefings' %>
           <% end %>
 
-          <!-- Notifications Link -->
-          <% unread_count = current_user.unread_notifications_count(current_organisation) %>
-          <%= render 'notifications/nav_link', organisation: current_organisation, unread_count: unread_count, across_organisations: across_organisations %>
+          <%# The two unread numbers of this organisation (sidebar_unread, which is
+              Notifications::UnreadSplit): the notifications at "Mitteilungen", and
+              at "Nachrichten" the conversations with something unread. %>
+          <%= render 'notifications/nav_link', organisation: current_organisation, unread_count: sidebar_unread.notifications_count, across_organisations: across_organisations %>
 
-          <%# The conversations of this organisation, under the inbox and without a
-              count (the inbox counts their rows). Only while they are switched on in
-              this organisation (the instance switch or its own). %>
+          <%# The conversations of this organisation, under the notifications and with
+              a count of their own in the same form: one per conversation with
+              something unread, in its own permanent frame (notifications/_nav_count
+              with place: :messages; the link stays outside the frame, as for the
+              notifications). Only while they are switched on in this organisation
+              (the instance switch or its own): switched off there is no row, and
+              what the inbox counts stands at "Mitteilungen" as one number. %>
           <% if Conversations.enabled_in?(current_organisation) %>
-            <%= render 'common/navigation_item', name: t('navigation.conversations'),
+            <%= render 'common/navigation_item',
+                       name: render('notifications/nav_count', unread_count: sidebar_unread.messages_count, place: :messages),
                        path: organisation_conversations_path(organisation_id: current_organisation.id),
                        icon: 'bi bi-chat', active: %w[conversations conversation_posts].include?(controller_name) %>
           <% end %>

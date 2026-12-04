@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-02)
+# Map: app/controllers/concerns (as of 2026-12-04)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -222,6 +222,15 @@ order notification, conversation, new (`inbox_lane_requested?`). `lane_kind_for_
 conversation of a row whose head an action redraws; it lives here because a controller that names
 a conversation model must not also broadcast (conversation guard, refusal 4). A note's inner frame is rendered by its own
 controller and checks the switch above through the referrer, like any fragment.
+Since 2026-12-04 the list of conversations (`Organisations::ConversationsController#index`) is a
+list with a lane as well and includes `InboxLane` for its two loaders without a row:
+`load_conversation_lane_by_id` (`?conversation=<id>`; not found, not read, another organisation's
+and a malformed id are the one missing lane, status 200) and `load_compose_lane(lane:, list:)`
+(`?new=conversation`). `COMPOSE_LANES` names the three places the form can stand in:
+`organisation`, `above`, `messages` (`MESSAGES_LANE`). A form of `messages` leaves the lane's frame:
+a start leads to the list with the new conversation open, a refusal draws the page again with the
+form in the lane. The lane of a conversation without a row is ONE partial for the inbox and the
+list (`organisations/conversations/_lane`); `_pane` renders it. On a phone the list has no lane.
 
 A controller that does not serve pages declares this itself (`serves_pages?` → `false`), currently
 `Organisations::FileDownloadsController`: an image makes a request like a page. No comparison of

@@ -179,7 +179,7 @@
             <%= render 'common/navigation_application', current_organisation: @current_organisation %>
             <% if user_signed_in? && @current_organisation.present? %>
               <%= turbo_stream_from Notifications::Streams.badge(current_user, @current_organisation) %>
-              <%= render 'notifications/count_data_frame', count: current_user.unread_notifications_count(@current_organisation) %>
+              <%= render 'notifications/count_data_frame', count: sidebar_unread.notifications_count, messages: sidebar_unread.messages_count %>
             <% end %>
             <%# No projects while the management area is open: the sidebar lists its
                 sections then (common/_navigation_management). %>
@@ -317,7 +317,7 @@
       </div>
     </main>
     <% if mobile_shell? %>
-      <%= render NeoMobileNavComponent.new(user: current_user, organisation: @current_organisation, current_project: current_project) %>
+      <%= render NeoMobileNavComponent.new(user: current_user, organisation: @current_organisation, current_project: current_project, unread: sidebar_unread) %>
     <% end %>
     </div>
 

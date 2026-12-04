@@ -170,7 +170,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       row = page.at_css("[data-conversation-row='#{conversation.id}']")
       expect(row.text).to include(title).and include('Ada Autorin')
       expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 2))
-      expect(row.at_css('a')['href']).to eq(conversation_path)
+      # The row names the list with the conversation open in its lane, not the page of the conversation.
+      expect(row.at_css('a')['href']).to eq(organisation_conversations_path(organisation, conversation: conversation.id))
     end
 
     it 'counts nothing for the author of the messages' do
@@ -244,6 +245,371 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       expect(statements(conversation_path)).to eq(few)
       expect(page.css('[data-conversation-post]').size).to eq(7)
+    end
+  end
+
+  # The place has the shape of a list with a lane: the list on the left, a conversation
+  # or the form that starts one in the lane beside it. The address names what the lane
+  # shows (?conversation=<id>, ?new=conversation), and the lane's frame asks that same
+  # address for the lane alone.
+  describe 'the list with its lane', :conversations_on do
+    def list_path(**query) = organisation_conversations_path(organisation, **query)
+    def wrapper = page.at_css('.conversations-page')
+    def lane = page.at_css('turbo-frame#ticket_pane')
+    def lane_alone(id) = get(list_path(conversation: id), headers: { 'Turbo-Frame' => 'ticket_pane' })
+    def classes(node) = node['class'].to_s.split
+
+    it 'draws the list beside a lane that is shut on arrival, at the full width' do
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(wrapper['data-controller'].split).to include('layout-toggle', 'index-page', 'lane-draft-guard')
+      expect(classes(wrapper)).to include('labor-layout-view')
+      expect(classes(wrapper)).not_to include('show-content')
+      expect(classes(wrapper.at_css('.layout'))).to include('layout--lane', 'hide-content')
+      expect(classes(wrapper.at_css('.layout'))).not_to include('show-content')
+      expect(wrapper.at_css('.column.list ul[data-conversation-list]')).to be_present
+      expect(wrapper.at_css('.column.content turbo-frame#ticket_pane')).to be_present
+      expect(lane.at_css('.inbox-lane-content')).to be_nil
+      expect(lane.text).to include(I18n.t('views.organisations.conversations.lane.empty_title'))
+      expect(wrapper.to_html).not_to include('width-capped')
+      expect(page.css('.width-capped, .width-capped--wide')).to be_empty
+    end
+
+    it 'opens the conversation an address names in the lane, and marks its row' do
+      as(ben).get list_path(conversation: conversation.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(classes(wrapper)).to include('show-content')
+      expect(classes(wrapper.at_css('.layout'))).to include('show-content')
+      expect(classes(wrapper.at_css('.layout'))).not_to include('hide-content')
+      frame = lane.at_css('.inbox-lane-content turbo-frame#ticket_display_frame')
+      expect(frame['src']).to eq(conversation_path(frame: 'content', frame_id: 'ticket_display_frame'))
+      expect(lane.at_css('a.inbox-lane-actions__open')['href']).to eq(conversation_path)
+      expect(lane.at_css('a.inbox-lane-actions__open')['target']).to eq('_top')
+      expect(lane.at_css('[data-lane-close]')).to be_present
+      expect(classes(page.at_css("#conversation_row_#{conversation.id} a"))).to include('selected-row')
+      # Opening the lane reads nothing: the conversation's own page books what it showed.
+      expect(row_of(ben)).to have_attributes(state: 'queued', read_at: nil)
+    end
+
+    it 'answers the frame of the lane with the lane alone' do
+      sign_in ben
+      lane_alone(conversation.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('<html')
+      answer = Nokogiri::HTML(response.body)
+      expect(answer.at_css('turbo-frame#ticket_pane turbo-frame#ticket_display_frame')['src'])
+        .to eq(conversation_path(frame: 'content', frame_id: 'ticket_display_frame'))
+      expect(answer.at_css('[data-conversation-list]')).to be_nil
+    end
+
+    # One answer for an id that names nothing the reader reads here: an unknown id, a
+    # conversation they do not take part in, one of another organisation (which they do
+    # read there) and a malformed id. Never a 403, never a title.
+    it 'answers a conversation the reader does not read, one of another organisation and a malformed id like an unknown id' do
+      foreign = in_org(other_organisation) do
+        create(:conversation, organisation: other_organisation, creator: dora, title: 'Fremd-Tapir').tap do |created|
+          take_part_in(created, dora)
+          create(:conversation_post, conversation: created, organisation: other_organisation, user: dora)
+        end
+      end
+      unknown = SecureRandom.uuid
+      whole_page = lambda do |id|
+        as(dora).get list_path(conversation: id)
+        [response.status, classes(wrapper), lane.to_html.gsub(id, 'ID'), page.css('.selected-row').size]
+      end
+      frame_alone = lambda do |id|
+        sign_in dora
+        lane_alone(id)
+        [response.status, response.body.gsub(id, 'ID')]
+      end
+
+      expected_page = whole_page.call(unknown)
+      expected_frame = frame_alone.call(unknown)
+      expect(expected_page.first).to eq(200)
+      expect(expected_page[1]).to include('show-content')
+      expect(expected_page[2]).to include(I18n.t('views.organisations.conversations.lane.missing_title'))
+      expect(expected_page.last).to eq(0)
+      expect(expected_frame.first).to eq(200)
+      expect(expected_frame.last).to include(I18n.t('views.organisations.conversations.lane.missing_title'))
+
+      [conversation.id, foreign.id, 'abc', "#{unknown}x"].each do |id|
+        expect(whole_page.call(id)).to eq(expected_page), "the page for #{id} differs"
+        expect(response.body).not_to include(title)
+        expect(response.body).not_to include('Fremd-Tapir')
+        expect(frame_alone.call(id)).to eq(expected_frame), "the lane for #{id} differs"
+      end
+
+      # The same addresses for the people who read them: the lane holds the conversation,
+      # and its title stands on the page.
+      as(ben).get list_path(conversation: conversation.id)
+      expect(lane.at_css('turbo-frame#ticket_display_frame')).to be_present
+      expect(response.body).to include(title)
+      as(dora).get organisation_conversations_path(other_organisation, conversation: foreign.id)
+      expect(lane.at_css('turbo-frame#ticket_display_frame')).to be_present
+      expect(response.body).to include('Fremd-Tapir')
+    end
+
+    it 'takes a parameter that is no text for no lane at all' do
+      as(ben).get list_path(conversation: [conversation.id])
+
+      expect(response).to have_http_status(:ok)
+      expect(classes(wrapper)).not_to include('show-content')
+      expect(page.css('[data-conversation-row]').size).to eq(1)
+    end
+
+    it 'still draws one conversation as a page of its own, and as the frame a lane holds' do
+      as(ben).get conversation_path
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('<html')
+      expect(page.at_css('.width-capped--wide [data-conversation-name]').text).to eq(title)
+      expect(page.at_css('.conversations-page')).to be_nil
+
+      get conversation_path(frame: 'content'), headers: { 'Turbo-Frame' => 'ticket_display_frame' }
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('<html')
+      expect(page.at_css('turbo-frame#ticket_display_frame .conversation-lane [data-lane-title]').text.strip).to eq(title)
+    end
+
+    # A phone has no lane: the list alone, a row leads to the conversation's own page and
+    # the "+" to the form's page; an address that names a lane goes on to that page.
+    describe 'drawn for a phone' do
+      it 'draws the list alone, its rows and the "+" leading to pages of their own' do
+        as(ben).get list_path(viewport: 'mobile')
+
+        expect(response).to have_http_status(:ok)
+        expect(wrapper.at_css('.layout')).to be_nil
+        expect(lane).to be_nil
+        expect(wrapper['data-controller'].split).to eq(['viewport'])
+        row = page.at_css("#conversation_row_#{conversation.id}")
+        expect(row.at_css('a')['href']).to eq(conversation_path(viewport: 'mobile'))
+        expect(row.at_css('a')['data-controller']).to be_nil
+        expect(row.at_css('[data-conversation-last]').text).to include(first_text)
+        expect(wrapper.at_css('a[data-conversation-new]')['href']).to eq(new_organisation_conversation_path(organisation))
+      end
+
+      it 'sends an address that names a lane on to the page of the conversation or of the form' do
+        as(ben).get list_path(viewport: 'mobile', conversation: conversation.id)
+        expect(response).to redirect_to(conversation_path(viewport: 'mobile'))
+
+        get list_path(viewport: 'mobile', new: 'conversation')
+        expect(response).to redirect_to(new_organisation_conversation_path(organisation))
+
+        # A conversation the reader does not read is the list, as an unknown one.
+        [SecureRandom.uuid, 'abc'].each do |id|
+          as(dora).get list_path(viewport: 'mobile', conversation: id)
+          expect(response).to have_http_status(:ok)
+          expect(response.body).not_to include(title)
+        end
+        as(dora).get list_path(viewport: 'mobile', conversation: conversation.id)
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include(title)
+        expect(response.body).to include(I18n.t('views.organisations.conversations.index.empty_title'))
+      end
+    end
+  end
+
+  # A row says what the reader needs to pick a conversation: whether something is unread
+  # (the dot and the count of their own inbox row), its title or the people in it, the
+  # newest message with who wrote it, and when it came.
+  describe 'the rows of the list', :conversations_on do
+    def list_path(**query) = organisation_conversations_path(organisation, **query)
+    def row(id = conversation.id) = page.at_css("ul[data-conversation-list] > li#conversation_row_#{id}[data-conversation-row='#{id}']")
+    def last_line(id = conversation.id) = row(id).at_css('[data-conversation-last]').text.strip
+
+    def started_by(author, recipients:, body:, title: nil)
+      Prosopite.pause do
+        in_org do
+          Actors::StartConversation.call(organisation: organisation, current_user: author,
+                                         params: { title: title, body: body, recipient_ids: recipients.map(&:id) }).resource
+        end
+      end
+    end
+
+    it 'shows the dot, the name, the count, the time and the last message with its author' do
+      write(ada, 'Zweite Nachricht von Ada')
+
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(row['data-unread']).not_to be_nil
+      expect(row.at_css('[data-conversation-dot]')).to be_present
+      expect(row.at_css('.people-row__name').text).to eq(title)
+      expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 2))
+      expect(row.at_css('time')['datetime']).to eq(in_org { Conversation.find(conversation.id).last_post_at.iso8601 })
+      expect(last_line).to eq('Ada Autorin: Zweite Nachricht von Ada')
+      expect(row.at_css('a')['href']).to eq(list_path(conversation: conversation.id))
+    end
+
+    it 'names the reader as "Du" for their own last message, and shows no dot and no count then' do
+      write(ben, 'Meine Antwort', seen_up_to: posts.last.id)
+
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(last_line).to eq("#{I18n.t('views.organisations.conversations.shared.you')}: Meine Antwort")
+      expect(row['data-unread']).to be_nil
+      expect(row.at_css('[data-conversation-dot]')).to be_nil
+      expect(row.at_css('[data-conversation-unread]')).to be_nil
+    end
+
+    # Somebody who started a conversation has no inbox row about it until somebody answers:
+    # the list reads conversations, not notifications.
+    it 'lists a conversation the reader started without an answer, with "Du: ..."' do
+      mine = started_by(ben, recipients: [ada], body: 'Ich fange an')
+      expect(in_org { Notification.where(recipient_id: ben.id, notifiable_id: mine.id) }).to be_empty
+
+      as(ben).get list_path
+
+      expect(row(mine.id)).to be_present
+      expect(row(mine.id).at_css('.people-row__name').text).to eq('Ada Autorin')
+      expect(last_line(mine.id)).to eq("#{I18n.t('views.organisations.conversations.shared.you')}: Ich fange an")
+    end
+
+    it 'lists no conversation the reader does not take part in, beside one they do' do
+      hidden = started_by(ada, recipients: [dora], body: 'Geheim-Wombat', title: 'Nur-Admins')
+
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(row).to be_present
+      expect(page.css('[data-conversation-row]').pluck('data-conversation-row')).to eq([conversation.id])
+      expect(response.body).not_to include('Nur-Admins')
+      expect(response.body).not_to include('Geheim-Wombat')
+      expect(response.body).not_to include(hidden.id)
+    end
+
+    # An erased account is hidden from the posts it wrote: the row names such an author as
+    # unknown, as the conversation's own page does, instead of ": <text>".
+    it 'names an erased author as unknown' do
+      ada.soft_delete!
+
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(last_line).to eq("#{I18n.t('views.helpers.application.unknown_user')}: #{first_text}")
+    end
+
+    it 'cuts a long last message and says so with an ellipsis' do
+      write(ada, 'Wort ' * 60)
+
+      as(ben).get list_path
+
+      expect(last_line).to end_with('…')
+      expect(last_line.length).to be <= 'Ada Autorin: '.length + ConversationPost::LAST_LINE_LENGTH
+    end
+
+    # The newest messages come once per page, never per row.
+    it 'reads the list with the same number of statements for 2 rows and for 20' do
+      started_by(ada, recipients: [ben], body: 'Zweite')
+      statements = lambda do
+        as(ben).get list_path # caches of a first request
+        capture_sql { as(ben).get list_path }.size
+      end
+      two = statements.call
+      expect(page.css('[data-conversation-row]').size).to eq(2)
+
+      18.times do |index|
+        author = index.even? ? ada : ben
+        started_by(author, recipients: [author == ada ? ben : ada, finn], body: "Nachricht #{index}", title: ("Thema #{index}" if (index % 3).zero?))
+      end
+      twenty = statements.call
+
+      puts "QUERIES rows=2: #{two}"
+      puts "QUERIES rows=20: #{twenty}"
+      expect(page.css('[data-conversation-row]').size).to eq(20)
+      expect(page.css('[data-conversation-last]').size).to eq(20)
+      expect(twenty).to eq(two)
+    end
+  end
+
+  # One main action: the square "+" in the head opens the form in the lane.
+  describe 'the main action of the list', :conversations_on do
+    def list_path(**query) = organisation_conversations_path(organisation, **query)
+    def lane = page.at_css('turbo-frame#ticket_pane')
+    def plus = page.css('.conversations-page .people-head a[data-conversation-new]')
+    def started = in_org { Conversation.where(creator_id: ben.id).order(:created_at).last }
+
+    it 'is exactly one square "+" in the head, named in German and in English, leading to the form in the lane' do
+      as(ben).get list_path, params: { locale: 'de' }
+      expect(response).to have_http_status(:ok)
+      expect(plus.size).to eq(1)
+      expect(plus.first['title']).to eq('Neue Nachricht')
+      expect(plus.first['aria-label']).to eq('Neue Nachricht')
+      expect(plus.first.text.strip).to eq('')
+      # Square, and the plus of the main action (a drawing of its own, no icon font).
+      expect(plus.first['class'].split).to include('h-8', 'w-8')
+      expect(plus.first.at_css('svg[aria-hidden="true"]')).to be_present
+      expect(plus.first['href']).to eq(list_path(new: 'conversation'))
+      expect(plus.first['data-turbo-frame']).to eq('ticket_pane')
+      expect(page.css('.conversations-page .people-head a, .conversations-page .people-head button').size).to eq(1)
+
+      get list_path, params: { locale: 'en' }
+      expect(plus.size).to eq(1)
+      expect(plus.first['title']).to eq('New message')
+      expect(plus.first['aria-label']).to eq('New message')
+    end
+
+    it 'draws the form in the lane for an address that asks for it' do
+      as(ben).get list_path(new: 'conversation')
+
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css('.conversations-page')['class'].split).to include('show-content')
+      form = lane.at_css('.inbox-lane-content #new_conversation_form')
+      expect(form['action']).to eq(organisation_conversations_path(organisation))
+      expect(form.at_css('input[name="lane"]')['value']).to eq('messages')
+      expect(form.at_css('textarea#conversation_body')).to be_present
+      expect(form.css('input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
+      expect(lane.at_css('[data-lane-close]')).to be_present
+      expect(page.css('.selected-row')).to be_empty
+    end
+
+    it 'leads from the empty list to the form in the lane' do
+      as(dora).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(I18n.t('views.organisations.conversations.index.empty_title'))
+      expect(page.at_css('.conversations-page [data-conversation-empty] a')['href']).to eq(list_path(new: 'conversation'))
+    end
+
+    it 'knows the list as a third place of the form' do
+      expect(InboxLane::COMPOSE_LANES).to eq(%w[organisation above messages])
+    end
+
+    it 'leads from a start in the lane of the list to the list with the new conversation open and its row' do
+      as(ben).post organisation_conversations_path(organisation),
+                   params: { lane: 'messages', conversation: { body: 'Aus der Liste', recipient_ids: [ada.id] } }
+
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to end_with(list_path(conversation: started.id))
+
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      expect(lane.at_css('turbo-frame#ticket_display_frame')['src'])
+        .to eq(organisation_conversation_path(organisation, started, frame: 'content', frame_id: 'ticket_display_frame'))
+      row = page.at_css("#conversation_row_#{started.id}")
+      expect(row.at_css('[data-conversation-last]').text.strip).to eq("#{I18n.t('views.organisations.conversations.shared.you')}: Aus der Liste")
+      expect(row.at_css('a')['class'].split).to include('selected-row')
+    end
+
+    it 'draws a refused form of the list again in its lane, with its text and why' do
+      sign_in ben
+      expect do
+        post organisation_conversations_path(organisation),
+             params: { lane: 'messages', conversation: { body: 'Ohne Empfänger aus der Liste', recipient_ids: [] } }
+      end.not_to(change { in_org { Conversation.count } })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      form = lane.at_css('#new_conversation_form')
+      expect(form.at_css('textarea#conversation_body').text).to include('Ohne Empfänger aus der Liste')
+      expect(form.at_css('#conversation-form-error')).to be_present
+      expect(form.at_css('input[name="lane"]')['value']).to eq('messages')
+      # The form leaves the lane's frame, so the answer is the page: the list stands beside it.
+      expect(form['data-turbo-frame']).to eq('_top')
+      expect(page.at_css('.conversations-page')['class'].split).to include('show-content')
+      expect(page.css('[data-conversation-row]').pluck('data-conversation-row')).to eq([conversation.id])
     end
   end
 
@@ -947,6 +1313,59 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response.body).to include('nav_notifications_count')
       expect(row_of(ben).state).to eq('read')
       expect(read_mark(ben)).to eq(1)
+    end
+
+    # The list beside an open conversation follows the read: the answer draws the row of
+    # this conversation again, through the rule, with what is unread now and its newest
+    # message, and both numbers of the navigation.
+    def streamed(target)
+      found = Nokogiri::HTML5.fragment(response.body).css(%(turbo-stream[target="#{target}"]))
+      expect(found.size).to eq(1), "expected one stream for #{target}, got #{found.size}"
+      expect(found.first['action']).to eq('replace')
+      roots = Nokogiri::HTML5.fragment(found.first.at_css('template').inner_html).element_children
+      expect(roots.size).to eq(1)
+      roots.first
+    end
+
+    it 'draws the row of the list again, read, beside both numbers of the navigation' do
+      unread_ticket_rows(recipient: ben, project: project, count: 2)
+      Prosopite.pause do
+        in_org do
+          Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                         params: { body: 'Noch eine', recipient_ids: [ben.id] })
+        end
+      end
+
+      say_shown(ben, posts.last.id)
+
+      expect(response).to have_http_status(:ok)
+      row = streamed("conversation_row_#{conversation.id}")
+      expect([row.name, row['id'], row['data-conversation-row']]).to eq(['li', "conversation_row_#{conversation.id}", conversation.id])
+      expect(row.at_css('.people-row__name').text).to eq(title)
+      expect(row.at_css('[data-conversation-last]').text.strip).to eq("Ada Autorin: #{first_text}")
+      expect(row.at_css('a')['href']).to eq(organisation_conversations_path(organisation, conversation: conversation.id))
+      expect(row['data-unread']).to be_nil
+      expect(row.at_css('[data-conversation-dot]')).to be_nil
+      expect(row.at_css('[data-conversation-unread]')).to be_nil
+      # Two unread rows about tickets stay two, two unread conversations are one now.
+      expect(streamed('nav_notifications_count')['data-notification-count-listener-count-value']).to eq('2')
+      expect(streamed('nav_messages_count')['data-notification-count-listener-count-value']).to eq('1')
+      expect(streamed('notification_count_data')['data-notification-count-data-messages-value']).to eq('1')
+    end
+
+    it 'draws the row with what is still unread after a read up to an older message' do
+      shown = posts.last
+      write(ada, 'Später geschrieben')
+
+      say_shown(ben, shown.id)
+
+      expect(response).to have_http_status(:ok)
+      row = streamed("conversation_row_#{conversation.id}")
+      expect(row['data-unread']).not_to be_nil
+      expect(row.at_css('[data-conversation-dot]')).to be_present
+      expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 1))
+      expect(row.at_css('[data-conversation-last]').text.strip).to eq('Ada Autorin: Später geschrieben')
+      expect(streamed('nav_messages_count')['data-notification-count-listener-count-value']).to eq('1')
     end
 
     it 'reads only up to the post that was shown' do

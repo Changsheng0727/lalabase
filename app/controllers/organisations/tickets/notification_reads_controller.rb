@@ -20,7 +20,8 @@ module Organisations
         Notifications::MarkTicketRead.broadcast(
           Notifications::MarkTicketRead.call(user: current_user, ticket: @ticket)
         )
-        @unread_count = current_user.unread_notifications_count(current_organisation)
+        # The answer writes the two numbers of the navigation itself, counted after
+        # this read (sidebar_unread in the template).
       end
 
       private

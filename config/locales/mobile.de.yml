@@ -13,6 +13,7 @@ de:
     projects: "Projekte"
     times: "Zeiten"
     more: "Mehr"
+    more_unread_messages: "Mehr, ungelesene Nachrichten"
     loading_projects: "Projekte werden geladen …"
     search_projects: "Projekt suchen …"
     switch: "wechseln"

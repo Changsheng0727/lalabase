@@ -8,7 +8,8 @@
 #
 # Only through the read rule: the conversations through Conversation.visible_to (with
 # their people, Conversation.with_people, behind the rule), the last message through
-# ConversationPost.visible_to. A conversation the person no longer reads has no fact, and
+# Conversations::LastMessages (ConversationPost.visible_to; the one reader of a last
+# message, shared with the list of the conversations). A conversation the person no longer reads has no fact, and
 # its row draws as without one (by its event). Nothing of the conversation is stored on
 # the row. Only rows of an organisation in which conversations are on count
 # (Conversations.enabled_in?, asked of the row's organisation, which the lists preload): a
@@ -63,35 +64,18 @@ module Conversations
         conversations = Conversation.visible_to(@user).with_people.where(id: ids).to_a
         next {} if conversations.empty?
 
-        lines = ConversationPost.visible_to(@user).newest_messages(conversations.map(&:id))
-                                .preload(:user).index_by(&:conversation_id)
+        lines = Conversations::LastMessages.call(user: @user, conversation_ids: conversations.map(&:id))
         conversations.to_h { |conversation| [conversation.id, fact(conversation, lines[conversation.id])] }
       end
     end
 
+    # line: the conversation's Conversations::LastMessages::Line, nil without a message.
     def fact(conversation, line)
       Fact.new(title: conversation.title.presence,
                others: conversation.people.reject { |person| person.id == @user.id },
-               last_line: cut(line&.last_line.presence),
-               last_author: line&.user,
-               own: line.present? && line.user_id == @user.id)
-    end
-
-    # A line longer than LAST_LINE_LENGTH (the database hands one character more) ends in
-    # "…" where it was cut, so a cut line never reads as the whole message. The cut falls
-    # between characters as the reader sees them (grapheme clusters: a flag, a joined
-    # emoji, a letter with its accent), never inside one; the lengths count code points,
-    # as the database does.
-    def cut(text)
-      return text unless text && text.length > ConversationPost::LAST_LINE_LENGTH
-
-      kept = +''
-      text.each_grapheme_cluster do |character|
-        break if kept.length + character.length > ConversationPost::LAST_LINE_LENGTH - 1
-
-        kept << character
-      end
-      "#{kept}…"
+               last_line: line&.text,
+               last_author: line&.author,
+               own: line ? line.own : false)
     end
   end
 end

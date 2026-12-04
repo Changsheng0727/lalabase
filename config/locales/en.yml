@@ -1452,6 +1452,10 @@ en:
       zero: Notifications
       one: Notifications
       other: Notifications
+    messages_label:
+      zero: Messages
+      one: "Messages, %{count} conversation with unread messages"
+      other: "Messages, %{count} conversations with unread messages"
     org_attention_count:
       one: "%{count} unread notification"
       other: "%{count} unread notifications"

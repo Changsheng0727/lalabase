@@ -1,13 +1,25 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Keeps any element aligned with the latest unread notification count.
-// Listen for the global `notifications:count-updated` event and update
-// label content, visibility indicators, and aria attributes as needed.
+// Keeps an element aligned with one of the two unread numbers of an
+// organisation's navigation. The global `notifications:count-updated` event
+// (notification-count-data) carries both: `count`, the notifications, and
+// `messages`, the conversations with something unread. A mount follows the
+// notifications unless its `follows` value names the other number, so
+// "Mitteilungen" and "Nachrichten" never show each other's count.
+//
+// Targets, each optional:
+//   label     - the words for the number (zero, one, other); `%{count}` in
+//               them is the number
+//   indicator - a pill that shows the number and hides at zero
+//   dot       - a mark that only says "there is something": shown above zero,
+//               never given a number
+// An `aria-label` on the element itself follows the same words.
 export default class extends Controller {
-  static targets = ["label", "indicator"]
+  static targets = ["label", "indicator", "dot"]
 
   static values = {
     count: Number,
+    follows: { type: String, default: "count" },
     zeroLabel: String,
     oneLabel: String,
     otherLabel: String,
@@ -17,7 +29,7 @@ export default class extends Controller {
   connect() {
     this.applyCount(this.countValue ?? 0)
     this._handleUpdate = (event) => {
-      const nextCount = event.detail?.count ?? 0
+      const nextCount = event.detail?.[this.followsValue] ?? 0
       if (this.countValue !== nextCount) {
         this.countValue = nextCount
       } else {
@@ -38,14 +50,13 @@ export default class extends Controller {
   applyCount(count) {
     this.setLabel(count)
     this.toggleIndicator(count)
+    this.toggleDot(count)
     this.updateAria(count)
   }
 
   setLabel(count) {
     if (!this.hasLabelTarget) return
-    const base = this.labelFor(count)
-    const text = this.includeCountValue && count > 0 ? `${base} (${count})` : base
-    this.labelTarget.textContent = text
+    this.labelTarget.textContent = this.textFor(count)
   }
 
   toggleIndicator(count) {
@@ -54,17 +65,30 @@ export default class extends Controller {
     this.indicatorTarget.textContent = count > 99 ? '99+' : count
   }
 
+  toggleDot(count) {
+    if (!this.hasDotTarget) return
+    this.dotTarget.classList.toggle("hidden", !(count > 0))
+  }
+
   updateAria(count) {
-    const base = this.labelFor(count)
-    const text = this.includeCountValue && count > 0 ? `${base} (${count})` : base
     if (this.element instanceof HTMLElement) {
       if (this.element.hasAttribute("aria-label")) {
-        this.element.setAttribute("aria-label", text.trim())
+        this.element.setAttribute("aria-label", this.textFor(count).trim())
       }
     }
   }
 
+  // The words for a number, with the number behind them where the mount asks for it.
+  textFor(count) {
+    const base = this.labelFor(count)
+    return this.includeCountValue && count > 0 ? `${base} (${count})` : base
+  }
+
   labelFor(count) {
+    return this.wordsFor(count).replaceAll("%{count}", count)
+  }
+
+  wordsFor(count) {
     if (count === 0) return this.zeroLabelValue || ""
     if (count === 1) return this.oneLabelValue || this.zeroLabelValue || ""
     return this.otherLabelValue || this.zeroLabelValue || ""
