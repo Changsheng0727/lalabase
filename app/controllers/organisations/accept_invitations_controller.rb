@@ -35,8 +35,12 @@ module Organisations
       end
 
       ActsAsTenant.with_tenant(@invitation.organisation) do
+        # The actor sets the tenant itself; this block only covers the sign-in and
+        # the answer below. A new account starts in the language of this page.
         actor = Actors::AcceptInvitation.new(invitation: @invitation,
                                              current_user: current_user,
+                                             language: I18n.locale.to_s,
+                                             request: request,
                                              **password_params)
         result = actor.call
 

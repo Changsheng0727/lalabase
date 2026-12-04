@@ -13,19 +13,33 @@
 #  updated_at      :datetime         not null
 #  inviter_id      :uuid             not null
 #  organisation_id :uuid             not null
+#  role_id         :uuid
 #
 # Indexes
 #
 #  index_invitations_on_organisation_id  (organisation_id)
+#  index_invitations_on_role_id          (role_id)
 #  index_invitations_on_token            (token) UNIQUE
 #
+# Foreign Keys
+#
+#  fk_rails_...  (role_id => roles.id) ON DELETE => nullify
+#
 class Invitation < ApplicationRecord
+  # The role acceptance gives, or none: then the default role applies
+  # (Actors::AcceptInvitation decides, and asks the rule again). Declared BEFORE
+  # acts_as_tenant: the tenant check covers only associations it finds there.
+  belongs_to :role, optional: true
+
   acts_as_tenant(:organisation)
 
   belongs_to :inviter, class_name: 'User', optional: true
 
   validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :token, uniqueness: true, presence: true
+  # Asked when the role is named, not at every save: an invitation whose role
+  # lost its place later can still be accepted or withdrawn.
+  validate :role_fits_the_invitation, if: :will_save_change_to_role_id?
 
   before_validation :generate_token, on: :create
 
@@ -67,6 +81,20 @@ class Invitation < ApplicationRecord
   end
 
   private
+
+  # Two rules for a named role. It is a role of this invitation's organisation:
+  # read without the tenant's scope, so a role of another organisation fails
+  # instead of reading as "no row", also where no tenant is set (the sign-up
+  # form with a token) or another one is. And it is a role an invitation may
+  # carry; the refusal is the one sentence the form shows too, as written.
+  def role_fits_the_invitation
+    return if role_id.blank?
+
+    named = ActsAsTenant.without_tenant { Role.unscoped.find_by(id: role_id) }
+    return errors.add(:role, :invalid) unless named && named.organisation_id == organisation_id
+
+    errors.add(:base, I18n.t('member_management.invitation_role_refused')) unless named.grantable_by_invitation?
+  end
 
   def generate_token
     self.token ||= SecureRandom.hex(10)

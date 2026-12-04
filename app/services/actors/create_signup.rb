@@ -17,7 +17,8 @@
 # commit), and the follow-ups run after the commit, outside the transaction.
 #
 # Invitations are a different flow (join an existing organisation, no confirmation, no
-# seed) and stay in the registrations controller.
+# seed) with an actor of their own, Actors::AcceptInvitation, which the same sign-up form
+# calls when it carries a redeemable invitation token.
 module Actors
   class CreateSignup < BaseActor
     ORGANISATION_NAME_SUFFIXES = (2..99)

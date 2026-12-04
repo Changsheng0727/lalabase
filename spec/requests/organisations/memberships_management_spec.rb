@@ -130,6 +130,76 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
     expect(workspace.css('input[type="search"]').size).to eq(1)
   end
 
+  describe 'the role of a pending invitation' do
+    def invitation_rows
+      workspace.css('#pending-invitations li').map { |row| row.css('span').map { |span| span.text.squish } }
+    end
+
+    it 'shows the role an invitation names, and "default role" for one that names none' do
+      create(:invitation, organisation: organisation, inviter: admin, email: 'lead@example.com', role: role,
+                          sent_at: 2.days.ago)
+
+      get organisation_memberships_path(organisation)
+
+      roles = invitation_rows.to_h { |address, named_role, _sent| [address, named_role] }
+      expect(roles).to eq('invitee@example.com' => 'Rolle: Standardrolle', 'lead@example.com' => 'Rolle: Standard-Benutzer')
+    end
+
+    it 'reads the roles of all invitations at once' do
+      roles = Array.new(3) { |index| create(:role, organisation: organisation, title: "Rolle #{index}") }
+      count = lambda do
+        capture_sql { get organisation_memberships_path(organisation) }.grep(/FROM "roles"/).size
+      end
+
+      create(:invitation, organisation: organisation, inviter: admin, role: roles[0], sent_at: 1.hour.ago)
+      with_one = count.call
+      create(:invitation, organisation: organisation, inviter: admin, role: roles[1], sent_at: 1.hour.ago)
+      create(:invitation, organisation: organisation, inviter: admin, role: roles[2], sent_at: 1.hour.ago)
+
+      with_three = count.call
+
+      expect(workspace.css('#pending-invitations li').size).to eq(4)
+      expect(with_three).to eq(with_one)
+    end
+  end
+
+  # UserActivity takes the account's first organisation when none is named. For
+  # a member of several organisations that is not necessarily this one.
+  it 'records a change of role in this organisation, also for a member of another one' do
+    ActsAsTenant.without_tenant do
+      older = create(:organisation)
+      create(:membership, organisation: older, user: member, role: create(:role, organisation: older), created_at: 1.year.ago)
+    end
+    new_role = create(:role, organisation: organisation, title: 'Projektleitung')
+
+    patch organisation_membership_path(organisation, membership), params: { membership: { role_id: new_role.id } }
+
+    changes = UserActivity.where(user_id: member.id, action: %w[role_removed role_assigned])
+    expect(changes.pluck(:action, :organisation_id)).to contain_exactly(['role_removed', organisation.id],
+                                                                        ['role_assigned', organisation.id])
+  end
+
+  it 'withdraws no invitation of another organisation' do
+    foreign_invitation = ActsAsTenant.without_tenant { create(:invitation, organisation: create(:organisation)) }
+
+    delete organisation_invitation_path(organisation, foreign_invitation)
+
+    expect(response).to have_http_status(:not_found)
+    expect(ActsAsTenant.without_tenant { Invitation.exists?(foreign_invitation.id) }).to be(true)
+  end
+
+  # The lookup goes through the policy scope: to a member who is no admin the list of
+  # invitations does not exist, so the answer is that of an invitation that does not
+  # exist, and nothing is withdrawn.
+  it 'answers a member without the admin role 404 for withdrawing an invitation of this organisation' do
+    sign_in member
+
+    delete organisation_invitation_path(organisation, invitation)
+
+    expect(response).to have_http_status(:not_found)
+    expect(Invitation.exists?(invitation.id)).to be(true)
+  end
+
   it 'cannot copy, resend or edit records from another organisation through this organisation' do
     foreign_invitation, foreign_membership = ActsAsTenant.without_tenant do
       foreign_org = create(:organisation)

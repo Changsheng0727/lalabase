@@ -215,6 +215,127 @@ RSpec.describe Permission, type: :model do
     end
   end
 
+  # A role that pending invitations carry cannot gain administration power: the
+  # person who was invited as "project lead" must not arrive as somebody who
+  # manages users. Refused here, at the change, where the admin can be told why;
+  # the acceptance asks Role#grantable_by_invitation? again all the same.
+  describe 'a right of the category accounts while a pending invitation carries the role', :ci_guard do
+    let(:role) { create(:role, organisation: organisation) }
+    let!(:invitation) { create(:invitation, organisation: organisation, role: role, sent_at: 1.hour.ago) }
+
+    def accounts_right(action = 'manage_users', allowed: true, role: self.role)
+      build(:permission, role: role, category: 'accounts', action: action, allowed: allowed)
+    end
+
+    Permission::CATEGORIES.fetch(:accounts).each do |action|
+      it "cannot be given: #{action}" do
+        permission = accounts_right(action)
+
+        expect(permission).not_to be_valid
+        expect(permission.errors.details[:allowed]).to eq([{ error: :forbidden_while_invited }])
+        expect(role.reload).to be_grantable_by_invitation
+      end
+    end
+
+    it 'says why, in German and in English' do
+      messages = %i[de en].map do |locale|
+        I18n.with_locale(locale) { accounts_right.tap(&:valid?).errors[:allowed].first }
+      end
+
+      expect(messages.uniq.size).to eq(2)
+      expect(messages.grep(/translation missing/i)).to be_empty
+      expect(messages).to eq(%i[de en].map do |locale|
+        I18n.t('activerecord.errors.models.permission.attributes.allowed.forbidden_while_invited', locale: locale)
+      end)
+    end
+
+    it 'cannot be switched on in a row that is stored' do
+      permission = accounts_right(allowed: false).tap(&:save!)
+
+      expect(permission.update(allowed: true)).to be(false)
+      expect(permission.errors.details[:allowed]).to eq([{ error: :forbidden_while_invited }])
+      expect(permission.reload.allowed).to be(false)
+    end
+
+    it 'cannot arrive by moving an allowed row of another category into the category' do
+      permission = create(:permission, role: role, category: 'tickets', action: 'delete_tickets', allowed: true)
+
+      permission.assign_attributes(category: 'accounts', action: 'manage_users')
+
+      expect(permission).not_to be_valid
+      expect(permission.errors.details[:allowed]).to eq([{ error: :forbidden_while_invited }])
+    end
+
+    # No path of the application moves a row to another role today. The rule holds
+    # for it all the same: the role would arrive with the right on acceptance.
+    it 'cannot arrive by moving an allowed row of another role onto the role' do
+      other = create(:role, organisation: organisation, title: 'Andere')
+      permission = create(:permission, role: other, category: 'accounts', action: 'manage_users', allowed: true)
+
+      permission.role = role
+
+      expect(permission).not_to be_valid
+      expect(permission.errors.details[:allowed]).to eq([{ error: :forbidden_while_invited }])
+    end
+
+    it 'can be stored while it is not allowed' do
+      expect(accounts_right(allowed: false)).to be_valid
+    end
+
+    it 'leaves the rights of every other category alone' do
+      Permission::CATEGORIES.except(:accounts).each do |category, actions|
+        expect(build(:permission, role: role, category: category.to_s, action: actions.first, allowed: true)).to be_valid
+      end
+    end
+
+    it 'leaves a role alone that no invitation carries' do
+      expect(accounts_right(role: create(:role, organisation: organisation))).to be_valid
+    end
+
+    it 'holds for an invitation that ran out and was never withdrawn' do
+      invitation.update!(sent_at: (Invitation::VALIDITY + 1.day).ago)
+
+      expect(accounts_right).not_to be_valid
+    end
+
+    it 'can be given once the invitation is accepted' do
+      invitation.update!(accepted_at: Time.current)
+
+      expect(accounts_right).to be_valid
+    end
+
+    it 'can be given once the invitation is withdrawn' do
+      invitation.destroy!
+
+      expect(accounts_right).to be_valid
+    end
+
+    it 'can be given once the invitation names another role' do
+      invitation.update!(role: create(:role, organisation: organisation))
+
+      expect(accounts_right).to be_valid
+    end
+
+    # Rows that are stored stay savable: only the step to "allowed" is refused.
+    it 'does not stand in the way of a row that was allowed before the invitation' do
+      invitation.update_column(:role_id, nil)
+      permission = accounts_right.tap(&:save!)
+      invitation.update_column(:role_id, role.id)
+
+      expect(permission.reload).to be_valid
+      expect(permission.update(updated_at: 1.minute.from_now)).to be(true)
+    end
+
+    # The role knows its organisation: the answer does not depend on the tenant
+    # the caller happens to stand in.
+    it 'holds without a tenant and under another organisation as tenant' do
+      elsewhere = create(:organisation)
+
+      expect(ActsAsTenant.without_tenant { accounts_right.valid? }).to be(false)
+      expect(ActsAsTenant.with_tenant(elsewhere) { accounts_right.valid? }).to be(false)
+    end
+  end
+
   describe 'predefined categories and actions' do
     it 'has predefined categories' do
       expect(Permission::CATEGORIES.keys).to include(:accounts, :projects, :tickets, :users)

@@ -93,24 +93,13 @@ module Users
 
         # --- Invitation ------------------------------------------------------
         # Joins the inviting organisation: no own organisation, no onboarding
-        # seed, no acquisition source, no confirmation mail
-        # (see build_resource). Stays here until invitations get their own actor.
+        # seed, no acquisition source, no confirmation mail. The write belongs to
+        # Actors::AcceptInvitation, the actor the acceptance page calls as well.
 
         # Enforce the terms/privacy consent checkbox server-side.
         reject_signup('flash.registrations.accept_terms') and return unless terms_accepted?
 
-        super do |resource|
-          next unless resource.persisted?
-
-          # Record the point in time the terms were accepted (Art. 13 GDPR proof)
-          resource.update!(terms_accepted_at: Time.current)
-
-          organisation = valid_invitation.organisation
-          resource.organisations << organisation
-          valid_invitation.update(accepted_at: Time.current)
-          resource.track_invitation_accepted(organisation: organisation)
-          resource.track_registration(request: request, organisation: organisation)
-        end
+        accept_invitation_by_signup
       end
     end
 
@@ -190,6 +179,59 @@ module Users
         expire_data_after_sign_in!
         respond_with resource, location: after_inactive_sign_up_path_for(resource)
       end
+    end
+
+    # --- Sign-up with an invitation token (Actors::AcceptInvitation) ---------
+    # The second door of an invitation, beside the acceptance page. The actor
+    # creates the account, the membership, the stamp and the activities in one
+    # transaction; this controller keeps the form's param shapes and the answer.
+    #
+    # current_user is nil on purpose: Devise lets nobody who is signed in reach
+    # #create (require_no_authentication), so this door only ever creates accounts.
+    def accept_invitation_by_signup
+      form = sign_up_params
+      actor = Actors::AcceptInvitation.new(
+        invitation: valid_invitation, current_user: nil,
+        password: form[:password], password_confirmation: form[:password_confirmation],
+        first_name: form[:first_name], last_name: form[:last_name],
+        language: I18n.locale.to_s, request: request
+      )
+      result = actor.call
+      return respond_to_signup(actor.created_user) if result.success?
+
+      respond_to_refused_invitation(actor, result)
+    end
+
+    def respond_to_refused_invitation(actor, result)
+      case result.code
+      when :validation_failed
+        show_refused_invitation_signup(actor, result)
+      when :invitation_requires_sign_in
+        # The address has an account already. As on the acceptance page: through
+        # the sign-in, then to that page, where the signed-in account accepts.
+        store_location_for(:user, main_app.organisation_accept_invitation_path(
+                                    organisation_id: valid_invitation.organisation_id, token: valid_invitation.token
+                                  ))
+        redirect_to new_user_session_path, alert: t('flash.accept_invitations.sign_in_required')
+      when :domain_error
+        # Accepted, run out or withdrawn between the check above and the actor's
+        # lock on the row (a second click, another tab).
+        redirect_to root_path, notice: t('flash.accept_invitations.invalid_invitation')
+      else
+        raise "Invitation sign-up failed (#{result.code}): #{result.errors.join(', ')}"
+      end
+    end
+
+    # Twin of the failed branch of Devise's #create: the unsaved account carries
+    # the errors the form shows. Rendered by name and not through respond_with: a
+    # refusal that left the account itself without an error would read as a
+    # success to the responder.
+    def show_refused_invitation_signup(actor, result)
+      self.resource = actor.unsaved_user || resource_class.new(sign_up_params)
+      clean_up_passwords(resource)
+      set_minimum_password_length
+      flash.now[:alert] = result.errors.to_sentence if resource.errors.empty?
+      render :new, layout: 'application_auth', status: :unprocessable_entity
     end
 
     def respond_to_failed_signup(result)
@@ -405,21 +447,14 @@ module Users
       super
     end
 
-    # :confirmable mails the instructions from an after_create callback, so the
-    # skip has to happen BEFORE the save — build_resource is the hook that runs
-    # there (the block passed to `super` in #create runs after it).
+    # Builds the account the sign-up FORM shows: #new, and the form a refusal
+    # renders again. No account is saved from here: a self-registration is written
+    # by Actors::CreateSignup, a sign-up with an invitation token by
+    # Actors::AcceptInvitation, and each of them builds its own.
     #
-    # An invited person receives no confirmation mail: the token was mailed to
-    # exactly this address and is being redeemed right now, so the address is
-    # already proven. A second link would be friction without a security gain.
-    # Twin of the same call in Actors::AcceptInvitation#create_user, which
-    # covers the other invitation flow (an existing account joining an org).
-    #
-    # The token proves ONE mailbox, so the account gets the invited address
-    # whatever the form sent. Set here and not in the block #create passes to
-    # `super`: Devise yields that block only AFTER the save. The skip compares
-    # again anyway, so a later change to the assignment cannot silently confirm
-    # an address nobody proved.
+    # With a redeemable invitation the form shows the invited address, whatever
+    # was sent: the token proves ONE mailbox, and the actor registers exactly
+    # that address (without a confirmation mail, see its #create_user).
     #
     # The account also starts in the language its form was shown in
     # (ApplicationController#request_locale: a public page address or ?locale=,
@@ -430,10 +465,7 @@ module Users
     # 14.09.2026 in the review of #816); the profile setting changes it later.
     def build_resource(hash = {})
       super
-      if valid_invitation
-        resource.email = valid_invitation.email
-        resource.skip_confirmation! if valid_invitation.addressed_to?(resource.email)
-      end
+      resource.email = valid_invitation.email if valid_invitation
       resource.language_preference = I18n.locale.to_s
     end
 

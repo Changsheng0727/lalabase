@@ -31,6 +31,10 @@ class Role < ApplicationRecord
   has_many :permissions, dependent: :destroy
   has_many :memberships, dependent: :nullify
   has_many :users, through: :memberships
+  # An invitation names the role its acceptance gives. A role that pending
+  # invitations carry is not deleted (RolesController#destroy); for every other
+  # way a role goes, the invitation is left without one.
+  has_many :invitations, dependent: :nullify
 
   validates :title, presence: true, uniqueness: { scope: :organisation_id }
 
@@ -50,11 +54,30 @@ class Role < ApplicationRecord
   #            + every *_all_projects fine-grained permission
   FORBIDDEN_BILLABLE_FALSE_CATEGORIES = %w[accounts projects].freeze
 
+  # What an invitation never carries: an invitation link can be forwarded, so
+  # no role that holds a right of these categories travels in one. A list of
+  # its own, not FORBIDDEN_BILLABLE_FALSE_CATEGORIES: an invitation may carry
+  # project rights.
+  INVITATION_FORBIDDEN_CATEGORIES = %w[accounts].freeze
+
   validate :guest_role_forbidden_state, if: -> { billable == false }
 
   # Method to check whether this is an account admin
   def account_admin?
     title == ACCOUNT_ADMIN_TITLE
+  end
+
+  # Whether an invitation may carry this role. The ONE place that knows the
+  # rule: the invitation form, its controller, Invitation, Permission and the
+  # acceptance (Actors::AcceptInvitation) all ask here. No administration power
+  # by invitation: not the account admin role, and no role with an allowed
+  # right of INVITATION_FORBIDDEN_CATEGORIES. A stored row of an action the code
+  # no longer knows counts as well, as it does for the guest rule.
+  def grantable_by_invitation?
+    return false if account_admin?
+
+    permissions.load unless permissions.loaded?
+    permissions.none? { |permission| permission.allowed && INVITATION_FORBIDDEN_CATEGORIES.include?(permission.category) }
   end
 
   # Find or create the account-admin role for an organisation

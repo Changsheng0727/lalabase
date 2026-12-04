@@ -46,7 +46,8 @@ class Organisations::MembershipsController < Organisations::BaseController
           @membership.user.track_role_removal(
             old_role,
             project: nil, # Organisation-wide role
-            removed_by: current_user
+            removed_by: current_user,
+            organisation: current_organisation
           )
         end
 
@@ -55,7 +56,8 @@ class Organisations::MembershipsController < Organisations::BaseController
           @membership.user.track_role_assignment(
             new_role,
             project: nil, # Organisation-wide role
-            assigned_by: current_user
+            assigned_by: current_user,
+            organisation: current_organisation
           )
         end
       end
@@ -109,7 +111,7 @@ class Organisations::MembershipsController < Organisations::BaseController
   def load_members
     @memberships = policy_scope(Membership).includes(:role, user: { avatar_attachment: :blob }).to_a
     @member_count = @memberships.size
-    @invitations = policy_scope(Invitation).pending.order(sent_at: :desc)
+    @invitations = policy_scope(Invitation).pending.includes(:role).order(sent_at: :desc)
     @roles = policy_scope(Role).order(:title).to_a if current_user.account_admin_in?(current_organisation)
     query = params[:q].to_s.strip.downcase
     # The shown email only (User::EmailDisplay): a hidden login address is neither matched nor sorted by.

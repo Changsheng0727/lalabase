@@ -367,6 +367,10 @@ RSpec.describe Organisations::RolesController, type: :controller do
 
         # Mock role.memberships.any? to return false
         allow(other_role).to receive_message_chain(:memberships, :any?).and_return(false)
+        # ... and no pending invitation carries the role (the request loses the
+        # tenant in this mocked setup, so the real read cannot run here; the
+        # real path is spec/requests/organisations/invitations_role_spec.rb)
+        allow(other_role).to receive_message_chain(:invitations, :pending, :exists?).and_return(false)
 
         # Expect role to be destroyed - use allow instead of expect to avoid timing issues
         allow(other_role).to receive(:destroy).and_return(true)

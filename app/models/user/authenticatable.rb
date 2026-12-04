@@ -48,8 +48,8 @@ class User < ApplicationRecord
       # confirmation mail, each handled at its own source. The address is
       # already vouched for there, and mailing a link to somebody who never
       # signed up only guarantees an account that locks itself out:
-      #   - invitation signup     -> Users::RegistrationsController#build_resource
-      #   - invitation acceptance -> Actors::AcceptInvitation#create_user
+      #   - invitation (the acceptance page and the sign-up form with a token)
+      #                           -> Actors::AcceptInvitation#create_user
       #   - admin-created user    -> Admin::User (before_create; no Devise there)
       #   - codebase user import  -> ImportUsersFromCodebaseJob#create_new_user
       #   - development seeds     -> db/seeds.rb

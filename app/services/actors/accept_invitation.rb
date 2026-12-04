@@ -4,7 +4,14 @@
 #
 # Accepts an organisation invitation: validates the invitation state, registers
 # the invited person if they have no account yet, marks the invitation accepted,
-# and adds them to the organisation as a member.
+# adds them to the organisation as a member with a role and records the activities.
+#
+# The ONE place that joins somebody to an organisation by invitation. Both
+# doors end here: the acceptance page (Organisations::AcceptInvitationsController)
+# and the sign-up form with a token (Users::RegistrationsController#create). Until
+# the second one came through this actor too, it wrote the membership by a path
+# of its own, outside any transaction (an account without an organisation was
+# possible), and the first one recorded no activity.
 #
 # The password is ONLY used to create a new account. It never authenticates an
 # existing one: an existing account is accepted solely when `current_user` is
@@ -14,32 +21,69 @@
 # attached (and then signed in by the controller) for any password, which let
 # anyone who could invite an address take over its account.
 #
+# The same holds for the name and the language a form sends: they belong to an
+# account this call creates. An existing account is changed in one field only,
+# the stamp of the accepted terms, and only while that is empty.
+#
+# Four things the actor does itself, because the two doors arrive differently:
+#
+# * The tenant. One door sets the invitation's organisation, the other lifts the
+#   tenant. The actor sets the organisation over the whole transaction, commit
+#   callbacks of the membership included (they run after #perform).
+# * The lock. It takes the lock on the invitation row first and reads the state
+#   under it. Two acceptances at once wait for each other, and the second one is
+#   refused as "already accepted" instead of running into the unique index.
+# * The role, decided under the lock (#decide_role): the invitation's while an
+#   invitation may carry it, else the organisation's default role while an
+#   invitation may carry that, else none. Role#grantable_by_invitation? is the
+#   rule; the form and the models refuse at the front, this is the net behind
+#   them, for a role that lost its place after the invitation was sent.
+# * The activities ("invitation accepted" with the role that was invited and
+#   the one that was given, "role assigned", and "registered" for an account
+#   this call created), inside the transaction: a refused acceptance records
+#   nothing.
+#
 # #created_user? tells the caller whether THIS call registered the account; that
 # is the only user a caller may sign in.
 
 module Actors
   class AcceptInvitation < BaseActor
-    def initialize(invitation:, current_user:, password: nil, password_confirmation: nil)
+    # first_name, last_name, language: for an account this call creates, else unused.
+    # request: whatever UserActivity.track! reads (remote_ip, user_agent, session.id), or nil.
+    # Read through AppSessions::RequestFacts: the activity is a note inside the
+    # transaction, and a header the database refuses to store (a User-Agent of bytes
+    # that are no UTF-8) would otherwise take the whole acceptance back.
+    def initialize(invitation:, current_user:, password: nil, password_confirmation: nil,
+                   first_name: nil, last_name: nil, language: nil, request: nil)
       super()
       @invitation = invitation
       @current_user = current_user
       @password = password
       @password_confirmation = password_confirmation
+      @first_name = first_name
+      @last_name = last_name
+      @language = language
+      @request = AppSessions::RequestFacts.wrap(request)
     end
 
     def record
       @invitation
     end
 
-    # The account this call registered, or nil. Only meaningful after a
-    # successful #call.
+    # The account this call registered, or nil. Also nil when a later step failed
+    # and the transaction took the account back (see the end of #perform).
     attr_reader :created_user
+
+    # The account this call tried to register and could not save, or nil. It
+    # carries the errors a sign-up form shows.
+    attr_reader :unsaved_user
 
     def created_user?
       !@created_user.nil?
     end
 
     def perform
+      lock_invitation
       raise ActorError, 'invitation_already_accepted' if @invitation.accepted?
       raise ActorError, 'invitation_out_of_date' if @invitation.out_of_date?
 
@@ -50,10 +94,32 @@ module Actors
       end
       record_terms_acceptance
       accept_invitation
+      decide_role
       create_membership
+      track_activities
+      # Named only now, after the last step: a step that fails takes the account
+      # back with the transaction, and a caller must not be handed a row that no
+      # longer exists. (The record itself cannot be asked: under a savepoint it
+      # keeps saying "persisted" after the rollback.)
+      @created_user = @new_account
     end
 
     private
+
+    # The organisation of the invitation is the tenant of everything below,
+    # whatever the caller set, and until the transaction has committed.
+    def with_actor_context(user = nil, &)
+      super(user) { ActsAsTenant.with_tenant(@invitation.organisation, &) }
+    end
+
+    # Reads the row again and keeps it locked until the transaction ends, so the
+    # checks in #perform see what is stored now, not the copy the caller loaded.
+    # A row that is gone was withdrawn: the invitation is no longer good.
+    def lock_invitation
+      @invitation.lock!
+    rescue ActiveRecord::RecordNotFound
+      raise ActorError, 'invitation_out_of_date'
+    end
 
     # Stamp when the terms were accepted (Art. 13 GDPR proof). Only set it when it
     # is still blank so an existing account keeps its original acceptance time; a
@@ -64,16 +130,56 @@ module Actors
       user.update!(terms_accepted_at: Time.current)
     end
 
+    # The role this acceptance gives, read now and under the lock, never from
+    # what the form once showed. A named role is looked up inside the
+    # invitation's organisation (the tenant of this call): the id of a role of
+    # another organisation, or of none, names nothing.
+    def decide_role
+      @role = grantable(named_role)
+      @role ||= grantable(@invitation.organisation.find_or_create_default_role)
+      # A fallback: the named role is not the one given, or nothing could be given.
+      @role_fallback = @invitation.role_id.present? ? @role&.id != @invitation.role_id : @role.nil?
+    end
+
+    def named_role
+      Role.find_by(id: @invitation.role_id) if @invitation.role_id
+    end
+
+    def grantable(role)
+      role if role&.grantable_by_invitation?
+    end
+
+    # One write: the membership is created with its role, or on purpose without
+    # one (`role_decided`), so the model does not fill in a default role this
+    # acceptance just refused, and the seat history sees one state.
     def create_membership
       @membership = Membership.create!(
         user: @user,
         organisation: @invitation.organisation,
+        role: @role,
+        role_decided: true,
         active: true
       )
     end
 
     def accept_invitation
       @invitation.update!(accepted_at: Time.current)
+    end
+
+    # The organisation is named on purpose: without it UserActivity takes the
+    # account's first organisation, which for somebody who already belongs
+    # elsewhere is another one.
+    def track_activities
+      organisation = @invitation.organisation
+      @user.track_invitation_accepted(organisation: organisation, invited_role_id: @invitation.role_id,
+                                      granted_role_id: @role&.id, role_fallback: @role_fallback)
+      @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role
+      @user.track_registration(request: @request, organisation: organisation) if @new_account
+    end
+
+    # The inviter assigned the role only when it is the one they named.
+    def role_assigner
+      @invitation.inviter if @role.id == @invitation.role_id
     end
 
     # Normalised the way Devise stores addresses (case_insensitive_keys,
@@ -83,19 +189,28 @@ module Actors
       @user ||= User.find_by(email: @invitation.normalized_email)
     end
 
-    # skip_confirmation! runs in the block, i.e. BEFORE the insert (:confirmable
-    # mails from an after_create callback). The invitation token was mailed to
-    # exactly this address and is being redeemed right now, so the address is
-    # already proven — a second round trip would only cost the invitee a click.
-    # Twin of the same decision in Users::RegistrationsController#build_resource,
-    # which covers the OTHER invitation flow (signing up straight from the link).
+    # skip_confirmation! runs BEFORE the insert (:confirmable mails from an
+    # after_create callback). The invitation token was mailed to exactly this
+    # address and is being redeemed right now, so the address is already proven:
+    # a second round trip would only cost the invitee a click. The account always
+    # gets the invited address, whatever a form sent.
     def create_user
-      @created_user = @user = User.create!(
-        email: @invitation.email,
-        password: @password,
-        password_confirmation: @password_confirmation,
-        &:skip_confirmation!
-      )
+      account = User.new(new_account_attributes)
+      account.skip_confirmation!
+      unless account.save
+        @unsaved_user = account
+        raise ActiveRecord::RecordInvalid, account
+      end
+      @new_account = @user = account
+    end
+
+    # Name and language only when the door knows them: the acceptance page asks
+    # for no name, and without a language the column default applies.
+    def new_account_attributes
+      {
+        email: @invitation.email, password: @password, password_confirmation: @password_confirmation,
+        first_name: @first_name, last_name: @last_name, language_preference: @language.presence
+      }.compact
     end
   end
 end
