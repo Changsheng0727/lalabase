@@ -149,6 +149,9 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
     expect(style(field_css, 'fontSize')).to eq('14px')
     expect(style("#{field_css} .nav-search__label", 'color')).to eq(token('cream-600'))
     keys = "#{field_css} .nav-search__keys"
+    keys_box = box(keys)
+    # At the right edge: the edge (1px) and the end padding (10px minus the edge) after the label.
+    expect(field[:right] - keys_box[:right]).to be_within(0.5).of(10)
     expect(style(keys, 'fontSize')).to eq('11px')
     expect(style("#{keys} kbd", 'fontFamily')).to include('JetBrains Mono')
     expect(style(keys, 'color')).to eq(token('cream-600'))
@@ -162,6 +165,7 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
     measure('field_left_minus_row_left', (field[:left] - row[:left]).round(2))
     measure('field_right_minus_row_right', (field[:right] - row[:right]).round(2))
     measure('gap_to_row_below', (row[:top] - field[:bottom]).round(2))
+    measure('field_right_minus_keys_right', (field[:right] - keys_box[:right]).round(2))
     measure('font_size', style(field_css, 'fontSize'))
     measure('keys', "#{style(keys, 'fontSize')} #{style("#{keys} kbd", 'fontFamily')}")
   end

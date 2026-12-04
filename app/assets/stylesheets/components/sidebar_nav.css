@@ -66,7 +66,9 @@
  * and carries an edge. In the dark and the pop theme the sidebar itself is
  * cream-100 (application.tailwind.css, `.dark .sidebar`, `.theme-pop .sidebar`):
  * there the field has the sidebar's own surface, and its edge, the magnifier
- * and the words set it apart.
+ * and the words set it apart. The light sidebar of a person in several
+ * organisations takes the organisation's colour (the layout's inline style);
+ * against the paler of those colours the field is the darker of the two.
  *
  * Its magnifier stands in the line of the row icons below: the rows pad 1rem,
  * the field pads 1rem minus its 1px edge. 2px under it (the list's gap is 4px)

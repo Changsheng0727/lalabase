@@ -44,8 +44,8 @@ RSpec.describe 'The rows of the sidebar inside an organisation', type: :request 
     sign_in_member(role_with(%w[assistant use_assistant], admin: true))
   end
 
-  def sidebar(locale: 'de')
-    get organisation_notifications_path(organisation, state_filters: %w[read unread], locale: locale)
+  def sidebar(locale: 'de', headers: {})
+    get organisation_notifications_path(organisation, state_filters: %w[read unread], locale: locale), headers: headers
     expect(response).to have_http_status(:ok)
     Nokogiri::HTML(response.body)
   end
@@ -223,9 +223,24 @@ RSpec.describe 'The rows of the sidebar inside an organisation', type: :request 
       trigger = block.at_css('li > button#assistant-panel-trigger')
       expect(trigger['data-controller']).to eq('assistant-trigger')
       expect(trigger['data-action']).to eq('click->assistant-trigger#toggle')
+      expect(trigger['title']).to eq("#{assistant} (⌘J)")
+      expect(trigger['aria-expanded']).to eq('false')
+      expect(trigger['class'].split).not_to include('sidebar-row--active')
       expect(trigger.at_css('i.bi-stars')).to be_present
       expect(block.at_css(%(a.sidebar-row[href="#{notifications_href}"] turbo-frame#nav_notifications_count))).to be_present
       expect(block.css('a.sidebar-row__across').map { |link| link['href'] }).to contain_exactly(all_inboxes_path, all_people_path)
+    end
+
+    it 'draws the assistant row open while the panel is open' do
+      every_row_member
+      # A request header, as in assistant_panel_spec: the jar does not exist before the first request.
+      open_panel = { 'Cookie' => "#{AssistantPanelState::COOKIE_NAME}=1:380" }
+
+      trigger = rows_block(sidebar(headers: open_panel)).at_css('li > button#assistant-panel-trigger')
+
+      expect(trigger['aria-expanded']).to eq('true')
+      expect(trigger['class'].split).to include('sidebar-row--active')
+      expect(trigger['title']).to eq("#{assistant} (⌘J)")
     end
   end
 
