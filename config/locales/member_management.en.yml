@@ -33,7 +33,8 @@ en:
     languages:
       de: "Deutsch"
       en: "English"
-    invitation_role: "Role: %{role}"
+    invitation_role_for: "Role for the invitation to %{email}"
+    invitation_language_for: "Language of the invitation to %{email}"
     invitation_role_disabled: "%{role} (not by invitation)"
     invitation_role_refused: "For security reasons this role cannot be given by invitation: it carries administration rights, and an invitation link can be forwarded. Assign the role in the member list after the person has accepted."
     copy_link: "Copy link"

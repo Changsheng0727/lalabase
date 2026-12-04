@@ -460,7 +460,7 @@ Rails.application.routes.draw do
 
     # resources :organisations
 
-    resources :invitations, only: %i[new create destroy] do
+    resources :invitations, only: %i[new create update destroy] do
       member do
         get :copy_link
         post :resend

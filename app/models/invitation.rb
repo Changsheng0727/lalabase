@@ -93,6 +93,31 @@ class Invitation < ApplicationRecord
     self.class.known_locale(locale)
   end
 
+  # Changes the role or the language of a pending invitation, under the lock the
+  # acceptance takes first (Actors::AcceptInvitation), so the two never cross: a
+  # change that comes first is what the acceptance reads, and one that comes second
+  # finds the invitation accepted and writes nothing. True when written. False with
+  # nothing written for an invitation that was accepted (the record then says so)
+  # and for a value the model refuses (`errors` say which). An invitation that was
+  # withdrawn in between raises RecordNotFound.
+  #
+  # Only the invitation is locked, not the role it is given: a role deleted between
+  # the check and the write is refused by the database, and that is answered like a
+  # role that does not exist. The transaction is one of its own, so a caller's
+  # transaction survives that refusal.
+  def change_while_pending(**changes)
+    changes.assert_valid_keys(:role, :locale)
+    transaction(requires_new: true) do
+      lock!
+      next false if accepted?
+
+      update(changes)
+    end
+  rescue ActiveRecord::InvalidForeignKey
+    errors.add(:role, :invalid)
+    false
+  end
+
   def accepted?
     accepted_at.present?
   end

@@ -476,4 +476,117 @@ RSpec.describe Invitation, :ci_guard, type: :model do
       expect(invitation.addressed_to?('')).to be(false)
     end
   end
+  # The one write of a pending invitation after it was sent. The request spec asks
+  # the door, the concurrency spec the lock; here: what it takes and what it answers.
+  describe '#change_while_pending' do
+    let(:organisation) { create(:organisation) }
+    let(:role) { ActsAsTenant.with_tenant(organisation) { create(:role, organisation: organisation, title: 'Projektleitung') } }
+    let(:other_role) { ActsAsTenant.with_tenant(organisation) { create(:role, organisation: organisation, title: 'Mitarbeit') } }
+    let(:invitation) do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:invitation, organisation: organisation, role: role, locale: 'de', sent_at: 1.hour.ago)
+      end
+    end
+
+    around { |example| ActsAsTenant.with_tenant(organisation) { example.run } }
+
+    it 'writes the role and answers true' do
+      expect(invitation.change_while_pending(role: other_role)).to be(true)
+
+      expect(invitation.reload.attributes.values_at('role_id', 'locale')).to eq([other_role.id, 'de'])
+    end
+
+    it 'writes the language and answers true' do
+      expect(invitation.change_while_pending(locale: 'en')).to be(true)
+
+      expect(invitation.reload.attributes.values_at('role_id', 'locale')).to eq([role.id, 'en'])
+    end
+
+    it 'takes the role away for nil' do
+      expect(invitation.change_while_pending(role: nil)).to be(true)
+
+      expect(invitation.reload.role_id).to be_nil
+    end
+
+    it 'takes nothing but the role and the language' do
+      expect { invitation.change_while_pending(email: 'somebody.else@example.com') }.to raise_error(ArgumentError)
+      expect { invitation.change_while_pending(accepted_at: nil) }.to raise_error(ArgumentError)
+      expect { invitation.change_while_pending(role_id: other_role.id) }.to raise_error(ArgumentError)
+    end
+
+    it 'writes nothing for an accepted invitation and answers false without an error' do
+      invitation.update!(accepted_at: 1.minute.ago)
+
+      expect(invitation.change_while_pending(role: other_role, locale: 'en')).to be(false)
+
+      expect(invitation.errors).to be_empty
+      expect(invitation.reload.attributes.values_at('role_id', 'locale')).to eq([role.id, 'de'])
+    end
+
+    # The copy in hand says "pending"; the row says "accepted". The row decides.
+    it 'reads the state from the row, not from the copy in hand' do
+      described_class.where(id: invitation.id).update_all(accepted_at: Time.current)
+
+      expect(invitation).not_to be_accepted
+      expect(invitation.change_while_pending(locale: 'en')).to be(false)
+      expect(invitation).to be_accepted
+      expect(described_class.where(id: invitation.id).pick(:locale)).to eq('de')
+    end
+
+    it 'takes the lock of the row before it reads the state' do
+      statements = capture_sql { invitation.change_while_pending(locale: 'en') }
+
+      lock = statements.index { |sql| sql.match?(/FROM "invitations".*FOR UPDATE/m) }
+      write = statements.index { |sql| sql.start_with?('UPDATE "invitations"') }
+      expect(lock).not_to be_nil
+      expect(write).to be > lock
+    end
+
+    it 'writes nothing for a language the application does not offer, and says which field' do
+      expect(invitation.change_while_pending(locale: 'fr', role: other_role)).to be(false)
+
+      expect(invitation.errors.attribute_names).to eq([:locale])
+      expect(described_class.where(id: invitation.id).pick(:role_id, :locale)).to eq([role.id, 'de'])
+    end
+
+    # Only the invitation is locked, so a role can be deleted between the check and
+    # the write. The database refuses the write then: a refusal, not an error.
+    it 'refuses a role that was deleted between the check and the write, with nothing written' do
+      allow(invitation).to receive(:role_fits_the_invitation).and_wrap_original do |check|
+        check.call
+        Role.where(id: other_role.id).delete_all
+      end
+
+      expect(invitation.change_while_pending(role: other_role, locale: 'en')).to be(false)
+
+      expect(invitation.errors.attribute_names).to eq([:role])
+      expect(described_class.where(id: invitation.id).pick(:role_id, :locale)).to eq([role.id, 'de'])
+    end
+
+    # The refused write would leave a transaction it joined unusable; it takes one of
+    # its own, so a caller that wraps the change can go on.
+    it 'leaves a transaction of its caller usable after that refusal' do
+      allow(invitation).to receive(:role_fits_the_invitation).and_wrap_original do |check|
+        check.call
+        Role.where(id: other_role.id).delete_all
+      end
+
+      described_class.transaction do
+        expect(invitation.change_while_pending(role: other_role)).to be(false)
+        expect(described_class.where(id: invitation.id).pick(:role_id, :locale)).to eq([role.id, 'de'])
+      end
+    end
+
+    it 'raises for an invitation that was withdrawn in between' do
+      described_class.where(id: invitation.id).delete_all
+
+      expect { invitation.change_while_pending(locale: 'en') }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+
+    it 'can still be changed after it ran out' do
+      invitation.update!(sent_at: 1.year.ago)
+
+      expect(invitation.change_while_pending(locale: 'en')).to be(true)
+    end
+  end
 end

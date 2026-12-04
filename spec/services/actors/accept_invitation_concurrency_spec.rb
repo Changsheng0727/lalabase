@@ -88,6 +88,19 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     SQL
   end
 
+  # Called in ensure: a run that still waits is cancelled, so a broken lock fails its
+  # example instead of hanging the file. Joining a run that was cancelled here raises its
+  # error; that error is dropped, or it would replace the failure that led here.
+  def end_the_runs(release, *threads)
+    cancel_lock_waits
+    release&.<< true
+    threads.compact.each do |thread|
+      thread.join(5) || thread.kill
+    rescue StandardError
+      nil
+    end
+  end
+
   def race(account_id: nil)
     invitation
     ready = Queue.new
@@ -104,9 +117,7 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     [first, second].each { |thread| raise 'a run did not end' unless thread.join(20) }
     [first.value, second.value]
   ensure
-    cancel_lock_waits
-    release&.<< true
-    [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+    end_the_runs(release, first, second)
   end
 
   it 'creates one account and one membership, and refuses the second run cleanly' do
@@ -129,5 +140,92 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     expect(second).to eq([false, ['invitation_already_accepted']])
     expect(Membership.where(organisation_id: organisation.id, user_id: account.id).count).to eq(1)
     expect(UserActivity.where(user_id: account.id, action: 'invitation_accepted').count).to eq(1)
+  end
+  # An admin changes the role of the invitation in the list while the invitee accepts
+  # it. The change takes the lock the acceptance takes (Invitation#change_while_pending),
+  # so one of them waits: the membership carries the old role or the new one, never
+  # anything else, and a change that comes after the acceptance writes nothing.
+  describe 'with a change of the invitation at the same moment' do
+    let(:old_role) { ActsAsTenant.with_tenant(organisation) { create(:role, organisation: organisation, title: 'Mitarbeit') } }
+    let(:new_role) { ActsAsTenant.with_tenant(organisation) { create(:role, organisation: organisation, title: 'Projektleitung') } }
+    let(:invitation) do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:invitation, organisation: organisation, email: invited_email, inviter: inviter, sent_at: 1.hour.ago,
+                            role: old_role, locale: 'de')
+      end
+    end
+
+    def change_in_thread
+      Thread.new do
+        Thread.current[:acceptance] = :change
+        ActiveRecord::Base.connection_pool.with_connection do
+          ActsAsTenant.with_tenant(organisation) do
+            Invitation.find(invitation.id).change_while_pending(role: Role.find(new_role.id), locale: 'en')
+          end
+        end
+      end
+    end
+
+    # Holds the change inside its transaction, after its lock and right before it writes.
+    def hold_the_change_before_it_writes(ready, release)
+      allow_any_instance_of(Invitation).to receive(:update).and_wrap_original do |original, *arguments|
+        if Thread.current[:acceptance] == :change
+          ready << true
+          release.pop
+        end
+        original.call(*arguments)
+      end
+    end
+
+    def membership_role
+      Membership.find_by!(organisation_id: organisation.id, user_id: User.find_by!(email: invited_email).id).role_id
+    end
+
+    def stored_invitation
+      Invitation.unscoped.where(id: invitation.id).pick(:role_id, :locale)
+    end
+
+    def run_both(first_name)
+      [invitation, new_role]
+      ready = Queue.new
+      release = Queue.new
+      if first_name == :change
+        hold_the_change_before_it_writes(ready, release)
+      else
+        hold_before_the_membership(:first, ready, release)
+      end
+
+      first = first_name == :change ? change_in_thread : accept_in_thread(:first)
+      Timeout.timeout(10) { ready.pop }
+      second = first_name == :change ? accept_in_thread(:second) : change_in_thread
+
+      expect(waiting_query).to match(/FROM "invitations"/).and match(/FOR UPDATE/)
+
+      release << true
+      [first, second].each { |thread| raise 'a run did not end' unless thread.join(20) }
+      [first.value, second.value]
+    ensure
+      end_the_runs(release, first, second)
+    end
+
+    it 'gives the new role when the change comes first: the acceptance waits and reads what it wrote' do
+      changed, accepted = run_both(:change)
+
+      expect(changed).to be(true)
+      expect(accepted).to eq([true, []])
+      expect(membership_role).to eq(new_role.id)
+      expect(stored_invitation).to eq([new_role.id, 'en'])
+      expect(User.find_by!(email: invited_email).memberships.count).to eq(1)
+    end
+
+    it 'gives the old role when the acceptance comes first: the change waits, then writes nothing' do
+      accepted, changed = run_both(:acceptance)
+
+      expect(accepted).to eq([true, []])
+      expect(changed).to be(false)
+      expect(membership_role).to eq(old_role.id)
+      expect(stored_invitation).to eq([old_role.id, 'de'])
+      expect(User.find_by!(email: invited_email).memberships.count).to eq(1)
+    end
   end
 end

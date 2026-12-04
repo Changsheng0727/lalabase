@@ -150,7 +150,7 @@ de:
       account_admin_no_delete: "Die Account-Admin-Rolle kann nicht gelöscht werden."
       account_admin_no_default: "Die Account-Admin-Rolle kann nicht als Standard festgelegt werden."
       has_members: "Diese Rolle kann nicht gelöscht werden, da sie noch Benutzern zugeordnet ist."
-      has_invitations: "Diese Rolle kann nicht gelöscht werden, da offene Einladungen sie vergeben. Ziehe die Einladungen zurück."
+      has_invitations: "Diese Rolle kann nicht gelöscht werden, da offene Einladungen sie vergeben. Ziehe die Einladungen zurück oder ändere ihre Rolle."
     memberships:
       last_active_admin: "%{organisation} braucht mindestens einen aktiven Admin. Ernenne zuerst eine andere Person zum Admin."
       updated: "Mitgliedschaft wurde erfolgreich bearbeitet."
@@ -158,6 +158,7 @@ de:
     invitations:
       sent: "Einladung gesendet."
       deleted: "Einladung gelöscht."
+      updated: "Einladung geändert."
       send_error: "Fehler beim Senden der Einladung."
     project_permissions:
       restored: "Projektberechtigung wurde erfolgreich wiederhergestellt."

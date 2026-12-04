@@ -456,7 +456,7 @@ de:
               invalid_for_category: "ist für die Kategorie %{category} nicht gültig"
             allowed:
               forbidden_for_guest_role: "kann einer nicht-abrechenbaren (Gast-)Rolle nicht für diese Kategorie erteilt werden"
-              forbidden_while_invited: "kann nicht erteilt werden, solange offene Einladungen diese Rolle vergeben. Ziehe die Einladungen zurück."
+              forbidden_while_invited: "kann nicht erteilt werden, solange offene Einladungen diese Rolle vergeben. Ziehe die Einladungen zurück oder ändere ihre Rolle."
         role:
           attributes:
             billable:

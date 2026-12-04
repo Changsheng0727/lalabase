@@ -112,7 +112,9 @@ class Organisations::MembershipsController < Organisations::BaseController
     @memberships = policy_scope(Membership).includes(:role, user: { avatar_attachment: :blob }).to_a
     @member_count = @memberships.size
     @invitations = policy_scope(Invitation).pending.includes(:role).order(sent_at: :desc)
-    @roles = policy_scope(Role).order(:title).to_a if current_user.account_admin_in?(current_organisation)
+    # With their rights: the role selects of the pending invitations ask each role
+    # whether an invitation may carry it (Role#grantable_by_invitation?).
+    @roles = policy_scope(Role).includes(:permissions).order(:title).to_a if current_user.account_admin_in?(current_organisation)
     query = params[:q].to_s.strip.downcase
     # The shown email only (User::EmailDisplay): a hidden login address is neither matched nor sorted by.
     @memberships.select! { |member| [member.user.full_name, member.user.shown_email].any? { |value| value.to_s.downcase.include?(query) } } if query.present?
