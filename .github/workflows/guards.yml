@@ -12,8 +12,14 @@
 # separate cleanup track). RuboCop DOES run here now (own job below), gated against a
 # frozen .rubocop_todo.yml baseline: the current tree is green, so a red rubocop run
 # means a NEW offense was introduced. Every guard spec listed here is likewise green
-# by construction. The guards job also runs mobile browser regressions; a failure
-# there can indicate a behavior regression or browser/test infrastructure failure.
+# by construction. The list includes browser specs (mobile regressions among them);
+# a failure there can indicate a behavior regression or browser/test infrastructure
+# failure.
+#
+# The list runs in parts side by side: the jobs `specs (n/N)` of a matrix, each
+# with three processes (script/guards, Lalabase::GuardParts). The job `guards`
+# reports them as the one status branch protection requires. In one process the
+# list took close to an hour.
 #
 # No repository credentials or master key are needed. Rails generates a local
 # test secret; the encryption initializer derives test keys from it.
@@ -32,8 +38,23 @@ permissions:
   contents: read
 
 jobs:
-  guards:
+  # The curated list, in parts that run side by side. Each part is a job of its
+  # own, with its own databases, browsers and artifacts.
+  specs:
+    name: specs (${{ matrix.part }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    # A part takes minutes. Without a limit, a browser that hangs holds the job,
+    # and the pull request with it, for six hours.
+    timeout-minutes: 30
+    strategy:
+      # Every part runs to its end: a red part must not hide what the others found.
+      fail-fast: false
+      matrix:
+        # One entry per part, 1 to N without a gap or a repeat: the step below
+        # takes N from the length of this list, and a number named twice would
+        # leave a part of the list unrun
+        # (spec/architecture/guard_parts_workflow_spec.rb).
+        part: [1, 2, 3, 4, 5, 6]
 
     services:
       postgres:
@@ -108,9 +129,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends libvips-dev imagemagick
 
-      - name: Run guard specs (curated list)
+      # script/guards splits the list below into the parts of the matrix by recorded
+      # run time (spec/guard_timings.txt) and runs this job's part in three processes,
+      # each with a database of its own (the one of the step above, then _2 and _3).
+      # The split only decides WHERE a file runs: every file lands in exactly one
+      # part (spec/lib/lalabase/guard_parts_spec.rb). A new spec is a new line here,
+      # as before. The last five lines are the mobile browser regressions, a step of
+      # their own until the list was split.
+      - name: Run guard specs (curated list, this job's part)
         run: >-
-          bundle exec rspec
+          script/guards --shard ${{ matrix.part }}/${{ strategy.job-total }} --jobs 3
           spec/architecture/
           spec/requests/csv_exports_spec.rb
           spec/services/codebase_import/progress_serialization_spec.rb
@@ -193,6 +221,7 @@ jobs:
           spec/lib/lalabase/leak_guard_spec.rb
           spec/lib/lalabase/leak_guard_script_spec.rb
           spec/lib/lalabase/license_line_script_spec.rb
+          spec/lib/lalabase/guard_parts_spec.rb
           spec/lib/lalabase/demo/
           spec/lib/tasks/bmp_attachments_convert_spec.rb
           spec/lib/tasks/chats_backfill_scope_references_spec.rb
@@ -966,10 +995,6 @@ jobs:
           spec/requests/organisations/tickets/notification_reads_spec.rb
           spec/models/action_text/rich_text_embed_validation_spec.rb
           spec/models/action_text/rich_text_embed_missing_spec.rb
-
-      - name: Run mobile browser regressions
-        run: >-
-          bundle exec rspec
           spec/system/browser_database_cleanup_spec.rb
           spec/system/mobile_ticket_navigation_spec.rb
           spec/system/mobile_assistant_layout_spec.rb
@@ -980,12 +1005,37 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mobile-browser-failures
+          name: browser-failures-${{ matrix.part }}
           path: |
             tmp/capybara/
             tmp/screenshots/
             tmp/lalabase-mobile-*.png
           if-no-files-found: ignore
+
+      # The output of every process and the run time of every example. To refresh
+      # spec/guard_timings.txt from a real run:
+      # `gh run download <run> -p 'guard-results-*' -D tmp/ci-results`, then
+      # `script/guards --timings tmp/ci-results`.
+      - name: Save the results of the parts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guard-results-${{ matrix.part }}
+          path: tmp/guards/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The one status branch protection requires. A job that is skipped counts as
+  # passed there, so this one always runs and fails unless every part passed:
+  # a red, a cancelled and a skipped part all turn it red.
+  guards:
+    needs: specs
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Every part of the list passed
+        run: test "${{ needs.specs.result }}" = "success"
 
   # Static analysis only — no DB, schema or RAILS_MASTER_KEY needed (rubocop does not boot Rails).
   # The JavaScript unit specs (node:test, no browser). They did not run here at

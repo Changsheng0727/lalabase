@@ -136,9 +136,13 @@ bundle exec brakeman                          # security scanner, against a froz
 npm test                                      # JavaScript unit tests
 ```
 
-`script/guards` runs the curated list of the CI job `guards` (about 850 files,
-browser specs with Chrome included; up to an hour). `script/guards --list`
-prints it, and further arguments go to rspec (`script/guards --fail-fast`).
+`script/guards` runs the curated list of the CI job `guards` (close to a thousand
+files, browser specs with Chrome included; up to an hour in one process).
+`script/guards --jobs 4` runs it in four processes side by side, each with a test
+database of its own (the configured one, then the same name with `_2` to `_4`,
+created when missing). `script/guards --list` prints the list, paths on the
+command line run instead of it (`script/guards --jobs 4 spec/requests`), and
+further arguments go to rspec (`script/guards --fail-fast`).
 
 The **full suite** (`bundle exec rspec` alone) still carries known failures
 that CI does not run. A red example there that your change does not touch is

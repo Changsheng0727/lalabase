@@ -76,24 +76,27 @@ RSpec.describe 'The CI guard list', type: :model do
     expect(unlisted).to be_empty,
                         "these specs are tagged :ci_guard but #{CiGuardList::WORKFLOW} does not run them:\n" \
                         "#{unlisted.join("\n")}\n\n" \
-                        'Add each path (or a directory above it) to the rspec step of the guards job.'
+                        'Add each path (or a directory above it) to the list of the job that runs the guard specs.'
   end
 
   describe 'what counts as listed, tagged and covered' do
     # A path named by any other step (node, an artifact upload) is not run by
-    # rspec, so it must not count as covering a tagged spec.
+    # rspec, so it must not count as covering a tagged spec. script/guards runs
+    # rspec with the paths it is handed.
     it 'reads paths only from steps that run rspec, each once' do
       workflow = { 'jobs' => {
         'guards' => { 'steps' => [
           { 'run' => "bundle exec rspec\nspec/architecture/\nspec/models/a_spec.rb\nspec/models/a_spec.rb" },
+          { 'run' => "script/guards --shard 1/2\nspec/models/a_spec.rb\nspec/models/b_spec.rb" },
           { 'run' => 'npm test spec/javascript/x.test.js' },
+          { 'run' => 'echo "run script/guards for spec/models/c_spec.rb"' },
           { 'with' => { 'path' => 'spec/policies/' } },
           { 'name' => 'no run key' }
         ] },
         'lint' => { 'runs-on' => 'ubuntu-latest' }
       } }
 
-      expect(CiGuardList.rspec_paths(workflow)).to eq(%w[spec/architecture/ spec/models/a_spec.rb])
+      expect(CiGuardList.rspec_paths(workflow)).to eq(%w[spec/architecture/ spec/models/a_spec.rb spec/models/b_spec.rb])
     end
 
     it 'counts the tag only on a describe line' do
