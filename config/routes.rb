@@ -540,6 +540,12 @@ Rails.application.routes.draw do
       end
     end
 
+    # The translate button of a field somebody writes to others in: the draft
+    # comes in, the same draft in another language goes back, nothing is stored
+    # (Translations::Draft). Outside the switch of the conversations: the comment
+    # and the ticket form use the same door.
+    resources :translations, only: :create
+
     # 301 redirects from the old /notifications path to /inbox.
     # Query strings are preserved manually (bookmarks like ?filter=unread).
     # See doc/inbox_feature_spec.md chapter 5.3.

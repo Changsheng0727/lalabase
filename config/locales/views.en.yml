@@ -1237,6 +1237,30 @@ en:
       save_filter_type_widened_hint: "More than one type, or a type without a filter kind of its own: the filter is saved for all types."
     overflow_menu:
       label: More actions
+    # The translate button of a field somebody writes to others in
+    # (Neo::Translate::*, neo_translate_controller.js). The refusals of its door
+    # are the server's (services.translations).
+    translate:
+      button: Translate
+      action: "Translate into %{language}"
+      settings: Translation settings
+      languages_label: Target language
+      recipient: "The text goes to %{provider} for translation."
+      translated: "Translated into %{language}."
+      restore: Restore original
+      busy: Translating …
+      missing_organisation: Choose the organisation first to translate.
+      unavailable:
+        intro: "This button translates the text in the field into another language. That only works with this organisation's AI."
+        link: Open the AI area
+      languages:
+        en: English
+        de: German
+        fr: French
+        es: Spanish
+        it: Italian
+        nl: Dutch
+        pl: Polish
     contextual_help:
       label: Help for this area
       drawer_title: Help

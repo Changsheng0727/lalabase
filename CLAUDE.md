@@ -523,6 +523,16 @@ guard stood before the first reader did.
     (`policy_scope(Project)`).
   * A page that was open when the participation ended can send nothing more: every request it
     makes is looked up through the rule again.
+  * **The translate button** (since 2026-12-04) stands under both fields a message is written in
+    (`Neo::Translate::*`, `neo_translate_controller.js`). A click sends the writer's own DRAFT to
+    the organisation's AI (`POST /org/:id/translations`, `Translations::Draft`, registry row
+    `:draft_translation`) and puts the answer into the field; nothing is stored. It is the one
+    way a text of a conversation reaches a provider, on the writer's click only, and the line
+    under the field names the provider before the click. The service takes text and names no
+    conversation: refusal 5 above stays as it is, and a translation of what OTHERS wrote would be
+    a feature of its own with the read rule in front of it. The button is always shown; where the
+    AI cannot translate, a click says why and sends nothing. Guards:
+    `spec/system/conversation_translate_spec.rb`, `spec/requests/organisations/translations_spec.rb`.
 * **The writers** are called by those two controllers and by nothing else: no mail, no token door.
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:

@@ -168,4 +168,42 @@ RSpec.describe Neo::Ai::UnavailableHintComponent, type: :component do
 
     expect(page).to have_css('div.mb-6')
   end
+
+  # The translate button is the first control that stays visible and opens this box
+  # on a click (owner, 2026-12-04): there the box first says what the control is, and
+  # can end with a way out the caller knows.
+  describe 'a sentence before the reason and a way out after it' do
+    it 'says the caller\'s sentence first and keeps the registry\'s reason' do
+      render_hint(intro: 'Das ist der Übersetzen-Knopf.')
+
+      text = page.text
+      reason = Lalabase::Llm::FeatureRegistry.unavailable_hint(availability(:no_credential), organisation)
+      expect(text).to include('Das ist der Übersetzen-Knopf.')
+      expect(text.index('Das ist der Übersetzen-Knopf.')).to be < text.index(reason)
+    end
+
+    it 'renders the block after the reason' do
+      render_inline(described_class.new(availability: availability(:no_credential), organisation: organisation)) do
+        '<a href="/irgendwo">Dorthin</a>'.html_safe
+      end
+
+      expect(page).to have_link('Dorthin', href: '/irgendwo')
+      reason = Lalabase::Llm::FeatureRegistry.unavailable_hint(availability(:no_credential), organisation)
+      expect(page.text.index(reason)).to be < page.text.index('Dorthin')
+    end
+
+    it 'adds no empty paragraph without them, also for a block that renders nothing' do
+      render_hint
+      plain = page.all('p').size
+      render_inline(described_class.new(availability: availability(:no_credential), organisation: organisation)) { "\n  " }
+
+      expect(page.all('p').size).to eq(plain)
+    end
+
+    it 'still renders nothing for a feature that works, whatever it was handed' do
+      render_inline(described_class.new(availability: availability(nil), organisation: organisation, intro: 'Text')) { 'Link' }
+
+      expect(rendered_content.strip).to be_empty
+    end
+  end
 end

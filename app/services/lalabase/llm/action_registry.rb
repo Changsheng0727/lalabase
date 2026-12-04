@@ -34,6 +34,7 @@ module Lalabase
       MEETING_ANALYSIS      = 'meeting_analysis'
       TICKET_SUGGESTIONS    = 'ticket_suggestions'
       GLOSSARY_EXTRACTION   = 'glossary_extraction'
+      TRANSLATION           = 'translation'
 
       ACTIONS = {
         CHAT_MESSAGE => { credits: 2, per_tokens: nil },
@@ -60,7 +61,13 @@ module Lalabase
         # capped meeting transcript and less output than a meeting analysis, so the
         # same flat price per call. A run makes at most 8 calls, so a whole run costs
         # at most 16 credits, and the flat price lets the run say so before it starts.
-        GLOSSARY_EXTRACTION => { credits: 2, per_tokens: nil }
+        GLOSSARY_EXTRACTION => { credits: 2, per_tokens: nil },
+        # The translate button of a field somebody writes to others in
+        # (Translations::Draft): one draft in, the same draft in another language
+        # out. The input is capped at Translations::Draft::MAX_CHARS, far below a
+        # transcript or a thread, and it runs on the cheapest rung, so half the
+        # flat price of the summaries.
+        TRANSLATION => { credits: 1, per_tokens: nil }
       }.freeze
 
       LABEL_SCOPE = 'shared.ai.actions'

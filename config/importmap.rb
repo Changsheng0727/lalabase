@@ -40,6 +40,9 @@ pin 'inbox_live', to: 'lib/inbox_live.js'
 # What an open conversation does with the posts that reach it (conversation_live_controller):
 # order by position, the line "n new messages", which failures to ask again. Pure, node:test.
 pin 'conversation_live', to: 'lib/conversation_live.js'
+# What the translate button remembers about its field and what a server answer means
+# (neo_translate_controller). Pure, node:test.
+pin 'translate_draft', to: 'lib/translate_draft.js'
 pin 'ticket_selection', to: 'lib/ticket_selection.js'
 pin 'ticket_bulk_draft', to: 'lib/ticket_bulk_draft.js'
 pin 'new_tag_name', to: 'lib/new_tag_name.js'
@@ -235,6 +238,7 @@ else
   pin 'controllers/neo_select_controller', to: 'controllers/neo_select_controller.js'
   pin 'controllers/neo_tag_controller', to: 'controllers/neo_tag_controller.js'
   pin 'controllers/neo_toggle_controller', to: 'controllers/neo_toggle_controller.js'
+  pin 'controllers/neo_translate_controller', to: 'controllers/neo_translate_controller.js'
   pin 'controllers/neo_writing_surface_controller', to: 'controllers/neo_writing_surface_controller.js'
   pin 'controllers/new_organisation_modal_controller', to: 'controllers/new_organisation_modal_controller.js'
   pin 'controllers/note_actions_controller', to: 'controllers/note_actions_controller.js'

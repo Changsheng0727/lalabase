@@ -387,7 +387,8 @@ RSpec.describe 'Demo mode', :ci_guard, type: :request do
          "#{org}/assistant_chats/c1/chatposts/p1/analysis", "#{org}/assistant_chats/c1/ticket_suggestion_runs/r1/retry",
          "#{project}/tickets/t1/create_summary", "#{project}/tickets/bulk_summary", "#{project}/meetings/m1/create_summary",
          "#{project}/meetings/m1/analyses", "#{project}/meetings/m1/ticket_suggestions/run",
-         "#{project}/meetings/detect_participants", "#{org}/time_session_groups/g1/generate_customer_descriptions"]
+         "#{project}/meetings/detect_participants", "#{org}/time_session_groups/g1/generate_customer_descriptions",
+         "#{org}/translations"]
       end
 
       it 'counts every one of them, per address' do

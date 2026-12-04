@@ -2531,6 +2531,7 @@ de:
         semantic_search: Semantische Suche
         repository_indexing: Repository-Indexierung
         glossary_extraction: Glossar-Vorschläge
+        draft_translation: Übersetzung
       # Kontingent-Aktions-Labels (ai_usages.action). Guard-Spec erzwingt DE UND EN
       # für jede Registry-Aktion — Lalabase::Llm::ActionRegistry.
       actions:
@@ -2544,6 +2545,7 @@ de:
         meeting_analysis: Meeting-Analyse
         ticket_suggestions: Ticket-Vorschläge
         glossary_extraction: Glossar-Vorschläge
+        translation: Übersetzung
       # Kontingent-UI (Verbrauchsbalken, Banner, Historie) — geteilte Partials
       # shared/ai/*, verwendet von Org-KI-Einstellungen UND Admin-Backend.
       quota:

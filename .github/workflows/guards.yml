@@ -791,6 +791,9 @@ jobs:
           spec/requests/organisations/conversations_spec.rb
           spec/system/conversations_spec.rb
           spec/system/inbox_conversations_spec.rb
+          spec/services/translations/draft_spec.rb
+          spec/requests/organisations/translations_spec.rb
+          spec/system/conversation_translate_spec.rb
           spec/migrations/add_position_to_conversation_posts_spec.rb
           spec/requests/notification_open_conversation_row_spec.rb
           spec/services/notifications/conversation_row_access_spec.rb

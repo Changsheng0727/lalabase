@@ -282,6 +282,20 @@ Directory overview (selection):
   unchanged with a separate marker for EVERY match (`#everywhere?`, round 2): a match
   in a link target permits only “only here”. `term_correction_dialog.rb`
   defines what the dialog displays (location, count, speaker, digest), shared by `new`, `count`, `create`.
+* `translations/` (2026-12-04) — the translate button of a field somebody writes to others in
+  (a message in a conversation; comments and tickets are the next slice). `draft.rb`
+  (`Translations::Draft.call(organisation:, user:, text:, target:)`) is the ONE AI step: plain text
+  in, the same text in another language out, a `Result` with a status (`STATUSES`), nothing stored
+  but the usage row (action `translation`, registry row `:draft_translation`, the cheapest rung).
+  The whole translation or none: an answer that ended at the token limit is `:failed`. It takes
+  TEXT and names no record: the conversation guard keeps the three conversation models out of
+  the AI services, and the door reads nothing it could leak. `languages.rb` is the list both the
+  door and the button read (`default_for(user)`: English, German for somebody who reads English).
+  Door: `Organisations::TranslationsController#create` (`POST /org/:id/translations`, JSON, an
+  active member, Rack::Attack `translations/user`). The surface: `Neo::Translate::*` and
+  `neo_translate_controller.js`. Guards: `spec/services/translations/draft_spec.rb`,
+  `spec/requests/organisations/translations_spec.rb`, `spec/system/conversation_translate_spec.rb`.
+  ⚠️ A provider error is logged by its class only: its text can repeat the draft.
 * `glossary/` — `term_lock.rb` (lock order for every glossary write, see `actors/`) and
   `lookup.rb` (`Glossary::Lookup`, K4c, 6 November 2026), the SINGLE reader of an organisation's glossary
   for `GET /api/v1/organisations/:id/terms` and the MCP tool `get_glossary`: permission

@@ -1,4 +1,4 @@
-# Map: app/services/lalabase (as of 2026-12-03)
+# Map: app/services/lalabase (as of 2026-12-04)
 
 AI/RAG domain (product name “Lalabase”): everything related to LLM calls, embeddings and
 codebase understanding.
@@ -211,8 +211,8 @@ Important:
    gate reads the same row. Previously, this depended on discipline and failed three times in one week.
    Plan: `doc/ki_provider_reichweite_plan.md`.
    **Gate and routing read the same registry row** (`llm/feature_registry.rb`,
-   13 entries — one routing decision each, plan `doc/ai_feature_registry_plan.md`; since K5b,
-   `:glossary_extraction` is the last row).
+   14 entries — one routing decision each, plan `doc/ai_feature_registry_plan.md`; since K5b
+   `:glossary_extraction`, since 2026-12-04 `:draft_translation` as the last row).
    Since R3, this is no longer merely theoretical (first production caller:
    `CustomerDescriptionGenerator`), and since **AI packages P3 (2026-08-02),
    six additional seams route through `Factory.for_feature`**: `TicketSummaryService`,
@@ -244,7 +244,14 @@ Important:
      `:glossary_extraction` (K5b, 8 November 2026, seam `Glossary::Classifier`) is a chat row and
      deliberately NOT utility: distinguishing an organisation's specialist terms and names from ordinary words
      is the product itself here, so it runs on the organisation's own tier.
-     The utility list remains at five.
+     `:draft_translation` (2026-12-04, seam `Translations::Draft`, action `translation`, 1 credit)
+     is the translate button of a field somebody writes to others in. It IS utility: a small model
+     translates a message well, and the writer reads the result before it is sent. The utility
+     list is six. It is the first row whose text is neither stored nor read from a record: the
+     door takes what the person typed (`app/services/CLAUDE.md`, `translations/`).
+     `Factory.chat_recipient_label(organisation, utility:)` names the provider of ONE chat feature
+     on the rung it routes on (the button says where the draft goes); `routing_disclosure` names
+     the chat page's own rung.
    * **`organisation.ai_available_for?(:feature_key)` is THE path for a gate** and the
      only one that can also name the reason (`Availability`: `available?`, `reason`,
      `required_provider`, `lane`). Routing counterpart:

@@ -257,6 +257,20 @@ module Lalabase
         )
       end
 
+      # The customer-readable name of the provider ONE chat feature sends its text
+      # to: the label of #routing_disclosure, on the rung that feature routes on.
+      # #routing_disclosure names the chat page's own path (the organisation's
+      # rung); a utility feature runs on the cheapest rung, and two rungs can sit
+      # on two providers, so a surface that names the recipient of a utility call
+      # asks here with the feature's own flag. A pinned feature is not answered:
+      # its recipient is the pin, and no surface names one today.
+      #
+      # @return [String] the credential's display label, else the provider's name
+      def chat_recipient_label(organisation, utility: false)
+        disclosure_label(curated_chat_credential(organisation, utility: utility),
+                         chat_provider_name(organisation, utility: utility))
+      end
+
       # The search recipient for the disclosure: the held active row when one
       # exists (same space choice as the :active read path), else the
       # configured lane. Returns [provider_name, label_credential, row].

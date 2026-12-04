@@ -44,15 +44,20 @@ class Rack::Attack
   MCP_PATH = %r{\A/api/mcp#{FORMAT_SUFFIX}\z}
   DETECT_PARTICIPANTS_PATH = %r{/meetings/detect_participants#{FORMAT_SUFFIX}\z}
   DIRECT_UPLOADS_PATH = %r{\A/rails/active_storage/direct_uploads#{FORMAT_SUFFIX}\z}
+  # The door behind the translate button (Organisations::TranslationsController):
+  # every request asks a model.
+  TRANSLATIONS_PATH = %r{\A/org/[^/]+/translations#{FORMAT_SUFFIX}\z}
   # The byte channel of a direct upload: PUT with the signed token from the POST above.
   DISK_UPLOADS_PATH = %r{\A/rails/active_storage/disk/[^/]+\z}
   # The requests a visitor of the public demo can make that call a model: the
   # assistant (a new thread carries the first question, a message, a regenerated
   # answer, an analysis, a retried run of ticket suggestions), the summaries of tickets
   # and meetings, meeting analyses, ticket suggestions from a meeting, participant
-  # detection, customer descriptions of a time group. Adding a reference or reading
-  # asks no model. A comment asks one only with ask_ai (DEMO_ASK_AI_POSTS_PATH).
+  # detection, customer descriptions of a time group, the translation of a draft.
+  # Adding a reference or reading asks no model. A comment asks one only with ask_ai
+  # (DEMO_ASK_AI_POSTS_PATH).
   DEMO_MODEL_CALL_PATHS = [
+    TRANSLATIONS_PATH,
     %r{\A/org/[^/]+/assistant_chats(/[^/]+/(chatposts(/[^/]+/(regenerate|analysis))?|ticket_suggestion_runs/[^/]+/retry))?#{FORMAT_SUFFIX}\z},
     %r{\A/org/[^/]+/projects/[^/]+/tickets/(bulk_summary|[^/]+/create_summary)#{FORMAT_SUFFIX}\z},
     %r{\A/org/[^/]+/projects/[^/]+/meetings/(detect_participants|[^/]+/(create_summary|analyses(/[^/]+)?|ticket_suggestions/run))#{FORMAT_SUFFIX}\z},
@@ -112,6 +117,9 @@ class Rack::Attack
   # lacked: noticing a wave at all.
   REGISTRATIONS_GLOBAL_ALERT_LIMIT = 40
   REGISTRATIONS_GLOBAL_ALERT_PERIOD = 1.hour
+
+  # Translations of a draft per person and minute (translations/user below).
+  TRANSLATIONS_LIMIT = 20
 
   # The public demo (Lalabase::Demo) pays for every visitor's questions out of one
   # daily quota. Without a per-visitor share, the first visitor of the day could
@@ -295,6 +303,15 @@ class Rack::Attack
   # found (#244).
   throttle('meetings/detect_participants/user', limit: 10, period: 60.seconds) do |req|
     signed_in_user_id(req) || req.ip if post_to?(req, DETECT_PARTICIPANTS_PATH)
+  end
+
+  ### Throttle the translation of a draft per user ###
+  # Like the detection above: a door that asks a model, stores nothing and can be
+  # asked again and again, so one account could spend the organisation's AI quota
+  # by itself. 20 a minute is more than somebody who writes ever asks (a message,
+  # a second language, once more after a change) and stops a loop.
+  throttle('translations/user', limit: TRANSLATIONS_LIMIT, period: 60.seconds) do |req|
+    signed_in_user_id(req) || req.ip if post_to?(req, TRANSLATIONS_PATH)
   end
 
   ### Throttle direct uploads per user ###

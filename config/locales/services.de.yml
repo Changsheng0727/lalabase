@@ -311,6 +311,17 @@ de:
         stale: "Die Suche kam nicht weiter und wurde beendet. Bitte starten Sie sie neu."
         internal_error: "Bei der Suche ist ein Fehler aufgetreten. Bitte starten Sie sie neu."
         document_unavailable: "Das Dokument ließ sich nicht lesen: Es ist nicht mehr da, hat keinen Text, oder wer die Suche gestartet hat, darf es nicht mehr lesen."
+    # What the door behind the translate button refuses (Translations::Draft,
+    # Organisations::TranslationsController). "AI unavailable" and "quota used up"
+    # are not here: shared.ai says those, as everywhere. `throttled` is the page's
+    # sentence for the 429 of the brake, which answers plain text.
+    translations:
+      blank: "Hier steht noch kein Text zum Übersetzen."
+      too_long: "Der Text ist zu lang zum Übersetzen (höchstens %{max} Zeichen)."
+      invalid_text: "Der Text lässt sich so nicht lesen."
+      unknown_language: "Diese Sprache steht nicht zur Wahl."
+      failed: "Das Übersetzen hat nicht geklappt. Der Text ist unverändert."
+      throttled: "Das waren viele Übersetzungen in kurzer Zeit. Bitte kurz warten und noch einmal versuchen."
   jobs:
     ai_chat:
       unauthorized: "Entschuldigung, der AI-Service ist derzeit nicht verfügbar. Bitte versuchen Sie es später erneut."
