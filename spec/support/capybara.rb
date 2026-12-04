@@ -238,6 +238,89 @@ end
 
 Capybara::Selenium::Node.prepend(ClickWhenStill)
 
+# The first page a browser loads is held until its scripts listen.
+#
+# Stimulus loads every controller as a module of its own, after the page shows
+# (controllers/index.js, eagerLoadControllersFrom). A Chrome that loaded them
+# once takes them from its cache, and the gap between "the page shows" and "its
+# buttons listen" is short. A Chrome that starts with an empty cache asks the
+# server for every one of them, and for that long a change or a click is heard
+# by nobody: nothing happens, and the example fails on what never appeared.
+#
+# While the guard list ran in one process, one example per driver met an empty
+# cache. It runs in parts side by side now (script/guards), every process starts
+# browsers of its own, and whichever file comes first in a process meets one. On
+# 2026-12-04 four of the 47 browser files of the list failed that way every time
+# they ran first (the preferences page, the people tabs, the page size of the
+# saved filters, the waiting filters), and which file comes first changes with
+# every new split of the list.
+#
+# So the first page of a browser that carries the application's scripts returns
+# from `visit` only when every controller its importmap names is registered. A
+# second session of an example (using_session) is a browser of its own and is
+# held at its first page as well. A page without an importmap (a static page)
+# loads nothing, and the next page is asked again.
+# The wait ends after MAX_WAIT_S and says so: a controller that cannot be loaded
+# never registers, and that is no reason to hold every example behind it.
+# Not held: any later page. There the gap is short, not gone, and an example
+# that acts right after a visit still waits for its controller
+# (wait_for_stimulus in spec/support/stimulus_helpers.rb). Not seen: the
+# optional Playwright driver.
+# Guard: spec/system/browser_first_page_spec.rb.
+module FirstPageListens
+  MAX_WAIT_S = 30
+
+  # null: the page has no importmap. The identifier of a path is built as
+  # stimulus-loading builds it (registerControllerFromPath).
+  LISTENING = <<~'JS'
+    const map = document.querySelector('script[type="importmap"]');
+    if (!map) return null;
+    if (!window.Stimulus) return false;
+    const registered = window.Stimulus.router.modulesByIdentifier;
+    return Object.keys(JSON.parse(map.text).imports || {})
+      .filter((path) => /^controllers\/.*_controller$/.test(path))
+      .map((path) => path.replace(/^controllers\//, "").replace("_controller", "").replace(/\//g, "--").replace(/_/g, "-"))
+      .every((identifier) => registered.has(identifier));
+  JS
+
+  def visit(path)
+    super
+    hold_first_page
+  end
+
+  private
+
+  def hold_first_page
+    return if @first_page_held
+
+    @first_page_held = first_page_listens?
+  end
+
+  # true once a page with the application's scripts has them all, or the wait
+  # ran out; nil while no such page was loaded. A page that cannot answer (it
+  # is navigating on) is not counted. An open dialog raises as it would at the
+  # next thing the example does: chromedriver dismisses it for the script.
+  def first_page_listens?
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + MAX_WAIT_S
+    loop do
+      listening = browser.execute_script(LISTENING)
+      return listening unless listening == false
+
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        warn "The first page of this browser did not register every Stimulus controller within #{MAX_WAIT_S} s; going on."
+        return true
+      end
+      sleep 0.05
+    end
+  rescue ::Selenium::WebDriver::Error::UnexpectedAlertOpenError
+    raise
+  rescue ::Selenium::WebDriver::Error::WebDriverError
+    nil
+  end
+end
+
+Capybara::Selenium::Driver.prepend(FirstPageListens)
+
 # On macOS nothing is found here and nothing is set: the universal binary works,
 # and Selenium Manager keeps doing its job.
 Selenium::WebDriver::Chrome::Service.driver_path = LocalChrome.driver_path if LocalChrome.driver_path

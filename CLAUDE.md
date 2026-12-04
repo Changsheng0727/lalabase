@@ -1276,6 +1276,18 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   `wait_until_still` of its own any more. Not seen: motion a script drives, a row a stream
   inserts above the target. Guard: `spec/system/click_waits_for_still_layout_spec.rb` (it
   asks when the click arrived, not whether it hit).
+* ⚠️ **The first page of a browser is held until its scripts listen** (since 2026-12-04).
+  Stimulus loads every controller as a module after the page shows. A Chrome with an empty
+  cache asks the server for each one, and for that long a click or a change is heard by
+  nobody. The list runs in parts side by side, every process starts browsers of its own, and
+  the file that comes first in a process met that gap: four of the 47 browser files failed
+  every time they ran first, and a new split of the list picks other files. `FirstPageListens`
+  (`spec/support/capybara.rb`) lets the first `visit` of each browser (a second session of
+  `using_session` included) return only when every controller of the importmap is
+  registered. Later pages are not held: an example that acts right after a visit still
+  waits for its controller (`wait_for_stimulus`, `spec/support/stimulus_helpers.rb`).
+  Guard: `spec/system/browser_first_page_spec.rb`. To see what a file does on an empty
+  cache, run its first example alone: a process of its own is a Chrome of its own.
 * ⚠️ After a Turbo visit the assistant panel may load its frame again and restore the draft
   into a NEW composer: `turbo_visit_awaiting_panel_frame` (`spec/support/assistant_panel_helpers.rb`).
 
