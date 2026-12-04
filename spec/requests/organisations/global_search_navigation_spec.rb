@@ -49,17 +49,6 @@ RSpec.describe 'Global search navigation (Stage 1)', type: :request do
       expect(button.text).to include(I18n.t('navigation.search'))
     end
 
-    it 'renders the pin toggle as a PATCH form to the search-pin path' do
-      # button_to renders <form method="post"> + a hidden _method=patch. Pin the method
-      # and target path so a regression to GET / the wrong route fails here, not silently
-      # in the (behaviour-only) system spec which seeds pins directly.
-      form = nav_doc.at_css(
-        %(li#global-search-nav form[action="#{organisation_search_pin_path(organisation_id: organisation.id)}"])
-      )
-      expect(form).to be_present
-      expect(form.at_css('input[name="_method"]')[:value]).to eq('patch')
-    end
-
     it 'mounts the search-overlay controller on <body>' do
       expect(response.body).to match(/<body[^>]*data-controller="[^"]*search-overlay/)
     end

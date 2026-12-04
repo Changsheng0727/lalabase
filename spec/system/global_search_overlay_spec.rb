@@ -80,27 +80,4 @@ RSpec.describe 'Global search overlay', type: :system do
     page.execute_script(cmd_k) # press again -> toggle shut
     expect(overlay[:class]).to include('hidden')
   end
-
-  context 'when search is pinned (Stage 2b)' do
-    before do
-      user.sidebar_pins.pin_global!(organisation, 'search')
-      visit organisation_root_path(organisation)
-    end
-
-    it 'renders the persistent inline search bar' do
-      expect(page).to have_css('#global-search-inline-bar', visible: :all)
-    end
-
-    it 'focuses the inline bar text input instead of opening the overlay on the "Suche" item' do
-      find('[data-action="search-overlay#open"]').click
-
-      expect(overlay[:class]).to include('hidden')
-      # Assert the focused element IS the inline bar's text input — not merely "somewhere
-      # in the bar" (which a loose closest() check would also accept for the select/button).
-      focused_text_input = page.evaluate_script(
-        %{!!(document.activeElement && document.activeElement.matches('#global-search-inline-bar input[type="text"]'))}
-      )
-      expect(focused_text_input).to be true
-    end
-  end
 end

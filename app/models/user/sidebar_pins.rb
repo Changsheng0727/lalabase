@@ -25,9 +25,10 @@ class User < ApplicationRecord
     # longer exists simply never comes back.
     PINNABLE_SECTIONS = %w[tickets knowledge documentation meetings].freeze
 
-    # Whitelist of pinnable org-level (non-project) items, stored under the 'global'
-    # key of an org slot. Currently only the global search bar.
-    GLOBAL_PINNABLE = %w[search].freeze
+    # An org slot may still hold a 'global' key: ["search"] pinned the search as a
+    # bar under its row until the search became a field on top of the sidebar for
+    # everybody. Pins stored under it stay in the JSON and are inert -- nothing reads
+    # them any more, and no write of this class removes them (see update_pins).
 
     def initialize(user)
       @user = user
@@ -85,37 +86,6 @@ class User < ApplicationRecord
       end
     end
 
-    # --- Org-level (non-project) pins, e.g. the global search bar. Stored under the
-    # 'global' key so they never collide with project/section pins and leave the
-    # pins_for contract ({ 'projects', 'sections' }) untouched. ---
-
-    def global_pins_for(organisation)
-      store.get(STORE_KEY, {}).dig(store.org_key(organisation), 'global') || []
-    end
-
-    def global_pinned?(organisation, key)
-      global_pins_for(organisation).include?(key.to_s)
-    end
-
-    def pin_global!(organisation, key)
-      return unless GLOBAL_PINNABLE.include?(key.to_s)
-
-      update_pins(organisation) do |pins|
-        pins['global'] = (pins['global'] || []) | [key.to_s]
-      end
-    end
-
-    def unpin_global!(organisation, key)
-      update_pins(organisation) do |pins|
-        remaining = (pins['global'] || []) - [key.to_s]
-        if remaining.any?
-          pins['global'] = remaining
-        else
-          pins.delete('global')
-        end
-      end
-    end
-
     private
 
     attr_reader :user
@@ -126,7 +96,9 @@ class User < ApplicationRecord
 
     # Central mutation helper: yields the (deep-duped) pins of one org slot,
     # then writes the whole slot map back through the preference store. Empty
-    # org slots (no projects, no sections) are removed entirely.
+    # org slots (no projects, no sections) are removed entirely -- unless the slot
+    # still holds an old 'global' pin: that value is the user's stored data, kept
+    # as it is, and a slot holding it is not empty.
     def update_pins(organisation)
       org_id = store.org_key(organisation)
       all_pins = store.get(STORE_KEY, {}).deep_dup

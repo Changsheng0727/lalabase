@@ -343,9 +343,6 @@ Rails.application.routes.draw do
     # Sidebar pins (pinned projects/menu items per user)
     resource :sidebar_pins, only: [:update], controller: 'sidebar_pins'
 
-    # Global search pin (persistent inline search bar toggle, per user + org)
-    resource :search_pin, only: [:update], controller: 'search_pins'
-
     get 'power_search', to: 'power_search#index'
     post 'power_search', to: 'power_search#execute'
 

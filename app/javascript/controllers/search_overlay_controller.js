@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 
 // Global search overlay (command-palette style).
 //
-// Mounted on <body> so the "Suche" nav item (inside the transformed sidebar) and the
+// Mounted on <body> so the search field (inside the transformed sidebar) and the
 // Cmd/Ctrl+K shortcut can both open the body-level overlay. The overlay markup lives
 // outside the sidebar's transform/overflow, so its position:fixed is not clipped.
 export default class extends Controller {
@@ -24,23 +24,15 @@ export default class extends Controller {
     document.body.classList.remove("modal-open")
   }
 
-  // Entry point for the "Suche" nav item and Cmd/Ctrl+K. When the search bar is
-  // pinned (Stage 2b), a persistent inline bar is in the DOM -> focus it instead of
-  // opening the overlay. Otherwise open the overlay.
+  // Entry point for the search field on top of the sidebar and Cmd/Ctrl+K.
   open(event) {
     if (event) event.preventDefault()
-    const inlineInput = document.querySelector('#global-search-inline-bar input[type="text"]')
-    if (inlineInput) {
-      inlineInput.focus()
-      inlineInput.select()
-      return
-    }
     this.showOverlay()
   }
 
   showOverlay() {
     if (!this.hasOverlayTarget) return
-    // Remember what had focus (the "Suche" trigger, or wherever Cmd+K was pressed) so
+    // Remember what had focus (the search field, or wherever Cmd+K was pressed) so
     // close() can return focus there instead of dumping it on <body> — keyboard/a11y.
     this.previouslyFocused = document.activeElement
     this.overlayTarget.classList.remove("hidden")

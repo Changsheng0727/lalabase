@@ -230,8 +230,8 @@ class ApplicationController < ActionController::Base
   end
 
   # Single source for the global-search access GATE: signed in, inside an organisation,
-  # and allowed to read projects or time sessions. Shared by the search overlay (view)
-  # and the search-pin toggle (SearchPinsController) so the two can never drift apart.
+  # and allowed to read projects or time sessions. Shared by the search overlay, the
+  # search field of the sidebar and the phone's header, so they can never drift apart.
   # The `user_signed_in?` short-circuit is load-bearing: ProjectPolicy#index? calls
   # `user.active_organisations`, which would blow up on a nil user.
   # NOTE: the org-nav block in _navigation_application reuses the same policy combo to

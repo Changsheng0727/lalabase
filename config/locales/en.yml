@@ -1489,8 +1489,6 @@ en:
     unpin_project: Unpin project
     pin_section: Pin menu item
     unpin_section: Unpin menu item
-    pin_search: Pin search
-    unpin_search: Unpin search
     new_project: New project
     projects_label: Projects
     no_projects_yet: No projects yet.
