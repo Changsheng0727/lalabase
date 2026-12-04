@@ -62,9 +62,11 @@
  *
  * Never white, in no state: white is the tile of the open row in the same
  * sidebar, and a white field above it would read as a second open row. The
- * surface is one step lighter than the light sidebar (cream-100) and carries an
- * edge. In the dark theme the same token is darker than the sidebar: there the
- * field is a well with an edge.
+ * surface is cream-100, one step lighter than the light sidebar (cream-200),
+ * and carries an edge. In the dark and the pop theme the sidebar itself is
+ * cream-100 (application.tailwind.css, `.dark .sidebar`, `.theme-pop .sidebar`):
+ * there the field has the sidebar's own surface, and its edge, the magnifier
+ * and the words set it apart.
  *
  * Its magnifier stands in the line of the row icons below: the rows pad 1rem,
  * the field pads 1rem minus its 1px edge. 2px under it (the list's gap is 4px)

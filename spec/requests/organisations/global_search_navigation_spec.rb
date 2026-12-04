@@ -3,10 +3,10 @@
 require 'rails_helper'
 
 # Stage 1 of the global-search redesign: the search entry point moved from a tiny icon
-# beside the logo into a LABELLED "Suche" item in the org navigation that opens a
-# body-level overlay (search_overlay_controller). This request spec pins the server-rendered
-# wiring without JS:
-#   - the labelled nav button is present and wired to the overlay controller's #open
+# beside the logo into the org navigation, today the search field on top of its rows, which
+# opens a body-level overlay (search_overlay_controller). This request spec pins the
+# server-rendered wiring without JS:
+#   - the labelled search field is present and wired to the overlay controller's #open
 #   - the search-overlay controller is mounted on <body> (common ancestor of trigger + overlay)
 #   - the overlay is rendered ONCE at body level with the shared search form
 #   - the OLD logo icon trigger (sidebar-search) is gone -> regression guard against re-adding it

@@ -178,6 +178,27 @@ RSpec.describe 'The rows of the sidebar inside an organisation', type: :request 
 
       expect(rows(sidebar)).to eq([notifications, messages, '|', people])
     end
+
+    # Each row below the hairline on its own: the second list stands only when one of them does,
+    # so a condition left out of that test would take a member's only row away.
+    it 'draws the hairline over the times when they are the only row below it' do
+      sign_in_member(role_with)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:project_permission, user: user, project: project, tickets_access: 'read_only')
+        create(:time_session_permission, user: user, project: project, can_view_own: true)
+      end
+
+      expect(rows(sidebar)).to eq([field, overview, notifications, messages, '|', times])
+    end
+
+    it 'draws the hairline over the meetings when they are the only row below it' do
+      sign_in_member(role_with)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:project_permission, user: user, project: project, tickets_access: 'read_only', meetings_access: 'read_only')
+      end
+
+      expect(rows(sidebar)).to eq([field, notifications, messages, '|', meetings])
+    end
   end
 
   describe 'the hooks and targets of the rows' do

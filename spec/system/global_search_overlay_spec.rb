@@ -36,7 +36,7 @@ RSpec.describe 'Global search overlay', type: :system do
     page.find('[data-search-overlay-target="overlay"]', visible: :all)
   end
 
-  it 'starts closed and opens when clicking the "Suche" nav item' do
+  it 'starts closed and opens when clicking the search field' do
     expect(overlay[:class]).to include('hidden')
     find('[data-action="search-overlay#open"]').click
     expect(overlay[:class]).not_to include('hidden')

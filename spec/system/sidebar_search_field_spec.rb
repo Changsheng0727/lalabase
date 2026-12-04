@@ -35,9 +35,18 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
     visit organisation_notifications_path(organisation, state_filters: %w[read unread])
     page.execute_script("window.__lbTheme.set('#{theme}')")
     expect(page).to have_css(field_css)
-    # The rows ease their colours (transition-colors): a colour read right after the switch is
-    # a frame of the old theme. Wait until the open row stands in this theme's white.
+    # The rows and the sidebar ease their colours (transition-colors, transition-all): a colour
+    # read right after the switch is a frame of the old theme. Wait until the open row stands in
+    # this theme's white and no transition runs in the sidebar.
     wait_for("the open row in the #{theme} theme") { style(open_row_css, 'backgroundColor') == token('white') }
+    wait_for('the sidebar at rest') { sidebar_at_rest? }
+  end
+
+  def sidebar_at_rest?
+    page.evaluate_script(<<~JS)
+      document.querySelector('#sidebar').getAnimations({ subtree: true })
+        .filter((animation) => animation instanceof CSSTransition && animation.playState === 'running').length === 0
+    JS
   end
 
   def style(selector, property)
@@ -87,8 +96,23 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
     JS
   end
 
-  def apple_platform?
-    page.evaluate_script("/Mac|iPhone|iPad|iPod/.test(navigator.platform || '')")
+  # navigator.platform as browsers report it, and the label each must show. iPadOS reports
+  # MacIntel like a Mac; Android reports Linux. Written out here, not taken from the layout.
+  def platform_labels
+    { 'MacIntel' => '⌘K', 'iPad' => '⌘K', 'iPhone' => '⌘K', 'iPod' => '⌘K',
+      'Win32' => 'Ctrl K', 'Linux x86_64' => 'Ctrl K', 'Linux armv8l' => 'Ctrl K' }
+  end
+
+  def label_for(platform)
+    platform_labels.fetch(platform) { raise "a platform this spec does not know: #{platform.inspect}" }
+  end
+
+  def own_label
+    label_for(page.evaluate_script('navigator.platform'))
+  end
+
+  def field_focused?
+    page.evaluate_script("document.activeElement === document.querySelector('#{field_css}')")
   end
 
   def measure(name, value)
@@ -166,39 +190,60 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
     measure('focus_outline', "#{style(field_css, 'outlineWidth')} #{style(field_css, 'outlineStyle')} #{style(field_css, 'outlineColor')}")
   end
 
-  %w[light dark pop].each do |theme|
+  it 'takes no outline when the pointer presses it (the mark is the keyboard\'s)' do
+    open_notifications
+
+    pointer = page.driver.browser.action
+    pointer.move_to(find(field_css).native).click_and_hold.perform
+    begin
+      wait_for('focus on the field') { field_focused? }
+      expect(page.evaluate_script("document.querySelector('#{field_css}').matches(':focus-visible')")).to be false
+      expect(style(field_css, 'outlineStyle')).to eq('none')
+      measure('pointer_focus_outline', style(field_css, 'outlineStyle'))
+    ensure
+      # Let go elsewhere: no click lands on the field, the layer stays shut.
+      pointer.move_to(find('main', match: :first).native).release.perform
+    end
+  end
+
+  # In the light theme the sidebar is cream-200 and the field one step lighter. In the dark and
+  # the pop theme the sidebar is cream-100 itself (application.tailwind.css): the field shares
+  # its surface there, and the edge, the magnifier and the words set it apart.
+  { 'light' => :lighter, 'dark' => :same, 'pop' => :same }.each do |theme, against_sidebar|
     it "follows the tokens of the #{theme} theme, apart from the open row, with readable words" do
       open_notifications(theme: theme)
 
       surface = style(field_css, 'backgroundColor')
+      edge = style(field_css, 'borderTopColor')
+      sidebar = style('#sidebar', 'backgroundColor')
       expect(surface).to eq(token('cream-100'))
-      expect(style(field_css, 'borderTopColor')).to eq(token('cream-400'))
+      expect(edge).to eq(token('cream-400'))
       expect(surface).not_to eq(style(open_row_css, 'backgroundColor'))
+      expect(edge).not_to eq(sidebar)
+      if against_sidebar == :lighter
+        expect(luminance(surface)).to be > luminance(sidebar)
+      else
+        expect(surface).to eq(sidebar)
+      end
       words = contrast(style("#{field_css} .nav-search__label", 'color'), surface)
       keys = contrast(style("#{field_css} .nav-search__keys", 'color'), surface)
       expect(words).to be >= 4.5
       expect(keys).to be >= 4.5
       measure("#{theme}_surface", surface)
-      measure("#{theme}_edge", style(field_css, 'borderTopColor'))
+      measure("#{theme}_sidebar", sidebar)
+      measure("#{theme}_edge", edge)
       measure("#{theme}_open_row", style(open_row_css, 'backgroundColor'))
       measure("#{theme}_contrast_words", words.round(2))
       measure("#{theme}_contrast_keys", keys.round(2))
+      measure("#{theme}_contrast_edge_against_sidebar", contrast(edge, sidebar).round(2))
     end
   end
 
   describe 'the shortcut label' do
-    def other_platform
-      apple_platform? ? 'Win32' : 'MacIntel'
-    end
-
-    def expected_label
-      apple_platform? ? '⌘K' : 'Ctrl K'
-    end
-
     it 'shows exactly the label of the platform, also after a Turbo visit and back' do
       open_notifications
 
-      expect(visible_key).to eq([expected_label])
+      expect(visible_key).to eq([own_label])
       measure('platform', page.evaluate_script('navigator.platform'))
       measure('visible_key', visible_key.first)
 
@@ -206,30 +251,51 @@ RSpec.describe 'The search field of the sidebar (System)', type: :system do
       within('#sidebar') { click_link I18n.t('navigation.times', locale: :de), match: :first }
       expect(page).to have_current_path(organisation_time_sessions_path(organisation), ignore_query: true)
       expect(page.evaluate_script('window.__sameDocument')).to be true # a Turbo visit, no reload
-      expect(visible_key).to eq([expected_label])
+      expect(visible_key).to eq([own_label])
 
       page.go_back
       expect(page).to have_current_path(organisation_notifications_path(organisation), ignore_query: true)
-      expect(visible_key).to eq([expected_label])
+      expect(visible_key).to eq([own_label])
     end
 
-    it 'shows the other label when the page names the other platform' do
+    it 'shows the label of every platform a browser may name' do
       browser = page.driver.browser
       visit organisation_notifications_path(organisation, state_filters: %w[read unread])
       own_agent = page.evaluate_script('navigator.userAgent')
       own_platform = page.evaluate_script('navigator.platform')
-      other = other_platform
       begin
-        browser.execute_cdp('Emulation.setUserAgentOverride', userAgent: own_agent, platform: other)
-        visit organisation_notifications_path(organisation, state_filters: %w[read unread])
+        platform_labels.each do |platform, label|
+          browser.execute_cdp('Emulation.setUserAgentOverride', userAgent: own_agent, platform: platform)
+          visit organisation_notifications_path(organisation, state_filters: %w[read unread])
 
-        expect(page.evaluate_script('navigator.platform')).to eq(other)
-        expect(visible_key).to eq([expected_label])
-        expect(visible_key).to eq([other == 'MacIntel' ? '⌘K' : 'Ctrl K'])
-        measure('overridden_platform', other)
-        measure('overridden_visible_key', visible_key.first)
+          expect(page.evaluate_script('navigator.platform')).to eq(platform)
+          expect(visible_key).to eq([label]), "#{platform}: #{visible_key.inspect}"
+          measure("label_for_#{platform.tr(' ', '_')}", visible_key.first)
+        end
       ensure
         browser.execute_cdp('Emulation.setUserAgentOverride', userAgent: own_agent, platform: own_platform)
+      end
+    end
+
+    # Before the first paint: the head script marks <html> while the page is parsed, before any
+    # script of the page runs (Turbo's turbo:load comes after, from a module).
+    it 'marks the platform before any script of the page runs' do
+      browser = page.driver.browser
+      early = browser.execute_cdp('Page.addScriptToEvaluateOnNewDocument', source: <<~JS)
+        document.addEventListener('readystatechange', () => {
+          if (document.readyState === 'interactive' && window.__keysWhenParsed === undefined) {
+            window.__keysWhenParsed = document.documentElement.getAttribute('data-keys')
+          }
+        })
+      JS
+      begin
+        visit organisation_notifications_path(organisation, state_filters: %w[read unread])
+        expect(page).to have_css(field_css)
+
+        expect(page.evaluate_script('window.__keysWhenParsed')).to eq(own_label == '⌘K' ? 'apple' : 'other')
+        measure('mark_when_parsed', page.evaluate_script('window.__keysWhenParsed'))
+      ensure
+        browser.execute_cdp('Page.removeScriptToEvaluateOnNewDocument', identifier: early['identifier'])
       end
     end
   end

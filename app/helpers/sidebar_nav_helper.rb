@@ -27,7 +27,7 @@ module SidebarNavHelper
   SEARCH_KEYS = 'nav-search__keys font-mono text-[11px]'
   # One label per platform, keyed by the value the head script of the layout
   # writes to <html data-keys>; the stylesheet shows the label of that value.
-  # Key names, not words: they are the same in every language.
+  # The keys as an English keyboard prints them, in both languages alike.
   SEARCH_KEY_LABELS = { 'apple' => '⌘K', 'other' => 'Ctrl K' }.freeze
 
   # `spacing: nil` for a caller that sets its own padding.
