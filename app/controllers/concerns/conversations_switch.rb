@@ -29,11 +29,12 @@ module ConversationsSwitch
     Conversations.doors_shut?(organisation_id, &)
   end
 
-  # The person of a request the route asks about, before any controller ran. What an
-  # open conversation sends by itself (the live load, the read of what it drew) is
-  # the page's, not the person's: said before the user is loaded, as the controller
-  # says it (Organisations::ConversationsController#leave_session_untouched), so
-  # loading them here moves no session clock.
+  # The person of a request the route asks about, before any controller ran. What a
+  # page of the conversations sends by itself (the live load of a conversation, the
+  # read of what it drew, the refetch of the open list) is the page's, not the
+  # person's: said before the user is loaded, as the controller says it
+  # (Organisations::ConversationsController#leave_session_untouched), so loading them
+  # here moves no session clock.
   def self.person_of(request)
     request.env['devise.skip_trackable'] = true if Rack::Attack.conversation_live_request?(request)
     request.env['warden']&.user(:user)

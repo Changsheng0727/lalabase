@@ -56,25 +56,15 @@
       <% end %>
     </div>
 
-    <% if @conversations.empty? %>
-      <div class="px-[var(--row-inset)] py-4" data-conversation-empty>
-        <%= render 'shared/empty_content', icon_class: 'bi bi-chat',
-                                           title: t('views.organisations.conversations.index.empty_title'),
-                                           description: t('views.organisations.conversations.index.empty_text'),
-                                           cta_text: new_message,
-                                           cta_url: mobile ? new_organisation_conversation_path(current_organisation) : conversation_compose_in_list_path %>
-      </div>
-    <% else %>
-      <ul class="people-list" aria-label="<%= t('views.organisations.conversations.index.list_label') %>" data-conversation-list>
-        <% @conversations.each do |conversation| %>
-          <%= render 'organisations/conversations/row',
-                     conversation: conversation, unread: @unread.fetch(conversation.id, 0),
-                     last_message: @last_messages[conversation.id], viewport_mode: @viewport_mode,
-                     open: lane_open && @lane_kind&.target == conversation %>
-        <% end %>
-      </ul>
-      <%= render 'shared/pagination_nav_compact', pagy: @pagy if @pagy.count.positive? %>
-    <% end %>
+    <%# The rows, and what belongs to them, in one element of their own. They follow
+        what others write without a reload: conversation-list-live asks this
+        address with live=1 for that element again and puts it in its place (the
+        head above, the lane beside it and a draft in it stay as they are). %>
+    <div <%= tag.attributes(data: conversation_list_live_data) %>>
+      <%= render 'organisations/conversations/list',
+                 conversations: @conversations, unread: @unread, last_messages: @last_messages, pagy: @pagy,
+                 viewport_mode: @viewport_mode, open: (@lane_kind&.target if lane_open) %>
+    </div>
   <% end %>
 
   <% if mobile %>

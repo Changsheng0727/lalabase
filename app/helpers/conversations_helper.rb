@@ -57,6 +57,30 @@ module ConversationsHelper
     )
   end
 
+  # The mount around the rows of the list that keeps them current
+  # (conversation-list-live): the address the list asks for its rows again, and the
+  # number of unread conversations the rows were drawn with. The script hears the
+  # count of the navigation change (notifications:count-updated) and asks when its
+  # number of messages is another one than this.
+  def conversation_list_live_data
+    {
+      controller: 'conversation-list-live',
+      conversation_list_live_url_value: conversation_list_live_path,
+      conversation_list_live_messages_value: sidebar_unread.messages_count
+    }
+  end
+
+  # The address the open list asks for its rows again: this page's own, as it was
+  # asked (the page of the list, the page size, the viewport), with live=1, which
+  # says that the page asks by itself and not the person
+  # (Rack::Attack.conversation_list_live?). Written by the server and never put
+  # together from the address bar: while a visit is under way the bar already
+  # names the next page.
+  def conversation_list_live_path
+    query = request.query_parameters.merge('live' => '1')
+    "#{organisation_conversations_path(current_organisation)}?#{query.to_query}"
+  end
+
   # What makes a row of the list the opener of its conversation (list-row, the one
   # opener of a list with a lane): the list's own address with the conversation named,
   # loaded into the lane's frame. The frame is named on the link as well, so the draft

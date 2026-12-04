@@ -792,8 +792,10 @@ jobs:
           spec/services/conversations/last_messages_spec.rb
           spec/channels/conversations/live_channel_spec.rb
           spec/requests/conversation_live_throttle_spec.rb
+          spec/requests/conversation_list_live_spec.rb
           spec/requests/organisations/conversations_spec.rb
           spec/system/conversations_spec.rb
+          spec/system/conversation_list_live_spec.rb
           spec/system/inbox_conversations_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb

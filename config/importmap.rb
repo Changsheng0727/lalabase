@@ -43,6 +43,10 @@ pin 'conversation_live', to: 'lib/conversation_live.js'
 # What the translate button remembers about its field and what a server answer means
 # (neo_translate_controller). Pure, node:test.
 pin 'translate_draft', to: 'lib/translate_draft.js'
+# When the open list of the conversations asks for its rows again (conversation_list_live_controller):
+# on another number of unread conversations, on a tab looked at again, which answer to draw, the
+# pause after a failure. Pure, node:test.
+pin 'conversation_list_live', to: 'lib/conversation_list_live.js'
 pin 'ticket_selection', to: 'lib/ticket_selection.js'
 pin 'ticket_bulk_draft', to: 'lib/ticket_bulk_draft.js'
 pin 'new_tag_name', to: 'lib/new_tag_name.js'
@@ -169,6 +173,7 @@ else
   pin 'controllers/column_picker_controller', to: 'controllers/column_picker_controller.js'
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
+  pin 'controllers/conversation_list_live_controller', to: 'controllers/conversation_list_live_controller.js'
   pin 'controllers/conversation_live_controller', to: 'controllers/conversation_live_controller.js'
   pin 'controllers/conversation_read_controller', to: 'controllers/conversation_read_controller.js'
   pin 'controllers/custom_period_controller', to: 'controllers/custom_period_controller.js'

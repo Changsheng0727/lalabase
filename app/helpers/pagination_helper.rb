@@ -19,6 +19,12 @@ module PaginationHelper
   # whitelisted list state (Meetings::ListState), never the raw address.
   MEETING_LIST_CONTROLLERS = %w[meetings meetings_overview].freeze
 
+  # A list a page asks for again by itself says so in its address (?live=1, the
+  # open list of the conversations). The word says how the request was sent, not
+  # what it asks for: a link of the bar drawn in such an answer leads to the page
+  # a person opens, never to the list alone.
+  SENT_BY_THE_PAGE_PARAM = 'live'
+
   ITEMS_OPTIONS_COMPACT = [10, 20, 50].freeze
   ITEMS_OPTIONS_FULL    = [5, 10, 20, 50].freeze
 
@@ -186,10 +192,12 @@ module PaginationHelper
 
   # Collects query parameters for pagination URLs.
   # Passes through ALL current query parameters (preserves filter state on page/items change),
-  # only removes the 'page' param (pagination is set by the caller).
+  # only removes the 'page' param (pagination is set by the caller) and what says how a
+  # request was sent (SENT_BY_THE_PAGE_PARAM).
   def pagination_query_params(sort_params: {}, smart_folder_id: nil)
     url_params = (MEETING_LIST_CONTROLLERS.include?(controller_name) ? meeting_list_state.merge(params.permit(:meeting_id, :new).to_h) : request.query_parameters.deep_dup).with_indifferent_access
     url_params.delete(:page)
+    url_params.delete(SENT_BY_THE_PAGE_PARAM)
 
     url_params[:smart_folder_id] = smart_folder_id if smart_folder_id.present?
     url_params[:filter] = params[:filter].to_unsafe_h if params[:filter].respond_to?(:to_unsafe_h)

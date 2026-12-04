@@ -64,21 +64,25 @@ class Rack::Attack
     %r{\A/org/[^/]+/time_session_groups/[^/]+/generate_customer_descriptions#{FORMAT_SUFFIX}\z}
   ].freeze
   DEMO_ASK_AI_POSTS_PATH = %r{\A/org/[^/]+/projects/[^/]+/tickets/[^/]+/posts#{FORMAT_SUFFIX}\z}
-  # What an open conversation sends by itself: the question it asks when its
-  # live signal says something came (conversation_live_controller: GET
-  # timeline?after=...&live=1), and the read it books once a post such an
-  # answer drew has stood on screen (conversation_read_controller: PATCH
-  # read?live=1).
+  # What a page of the conversations sends by itself. An open conversation:
+  # the question it asks when its live signal says something came
+  # (conversation_live_controller: GET timeline?after=...&live=1), and the read
+  # it books once a post such an answer drew has stood on screen
+  # (conversation_read_controller: PATCH read?live=1). The open list of the
+  # conversations: the rows it asks for again when the count of unread
+  # conversations changes or the tab is looked at again
+  # (conversation_list_live_controller: GET conversations?live=1).
   CONVERSATION_LIVE_PATH = %r{\A/org/[^/]+/conversations/[^/]+/timeline#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIVE_READ_PATH = %r{\A/org/[^/]+/conversations/[^/]+/read#{FORMAT_SUFFIX}\z}
+  CONVERSATION_LIST_PATH = %r{\A/org/[^/]+/conversations#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIVE_QUERY = /(?:\A|&)live=1(?:&|\z)/
   # Per person, not per address: every post makes each open page of the
-  # conversation ask once and book one read, and ten people behind one office
-  # NAT who follow a busy conversation would spend the shared requests/ip
-  # budget of the whole office on that alone (300 per 5 minutes, the throttle
-  # that answered the ticket list with 429 in the avatar incident). The same
-  # numbers, for one person and both requests: a post every two seconds, for
-  # five minutes, before a page is told to wait.
+  # conversation ask once and book one read, and each open list ask once, and
+  # ten people behind one office NAT who follow a busy conversation would spend
+  # the shared requests/ip budget of the whole office on that alone (300 per 5
+  # minutes, the throttle that answered the ticket list with 429 in the avatar
+  # incident). The same numbers, for one person and all three requests: a post
+  # every two seconds, for five minutes, before a page is told to wait.
   CONVERSATION_LIVE_LIMIT = 300
   CONVERSATION_LIVE_PERIOD = 5.minutes
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
@@ -347,15 +351,16 @@ class Rack::Attack
               req.content_length.to_i > Lalabase::Demo::LARGE_BODY_BYTES
   end
 
-  ### What an open conversation sends by itself, per person ###
-  # The live load and the read of what it drew, in one bucket.
+  ### What a page of the conversations sends by itself, per person ###
+  # The live load of a conversation, the read of what it drew and the refetch
+  # of the open list, in one bucket.
   throttle('conversation_live/user', limit: CONVERSATION_LIVE_LIMIT, period: CONVERSATION_LIVE_PERIOD) do |req|
     conversation_live_user(req)
   end
 
   ### General throttling per IP (all requests) ###
-  # Not what the open conversation of a signed-in person sends by itself: that
-  # counts in its own bucket above.
+  # Not what a page of the conversations of a signed-in person sends by
+  # itself: that counts in its own bucket above.
   throttle('requests/ip', limit: 300, period: 5.minutes) do |req|
     req.ip unless normalized_path(req).start_with?('/assets') || conversation_live_user(req)
   end
@@ -497,23 +502,36 @@ class Rack::Attack
       req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
   end
 
-  # What an open conversation sends by itself: a live load, or the read of
-  # what a live load drew. The ONE answer for both buckets and for the session
+  # The refetch of the open list of the conversations: the list asks for its
+  # rows again when the count of unread conversations changes or the tab is
+  # looked at again (GET conversations?live=1, conversation_list_live_controller).
+  # No stream may carry a conversation, so the list asks over HTTP, and the
+  # page says that it asked by itself, as it does for the live load. The
+  # controller asks this for what it answers (the list alone,
+  # Organisations::ConversationsController#list_live?). The same address
+  # without `live` is the page a person opened, and theirs.
+  def self.conversation_list_live?(req)
+    get_or_head_to?(req, CONVERSATION_LIST_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+  end
+
+  # What a page of the conversations sends by itself: a live load, the read of
+  # what a live load drew, or the refetch of the open list. The ONE answer for
+  # both buckets and for the session
   # (Organisations::ConversationsController#sent_by_the_page?). Until
   # 2026-11-30 only the load was the page's. The read that followed it counted
   # as the person being there and by address: a page nobody sat at stayed
   # signed in for as long as others wrote, and an office behind one address
   # still spent its shared budget on one busy conversation.
   def self.conversation_live_request?(req)
-    conversation_live_load?(req) || conversation_live_read?(req)
+    conversation_live_load?(req) || conversation_live_read?(req) || conversation_list_live?(req)
   end
 
-  # The signed-in person behind what an open conversation sends by itself, nil
-  # for any other request and for a request without a session (that one stays
-  # in requests/ip). Nil in the public demo too: every visitor is the same
-  # person there (Lalabase::Demo), so a bucket per person would be one bucket
-  # for all of them, and the loads of one visitor would answer everybody
-  # else's page with 429. There these requests count by address.
+  # The signed-in person behind what a page of the conversations sends by
+  # itself, nil for any other request and for a request without a session
+  # (that one stays in requests/ip). Nil in the public demo too: every visitor
+  # is the same person there (Lalabase::Demo), so a bucket per person would be
+  # one bucket for all of them, and the loads of one visitor would answer
+  # everybody else's page with 429. There these requests count by address.
   def self.conversation_live_user(req)
     return unless conversation_live_request?(req) && !Lalabase::Demo.enabled?
 

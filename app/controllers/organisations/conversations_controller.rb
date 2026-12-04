@@ -28,6 +28,11 @@ module Organisations
   # read. The page says what it showed (PATCH read with up_to, the id of the
   # newest post it drew, sent by the conversation-read controller once that post
   # was on screen), and Actors::MarkConversationRead books up to that post.
+  #
+  # The open list follows what others write without a stream: no stream may
+  # carry a conversation. When the count of unread conversations changes, or the
+  # tab is looked at again, the page asks the list's own address with live=1
+  # (conversation-list-live) and gets the list alone, through the same rule.
   class ConversationsController < BaseController
     include ConversationsSwitch
     include Pageable
@@ -44,12 +49,13 @@ module Organisations
       head :not_found
     end
 
-    # What an open conversation sends by itself is the page's, not the
-    # person's: the live load, and the read of a post a live load drew
-    # (PATCH read?live=1). Neither keeps a session alive nor says the person
-    # was here. Otherwise colleagues who write now and then would hold an
-    # abandoned page signed in for good, and the warning before the timeout
-    # would never come. Said before anything loads the user (the locale does),
+    # What a page of the conversations sends by itself is the page's, not the
+    # person's: the live load of a conversation, the read of a post a live
+    # load drew (PATCH read?live=1), and the refetch of the open list
+    # (GET ?live=1). None keeps a session alive nor says the person was here.
+    # Otherwise colleagues who write now and then would hold an abandoned page
+    # signed in for good, and the warning before the timeout would never
+    # come. Said before anything loads the user (the locale does),
     # as in SessionTouchController: Devise still ends a session that timed out,
     # and leaves last_request_at alone. With Rack::Attack in front its bucket
     # loads the user even earlier and says the same
@@ -63,6 +69,8 @@ module Organisations
     helper_method :list_lane
 
     def index
+      return render_list_alone if list_live?
+
       load_list_lane
       return answer_without_list { redirect_to phone_lane_page } if phone_lane_page
       return answer_without_list { render(**list_lane, layout: false) } if lane_alone?
@@ -213,6 +221,19 @@ module Organisations
       end
     end
 
+    # The list alone, for the page that asked for its rows again by itself: the one
+    # element the page draws them in (the partial the page renders too), read through
+    # the rule like the page. No layout and no lane: the lane is not asked about, so
+    # the address of a conversation named beside live=1 is looked up nowhere, and no
+    # row is marked as the open one. The opener of a row marks it from the address of
+    # the page when it connects (list-row).
+    def render_list_alone
+      load_list
+      render partial: 'organisations/conversations/list', formats: [:html], layout: false,
+             locals: { conversations: @conversations, unread: @unread, last_messages: @last_messages,
+                       pagy: @pagy, viewport_mode: @viewport_mode, open: nil }
+    end
+
     # The rows of the list, through the rule, with what each of them shows: the people,
     # the reader's unread count and the newest message, each read once for the page.
     def load_list
@@ -255,8 +276,15 @@ module Organisations
       Rack::Attack.conversation_live_load?(request)
     end
 
-    # A live load, or the read of a post a live load drew. One answer for the
-    # buckets of Rack::Attack and for the session.
+    # The open list asks for its rows again by itself (GET ?live=1): the answer is
+    # the list alone. The page says so in the address, and the one predicate that
+    # picks the bucket and leaves the session alone reads it there.
+    def list_live?
+      Rack::Attack.conversation_list_live?(request)
+    end
+
+    # A live load, the read of a post a live load drew, or the refetch of the
+    # open list. One answer for the buckets of Rack::Attack and for the session.
     def sent_by_the_page?
       Rack::Attack.conversation_live_request?(request)
     end
