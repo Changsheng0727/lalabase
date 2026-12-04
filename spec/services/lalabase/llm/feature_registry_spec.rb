@@ -23,12 +23,14 @@ RSpec.describe Lalabase::Llm::FeatureRegistry do
     # decision was added or split, and that is a decision, not a detail. The
     # thirteenth is the glossary extraction (K5b), a decision of its own: its
     # classifier sends texts of the whole organisation and runs on the org rung.
-    it 'holds the twelve v1 entries and the glossary extraction' do
+    # The fourteenth is the translation of a draft: the first row whose text is
+    # neither stored nor read from a record, only typed by the person who asks.
+    it 'holds the twelve v1 entries, the glossary extraction and the translation of a draft' do
       expect(described_class.keys).to contain_exactly(
         :chat, :document_summary, :ticket_summary, :ask_ai_post, :customer_description,
         :meeting_participant_detection, :meeting_summary, :meeting_analysis,
         :meeting_ticket_suggestions, :content_indexing, :semantic_search, :repository_indexing,
-        :glossary_extraction
+        :glossary_extraction, :draft_translation
       )
     end
 
@@ -39,6 +41,13 @@ RSpec.describe Lalabase::Llm::FeatureRegistry do
 
       expect([feature.lanes, feature.seam, feature.action, feature.pin])
         .to eq([%i[chat], 'Glossary::Classifier', 'glossary_extraction', nil])
+    end
+
+    it 'routes the translation of a draft through its service, on its own action, on the cheapest rung' do
+      feature = described_class.fetch(:draft_translation)
+
+      expect([feature.lanes, feature.seam, feature.action, feature.pin, feature.utility?])
+        .to eq([%i[chat], 'Translations::Draft', 'translation', nil, true])
     end
 
     it 'raises loudly for an unknown key — a typo must not read as "not available"' do
@@ -171,7 +180,7 @@ RSpec.describe Lalabase::Llm::FeatureRegistry do
     it 'marks exactly the helper paths' do
       expect(described_class.all.select(&:utility?).map(&:key)).to contain_exactly(
         :ticket_summary, :document_summary, :meeting_participant_detection,
-        :meeting_ticket_suggestions, :repository_indexing
+        :meeting_ticket_suggestions, :repository_indexing, :draft_translation
       )
     end
 

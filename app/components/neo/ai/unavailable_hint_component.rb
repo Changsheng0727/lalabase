@@ -44,8 +44,15 @@ module Neo
       # @param variant [Symbol] :info (default), :warning or :plain.
       # @param explain_opt_in [Boolean] see the class comment. Default false.
       # @param classes [String, nil] outer spacing so the box sits where the control sat.
+      # @param intro [String, nil] a sentence before the reason, for a surface whose
+      #   control stays visible and opens this box on a click (the translate button):
+      #   there the box first has to say what the control is. The reason itself stays
+      #   the registry's sentence.
+      #
+      # A block is rendered after the reason: the place of a way out the caller knows
+      # (a link to where an admin sets the AI up). The caller decides who gets it.
       def initialize(availability:, organisation:, feature: nil, variant: :info,
-                     explain_opt_in: false, classes: nil)
+                     explain_opt_in: false, classes: nil, intro: nil)
         super()
         @availability = availability
         @organisation = organisation
@@ -53,7 +60,10 @@ module Neo
         @variant = VARIANTS.key?(variant) ? variant : :info
         @explain_opt_in = explain_opt_in
         @classes = classes
+        @intro = intro
       end
+
+      attr_reader :intro
 
       # Defence in depth against a caller that renders us for a working feature: an empty
       # bordered box next to a live checkbox is worse than no box at all.

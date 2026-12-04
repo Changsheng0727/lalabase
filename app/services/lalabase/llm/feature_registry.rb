@@ -116,8 +116,8 @@ module Lalabase
                     action: action, seam: seam, utility: utility).tap { |feature| validate_entry!(feature) }
       end
 
-      # The 13 entries: the 12 of plan §E2 and, since K5b, the glossary extraction
-      # at the end. `action:` REFERENCES the ActionRegistry constant
+      # The 14 entries: the 12 of plan §E2, since K5b the glossary extraction and,
+      # at the end, the translation of a draft. `action:` REFERENCES the ActionRegistry constant
       # rather than repeating its string, so a renamed action breaks loudly here
       # instead of quietly mis-attributing metering (plan §7.7).
       #
@@ -214,7 +214,15 @@ module Lalabase
         # decision on a proposal (or loses a term nobody proposes). So it runs on
         # the organisation's own rung, like the meeting analysis.
         build_feature(key: :glossary_extraction, lanes: %i[chat],
-                      action: ActionRegistry::GLOSSARY_EXTRACTION, seam: 'Glossary::Classifier')
+                      action: ActionRegistry::GLOSSARY_EXTRACTION, seam: 'Glossary::Classifier'),
+        # The translate button of a field somebody writes to others in (a message,
+        # later a comment and a ticket): the writer's own draft, in another
+        # language. Utility: the writer reads the result in the field before it is
+        # sent and can take it back, a small model translates a message well, and
+        # the button is pressed while somebody waits, so the faster rung is also
+        # the better one.
+        build_feature(key: :draft_translation, lanes: %i[chat], utility: true,
+                      action: ActionRegistry::TRANSLATION, seam: 'Translations::Draft')
       ].freeze
 
       BY_KEY = FEATURES.index_by(&:key).freeze

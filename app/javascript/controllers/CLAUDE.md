@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-12-01)
+# Map: app/javascript/controllers (as of 2026-12-04)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -101,6 +101,19 @@ Conventions:
   one in between); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
   people of the organisation chosen before. Pure parts are static methods, tested from source
   (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
+* `neo_translate` (2026-12-04): the translate button of a field somebody writes to others in, mounted
+  on the FORM beside the form's own controller (`neo-chat-composer neo-translate`). It sends the
+  field's text to the organisation's translation door and writes the answer INTO the field
+  (`insertText`, so the browser's undo works); the line under the field says what happened and
+  gives the original back. Rules in `lib/translate_draft.js` (pinned by hand, Node tests): a second
+  language translates the original, "restore" never brings back a text older than the one the
+  translation was made from. Whose AI translates is the `source` TARGET
+  (`Neo::Translate::SourceComponent`), not a value: above the organisations it stands in the frame
+  that follows "In". Where the AI cannot translate, a click opens the source's notice and sends
+  nothing. While the answer is on its way the field is read-only and `holdSubmit` stops the form
+  (Enter sends in the reply field). The script holds no text: the line carries the page's sentences.
+  The language chosen last is kept in `localStorage`. Browser guard:
+  `spec/system/conversation_translate_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain
