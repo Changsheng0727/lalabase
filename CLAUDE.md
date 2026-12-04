@@ -1894,6 +1894,13 @@ ends that, and a `bundle update` can bring one without anybody noticing.
   `License:` and copyright line in `THIRD_PARTY_NOTICES.txt`, and the guard reads the
   `License:` line: a GPL file with a tidy notice is still red. A directory `Path:` may not lie
   above another entry (`Path: vendor/` would cover everything to come).
+* **A copy brings no package manifest.** The manifests of the repository are `Gemfile`,
+  `Gemfile.lock`, `package.json` and `package-lock.json` at the root; any other file a package
+  manager reads (`MANIFEST_NAME`: npm, Bundler, Cargo, Go, Python, Composer) is red, in any
+  directory. GitHub's dependency graph reads every manifest as ours. Until 2026-12-04 the
+  `package.json` of Bootstrap Icons lay beside the icon font, and an advisory against one of
+  its build tools, which nothing here installs, opened as an alert on this repository. From a
+  copy, check in the files that are served and the license.
 * ⚠️ **Not covered**, because no lockfile and no file name shows it:
   * what a gem carries inside itself: the Rust crates compiled into `commonmarker`, native
     libraries (the macOS build of `nokogiri` ships LGPL `libiconv`, the Linux build does

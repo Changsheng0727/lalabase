@@ -132,6 +132,23 @@ module ThirdPartyLicenseGuard
 
   NOTICES = 'THIRD_PARTY_NOTICES.txt'
 
+  # The files a package manager reads, known by their name. A copy of somebody's package
+  # must not bring its own: GitHub's dependency graph reads every manifest in the
+  # repository as ours, wherever it lies, and the packages it names are pinned by no
+  # lockfile, so the two rules above never read them. Until 2026-12-04 the package.json of
+  # Bootstrap Icons lay beside the icon font, and an advisory against one of its build
+  # tools, which nothing here installs, was opened as an alert against this repository.
+  MANIFEST_NAME = /\A(
+    package(-lock)?\.json | npm-shrinkwrap\.json | yarn\.lock | pnpm-lock\.yaml |
+    Gemfile(\.lock)? | gems\.(rb|locked) | .+\.gemspec |
+    Cargo\.(toml|lock) | go\.(mod|sum) |
+    requirements[\w.-]*\.txt | pyproject\.toml | setup\.py | Pipfile(\.lock)? | poetry\.lock |
+    composer\.(json|lock)
+  )\z/x
+
+  # Ours: one manifest and one lockfile per package manager, at the root.
+  OWN_MANIFESTS = %w[Gemfile Gemfile.lock package.json package-lock.json].freeze
+
   module_function
 
   # nil when the package is fine, the complaint otherwise.
@@ -216,6 +233,15 @@ module ThirdPartyLicenseGuard
 
   def bundled_files
     tracked_files.select { |path| bundled?(path, head_of(path)) }
+  end
+
+  def manifest?(path)
+    File.basename(path).match?(MANIFEST_NAME)
+  end
+
+  # The manifests that are not ours, in any directory.
+  def foreign_manifests(files = tracked_files)
+    files.select { |path| manifest?(path) } - OWN_MANIFESTS
   end
 
   # One entry for every section of the notices file that names paths. A section ends at
@@ -664,6 +690,41 @@ RSpec.describe 'Third-party license guard' do
 
         There is no exception table for npm. The first entry needs the same care as a gem:
         the license taken and the reason.
+      MESSAGE
+    end
+  end
+
+  describe 'package manifests' do
+    let(:files) { ThirdPartyLicenseGuard.tracked_files }
+
+    it 'knows a manifest by its name, in any directory' do
+      foreign = ThirdPartyLicenseGuard.foreign_manifests(
+        %w[package.json Gemfile.lock vendor/icons/package.json app/assets/stylesheets/icons/yarn.lock
+           vendor/parser/Cargo.toml spec/fixtures/requirements-dev.txt vendor/some/some.gemspec
+           app/javascript/package.js config/locales/package.json.yml vendor/icons/LICENSE]
+      )
+
+      expect(foreign).to eq(
+        %w[vendor/icons/package.json app/assets/stylesheets/icons/yarn.lock vendor/parser/Cargo.toml
+           spec/fixtures/requirements-dev.txt vendor/some/some.gemspec]
+      )
+    end
+
+    it 'finds our own manifests and nobody else\'s' do
+      expect(files.select { |path| ThirdPartyLicenseGuard.manifest?(path) })
+        .to include(*ThirdPartyLicenseGuard::OWN_MANIFESTS)
+
+      foreign = ThirdPartyLicenseGuard.foreign_manifests(files)
+
+      expect(foreign).to be_empty, <<~MESSAGE
+        A package manifest that is not ours is checked in:
+
+        #{foreign.join("\n")}
+
+        GitHub reads every manifest in the repository as our dependencies, and an advisory
+        against a package it names opens as an alert here, though nothing installs it. From
+        a copy of somebody's package, check in the files that are served and its license,
+        not its manifest. A dependency of our own goes into the manifest at the root.
       MESSAGE
     end
   end
