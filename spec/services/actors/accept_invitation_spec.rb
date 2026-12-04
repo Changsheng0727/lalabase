@@ -162,6 +162,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
       it 'creates a new user and membership' do
         result = described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           current_user: nil
@@ -177,6 +178,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
       it 'reports the user it created, so only that one may be signed in' do
         actor = described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           current_user: nil
@@ -190,6 +192,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
       it 'reports no created user when the creation fails' do
         actor = described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'different456',
           current_user: nil
@@ -203,6 +206,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
         expect do
           described_class.new(
             invitation: invitation,
+            first_name: 'Otto', last_name: 'Neuling',
             password: 'securePassword1!',
             password_confirmation: 'securePassword1!',
             current_user: nil
@@ -222,6 +226,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
         described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           current_user: nil
@@ -354,6 +359,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
       it 'returns failure and does not create user or membership' do
         result = described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'password123',
           password_confirmation: 'different456',
           current_user: nil
@@ -378,6 +384,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
       it 'returns failure' do
         result = described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: '',
           password_confirmation: '',
           current_user: nil
@@ -439,6 +446,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
         result = described_class.new(
           invitation: invitation,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           current_user: nil
@@ -521,7 +529,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
     # Both doors (the acceptance page and the sign-up form with a token) end here,
     # so the actor takes what either of them knows and does every write itself.
-    context 'a new account, as the sign-up form hands it over' do
+    context 'a new account from either invitation form' do
       let(:new_email) { 'new_user@example.com' }
       let(:invitation) do
         create(:invitation, organisation: organisation, email: new_email, inviter: inviter, sent_at: 1.hour.ago)
@@ -529,7 +537,8 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
       def acceptance(**extra)
         described_class.new(invitation: invitation, current_user: nil,
-                            **{ password: 'securePassword1!', password_confirmation: 'securePassword1!' }.merge(extra))
+                            **{ first_name: 'Otto', last_name: 'Neuling',
+                                password: 'securePassword1!', password_confirmation: 'securePassword1!' }.merge(extra))
       end
 
       def new_user
@@ -537,9 +546,19 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
       end
 
       it 'gives the account the name and the language it was handed' do
-        expect(acceptance(first_name: 'Otto', last_name: 'Neuling', language: 'en').call).to be_success
+        expect(acceptance(language: 'en').call).to be_success
 
         expect(new_user).to have_attributes(first_name: 'Otto', last_name: 'Neuling', language_preference: 'en')
+      end
+
+      it 'reports blank or non-text names as field errors on the unsaved account' do
+        actor = acceptance(first_name: ['Otto'], last_name: '  ')
+
+        expect(actor.call.code).to eq(:validation_failed)
+        expect(actor.unsaved_user.errors).to be_of_kind(:first_name, :blank)
+        expect(actor.unsaved_user.errors).to be_of_kind(:last_name, :blank)
+        expect(new_user).to be_nil
+        expect(invitation.reload.accepted_at).to be_nil
       end
 
       it 'keeps the default language when none is handed over' do
@@ -625,6 +644,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
                                          inviter: inviter, sent_at: 1.hour.ago)
 
         result = described_class.new(invitation: invitation, current_user: nil, request: request,
+                                     first_name: 'Otto', last_name: 'Neuling',
                                      password: 'securePassword1!', password_confirmation: 'securePassword1!').call
 
         expect(result).to be_success
@@ -659,6 +679,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
         expect do
           described_class.new(invitation: invitation, current_user: nil, request: request,
+                              first_name: 'Otto', last_name: 'Neuling',
                               password: 'securePassword1!', password_confirmation: 'different456').call
         end.not_to change(UserActivity, :count)
       end
@@ -723,6 +744,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
       def accept(copy)
         described_class.new(invitation: copy, current_user: nil,
+                            first_name: 'Otto', last_name: 'Neuling',
                             password: 'securePassword1!', password_confirmation: 'securePassword1!').call
       end
 
@@ -777,6 +799,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
 
       def accept(as: nil)
         described_class.new(invitation: invitation, current_user: as,
+                            first_name: 'Otto', last_name: 'Neuling',
                             password: 'securePassword1!', password_confirmation: 'securePassword1!').call
       end
 
@@ -1019,6 +1042,7 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
         expect(ActsAsTenant.with_tenant(bare) { Role.count }).to eq(0)
 
         result = described_class.new(invitation: invitation, current_user: nil,
+                                     first_name: 'Otto', last_name: 'Neuling',
                                      password: 'securePassword1!', password_confirmation: 'securePassword1!').call
 
         expect(result).to be_success

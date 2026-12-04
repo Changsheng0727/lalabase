@@ -52,11 +52,11 @@ module MisshapenParameters
       verb: :patch, url: -> { organisation_accept_invitation_path(organisation) },
       params: lambda {
         { invitation: { token: invitation.token, password: password, password_confirmation: password,
-                        terms_accepted: '1' } }
+                        first_name: 'Otto', last_name: 'Neuling', terms_accepted: '1' } }
       },
       forms: [[:invitation]],
       values: [%i[invitation token], %i[invitation password], %i[invitation password_confirmation],
-               %i[invitation terms_accepted]]
+               %i[invitation first_name], %i[invitation last_name], %i[invitation terms_accepted]]
     },
     'the password reset request' => {
       verb: :post, url: -> { user_password_path },

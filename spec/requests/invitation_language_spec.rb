@@ -47,6 +47,7 @@ RSpec.describe 'The language of an invitation', type: :request do
   def accept_on_the_page(headers: {}, password_confirmation: password)
     patch acceptance_page, headers: headers, params: {
       invitation: { token: invitation.token, password: password, password_confirmation: password_confirmation,
+                    first_name: 'Otto', last_name: 'Neuling',
                     terms_accepted: '1' }
     }
   end

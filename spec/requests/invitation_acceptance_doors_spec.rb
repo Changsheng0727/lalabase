@@ -26,10 +26,10 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
 
   before { ActsAsTenant.with_tenant(organisation) { create(:membership, user: inviter, organisation: organisation) } }
 
-  def accept_on_the_page(password: self.password, confirmation: password, headers: {})
+  def accept_on_the_page(password: self.password, confirmation: password, headers: {}, **names)
     patch organisation_accept_invitation_path(organisation_id: organisation.id), headers: headers, params: {
       invitation: { token: invitation.token, password: password, password_confirmation: confirmation,
-                    terms_accepted: '1' }
+                    first_name: 'Otto', last_name: 'Neuling', terms_accepted: '1' }.merge(names)
     }
   end
 
@@ -37,14 +37,14 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
   # an account the acceptance creates, never to one that exists.
   def accept_on_the_page_signed_in
     patch organisation_accept_invitation_path(organisation_id: organisation.id, locale: 'de'),
-          params: { invitation: { token: invitation.token, terms_accepted: '1' } }
+          params: { invitation: { token: invitation.token, terms_accepted: '1', first_name: 'Otto', last_name: 'Neuling' } }
   end
 
-  def sign_up_with_the_token(password: self.password, headers: {})
+  def sign_up_with_the_token(password: self.password, headers: {}, **names)
     post user_registration_path, headers: headers, params: {
       token: invitation.token,
       user: { first_name: 'Otto', last_name: 'Neuling', password: password, password_confirmation: password,
-              terms_accepted: '1' }
+              terms_accepted: '1' }.merge(names)
     }.merge(bot_trap_params)
   end
 
@@ -128,6 +128,28 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
       end
 
       if creates_account
+        it 'saves the first and last names from the form' do
+          send(walk)
+
+          expect(invitee).to have_attributes(first_name: 'Otto', last_name: 'Neuling')
+        end
+
+        { first_name: ' ', last_name: nil }.each do |field, missing|
+          it "shows the error for a missing #{field} and leaves the invitation open" do
+            headers = { 'ACCEPT' => 'text/vnd.turbo-stream.html, text/html' }
+            expect { send(walk, headers: headers, field => missing) }.not_to(change { written_rows })
+
+            expect(response).to have_http_status(:unprocessable_content)
+            expect(response.media_type).to eq('text/html')
+            error = ActiveModel::Error.new(User.new, field, :blank)
+            page = Nokogiri::HTML(response.body)
+            expect(page.text).to include(error.message)
+            other_field, value = field == :first_name ? %w[last_name Neuling] : %w[first_name Otto]
+            expect(page.at_css(%(input[name$="[#{other_field}]"]))['value']).to eq(value)
+            expect(invitation.reload.accepted_at).to be_nil
+          end
+        end
+
         it 'writes "registered" for the inviting organisation, with the request' do
           send(walk)
 
@@ -178,6 +200,7 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
         end
       else
         it 'writes no "registered" and keeps name and language of the account' do
+          expect(Actors::AcceptInvitation).to receive(:new).with(hash_excluding(:first_name, :last_name)).and_call_original
           send(walk)
 
           expect(activities_of(invitee, :registered)).to be_empty
@@ -188,12 +211,6 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
   end
 
   describe 'the sign-up form with a token' do
-    it 'takes the name from the form' do
-      sign_up_with_the_token
-
-      expect(invitee).to have_attributes(first_name: 'Otto', last_name: 'Neuling')
-    end
-
     it 'answers a refused password with the form and the error of the account' do
       sign_up_with_the_token(password: 'short')
 

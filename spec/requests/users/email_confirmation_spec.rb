@@ -177,6 +177,7 @@ RSpec.describe 'E-mail confirmation', :ci_guard, type: :request do
         ActsAsTenant.with_tenant(organisation) do
           result = Actors::AcceptInvitation.call(
             invitation: invitation, password: 'password123', password_confirmation: 'password123',
+            first_name: 'Otto', last_name: 'Neuling',
             current_user: nil
           )
         end

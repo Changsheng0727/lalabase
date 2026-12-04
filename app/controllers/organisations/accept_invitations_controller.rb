@@ -11,7 +11,7 @@ module Organisations
     skip_after_action :verify_authorized, raise: false
     skip_after_action :verify_policy_scoped, raise: false
 
-    INVITATION_FIELDS = %i[password password_confirmation terms_accepted token].freeze
+    INVITATION_FIELDS = %i[first_name last_name password password_confirmation terms_accepted token].freeze
 
     # Four cases, one rule: sign_in only ever happens for a user THIS request
     # created. An existing account accepts only while signed in as exactly that
@@ -28,6 +28,8 @@ module Organisations
       return unless @invitation
       return unless prepare_acceptance(refusal_status: :forbidden)
 
+      account_params = new_account_params
+      @first_name, @last_name = account_params.values_at(:first_name, :last_name)
       @invitation.terms_accepted = accept_invitation_params[:terms_accepted]
       unless @invitation.terms_accepted == '1'
         flash.now[:alert] = t('flash.accept_invitations.accept_terms')
@@ -41,7 +43,7 @@ module Organisations
                                              current_user: current_user,
                                              language: I18n.locale.to_s,
                                              request: request,
-                                             **password_params)
+                                             **account_params)
         result = actor.call
 
         if result.success?
@@ -50,7 +52,9 @@ module Organisations
                       notice: t('flash.accept_invitations.accepted')
         else
           flash.now[:alert] = result.errors.join(', ')
-          render :show
+          # Turbo needs a 422 to display the form with its validation errors.
+          status = result.code == :validation_failed ? :unprocessable_content : :ok
+          render :show, status: status
         end
       end
     end
@@ -113,11 +117,11 @@ module Organisations
       User.exists?(email: @invitation.normalized_email)
     end
 
-    # Only a new account takes a password; a signed-in invitee sends none.
-    def password_params
+    # A signed-in invitee only accepts the terms.
+    def new_account_params
       return {} unless @acceptance_mode == :create_account
 
-      accept_invitation_params.slice(:password, :password_confirmation).to_h.symbolize_keys
+      accept_invitation_params.slice(:first_name, :last_name, :password, :password_confirmation).to_h.symbolize_keys
     end
 
     # The form is a hash of texts: another shape for the form is a missing form (400),
