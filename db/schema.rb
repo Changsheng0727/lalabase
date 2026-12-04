@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -879,7 +879,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_090000) do
     t.datetime "accepted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "role_id"
     t.index ["organisation_id"], name: "index_invitations_on_organisation_id"
+    t.index ["role_id"], name: "index_invitations_on_role_id"
     t.index ["token"], name: "index_invitations_on_token", unique: true
   end
 
@@ -2345,6 +2347,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_090000) do
   add_foreign_key "glossary_terms", "organisations", on_delete: :cascade
   add_foreign_key "glossary_terms", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "imported_objects", "organisations"
+  add_foreign_key "invitations", "roles", on_delete: :nullify
   add_foreign_key "mcp_idempotency_keys", "personal_access_tokens"
   add_foreign_key "meeting_analyses", "analysis_prompts", on_delete: :nullify
   add_foreign_key "meeting_analyses", "meetings"

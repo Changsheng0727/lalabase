@@ -75,6 +75,10 @@ class Organisations::RolesController < Organisations::BaseController
 
     if @role.memberships.any?
       redirect_to organisation_roles_path, alert: t('flash.roles.has_members')
+    elsif @role.invitations.pending.exists?
+      # Somebody was invited with this role and has not accepted yet. Deleted,
+      # the role would silently become the default role on acceptance.
+      redirect_to organisation_roles_path, alert: t('flash.roles.has_invitations')
     else
       @role.destroy
       redirect_to organisation_roles_path, notice: t('flash.roles.deleted')

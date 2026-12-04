@@ -5,8 +5,8 @@ require 'rails_helper'
 # An invitation is accepted through two addresses: the acceptance page
 # (/org/:id/accept_invitation) and the sign-up form with a token (/users/sign_up?token=).
 # Both end in Actors::AcceptInvitation, and this table holds them to the same result:
-# one membership, the stamp on the invitation, the same activities, the terms stamp, and
-# nothing half done. Until both went through the actor, the sign-up form joined the
+# one membership with the role the invitation names, the stamp on the invitation, the
+# same activities, the terms stamp, and nothing half done. Until both went through the actor, the sign-up form joined the
 # organisation by a path of its own, outside any transaction, and the acceptance page
 # wrote no activity at all.
 #
@@ -16,9 +16,11 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
   let(:inviter) { create(:user) }
   let(:invited_email) { 'otto.neu@example.com' }
   let(:password) { 'securePassword1!' }
+  let(:role) { ActsAsTenant.with_tenant(organisation) { create(:role, organisation: organisation, title: 'Projektleitung') } }
   let(:invitation) do
     ActsAsTenant.with_tenant(organisation) do
-      create(:invitation, organisation: organisation, email: invited_email, inviter: inviter, sent_at: 1.hour.ago)
+      create(:invitation, organisation: organisation, email: invited_email, inviter: inviter, role: role,
+                          sent_at: 1.hour.ago)
     end
   end
 
@@ -93,6 +95,30 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
         send(walk)
 
         expect(invitee.terms_accepted_at).to be_within(5.seconds).of(Time.current)
+      end
+
+      it 'gives the role the invitation names' do
+        send(walk)
+
+        expect(memberships_of(invitee).pluck(:role_id)).to eq([role.id])
+      end
+
+      it 'gives the default role of the organisation when the invitation names none' do
+        invitation.update_column(:role_id, nil)
+
+        send(walk)
+
+        given = ActsAsTenant.without_tenant { Role.find(memberships_of(invitee).sole.role_id) }
+        expect(given).to have_attributes(organisation_id: organisation.id, is_default: true)
+        expect(given).not_to eq(role)
+      end
+
+      it 'writes "role assigned" for the inviting organisation, with the inviter' do
+        send(walk)
+
+        assigned = activities_of(invitee, :role_assigned).sole
+        expect(assigned.organisation_id).to eq(organisation.id)
+        expect(assigned.metadata).to include('role_id' => role.id, 'assigned_by_id' => inviter.id)
       end
 
       it 'writes "invitation accepted" for the inviting organisation, once' do

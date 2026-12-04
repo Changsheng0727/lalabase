@@ -1924,6 +1924,10 @@ de:
           one: '%{count} Fehler verhindert das Speichern'
           other: '%{count} Fehler verhindern das Speichern'
         form_title: Neue Einladung senden
+        role_hint: Die Person bekommt diese Rolle, sobald sie die Einladung annimmt.
+        role_label: Rolle
+        role_prompt: Rolle wählen …
+        role_unavailable: Diese Rolle steht nicht zur Wahl. Bitte wähle eine andere.
         send_invitation: Einladung senden
         title: Mitglied einladen
     memberships:

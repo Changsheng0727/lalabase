@@ -146,6 +146,7 @@ en:
       account_admin_no_delete: "The account admin role cannot be deleted."
       account_admin_no_default: "The account admin role cannot be set as default."
       has_members: "This role cannot be deleted because it is still assigned to users."
+      has_invitations: "This role cannot be deleted because pending invitations give it. Withdraw the invitations."
     memberships:
       last_active_admin: "%{organisation} needs at least one active admin. Make someone else an admin first."
       updated: "Membership was successfully updated."

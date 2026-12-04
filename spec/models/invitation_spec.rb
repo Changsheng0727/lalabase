@@ -168,6 +168,126 @@ RSpec.describe Invitation, :ci_guard, type: :model do
     end
   end
 
+  # The role acceptance gives. Optional: without one the default role applies.
+  # Two rules, each held where a caller cannot forget it: the role is one of the
+  # invitation's own organisation, and it is a role an invitation may carry
+  # (Role#grantable_by_invitation?).
+  describe 'role' do
+    let(:role) { create(:role, organisation: organisation) }
+    let(:elsewhere) { create(:organisation) }
+    let(:foreign_role) { ActsAsTenant.with_tenant(elsewhere) { create(:role, organisation: elsewhere) } }
+    let(:refusal) { I18n.t('member_management.invitation_role_refused') }
+
+    it 'is optional' do
+      expect(build(:invitation, organisation: organisation, role: nil)).to be_valid
+    end
+
+    it 'is a role of the organisation' do
+      invitation = create(:invitation, organisation: organisation, role: role)
+
+      expect(invitation.reload.role).to eq(role)
+    end
+
+    # Held twice under the tenant, and each layer is pinned alone: the tenant
+    # check of the association (role_id) and the invitation's own rule (role).
+    it 'refuses a role of another organisation under the tenant, twice' do
+      invitation = build(:invitation, organisation: organisation, role_id: foreign_role.id)
+
+      expect(invitation).not_to be_valid
+      expect(invitation.errors.attribute_names).to contain_exactly(:role_id, :role)
+      expect(invitation.errors.details[:role]).to eq([{ error: :invalid }])
+    end
+
+    # The sign-up form with a token arrives without a tenant: there the tenant
+    # check sees every role, and only the invitation's own rule is left.
+    it 'refuses a role of another organisation without a tenant' do
+      ActsAsTenant.without_tenant do
+        invitation = build(:invitation, organisation: organisation, role_id: foreign_role.id)
+
+        expect(invitation).not_to be_valid
+        expect(invitation.errors.details[:role]).to eq([{ error: :invalid }])
+      end
+    end
+
+    it 'refuses a role of another organisation under that organisation as tenant' do
+      invitation = create(:invitation, organisation: organisation)
+
+      ActsAsTenant.with_tenant(elsewhere) do
+        expect(invitation.update(role_id: foreign_role.id)).to be(false)
+        expect(invitation.errors.details[:role]).to eq([{ error: :invalid }])
+      end
+      expect(invitation.reload.role_id).to be_nil
+    end
+
+    it 'refuses the id of no role' do
+      invitation = build(:invitation, organisation: organisation, role_id: SecureRandom.uuid)
+
+      expect(invitation).not_to be_valid
+      expect(invitation.errors.details[:role]).to eq([{ error: :invalid }])
+    end
+
+    it 'refuses the account admin role with the one sentence' do
+      invitation = build(:invitation, organisation: organisation, role: create(:admin_role, organisation: organisation))
+
+      expect(invitation).not_to be_valid
+      expect(invitation.errors[:base]).to eq([refusal])
+    end
+
+    it 'refuses a role with a right of the category accounts with the same sentence' do
+      create(:permission, role: role, category: 'accounts', action: 'manage_users', allowed: true)
+      invitation = build(:invitation, organisation: organisation, role: role.reload)
+
+      expect(invitation).not_to be_valid
+      expect(invitation.errors[:base]).to eq([refusal])
+    end
+
+    it 'says the sentence in German and in English, and they differ' do
+      sentences = %i[de en].map { |locale| I18n.t('member_management.invitation_role_refused', locale: locale) }
+
+      expect(sentences.uniq.size).to eq(2)
+      expect(sentences).to all(be_a(String).and(match(/\A\S.{40,}\z/m)))
+      expect(sentences.grep(/translation missing/i)).to be_empty
+    end
+
+    it 'accepts a role with rights outside that category' do
+      create(:permission, role: role, category: 'projects', action: 'create_new_projects', allowed: true)
+
+      expect(build(:invitation, organisation: organisation, role: role.reload)).to be_valid
+    end
+
+    # Both rules are asked when the role is named, not at every save: an
+    # invitation whose role lost its place later can still be accepted (the
+    # acceptance decides again what it gives) or withdrawn.
+    it 'stays savable when its role lost its place after the invitation was sent' do
+      invitation = create(:invitation, organisation: organisation, role: role)
+      build(:permission, role: role, category: 'accounts', action: 'manage_users', allowed: true).save!(validate: false)
+
+      expect(invitation.reload.update(accepted_at: Time.current)).to be(true)
+    end
+
+    it 'is asked again when the role is named anew' do
+      invitation = create(:invitation, organisation: organisation, role: role)
+      other = create(:role, organisation: organisation)
+      build(:permission, role: other, category: 'accounts', action: 'close_account', allowed: true).save!(validate: false)
+
+      expect(invitation.update(role: other.reload)).to be(false)
+      expect(invitation.errors[:base]).to eq([refusal])
+      expect(invitation.reload.role).to eq(role)
+    end
+
+    # The net below the model: whatever deletes the row of a role, the
+    # invitation is left without one, never with the id of nothing.
+    it 'is emptied by the database when the row of the role goes' do
+      key = described_class.connection.foreign_keys('invitations').find { |foreign_key| foreign_key.column == 'role_id' }
+      expect(key).to have_attributes(to_table: 'roles', on_delete: :nullify)
+
+      invitation = create(:invitation, organisation: organisation, role: role)
+      Role.where(id: role.id).delete_all
+
+      expect(invitation.reload.role_id).to be_nil
+    end
+  end
+
   describe 'tenant scope' do
     it 'hides invitations of another organisation' do
       mine = create(:invitation, organisation: organisation)

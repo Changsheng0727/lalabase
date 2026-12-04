@@ -2,6 +2,9 @@
 en:
   activerecord:
     attributes:
+      # The subject of the sentences under errors.models.permission.attributes.allowed.
+      permission:
+        allowed: "The right"
       ticket_attribute_definition:
         visibility_rules: "Visibility rules"
         validation_rules: "Validation rules"
@@ -443,6 +446,7 @@ en:
               invalid_for_category: "is not valid for the category %{category}"
             allowed:
               forbidden_for_guest_role: "cannot be granted to a non-billable (guest) role for this category"
+              forbidden_while_invited: "cannot be granted while pending invitations give this role. Withdraw the invitations."
         role:
           attributes:
             billable:

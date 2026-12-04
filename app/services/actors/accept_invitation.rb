@@ -4,7 +4,7 @@
 #
 # Accepts an organisation invitation: validates the invitation state, registers
 # the invited person if they have no account yet, marks the invitation accepted,
-# adds them to the organisation as a member and records the activities.
+# adds them to the organisation as a member with a role and records the activities.
 #
 # The ONE place that joins somebody to an organisation by invitation. Both
 # doors end here: the acceptance page (Organisations::AcceptInvitationsController)
@@ -25,7 +25,7 @@
 # account this call creates. An existing account is changed in one field only,
 # the stamp of the accepted terms, and only while that is empty.
 #
-# Three things the actor does itself, because the two doors arrive differently:
+# Four things the actor does itself, because the two doors arrive differently:
 #
 # * The tenant. One door sets the invitation's organisation, the other lifts the
 #   tenant. The actor sets the organisation over the whole transaction, commit
@@ -33,8 +33,15 @@
 # * The lock. It takes the lock on the invitation row first and reads the state
 #   under it. Two acceptances at once wait for each other, and the second one is
 #   refused as "already accepted" instead of running into the unique index.
-# * The activities ("invitation accepted", and "registered" for an account this
-#   call created), inside the transaction: a refused acceptance records nothing.
+# * The role, decided under the lock (#decide_role): the invitation's while an
+#   invitation may carry it, else the organisation's default role while an
+#   invitation may carry that, else none. Role#grantable_by_invitation? is the
+#   rule; the form and the models refuse at the front, this is the net behind
+#   them, for a role that lost its place after the invitation was sent.
+# * The activities ("invitation accepted" with the role that was invited and
+#   the one that was given, "role assigned", and "registered" for an account
+#   this call created), inside the transaction: a refused acceptance records
+#   nothing.
 #
 # #created_user? tells the caller whether THIS call registered the account; that
 # is the only user a caller may sign in.
@@ -87,6 +94,7 @@ module Actors
       end
       record_terms_acceptance
       accept_invitation
+      decide_role
       create_membership
       track_activities
       # Named only now, after the last step: a step that fails takes the account
@@ -122,10 +130,34 @@ module Actors
       user.update!(terms_accepted_at: Time.current)
     end
 
+    # The role this acceptance gives, read now and under the lock, never from
+    # what the form once showed. A named role is looked up inside the
+    # invitation's organisation (the tenant of this call): the id of a role of
+    # another organisation, or of none, names nothing.
+    def decide_role
+      @role = grantable(named_role)
+      @role ||= grantable(@invitation.organisation.find_or_create_default_role)
+      # A fallback: the named role is not the one given, or nothing could be given.
+      @role_fallback = @invitation.role_id.present? ? @role&.id != @invitation.role_id : @role.nil?
+    end
+
+    def named_role
+      Role.find_by(id: @invitation.role_id) if @invitation.role_id
+    end
+
+    def grantable(role)
+      role if role&.grantable_by_invitation?
+    end
+
+    # One write: the membership is created with its role, or on purpose without
+    # one (`role_decided`), so the model does not fill in a default role this
+    # acceptance just refused, and the seat history sees one state.
     def create_membership
       @membership = Membership.create!(
         user: @user,
         organisation: @invitation.organisation,
+        role: @role,
+        role_decided: true,
         active: true
       )
     end
@@ -139,8 +171,15 @@ module Actors
     # elsewhere is another one.
     def track_activities
       organisation = @invitation.organisation
-      @user.track_invitation_accepted(organisation: organisation)
+      @user.track_invitation_accepted(organisation: organisation, invited_role_id: @invitation.role_id,
+                                      granted_role_id: @role&.id, role_fallback: @role_fallback)
+      @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role
       @user.track_registration(request: @request, organisation: organisation) if @new_account
+    end
+
+    # The inviter assigned the role only when it is the one they named.
+    def role_assigner
+      @invitation.inviter if @role.id == @invitation.role_id
     end
 
     # Normalised the way Devise stores addresses (case_insensitive_keys,

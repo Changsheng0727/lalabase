@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-02)
+# Map: app/services (as of 2026-12-04)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -251,7 +251,11 @@ Directory overview (selection):
   activities inside the transaction. An existing account is accepted only while signed in as
   that account and is never changed beyond the terms stamp. The activity reads the request
   through `AppSessions::RequestFacts`: a header the database cannot store must not take the
-  acceptance back.
+  acceptance back. It also decides the role, under
+  the lock and never in a controller: the invitation's role, else the default role, else none,
+  each only while `Role#grantable_by_invitation?` allows it. The membership is written once,
+  with that role (`role_decided` keeps the model from filling in a default), and the activity
+  names the role that was invited and the one that was given.
   `signups/handoff.rb` owns the one-time sign-in link issued by the provisioning
   endpoint: purpose, expiry (2 min) and single use in ONE place, because a producer and
   consumer that disagree about these each look correct on their own. The gate
