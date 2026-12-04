@@ -249,7 +249,9 @@ Directory overview (selection):
   organisation as tenant over the whole transaction itself (the doors arrive with different
   tenants), takes the lock on the invitation row before it reads the state, and writes the
   activities inside the transaction. An existing account is accepted only while signed in as
-  that account and is never changed beyond the terms stamp.
+  that account and is never changed beyond the terms stamp. The activity reads the request
+  through `AppSessions::RequestFacts`: a header the database cannot store must not take the
+  acceptance back.
   `signups/handoff.rb` owns the one-time sign-in link issued by the provisioning
   endpoint: purpose, expiry (2 min) and single use in ONE place, because a producer and
   consumer that disagree about these each look correct on their own. The gate

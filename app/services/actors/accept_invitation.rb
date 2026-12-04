@@ -43,6 +43,9 @@ module Actors
   class AcceptInvitation < BaseActor
     # first_name, last_name, language: for an account this call creates, else unused.
     # request: whatever UserActivity.track! reads (remote_ip, user_agent, session.id), or nil.
+    # Read through AppSessions::RequestFacts: the activity is a note inside the
+    # transaction, and a header the database refuses to store (a User-Agent of bytes
+    # that are no UTF-8) would otherwise take the whole acceptance back.
     def initialize(invitation:, current_user:, password: nil, password_confirmation: nil,
                    first_name: nil, last_name: nil, language: nil, request: nil)
       super()
@@ -53,7 +56,7 @@ module Actors
       @first_name = first_name
       @last_name = last_name
       @language = language
-      @request = request
+      @request = AppSessions::RequestFacts.wrap(request)
     end
 
     def record

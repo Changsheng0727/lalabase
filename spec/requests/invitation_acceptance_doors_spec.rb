@@ -31,8 +31,10 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
     }
   end
 
+  # In German, where the account reads English: the language of the page belongs to
+  # an account the acceptance creates, never to one that exists.
   def accept_on_the_page_signed_in
-    patch organisation_accept_invitation_path(organisation_id: organisation.id),
+    patch organisation_accept_invitation_path(organisation_id: organisation.id, locale: 'de'),
           params: { invitation: { token: invitation.token, terms_accepted: '1' } }
   end
 
@@ -139,6 +141,15 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
 
           expect(invitee.language_preference).to eq('en')
         end
+
+        # The activity is a note. A header the database refuses to store (bytes that
+        # are no UTF-8) must not decide whether somebody joins.
+        it 'accepts with a User-Agent the database cannot store, and notes what is left of it' do
+          expect { send(walk, headers: { 'HTTP_USER_AGENT' => "Mozilla \xFF\xFE".b }) }
+            .to change(Membership, :count).by(1)
+
+          expect(activities_of(invitee, :registered).pluck(:user_agent)).to eq(['Mozilla '])
+        end
       else
         it 'writes no "registered" and keeps name and language of the account' do
           send(walk)
@@ -166,6 +177,20 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
       expect(page.at_css('.lp-field-static')&.text).to eq(invited_email)
       expect(page.at_css('input[name="user[first_name]"]')['value']).to eq('Otto')
       expect(page.css('.lp-field-error').map(&:text)).to eq([User.new(password: 'short').tap(&:valid?).errors[:password].first])
+    end
+
+    # A second click or another tab: the invitation is accepted after the form
+    # checked it and before the actor locks its row.
+    it 'answers an invitation accepted in between with the start page and writes nothing' do
+      allow(Actors::AcceptInvitation).to receive(:new).and_wrap_original do |original, **arguments|
+        ActsAsTenant.without_tenant { arguments[:invitation].update_columns(accepted_at: 1.second.ago) }
+        original.call(**arguments)
+      end
+
+      expect { sign_up_with_the_token }.not_to(change { written_rows })
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:notice]).to eq(I18n.t('flash.accept_invitations.invalid_invitation'))
     end
 
     # The address already has an account: the token proves the mailbox, not the
@@ -202,13 +227,17 @@ RSpec.describe 'Invitation acceptance: every door gives the same', :ci_guard, ty
     end
   end
 
-  # The table above is only as good as its list of doors. Whoever calls the actor from
-  # a new place adds the door to the table and its file here.
-  it 'knows every caller of the acceptance actor' do
-    callers = Rails.root.glob('app/**/*.{rb,erb}').select { |file| file.read.match?(/Actors::AcceptInvitation\.(new|call)\b/) }
-    callers = callers.map { |file| file.relative_path_from(Rails.root).to_s } - ['app/services/actors/accept_invitation.rb']
+  # The table above is only as good as its list of doors. Whoever names the actor in a
+  # new place adds the door to the table and its file here. Read: every line of app/ and
+  # lib/ that is no comment. Not seen: a class found at run time (a name in a string) and
+  # a caller outside those two directories.
+  it 'knows every file that names the acceptance actor' do
+    naming = Rails.root.glob('{app,lib}/**/*.{rb,erb,rake}').select do |file|
+      file.each_line.any? { |line| !line.lstrip.start_with?('#') && line.match?(/\bAcceptInvitation\b/) }
+    end
+    naming = naming.map { |file| file.relative_path_from(Rails.root).to_s } - ['app/services/actors/accept_invitation.rb']
 
-    expect(callers).to contain_exactly('app/controllers/organisations/accept_invitations_controller.rb',
-                                       'app/controllers/users/registrations_controller.rb')
+    expect(naming).to contain_exactly('app/controllers/organisations/accept_invitations_controller.rb',
+                                      'app/controllers/users/registrations_controller.rb')
   end
 end

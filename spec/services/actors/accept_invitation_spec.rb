@@ -686,6 +686,17 @@ RSpec.describe Actors::AcceptInvitation, :ci_guard, type: :service do
         expect(membership_role.organisation_id).to eq(organisation.id)
       end
 
+      it 'holds the tenant while the commit callbacks of the membership run' do
+        invitation
+        ActsAsTenant.current_tenant = nil
+        seen = []
+        allow_any_instance_of(Membership).to receive(:record_seat_transition) { seen << ActsAsTenant.current_tenant }
+
+        described_class.new(invitation: invitation, current_user: existing_user).call
+
+        expect(seen).to eq([organisation])
+      end
+
       it 'writes into the inviting organisation when the caller stands in another one' do
         invitation
         other = create(:organisation)
