@@ -294,10 +294,17 @@ RSpec.describe 'Inbox list head', type: :request do
       link = new_message(doc)
 
       expect(link).to be_present
+      # The main action, but no square "+" (user, 2026-12-04): that "+" makes a thing of
+      # the page's own kind, and here one writes a message, not a notification. So the
+      # button names it, with the word and the bubble of a conversation row of this list.
       expect(link.text.strip).to eq(I18n.t('views.organisations.notifications.index.new_message'))
+      expect(link['class'].to_s.split).to include('shadow-press')
+      expect(link['class'].to_s.split).not_to include('w-8')
+      expect(link.at_css("i.bi.#{Inbox::RowKind::ICONS.fetch(Notification::CONVERSATION_TYPE)}")).to be_present
+      expect(link.at_css('svg')).to be_nil
       expect(link['title']).to eq(I18n.t('views.organisations.notifications.index.new_message_title'))
-      # Review round 5 (finding 12): its name says what it does, also for a screen reader
-      # (the plus is an icon hidden from it), and holds the word it shows.
+      # Review round 5 (finding 12): its name says what it does, also for a screen reader,
+      # and holds the word it shows.
       expect(link['aria-label']).to eq(I18n.t('views.organisations.notifications.index.new_message_title'))
       address = URI(link['href'])
       expect(address.path).to eq(organisation_notifications_path(organisation))
