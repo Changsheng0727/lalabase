@@ -30,6 +30,9 @@ de:
     pending: "Offene Einladungen"
     sent: "gesendet"
     default_role: "Standardrolle"
+    languages:
+      de: "Deutsch"
+      en: "English"
     invitation_role: "Rolle: %{role}"
     invitation_role_disabled: "%{role} (nicht per Einladung)"
     invitation_role_refused: "Aus Sicherheitsgründen lässt sich diese Rolle nicht per Einladung vergeben: Sie enthält Verwaltungsrechte, und ein Einladungslink lässt sich weiterleiten. Weise die Rolle nach der Annahme in der Mitgliederliste zu."

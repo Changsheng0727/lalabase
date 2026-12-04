@@ -145,6 +145,20 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
       expect(roles).to eq('invitee@example.com' => 'Rolle: Standardrolle', 'lead@example.com' => 'Rolle: Standard-Benutzer')
     end
 
+    it 'shows the language of an invitation as a short label, and none for one without a language' do
+      create(:invitation, organisation: organisation, inviter: admin, email: 'english@example.com', locale: 'en',
+                          sent_at: 2.days.ago)
+
+      get organisation_memberships_path(organisation)
+
+      labels = workspace.css('#pending-invitations li').to_h do |row|
+        label = row.at_css('abbr')
+        [row.at_css('span').text.squish, label && [label.text.squish, label['title']]]
+      end
+      expect(labels).to eq('invitee@example.com' => nil,
+                           'english@example.com' => ['EN', 'Sprache der Einladung'])
+    end
+
     it 'reads the roles of all invitations at once' do
       roles = Array.new(3) { |index| create(:role, organisation: organisation, title: "Rolle #{index}") }
       count = lambda do

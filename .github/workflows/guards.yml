@@ -949,6 +949,7 @@ jobs:
           spec/requests/invitation_acceptance_doors_spec.rb
           spec/models/invitation_spec.rb
           spec/requests/organisations/invitations_role_spec.rb
+          spec/requests/invitation_language_spec.rb
           spec/models/role_spec.rb
           spec/models/permission_spec.rb
           spec/requests/organisations/attribute_option_color_xss_spec.rb

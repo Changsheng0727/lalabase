@@ -43,6 +43,12 @@
 
       <%= render 'role_field', roles: @roles, default_role: @default_role, selected: @invitation.role_id, error: @role_error %>
 
+      <div class="people-form__field">
+        <%= form.label :locale, t('.locale_label') %>
+        <%= form.select :locale, invitation_language_options, {}, class: 'people-input', aria: { describedby: 'invitation-locale-hint' } %>
+        <p id="invitation-locale-hint" class="people-form__hint"><%= t('.locale_hint') %></p>
+      </div>
+
       <%# D1: Send primary on the right, ButtonComponent (P4), size :large. No Cancel: it only
           led back to the list, and the crumb is that way back. %>
       <div class="flex items-center justify-end gap-3">

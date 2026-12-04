@@ -2,6 +2,8 @@
 en:
   activerecord:
     attributes:
+      invitation:
+        locale: "Language of the invitation"
       # The subject of the sentences under errors.models.permission.attributes.allowed.
       permission:
         allowed: "The right"

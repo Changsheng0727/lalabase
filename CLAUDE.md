@@ -2019,7 +2019,18 @@ the core uses in its response.
 * **It is decided in `ApplicationController#switch_locale`**, an `around_action`
   before `authenticate_user!` (Devise translates its sign-in messages into the language in
   effect at that moment). Precedence: valid `?locale=`, signed-in user's profile language,
-  remembered language of this session (`session[:public_locale]`), `Accept-Language`, German.
+  remembered language of this session (`session[:public_locale]`), the language of the
+  invitation the request names, `Accept-Language`, German.
+  The invitation rung (since 4 December 2026) exists on two pages only, the acceptance page and
+  the sign-up form with a token (`#invitation_default_locale`, overridden there, read through
+  `Invitation.locale_for_token`). It is a default the inviter set, not a choice of the person:
+  it is **never** remembered in the session, so the next page follows the usual order again.
+  It stands below the remembered choice because a person who picks another language on the
+  invitation page sends the form without `?locale=`, and above `Accept-Language` because the
+  inviter knows the person and the browser of a shared machine does not. A new account starts
+  in the language its form was shown in; an existing account keeps its profile. The mail is
+  written in the invitation's language (`InvitationMailer`, `I18n.with_locale`), not in the
+  language of the request that enqueued it. Guard: `spec/requests/invitation_language_spec.rb`.
   In demo mode (`LALABASE_DEMO=1`), `Lalabase::Demo::LOCALE` always takes precedence: the demo world is
   written in that language, and the shared account must not retain a choice
   (guard: `spec/requests/demo_mode_spec.rb`).

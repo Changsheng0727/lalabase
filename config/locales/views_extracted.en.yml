@@ -233,6 +233,7 @@ en:
           password_label: Password
           password_confirmation_label: Confirm password
           submit: Accept invitation
+          other_language: Show this page in %{language}
           signed_in_hint: You are signed in with this email address. The invitation will be added to your existing account.
           wrong_account_hint: You are signed in as %{email}. Sign out and open the invitation link again, or ask for an invitation to this address.
         success:

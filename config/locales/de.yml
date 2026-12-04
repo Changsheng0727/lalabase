@@ -1928,6 +1928,8 @@ de:
         role_label: Rolle
         role_prompt: Rolle wählen …
         role_unavailable: Diese Rolle steht nicht zur Wahl. Bitte wähle eine andere.
+        locale_label: Sprache der Einladung
+        locale_hint: In dieser Sprache kommt die Mail an, und so öffnet sich die Seite zur Annahme. Die Person kann die Sprache jederzeit ändern.
         send_invitation: Einladung senden
         title: Mitglied einladen
     memberships:

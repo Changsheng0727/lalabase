@@ -7,6 +7,7 @@
 #  id              :uuid             not null, primary key
 #  accepted_at     :datetime
 #  email           :string
+#  locale          :string
 #  sent_at         :datetime
 #  token           :string
 #  created_at      :datetime         not null
@@ -40,6 +41,13 @@ class Invitation < ApplicationRecord
   # Asked when the role is named, not at every save: an invitation whose role
   # lost its place later can still be accepted or withdrawn.
   validate :role_fits_the_invitation, if: :will_save_change_to_role_id?
+  # The language the inviter chose: the mail is written in it, and the two pages
+  # that take the token open in it (ApplicationController#request_locale). Empty for
+  # an invitation sent before the column: the language of the request, as before.
+  # Asked when it is named, like the role: an invitation whose language left the
+  # configuration later can still be accepted or withdrawn (#known_locale skips it).
+  validates :locale, inclusion: { in: ->(_invitation) { I18n.available_locales.map(&:to_s) } },
+                     allow_nil: true, if: :will_save_change_to_locale?
 
   before_validation :generate_token, on: :create
 
@@ -56,6 +64,34 @@ class Invitation < ApplicationRecord
   scope :redeemable, -> { pending.where(sent_at: VALIDITY.ago..) }
 
   attr_accessor :terms_accepted
+
+  # The language of the invitation a request names with `token`, or nil. The ONE
+  # reader for the language of a request, so it takes whatever the request sent:
+  # only a text names an invitation (a hash, a list, a NUL byte the database
+  # refuses to bind and bytes that are no UTF-8 name none), and none of them is an
+  # error. The bytes are read as UTF-8, the way they are sent to the database: a
+  # text that calls itself binary is valid in its own encoding whatever it holds.
+  # Read without the tenant, because the pages that take a token have none.
+  # An accepted or expired invitation still answers: its pages still open for the
+  # token, and a form refused there is answered in that language.
+  def self.locale_for_token(token)
+    return unless token.is_a?(String)
+
+    token = token.dup.force_encoding(Encoding::UTF_8)
+    return unless token.valid_encoding? && token.present? && token.exclude?("\0")
+
+    known_locale(ActsAsTenant.without_tenant { where(token: token).pick(:locale) })
+  end
+
+  # A stored language as I18n names it, or nil for none and for one the
+  # application does not offer (any more).
+  def self.known_locale(value)
+    value.to_sym if value.present? && I18n.locale_available?(value)
+  end
+
+  def known_locale
+    self.class.known_locale(locale)
+  end
 
   def accepted?
     accepted_at.present?

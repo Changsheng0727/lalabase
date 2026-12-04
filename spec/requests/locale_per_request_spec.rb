@@ -204,6 +204,66 @@ RSpec.describe 'The language of a request', type: :request do
     end
   end
 
+  # One rung between the remembered choice and the browser: the language of an
+  # invitation, on the two pages that take its token and nowhere else. It is a default
+  # somebody else set, so it is never remembered.
+  describe 'the invitation the request names' do
+    let(:organisation) { create(:organisation) }
+    let(:invitation) do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:invitation, organisation: organisation, sent_at: 1.hour.ago, locale: 'en')
+      end
+    end
+    let(:german_browser) { { 'HTTP_ACCEPT_LANGUAGE' => 'de-DE,de;q=0.9' } }
+    let(:invitation_page) { new_user_registration_path(token: invitation.token) }
+
+    def language_of_the_page
+      expect(response).to have_http_status(:ok)
+      page_language
+    end
+
+    it 'stands above the browser' do
+      get invitation_page, headers: german_browser
+
+      expect(language_of_the_page).to eq('en')
+    end
+
+    it 'stands below a language in the address' do
+      get new_user_registration_path(token: invitation.token, locale: 'de')
+
+      expect(language_of_the_page).to eq('de')
+    end
+
+    it 'stands below the choice this session remembered' do
+      get german_page
+
+      get invitation_page
+
+      expect(language_of_the_page).to eq('de')
+    end
+
+    it 'is not remembered: the next page without the token follows the browser' do
+      get invitation_page, headers: german_browser
+      expect(session[:public_locale]).to be_nil
+
+      get new_user_registration_path, headers: german_browser
+
+      expect(language_of_the_page).to eq('de')
+    end
+
+    it 'counts on no other page: a token in the address of the sign-in is ignored' do
+      get new_user_session_path(token: invitation.token), headers: german_browser
+
+      expect(language_of_the_page).to eq('de')
+    end
+
+    it 'hands the thread back in the default language' do
+      get invitation_page, headers: german_browser
+
+      expect(I18n.locale).to eq(I18n.default_locale)
+    end
+  end
+
   # The profile answers for a signed-in user, not the last public page: someone who chose
   # German and glanced at /en/pricing keeps a German application.
   it 'answers a signed-in user in the profile language, whatever public page came before' do
