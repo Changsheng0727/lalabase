@@ -36,6 +36,7 @@ RSpec.describe 'Invitation acceptance: account ownership', :ci_guard, type: :req
     patch organisation_accept_invitation_path(organisation_id: organisation.id), params: {
       invitation: {
         token: invitation.token,
+        first_name: 'Otto', last_name: 'Neuling',
         password: password,
         password_confirmation: password,
         terms_accepted: '1'
@@ -135,13 +136,14 @@ RSpec.describe 'Invitation acceptance: account ownership', :ci_guard, type: :req
 
     before { sign_in victim }
 
-    it 'shows an accept form without password fields' do
+    it 'shows an accept form without name or password fields' do
       get invitation_path_for(invitation)
 
       expect(response).to have_http_status(:ok)
       form = Nokogiri::HTML(response.body).at_css('form[action*="accept_invitation"]')
       expect(form).to be_present
       expect(form.at_css('input[name="invitation[terms_accepted]"]')).to be_present
+      expect(form.css('input[name="invitation[first_name]"], input[name="invitation[last_name]"]')).to be_empty
       expect(form.at_css('input[type="password"]')).to be_nil
     end
 

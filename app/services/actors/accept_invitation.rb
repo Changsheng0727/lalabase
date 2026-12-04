@@ -60,8 +60,8 @@ module Actors
       @current_user = current_user
       @password = password
       @password_confirmation = password_confirmation
-      @first_name = first_name
-      @last_name = last_name
+      @first_name = first_name if first_name.is_a?(String)
+      @last_name = last_name if last_name.is_a?(String)
       @language = language
       @request = AppSessions::RequestFacts.wrap(request)
     end
@@ -197,15 +197,17 @@ module Actors
     def create_user
       account = User.new(new_account_attributes)
       account.skip_confirmation!
-      unless account.save
+      account.errors.add(:first_name, :blank) if account.first_name.blank?
+      account.errors.add(:last_name, :blank) if account.last_name.blank?
+      if account.errors.any? || !account.save
         @unsaved_user = account
         raise ActiveRecord::RecordInvalid, account
       end
       @new_account = @user = account
     end
 
-    # Name and language only when the door knows them: the acceptance page asks
-    # for no name, and without a language the column default applies.
+    # Both invitation forms require a name for a new account. Without a language
+    # the column default applies.
     def new_account_attributes
       {
         email: @invitation.email, password: @password, password_confirmation: @password_confirmation,

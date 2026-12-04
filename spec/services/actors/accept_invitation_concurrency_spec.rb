@@ -44,6 +44,7 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
       ActiveRecord::Base.connection_pool.with_connection do
         ActsAsTenant.with_tenant(organisation) do
           result = described_class.new(
+            first_name: 'Otto', last_name: 'Neuling',
             invitation: Invitation.find(invitation.id),
             current_user: account_id && User.find(account_id),
             password: 'securePassword1!', password_confirmation: 'securePassword1!'

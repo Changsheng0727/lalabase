@@ -30,6 +30,19 @@ RSpec.describe 'Invitation acceptance consent',
   end
 
   describe 'GET show' do
+    { de: %w[Vorname Nachname], en: ['First name', 'Last name'] }.each do |locale, labels|
+      it "asks for both names in #{locale} when creating an account" do
+        get organisation_accept_invitation_path(organisation_id: organisation.id, token: invitation.token, locale: locale)
+
+        form = Nokogiri::HTML(response.body)
+        %w[first_name last_name].zip(%w[given-name family-name], labels).each do |field, autocomplete, label|
+          input = form.at_css(%(input[name="invitation[#{field}]"][required][autocomplete="#{autocomplete}"]))
+          expect(input).to be_present
+          expect(form.at_css(%(label[for="#{input['id']}"])).text).to eq(label)
+        end
+      end
+    end
+
     it 'renders the consent checkbox linking the real terms and privacy pages' do
       get organisation_accept_invitation_path(organisation_id: organisation.id, token: invitation.token)
 
@@ -62,6 +75,7 @@ RSpec.describe 'Invitation acceptance consent',
       patch update_path, params: {
         invitation: {
           token: invitation.token,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           terms_accepted: '0'
@@ -82,6 +96,7 @@ RSpec.describe 'Invitation acceptance consent',
       patch update_path, params: {
         invitation: {
           token: invitation.token,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           terms_accepted: '1'
@@ -117,7 +132,7 @@ RSpec.describe 'Invitation acceptance consent',
 
   describe 'PATCH update as the signed-in invitee' do
     let(:invitee) do
-      create(:user, email: invitee_email, terms_accepted_at: nil)
+      create(:user, email: invitee_email, first_name: nil, last_name: nil, terms_accepted_at: nil)
     end
 
     before { sign_in invitee }
@@ -144,6 +159,7 @@ RSpec.describe 'Invitation acceptance consent',
       patch update_path, params: {
         invitation: {
           token: token,
+          first_name: 'Otto', last_name: 'Neuling',
           password: 'securePassword1!',
           password_confirmation: 'securePassword1!',
           terms_accepted: '1'

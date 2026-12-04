@@ -237,6 +237,8 @@ de:
           title: Einladung annehmen
           errors_heading: 'Fehler:'
           email_label: E-Mail-Adresse
+          first_name_label: Vorname
+          last_name_label: Nachname
           password_label: Passwort
           password_confirmation_label: Passwort bestätigen
           submit: Einladung annehmen

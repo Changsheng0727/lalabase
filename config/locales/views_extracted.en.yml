@@ -230,6 +230,8 @@ en:
           title: Accept invitation
           errors_heading: 'Errors:'
           email_label: Email address
+          first_name_label: First name
+          last_name_label: Last name
           password_label: Password
           password_confirmation_label: Confirm password
           submit: Accept invitation
