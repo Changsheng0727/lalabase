@@ -192,11 +192,14 @@ module InboxHelper
   end
 
   # An organisation in the select of the inbox above the organisations: its
-  # name, with the unread count while there is one ("Muster GmbH (3)").
+  # name, with the number of unread rows the list shows once it is narrowed to
+  # that organisation, while there is one ("Muster GmbH (3)"). That is
+  # `unread_listed` (Notifications::InboxQuery#unread_per_organisation), not the
+  # number of the sidebar's level row, which counts the messages too.
   def inbox_organisation_option(organisation)
-    return organisation[:name] unless organisation[:unread].positive?
+    return organisation[:name] unless organisation[:unread_listed].positive?
 
-    "#{organisation[:name]} (#{organisation[:unread]})"
+    "#{organisation[:name]} (#{organisation[:unread_listed]})"
   end
 
   def inbox_period_label(period)

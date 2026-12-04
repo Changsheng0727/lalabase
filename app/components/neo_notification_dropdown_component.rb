@@ -43,22 +43,23 @@ class NeoNotificationDropdownComponent < ViewComponent::Base
 
   private
 
-  # The inbox rule (Notification.inbox_unread). Counted on its own relation, not
-  # on recent_notifications: that one is limited to the rows the menu shows, so
-  # the count stopped at @limit.
+  # The number of the navigation's "Mitteilungen" (Notifications::UnreadSplit):
+  # the inbox rule, without the messages where they have a place of their own in
+  # this organisation. Counted on its own relation, not on recent_notifications:
+  # that one is limited to the rows the menu shows, so the count stopped at @limit.
   def unread_count
-    @unread_count ||= @user.unread_notifications_count(@organisation)
+    @unread_count ||= Notifications::UnreadSplit.call(user: @user, organisation: @organisation).notifications_count
   end
 
   # The rows the inbox would show (accessible_for: no rows of a project the
-  # person can no longer reach, none of an archived one). Unlimited; the menu
-  # list and the "view all" decision both start here.
+  # person can no longer reach, none of an archived one; and no row that is
+  # listed in a place of its own here, Inbox::ListedElsewhere). Unlimited; the
+  # menu list and the "view all" decision both start here.
   def inbox_rows
-    @inbox_rows ||= @user.notifications
-                         .where(organisation: @organisation)
-                         .channel_in_app
-                         .inbox
-                         .accessible_for(@user, @organisation)
+    @inbox_rows ||= Inbox::ListedElsewhere.without(
+      @user.notifications.where(organisation: @organisation).channel_in_app.inbox.accessible_for(@user, @organisation),
+      organisation_ids: Inbox::ListedElsewhere.organisation_ids(organisations: [@organisation])
+    )
   end
 
   def recent_notifications

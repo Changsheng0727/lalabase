@@ -447,6 +447,10 @@ jobs:
           spec/requests/level_sidebar_spec.rb
           spec/requests/organisations/sidebar_rows_spec.rb
           spec/requests/organisations/sidebar_unread_counts_spec.rb
+          spec/requests/inbox_without_conversation_rows_spec.rb
+          spec/services/inbox/listed_elsewhere_spec.rb
+          spec/services/notifications/inbox_query_listed_elsewhere_spec.rb
+          spec/components/notification_surfaces_without_conversation_rows_spec.rb
           spec/requests/notifications_and_messages_wording_spec.rb
           spec/presenters/notification_presenter_fallback_spec.rb
           spec/requests/sidebar_header_spec.rb

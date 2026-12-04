@@ -163,4 +163,36 @@ RSpec.describe 'Token inbox: rows about a conversation', :ci_guard, type: :reque
       expect(row.reload).to have_attributes(state: 'queued', read_at: nil, archived_at: nil)
     end
   end
+
+  # In the application the lists of the notifications leave this row to the
+  # place of the conversations where conversations are switched on. A token has
+  # one inbox: it lists the row, counts it and reads it, switched on or not.
+  describe 'where conversations are switched on in the organisation' do
+    before { organisation.update!(conversations_enabled: true) }
+
+    def expect_listed_and_counted(answer)
+      expect(Conversations.enabled_in?(organisation)).to be(true)
+      expect(answer.fetch('data').pluck('id')).to eq([row_of(reader).id])
+      expect(answer.dig('meta', 'unread_total')).to eq(1)
+      expect(answer.dig('meta', 'by_organisation')).to eq([{ 'id' => organisation.id, 'name' => 'Nord GmbH', 'unread' => 1 }])
+    end
+
+    it 'lists and counts the row for a participant (REST)' do
+      expect_listed_and_counted(JSON.parse(rest(reader)))
+    end
+
+    it 'lists and counts the row for a participant (MCP)' do
+      expect_listed_and_counted(JSON.parse(JSON.parse(mcp(reader)).dig('result', 'content', 0, 'text')))
+    end
+
+    it 'reads the row with mark all as read' do
+      id = row_of(reader).id
+
+      post '/api/v1/notifications/mark_all_as_read', headers: headers_for(reader, read_only: false)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.dig('data', 'marked_read_ids')).to eq([id])
+      expect(row_of(reader).state).to eq('read')
+    end
+  end
 end

@@ -9,6 +9,9 @@
 #
 # Where conversations are switched on in the organisation, the inbox rule is
 # cut in two (Notification.notifications_unread, Notification.messages_unread).
+# "Where" is asked of Inbox::ListedElsewhere, the owner of which rows leave the
+# lists of the notifications: the number at "Mitteilungen" counts what those
+# lists show (spec/services/inbox/listed_elsewhere_spec.rb holds the two together).
 # Where they are off there is one place: everything the inbox rule counts is a
 # notification, as before the messages had a place of their own, and the
 # messages are zero. Either way the two numbers add up to
@@ -61,7 +64,7 @@ module Notifications
 
     def call
       return NONE if @user.nil? || @organisation.nil?
-      return one_place unless Conversations.enabled_in?(@organisation)
+      return one_place unless Inbox::ListedElsewhere.in?(@organisation)
 
       Counts.new(notifications: Notification.notifications_unread(@user, @organisation).count,
                  messages: Notification.messages_unread(@user, @organisation).count)

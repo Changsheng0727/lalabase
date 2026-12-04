@@ -59,9 +59,19 @@ module Inbox
       filters
     end
 
-    # The rows of `scope` the cleaned filters leave: project, type, search, period.
-    def self.narrow(scope, filters, time_zone:)
-      scope.apply_filters(filters).active_in_period(filters['period'], time_zone: time_zone)
+    # The rows of `scope` a list of the notifications shows under the cleaned
+    # filters: project, type, search, period. The seam of both inbox lists and of
+    # the lane's question about its open row, so the rows, the period headings,
+    # the counts of a subject, the bundles and the search all leave out the same
+    # rows.
+    #
+    # listed_elsewhere_in: the ids of the organisations in which a row about a
+    # conversation has a place of its own (Inbox::ListedElsewhere.organisation_ids,
+    # asked once per request). Required, so no list can forget the question; []
+    # where no organisation has such a place.
+    def self.narrow(scope, filters, time_zone:, listed_elsewhere_in:)
+      Inbox::ListedElsewhere.without(scope, organisation_ids: listed_elsewhere_in)
+                            .apply_filters(filters).active_in_period(filters['period'], time_zone: time_zone)
     end
 
     # How many notifications the list bundles into the row of this notification's

@@ -51,10 +51,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
 * `unread_split.rb`: **the two unread numbers of an organisation's navigation** (since 2026-12-04):
   `notifications` at "Mitteilungen" and `messages` at "Nachrichten" (one per conversation with
   something unread, never one per post). Where conversations are on in the organisation
-  (`Conversations.enabled_in?`), `Notification.inbox_unread` is cut in two (`.notifications_unread`,
+  (`Inbox::ListedElsewhere.in?`), `Notification.inbox_unread` is cut in two (`.notifications_unread`,
   `.messages_unread`); where they are off, everything is a notification and messages are 0. The sum
-  is always `inbox_unread`, which the organisation switcher, the cockpit and the list's "Ungelesen"
-  pill keep counting. The ONE place that decides which number stands where: a page reads it through
+  is always `inbox_unread`, which the organisation switcher, the level rows above the organisations
+  and the cockpit keep counting. The ONE place that decides which number stands where: a page reads it through
   `ApplicationController#sidebar_unread` (sidebar, hidden count frame, phone bar, "Mehr" page), and
   every writer of the count frames (`notifications/_unread_count_streams`: `nav_notifications_count`,
   `nav_messages_count`, `notification_count_data`) hands both numbers from it
@@ -62,6 +62,24 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   own write, never worked out at the call site. The markup of both rows is
   `UnreadCountsHelper`. Guards: `unread_split_spec.rb`, `broadcast_unread_counts_spec.rb`,
   `spec/requests/organisations/sidebar_unread_counts_spec.rb`.
+* **A row about a conversation leaves the lists of the notifications where conversations are on**
+  (since 2026-12-04). One owner says which rows those are: `Inbox::ListedElsewhere`
+  (`app/services/inbox/listed_elsewhere.rb`: `TYPES`, `organisation_ids`, `in?`, `without`,
+  `condition`, `row?`). It decides where a row is LISTED, never who reads it. Who asks it:
+  * the seam of both lists, `Inbox::MasterListPresenter.narrow(..., listed_elsewhere_in:)` (required:
+    rows, period headings, counts, bundles and search follow it), also for the lane's open row;
+  * `InboxQuery.reading`: it yields the ids as a third value and counts twice per organisation from
+    ONE grouped query, `unread` (everything: the level rows) and `unread_listed` (the pill and the
+    select of `/inbox`); `InboxQuery.stamp` leaves such rows out, for the page and the job alike;
+  * an organisation's inbox outside the seam: the "Ungelesen" pill (`notifications` of `UnreadSplit`),
+    `stats`, and mark all read / archive all WITHOUT ids and mark group read (a selection names its rows);
+  * `BroadcastService#broadcast_creation`: no "new notifications" banner for such a row, both counts still;
+  * the bell, the briefing tile and the overview's two notification widgets.
+
+  Unchanged on purpose: `Notification.readable`, `.inbox_unread`, `User#unread_notifications_count`,
+  the token inbox (`InboxQuery.call`, `.relation`, the serializer), the lane and the doors of a row.
+  Guards: `spec/services/inbox/listed_elsewhere_spec.rb`, `spec/requests/inbox_without_conversation_rows_spec.rb`,
+  `inbox_query_listed_elsewhere_spec.rb`, `spec/components/notification_surfaces_without_conversation_rows_spec.rb`.
 * `unread_signals.rb` + `app/jobs/notifications/unread_signals_job.rb` — the dot on the
   organisation switcher: unread notifications in the OTHER organisations, counted by
   the same rule as the inbox (`Notification.inbox_unread`, also used by

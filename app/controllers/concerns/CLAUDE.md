@@ -213,7 +213,10 @@ the controller serves pages (`serves_pages?`, true by default). Three consumers:
 `authorize target, :show?`), `:card` (event card), `:unauthorized`, `:non_ticket` (no
 entry), `:missing`. ONE partial (`organisations/notifications/_pane`) renders the first three.
 The including controller provides `filter_params` (the lane request's list state, for the
-redrawn row's bundle size). Since 2026-12-01 (while conversations are switched on) a kind may
+redrawn row's bundle size). That bundle is read through the seam of the list
+(`Inbox::MasterListPresenter.narrow`), with `listed_elsewhere_here`: the lane's organisation while
+a conversation row has a place of its own there (`Inbox::ListedElsewhere`); the inbox of an
+organisation uses the same method for its list, its numbers and its actions on everything. Since 2026-12-01 (while conversations are switched on) a kind may
 have NO project: a conversation (`@lane_kind.conversation?`) is found through
 `policy_scope(Conversation).find_by` under the lane's organisation and handed to the kind
 (`resolve!`); not found is `:missing`. The address may also name `?conversation=<id>` (no row) and

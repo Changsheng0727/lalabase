@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # Overview widget (1 unit): a compact count of the viewer's unread in-app notifications, linking to
-# the inbox. Thin wrapper around the shared Dashboard::DailyBriefing#unread_notifications_count.
+# the inbox. Thin wrapper around the shared Dashboard::DailyBriefing#unread_notifications_count
+# (the notifications of the navigation: no messages where they have a place of their own).
 #
 # Always renders (permission: nil — every member has notifications); zero unread shows the calm
 # all-caught-up state inside the card rather than hiding the widget. Reuses the hero's unread i18n

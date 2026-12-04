@@ -37,6 +37,8 @@ module Notifications
     MAX_PAGE = 100_000
     # Hex characters of the stamp (.stamp): 96 bits, enough to tell two states apart.
     STAMP_LENGTH = 24
+    # The two numbers of an organisation without an unread row (#unread_per_organisation).
+    NO_UNREAD = { unread: 0, unread_listed: 0 }.freeze
     # The wording Mcp::ToolCall answers for a project outside the token's scope.
     # Deliberately the same string on both sides (the seam's gate and this filter),
     # so a client cannot tell a missing project from a hidden one by the message.
@@ -89,21 +91,31 @@ module Notifications
     # inbox of one organisation does). The block runs tenant-free and gets
     #   rows:   every row within the reach, archived ones included, unordered; with
     #           organisation_id only that organisation's
-    #   counts: unread per organisation in view ([{ id:, name:, unread: }]), always
-    #           over the whole reach, so a list narrowed to one organisation still
-    #           names the others
+    #   counts: unread per organisation in view, always over the whole reach, so a
+    #           list narrowed to one organisation still names the others
+    #           ([{ id:, name:, unread:, unread_listed: }], #unread_per_organisation)
+    #   listed_elsewhere: the ids of the organisations in which a row about a
+    #           conversation has a place of its own (Inbox::ListedElsewhere), for the
+    #           seam of the list (Inbox::MasterListPresenter.narrow). The rows still
+    #           hold those rows; the seam leaves them out
     # ⚠️ Whatever the caller renders has to be LOADED inside the block: the page
     # has no tenant, and a row that loads a tenanted association later raises
     # NoTenantSet. A relation built here stays tenant-free, a lazy association does not.
     def self.reading(user:, reach:, organisation_id: nil)
       whole = new(user: user, reach: reach, status: 'all', include_archived: true)
       shown = organisation_id.present? ? whole.narrowed_to(organisation_id) : whole
-      ActsAsTenant.without_tenant { yield shown.relation.unscope(:order), whole.unread_per_organisation }
+      ActsAsTenant.without_tenant do
+        yield shown.relation.unscope(:order), whole.unread_per_organisation, whole.listed_elsewhere_ids
+      end
     end
 
     # An opaque stamp of the rows the person may see within the reach, archived ones
     # included: equal as long as nothing a list of the page above the organisations
-    # could show has changed. The page draws it with its list,
+    # could show has changed. A row that is listed in a place of its own
+    # (Inbox::ListedElsewhere: a row about a conversation, where conversations are
+    # switched on) is no row of that list and moves nothing: the query asks which
+    # organisations those are itself, so the page and the job get the same answer
+    # for the same person. The page draws it with its list,
     # Notifications::UnreadSignals sends it as the live signal
     # (Notifications::Streams.all_inboxes); a signal with the stamp the page drew is
     # the echo of the person's own action and raises no banner.
@@ -166,10 +178,24 @@ module Notifications
                      include_archived: @include_archived)
     end
 
-    # Unread per organisation in view, zeros included (.reading; Page#by_organisation
-    # is the same list for the token inbox).
+    # Unread per organisation in view, zeros included, for the page above the
+    # organisations (.reading). Two numbers from ONE grouped query:
+    #   unread:        everything the inbox rule counts, as Page#by_organisation
+    #                  says it for the token inbox (the level rows of the sidebar)
+    #   unread_listed: without the rows that are listed in a place of their own
+    #                  (what the list of the notifications shows: its pill)
     def unread_per_organisation
-      by_organisation(base.unread.group(:organisation_id).count)
+      listed = Arel.star.count.filter(Inbox::ListedElsewhere.condition(organisation_ids: listed_elsewhere_ids).not)
+      counts = base.unread.group(:organisation_id).pluck(:organisation_id, Arel.star.count, listed)
+                   .to_h { |id, unread, unread_listed| [id, { unread: unread, unread_listed: unread_listed }] }
+      organisations_in_view.map { |org| { id: org.id, name: org.name, **counts.fetch(org.id, NO_UNREAD) } }
+    end
+
+    # The organisations of the reach in which a row about a conversation is listed
+    # in a place of its own. Asked of the organisations this query loads anyway
+    # (#reach_organisations): no statement of its own, once per query object.
+    def listed_elsewhere_ids
+      @listed_elsewhere_ids ||= Inbox::ListedElsewhere.organisation_ids(organisations: reach_organisations.values)
     end
 
     # Two cursors, and the rows come ordered by the time the cursor in use cuts
@@ -214,7 +240,8 @@ module Notifications
 
     # See .stamp. Runs inside its without_tenant block.
     def stamp
-      digest = base.unscope(:order).pick(Arel.sql(<<~SQL.squish))
+      rows = Inbox::ListedElsewhere.without(base, organisation_ids: listed_elsewhere_ids)
+      digest = rows.unscope(:order).pick(Arel.sql(<<~SQL.squish))
         MD5(COALESCE(STRING_AGG(
           MD5(ROW(notifications.id, notifications.state, notifications.updated_at,
                   notifications.last_event_at, notifications.group_count)::text),

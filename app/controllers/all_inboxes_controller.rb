@@ -337,21 +337,30 @@ class AllInboxesController < ApplicationController
   # live redraw and the answer of a row action alike. The stamp, counts and rows
   # must describe ONE snapshot: a row created and removed between these reads
   # must not leave a phantom row on screen carrying the original (current) stamp.
+  #
+  # A row about a conversation is no row of this list in an organisation where
+  # conversations have a place of their own (Inbox::ListedElsewhere). The query
+  # names those organisations once per request (`listed_elsewhere`) for the seam
+  # of the list, and counts twice per organisation: `unread` (everything, for the
+  # level rows of the sidebar) and `unread_listed` (what this list shows, for the
+  # pill and the select of the organisations). The stamp leaves such rows out too.
   def load_list
     ApplicationRecord.transaction(isolation: :repeatable_read) do
       @stamp = Notifications::InboxQuery.stamp(user: current_user, reach: reach)
       filters = Inbox::MasterListPresenter.clean_filters(filter_params.to_h)
-      Notifications::InboxQuery.reading(user: current_user, reach: reach, organisation_id: params[:org]) do |rows, counts|
+      Notifications::InboxQuery.reading(user: current_user, reach: reach,
+                                        organisation_id: params[:org]) do |rows, counts, listed_elsewhere|
         @inbox_organisations = counts
         @presenter = Inbox::MasterListPresenter.new(
           page: params[:page],
-          scope: Inbox::MasterListPresenter.narrow(rows, filters, time_zone: current_user.time_zone),
+          scope: Inbox::MasterListPresenter.narrow(rows, filters, time_zone: current_user.time_zone,
+                                                                  listed_elsewhere_in: listed_elsewhere),
           params: filters, time_zone: current_user.time_zone,
           through_page: redraw? ? params[:through_page] : nil
         ).load!
         @presenter.load_conversation_facts!(current_user) unless @redraw_list == false
       end
-      @unread_count = shown_organisations.sum { |organisation| organisation[:unread] }
+      @unread_count = shown_organisations.sum { |organisation| organisation[:unread_listed] }
     end
   end
 
@@ -375,7 +384,7 @@ class AllInboxesController < ApplicationController
   end
 
   # The organisations the list shows: all in view, or the one `org` names. The
-  # number at "Ungelesen" counts what the list can show.
+  # number at "Ungelesen" counts what the list can show (`unread_listed`).
   def shown_organisations
     chosen = Lalabase::Uuid.dashed(params[:org].to_s)
     chosen ? @inbox_organisations.select { |organisation| organisation[:id] == chosen } : @inbox_organisations

@@ -27,14 +27,13 @@ class Overview::RecentNotificationsComponent < ViewComponent::Base
     Dashboards::LayoutEngine.effective_item_limit('limit' => @limit)
   end
 
+  # Without the rows that are listed in a place of their own in this organisation
+  # (Inbox::ListedElsewhere): the widget lists what the inbox it links to lists.
   def notifications
-    @notifications ||= user.notifications
-                           .channel_in_app
-                           .where(organisation: organisation)
-                           .accessible_for(user, organisation)
-                           .recent
-                           .includes(:actor, :notifiable, :project)
-                           .limit(effective_limit)
+    @notifications ||= Inbox::ListedElsewhere.without(
+      user.notifications.channel_in_app.where(organisation: organisation).accessible_for(user, organisation),
+      organisation_ids: Inbox::ListedElsewhere.organisation_ids(organisations: [organisation])
+    ).recent.includes(:actor, :notifiable, :project).limit(effective_limit)
   end
 
   # Human title for a notification, by event type (same i18n the inbox card uses), humanized fallback.

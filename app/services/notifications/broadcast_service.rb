@@ -32,8 +32,11 @@ class Notifications::BroadcastService
   def broadcast_creation
     return unless @notification.channel_in_app?
 
-    # Show banner if the user has the notification page open
-    broadcast_new_notifications_banner
+    # Show banner if the user has the notification page open. Not for a row that
+    # is listed in a place of its own in its organisation (Inbox::ListedElsewhere,
+    # asked by the row's type and its organisation's switch): the list of the
+    # notifications gets no new row, so it has nothing new to show.
+    broadcast_new_notifications_banner unless Inbox::ListedElsewhere.row?(@notification)
 
     # Update the two unread numbers (both sidebar frames + count-data frame)
     broadcast_badge_update

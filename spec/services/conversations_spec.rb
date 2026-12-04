@@ -249,10 +249,11 @@ RSpec.describe Conversations, :ci_guard do
   # operator's list of organisations is no door: it asks the instance switch to say that
   # the variable switches every organisation on.
   # Since the messages have a count of their own, two more ask the organisation: the one
-  # owner of the two unread numbers of the navigation (Notifications::UnreadSplit: where the
-  # switch is off there is one number and no place for messages) and the bottom bar of a
-  # phone, for the dot on "Mehr". Neither decides who reads a row; that stays the rule of
-  # the data (Notification.readable).
+  # owner of "which rows are listed in a place of their own" (Inbox::ListedElsewhere: where
+  # the switch is off there is one place and one number; the lists of the notifications,
+  # their counts and Notifications::UnreadSplit ask that owner, not the switch) and the
+  # bottom bar of a phone, for the dot on "Mehr". Neither decides who reads a row; that
+  # stays the rule of the data (Notification.readable).
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -276,7 +277,7 @@ RSpec.describe Conversations, :ci_guard do
         app/helpers/inbox_helper.rb
         app/controllers/all_inboxes_controller.rb
         app/views/admin/organisations/index.html.erb
-        app/services/notifications/unread_split.rb
+        app/services/inbox/listed_elsewhere.rb
         app/components/neo_mobile_nav_component.rb
       ]
     )

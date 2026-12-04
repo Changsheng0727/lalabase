@@ -223,12 +223,23 @@ module InboxLane
   # filter_params). The lane redraws that row, and the row decides its title by the
   # size: a row for one event of a project shows the object's title, a bundle the
   # project's name. unread? decides the read timer of a read open row (the pane). Asked
-  # of the list's own presenter, so both draw the same row.
+  # of the list's own presenter, so both draw the same row: through the seam of the
+  # list, which leaves out a row that is listed elsewhere in this organisation
+  # (Inbox::ListedElsewhere). Such a row has no bundle in the list: size 1, nothing unread.
   def lane_row_bundle(notification)
     filters = Inbox::MasterListPresenter.clean_filters(filter_params.to_h)
-    rows = Inbox::MasterListPresenter.narrow(lane_rows.channel_in_app, filters, time_zone: current_user.time_zone)
+    rows = Inbox::MasterListPresenter.narrow(lane_rows.channel_in_app, filters, time_zone: current_user.time_zone,
+                                                                                listed_elsewhere_in: listed_elsewhere_here)
     [Inbox::MasterListPresenter.bundle_size(notification, scope: rows, params: filters),
      Inbox::MasterListPresenter.bundle_unread?(notification, scope: rows, params: filters)]
+  end
+
+  # What the seam of the list takes for the organisation this request works in (the
+  # lane's, above the organisations too): its id while a row about a conversation is
+  # listed in a place of its own there, else nothing. The inbox of an organisation asks
+  # the same for its list, its numbers and its actions on everything. Reads no row.
+  def listed_elsewhere_here
+    Inbox::ListedElsewhere.organisation_ids(organisations: [current_organisation].compact)
   end
 
   # The object's own policy, asked before anything of it is drawn: the ticket the inbox
