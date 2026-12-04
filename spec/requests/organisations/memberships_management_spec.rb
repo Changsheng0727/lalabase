@@ -188,6 +188,18 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
     expect(ActsAsTenant.without_tenant { Invitation.exists?(foreign_invitation.id) }).to be(true)
   end
 
+  # The lookup goes through the policy scope: to a member who is no admin the list of
+  # invitations does not exist, so the answer is that of an invitation that does not
+  # exist, and nothing is withdrawn.
+  it 'answers a member without the admin role 404 for withdrawing an invitation of this organisation' do
+    sign_in member
+
+    delete organisation_invitation_path(organisation, invitation)
+
+    expect(response).to have_http_status(:not_found)
+    expect(Invitation.exists?(invitation.id)).to be(true)
+  end
+
   it 'cannot copy, resend or edit records from another organisation through this organisation' do
     foreign_invitation, foreign_membership = ActsAsTenant.without_tenant do
       foreign_org = create(:organisation)

@@ -266,6 +266,18 @@ RSpec.describe Permission, type: :model do
       expect(permission.errors.details[:allowed]).to eq([{ error: :forbidden_while_invited }])
     end
 
+    # No path of the application moves a row to another role today. The rule holds
+    # for it all the same: the role would arrive with the right on acceptance.
+    it 'cannot arrive by moving an allowed row of another role onto the role' do
+      other = create(:role, organisation: organisation, title: 'Andere')
+      permission = create(:permission, role: other, category: 'accounts', action: 'manage_users', allowed: true)
+
+      permission.role = role
+
+      expect(permission).not_to be_valid
+      expect(permission.errors.details[:allowed]).to eq([{ error: :forbidden_while_invited }])
+    end
+
     it 'can be stored while it is not allowed' do
       expect(accounts_right(allowed: false)).to be_valid
     end

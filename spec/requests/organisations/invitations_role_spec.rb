@@ -170,6 +170,27 @@ RSpec.describe 'Inviting with a role', :ci_guard, type: :request do
       end
     end
 
+    # The sentence under the field as the refusal is the sentence the form shows as an
+    # explanation while such a role is in the list. Refused, the page says it once, and
+    # the field points at it once.
+    it 'says the sentence once on the page when it is the refusal' do
+      invite(role_id: admin_role.id)
+
+      expect(form.css('p').count { |paragraph| paragraph.text.strip == refused_sentence }).to eq(1)
+      expect(form.at_css('#invitation-role-refused')).to be_nil
+      expect(form.at_css('select[name="invitation[role_id]"]')['aria-describedby'].split)
+        .to eq(%w[invitation-role-error invitation-role-hint])
+    end
+
+    it 'keeps the explanation beside another refusal' do
+      invite(role_id: SecureRandom.uuid)
+
+      expect(role_error).to eq(unavailable_sentence)
+      expect(form.at_css('#invitation-role-refused').text.strip).to eq(refused_sentence)
+      expect(form.at_css('select[name="invitation[role_id]"]')['aria-describedby'].split)
+        .to eq(%w[invitation-role-error invitation-role-hint invitation-role-refused])
+    end
+
     it 'knows five rights of the category, so a sixth joins the examples above' do
       expect(Permission::CATEGORIES.fetch(:accounts).size).to eq(5)
     end
