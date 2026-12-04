@@ -240,6 +240,10 @@ en:
         # the GERMAN text on the English UI.
         too_long: is too long (maximum is %{count} characters)
       models:
+        email_log:
+          attributes:
+            base:
+              notification_or_source: An entry needs a notification or the mailer that sent the mail
         user:
           attributes:
             avatar:

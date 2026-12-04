@@ -70,6 +70,14 @@ module UserDataExports
              serializer: 'UserDataExports::Serializers::MembershipsSerializer'),
       source(key: :security_history, model: 'UserActivity', tenant_scoped: false,
              serializer: 'UserDataExports::Serializers::UserActivitiesSerializer'),
+      # The account mails of Devise (confirmation, password reset, unlock),
+      # logged since 2026-12-04 by EmailLogs::RecordDelivery without an
+      # organisation, so the per-organisation email_history never sees them.
+      # Matched by the CURRENT address; metadata only, like email_history.
+      # unscoped: EmailLog is acts_as_tenant, and these rows have no tenant.
+      source(key: :account_email_history, model: 'EmailLog', tenant_scoped: false,
+             attributes: %w[subject status sent_at created_at],
+             scope: ->(user) { EmailLog.unscoped.where(organisation_id: nil, recipient_email: user.email) }),
       source(key: :api_tokens, model: 'PersonalAccessToken', tenant_scoped: false,
              attributes: %w[name kind token_prefix read_only last_used_at expires_at revoked_at created_at],
              scope: ->(user) { PersonalAccessToken.where(user: user) }),
