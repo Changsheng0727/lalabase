@@ -68,6 +68,10 @@ RSpec.describe 'The refetch of the open list of conversations', :ci_guard, :conv
   # The element of the rows on a whole page, read by the parser that reads the answer.
   def list_on_page = Nokogiri::HTML5(response.body).at_css('#conversation_list')
   def row_ids(node) = node.css('[data-conversation-row]').pluck('data-conversation-row')
+  # The mount of the list on a whole page: what the page hands the script that asks.
+  def live_mount(doc) = doc.at_css("[data-controller~='conversation-list-live']")
+  def handed_address(doc) = live_mount(doc)['data-conversation-list-live-url-value']
+  def query_of(address) = Rack::Utils.parse_query(URI(address).query)
 
   # The answer is the list alone, one element without a layout around it, with these rows.
   def expect_list_alone(*ids)
@@ -184,6 +188,78 @@ RSpec.describe 'The refetch of the open list of conversations', :ci_guard, :conv
       expect(link['data-controller']).to be_nil
     end
 
+    # The examples above build the address of the refetch themselves. The script
+    # does not: it asks the address the page wrote for it. An address that lost
+    # the page of the list would draw page 1 over page 2 at the first signal,
+    # and one that lost the viewport would hand a phone the rows of a desk.
+    it 'is asked at the address the page hands its script: the page of the list and its size' do
+      travel 1.minute
+      start(ada, [ben], title: 'Zweite Sache')
+
+      get list_path(items: 1, page: 2)
+      doc = Nokogiri::HTML5(response.body)
+      address = handed_address(doc)
+      expect(URI(address).path).to eq(list_path)
+      expect(query_of(address)).to eq('items' => '1', 'page' => '2', 'live' => '1')
+
+      get address, headers: script_headers
+
+      expect_list_alone(budget.id)
+      expect(markup.at_css('#conversation_list').to_html).to eq(doc.at_css('#conversation_list').to_html)
+      expect(markup.css('nav a').pluck('href')).to eq([list_path(items: 1, page: 1)])
+    end
+
+    it 'is asked at the address the page hands its script: the viewport' do
+      get list_path(viewport: 'mobile')
+      doc = Nokogiri::HTML5(response.body)
+      address = handed_address(doc)
+      expect(query_of(address)).to eq('viewport' => 'mobile', 'live' => '1')
+
+      get address, headers: script_headers
+
+      expect_list_alone(budget.id)
+      link = markup.at_css("#conversation_row_#{budget.id} a")
+      expect(link['href']).to eq(organisation_conversation_path(organisation, budget, viewport: 'mobile'))
+      expect(link['data-controller']).to be_nil
+    end
+
+    # The list asks only when it hears another number than the one it knows, and
+    # the number it knows at the start is the page's: the one "Nachrichten" shows.
+    it 'hands its script the number of unread conversations the rows were drawn with' do
+      second = start(ada, [ben], title: 'Zweite Sache')
+
+      get list_path
+      expect(live_mount(Nokogiri::HTML5(response.body))['data-conversation-list-live-messages-value']).to eq('2')
+
+      newest = in_org { ConversationPost.where(conversation_id: second.id).in_order.last }
+      in_org { Actors::MarkConversationRead.call(conversation: second, current_user: ben, up_to: newest.id) }
+      get list_path
+      expect(live_mount(Nokogiri::HTML5(response.body))['data-conversation-list-live-messages-value']).to eq('1')
+    end
+
+    # Somebody stands on page 2, and the list gets shorter (a participation ends):
+    # the refetch asks for a page that is no longer there. It draws the last page
+    # with its links, never "no conversations" beside conversations.
+    it 'draws the last page for a page behind the end, as the page itself does' do
+      travel 1.minute
+      second = start(ada, [ben], title: 'Zweite Sache')
+
+      refetch(items: 1, page: 3)
+
+      expect_list_alone(budget.id)
+      expect(markup.css('[data-conversation-empty]')).to be_empty
+      expect(markup.css('nav a').pluck('href')).to eq([list_path(items: 1, page: 1)])
+
+      get list_path(items: 1, page: 3)
+      expect(response).to have_http_status(:ok)
+      expect(row_ids(list_on_page)).to eq([budget.id])
+      expect(list_on_page.css('[data-conversation-empty]')).to be_empty
+
+      # Page 1 is still the newer conversation.
+      refetch(items: 1)
+      expect_list_alone(second.id)
+    end
+
     it 'says that nothing is left, in the same element, once the reader takes part in none' do
       refetch
       expect_list_alone(budget.id)
@@ -241,6 +317,25 @@ RSpec.describe 'The refetch of the open list of conversations', :ci_guard, :conv
 
       expect(Time.zone.parse(expires_at)).to be > Time.zone.parse(before_refetch)
       expect(ben.reload.last_seen_at).to be > seen
+    end
+
+    # The address of the refetch keeps the page size of the page that asks. Sent
+    # by the page, it draws that size and stores nothing: a tab left open with
+    # another size would otherwise put back a setting the person changed since.
+    it 'draws the page size of its address and leaves the stored one alone, while the page itself stores it' do
+      start(ada, [ben], title: 'Zweite Sache')
+      get list_path(items: 50)
+      expect(ben.reload.items_per_page_preference).to eq(50)
+
+      refetch(items: 1)
+
+      expect(response).to have_http_status(:ok)
+      expect(row_ids(markup).size).to eq(1)
+      expect(ben.reload.items_per_page_preference).to eq(50)
+
+      # The same address without live=1 is the person's own choice.
+      get list_path(items: 1)
+      expect(ben.reload.items_per_page_preference).to eq(1)
     end
 
     it 'lets the session end when it would have ended without the open list' do

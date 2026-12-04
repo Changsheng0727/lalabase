@@ -326,7 +326,7 @@ class Notification < ApplicationRecord
   # they are off, an organisation has one place and one number. Which half
   # counts where is decided in one place, Notifications::UnreadSplit.
   scope :notifications_unread, lambda { |user, organisation|
-    # IS DISTINCT FROM, as in .readable: a row without a type is no row about a conversation.
+    # IS DISTINCT FROM, the test .readable cuts by: both ask the same question of a row.
     inbox_unread(user, organisation).where(arel_table[:notifiable_type].is_distinct_from(CONVERSATION_TYPE))
   }
   scope :messages_unread, lambda { |user, organisation|

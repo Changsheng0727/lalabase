@@ -62,6 +62,10 @@ module Organisations
     # (Rack::Attack.conversation_live_user).
     prepend_before_action :leave_session_untouched, if: :sent_by_the_page?
     skip_before_action :touch_last_seen, if: :sent_by_the_page?
+    # Nor does such a request store a setting of the person. The address of the
+    # refetch keeps the page size of the page that asks, and the list is drawn
+    # with it; stored, a tab left open would put back a size changed since.
+    skip_before_action :update_items_per_page_from_params, if: :sent_by_the_page?
 
     before_action :set_viewport_mode
     before_action :set_conversation, only: %i[show timeline read]
@@ -236,8 +240,12 @@ module Organisations
 
     # The rows of the list, through the rule, with what each of them shows: the people,
     # the reader's unread count and the newest message, each read once for the page.
+    # A page behind the end is the last page: the open list asks for its own page
+    # again, and a list that got shorter meanwhile (a participation ended) would
+    # otherwise say "no conversations" beside conversations, without a link back.
     def load_list
-      @pagy, @conversations = paginate(policy_scope(Conversation).with_people.order(last_post_at: :desc, id: :desc))
+      @pagy, @conversations = paginate(policy_scope(Conversation).with_people.order(last_post_at: :desc, id: :desc),
+                                       past_end: :last)
       @unread = unread_counts(@conversations)
       @last_messages = last_messages(@conversations)
     end

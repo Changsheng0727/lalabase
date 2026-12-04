@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { asking, current, due, heard, lookedAt, settled, verdict, watch } from "conversation_list_live"
+import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote } from "conversation_list_live"
 
 // Keeps the open list of the conversations current without a conversation
 // ever travelling on a stream. The count at "Nachrichten" follows a new
@@ -23,6 +23,10 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch } from "
 //   notifications:count-updated, `detail.messages`; `messages` is the number
 //   the rows were drawn with), and when the tab is looked at again. It hears
 //   the event, not an element a stream swaps. Never by the clock.
+// * It asks once after a reply the reader sent from the lane beside the
+//   list: their own message changes no count, and its row now leads the
+//   list with another last line. The answer of a reply that was written
+//   names its post (X-Conversation-Sent); no other form of the page asks.
 // * A hidden tab asks nothing. What it missed it asks once when it is shown.
 // * One request at a time. A signal that arrives while one is under way asks
 //   once more after it. On disconnect (a Turbo visit) the request is aborted.
@@ -44,6 +48,10 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch } from "
 // (Rack::Attack.conversation_list_live?). `data-conversation-list-live-asked`
 // on the element counts the requests it sent, for the browser spec.
 const COUNT_EVENT = "notifications:count-updated"
+const SUBMIT_END = "turbo:submit-end"
+// The header by which the answer to a reply names the post it wrote
+// (Organisations::ConversationPostsController::SENT_HEADER).
+const SENT = "X-Conversation-Sent"
 const LIST = '[data-conversation-list-live-target~="list"]'
 const ROW = "[data-conversation-row]"
 
@@ -72,8 +80,11 @@ export default class extends Controller {
     this.state = watch(this.hasMessagesValue ? this.messagesValue : null)
     this.onCount = (event) => this.countChanged(event)
     this.onVisibility = () => this.visibilityChanged()
+    this.onSubmitEnd = (event) => this.submitEnded(event)
     window.addEventListener(COUNT_EVENT, this.onCount)
     document.addEventListener("visibilitychange", this.onVisibility)
+    // On the document: the lane with the reply form stands beside this element.
+    document.addEventListener(SUBMIT_END, this.onSubmitEnd)
   }
 
   disconnect() {
@@ -81,11 +92,20 @@ export default class extends Controller {
     this.cancel()
     window.removeEventListener(COUNT_EVENT, this.onCount)
     document.removeEventListener("visibilitychange", this.onVisibility)
+    document.removeEventListener(SUBMIT_END, this.onSubmitEnd)
   }
 
   // The navigation said its two numbers (notification-count-data).
   countChanged(event) {
     this.state = heard(this.state, event.detail?.messages)
+    this.next()
+  }
+
+  // A form of the page ended. Only a reply the server wrote is news to the list.
+  submitEnded(event) {
+    if (!event.detail?.success || !event.detail.fetchResponse?.header?.(SENT)) return
+
+    this.state = wrote(this.state)
     this.next()
   }
 
