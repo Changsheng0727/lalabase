@@ -2098,7 +2098,7 @@ en:
       move_ticket_impact:
         new_number: "New ticket number: #%{number}"
         lost_assignments_warning: "The following assignments will be removed (no access to target project):"
-        lost_subscriptions_warning: "The following people will no longer be notified:"
+        lost_subscriptions_warning: "The following people will not be notified after the move:"
         time_sessions_info: "%{count} time session(s) will be moved."
         no_impact: No impact – all assignments and subscriptions will be preserved.
     time_session_groups:
