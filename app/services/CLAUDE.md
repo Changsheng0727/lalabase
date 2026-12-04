@@ -242,7 +242,14 @@ Directory overview (selection):
   commit); user and own organisation commit **together or not at all** (decision
   D2). Subsequent steps that must never undo registration (tutorial,
   acquisition source, founder application, audit) live in `signups/follow_ups.rb`, because their
-  `rescue StandardError` is forbidden in the actor. Invitations do NOT go through this path.
+  `rescue StandardError` is forbidden in the actor. Invitations do NOT go through this path:
+  `accept_invitation` is the ONE place that joins somebody to an organisation by invitation,
+  called by both doors (the acceptance page and the sign-up form with a token; a new door joins
+  the table in `spec/requests/invitation_acceptance_doors_spec.rb`). It sets the invitation's
+  organisation as tenant over the whole transaction itself (the doors arrive with different
+  tenants), takes the lock on the invitation row before it reads the state, and writes the
+  activities inside the transaction. An existing account is accepted only while signed in as
+  that account and is never changed beyond the terms stamp.
   `signups/handoff.rb` owns the one-time sign-in link issued by the provisioning
   endpoint: purpose, expiry (2 min) and single use in ONE place, because a producer and
   consumer that disagree about these each look correct on their own. The gate
