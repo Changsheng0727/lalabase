@@ -70,8 +70,8 @@ class Rack::Attack
   # it books once a post such an answer drew has stood on screen
   # (conversation_read_controller: PATCH read?live=1). The open list of the
   # conversations: the rows it asks for again when the count of unread
-  # conversations changes or the tab is looked at again
-  # (conversation_list_live_controller: GET conversations?live=1).
+  # conversations changes, the tab is looked at again or the reader sent a
+  # reply beside it (conversation_list_live_controller: GET conversations?live=1).
   CONVERSATION_LIVE_PATH = %r{\A/org/[^/]+/conversations/[^/]+/timeline#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIVE_READ_PATH = %r{\A/org/[^/]+/conversations/[^/]+/read#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIST_PATH = %r{\A/org/[^/]+/conversations#{FORMAT_SUFFIX}\z}
@@ -503,8 +503,9 @@ class Rack::Attack
   end
 
   # The refetch of the open list of the conversations: the list asks for its
-  # rows again when the count of unread conversations changes or the tab is
-  # looked at again (GET conversations?live=1, conversation_list_live_controller).
+  # rows again when the count of unread conversations changes, the tab is
+  # looked at again or the reader sent a reply beside it
+  # (GET conversations?live=1, conversation_list_live_controller).
   # No stream may carry a conversation, so the list asks over HTTP, and the
   # page says that it asked by itself, as it does for the live load. The
   # controller asks this for what it answers (the list alone,

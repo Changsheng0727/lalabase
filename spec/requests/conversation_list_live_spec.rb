@@ -225,8 +225,17 @@ RSpec.describe 'The refetch of the open list of conversations', :ci_guard, :conv
 
     # The list asks only when it hears another number than the one it knows, and
     # the number it knows at the start is the page's: the one "Nachrichten" shows.
+    # Notifications about tickets are unread beside the conversations, and one
+    # conversation has three posts folded into its row: the number is neither
+    # everything the inbox counts nor a number of posts. With conversations alone
+    # the two were one number, and a page that handed over the whole inbox count
+    # passed (it would ask at once on every page with an unread notification).
     it 'hands its script the number of unread conversations the rows were drawn with' do
       second = start(ada, [ben], title: 'Zweite Sache')
+      project = in_org { create(:project, organisation: organisation) }
+      unread_ticket_rows(recipient: ben, project: project, count: 3)
+      in_org { Notification.where(recipient: ben, notifiable: second).update_all(group_count: 3) }
+      expect(in_org { Notification.inbox_unread(ben, organisation).count }).to eq(5)
 
       get list_path
       expect(live_mount(Nokogiri::HTML5(response.body))['data-conversation-list-live-messages-value']).to eq('2')

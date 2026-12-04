@@ -24,6 +24,8 @@ module Organisations
     # The page keeps this id, so it does not take its own reply for a post
     # that arrived by itself (conversation_live_controller), and the read of
     # the reply stays the person's. Until 2026-11-30 it went out as the page's.
+    # The open list of the conversations reads it too: a reply that was written
+    # makes it ask for its rows once (conversation_list_live_controller).
     SENT_HEADER = 'X-Conversation-Sent'
 
     before_action :set_viewport_mode

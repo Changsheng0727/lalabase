@@ -13,7 +13,8 @@
 //            the rows were drawn with at the start), null when nobody said it
 //   behind   something changed since the rows were asked for: ask
 //   refused  the last answer refused (a session that ended): only a new
-//            number asks again, not a look at the tab
+//            number or a reply the server took asks again, not a look at
+//            the tab
 //   over     the page is no longer what the server shows here (conversations
 //            switched off, a redirect): nothing asks again
 //   pause    how long to wait before asking again after the next failure
@@ -46,10 +47,16 @@ export function lookedAt(state) {
 }
 
 // The reader wrote a reply on this page, in the lane beside the list. Their
-// own message is unread for nobody here, so no number changes and no signal
-// comes: the row would keep its place and its last line until somebody else
-// writes. It asks once. A reply the server took also says the session is
-// alive, so an earlier refusal no longer holds.
+// own message is unread for nobody here, so it changes no number and no
+// signal comes for it: the row would keep its place and its last line until
+// somebody else writes. It asks once, through the gate of every signal
+// (`due`): after a request under way, after a pause that grew (which stays
+// as it is), never on a page that is over. A reply the server took also says
+// the session is alive, so an earlier refusal no longer holds.
+// In a conversation that was unread the reply books a read as well, and its
+// answer writes no number: the list shows the row read at once, the count at
+// "Nachrichten" follows when the page books its own read, and the list then
+// asks a second time.
 export function wrote(state) {
   return { ...state, behind: true, refused: false }
 }

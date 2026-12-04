@@ -371,9 +371,11 @@ RSpec.describe 'The open list of conversations follows what others write', :conv
   # The number the list knows at the start is the one its rows were drawn with,
   # written by the page. The navigation says its numbers when the page connects:
   # a list that knew another one would ask at once, on every page with something
-  # unread.
+  # unread. Two notifications about tickets are unread beside the conversation:
+  # the number of the list is the one at "Nachrichten", not everything unread.
   it 'asks nothing for the unread conversations it was drawn with, and once when another one comes' do
     first = start(ada, ben, title: 'Messestand', body: 'Wer baut am Montag auf?')
+    unread_ticket_rows(recipient: ben, project: create(:project, organisation: organisation), count: 2)
     send_broadcasts
 
     sign_in ben

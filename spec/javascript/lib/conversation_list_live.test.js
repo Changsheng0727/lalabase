@@ -97,6 +97,13 @@ test("a reply the server took asks again after a refusal: the session is alive",
   assert.equal(due(state, quiet), true)
 })
 
+test("a reply leaves a pause that grew as it is", () => {
+  const failed = settled(asking(heard(watch(0), 1)), "again")
+  assert.equal(failed.pause, FIRST_RETRY_MS * 2)
+
+  assert.equal(wrote(failed).pause, failed.pause)
+})
+
 test("a reply asks nothing on a page that is over", () => {
   const over = settled(asking(heard(watch(0), 1)), "gone")
 

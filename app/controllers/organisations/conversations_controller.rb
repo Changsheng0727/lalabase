@@ -29,9 +29,10 @@ module Organisations
   # newest post it drew, sent by the conversation-read controller once that post
   # was on screen), and Actors::MarkConversationRead books up to that post.
   #
-  # The open list follows what others write without a stream: no stream may
-  # carry a conversation. When the count of unread conversations changes, or the
-  # tab is looked at again, the page asks the list's own address with live=1
+  # The open list follows what is written without a stream: no stream may
+  # carry a conversation. When the count of unread conversations changes, the
+  # tab is looked at again, or the reader sent a reply from the lane beside the
+  # list, the page asks the list's own address with live=1
   # (conversation-list-live) and gets the list alone, through the same rule.
   class ConversationsController < BaseController
     include ConversationsSwitch
@@ -63,8 +64,10 @@ module Organisations
     prepend_before_action :leave_session_untouched, if: :sent_by_the_page?
     skip_before_action :touch_last_seen, if: :sent_by_the_page?
     # Nor does such a request store a setting of the person. The address of the
-    # refetch keeps the page size of the page that asks, and the list is drawn
-    # with it; stored, a tab left open would put back a size changed since.
+    # refetch is the address of the page that asks. A page size it names is the
+    # size the list is drawn with; stored, a tab left open would put back a
+    # size changed since. An address that names none draws the size stored at
+    # that moment, as the page itself would.
     skip_before_action :update_items_per_page_from_params, if: :sent_by_the_page?
 
     before_action :set_viewport_mode

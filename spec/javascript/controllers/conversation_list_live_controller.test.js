@@ -191,6 +191,42 @@ test("a reply the server wrote asks once for the rows, and no other form does", 
   assert.equal(f.requests.length, 1, "once")
 })
 
+// The reply goes through the gate every signal goes through. Asked beside a
+// request under way, the earlier answer could be drawn over the later one;
+// asked during a pause, a throttled page would ask on at every reply.
+test("a reply while a request is under way asks once more after it, never beside it", async () => {
+  const f = await fixture()
+  f.count({ count: 0, messages: 1 })
+
+  f.submitted({ sent: "p1" })
+  f.submitted({ sent: "p2" })
+  assert.equal(f.requests.length, 1, "none beside the one under way")
+
+  f.answers.set("first", f.listOf("b", "a"))
+  await f.answer(0, respond("first"))
+  assert.equal(f.requests.length, 2, "once more after it")
+
+  f.answers.set("second", f.listOf("a", "b"))
+  await f.answer(1, respond("second"))
+  assert.deepEqual(f.shown(), ["a", "b"])
+  assert.equal(f.requests.length, 2)
+})
+
+test("a reply during a pause after a failure waits for it, and does not shorten the next one", async () => {
+  const f = await fixture()
+  f.count({ count: 0, messages: 1 })
+  await f.answer(0, respond("slow down", { status: 429 }))
+  assert.deepEqual(f.timers.map((timer) => timer.delay), [1000])
+
+  f.submitted({ sent: "p1" })
+  assert.equal(f.requests.length, 1, "the pause holds")
+
+  f.timers[0].callback()
+  assert.equal(f.requests.length, 2)
+  await f.answer(1, respond("slow down", { status: 429 }))
+  assert.deepEqual(f.timers.map((timer) => timer.delay), [1000, 2000])
+})
+
 test("an event that changes only the notifications asks nothing", async () => {
   const f = await fixture({ messages: 2 })
 

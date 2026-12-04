@@ -27,12 +27,15 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote }
 //   list: their own message changes no count, and its row now leads the
 //   list with another last line. The answer of a reply that was written
 //   names its post (X-Conversation-Sent); no other form of the page asks.
+//   It goes through the gate of every signal (one request at a time, none
+//   during a pause, none on a page that is over).
 // * A hidden tab asks nothing. What it missed it asks once when it is shown.
 // * One request at a time. A signal that arrives while one is under way asks
 //   once more after it. On disconnect (a Turbo visit) the request is aborted.
 // * The page asks as a script (X-Requested-With) and follows no redirect. A
 //   session that ended answers 401, and that is no answer: nothing is drawn,
-//   and nothing is asked again until the navigation says another number. A
+//   and nothing is asked again until the navigation says another number or
+//   the server takes a reply of the reader (the session is alive then). A
 //   redirect means the server shows something else here (a member who was
 //   deactivated is sent to the organisation picker): the page leaves, as a
 //   visit does. A 404 (conversations were switched off) ends the asking.
