@@ -1246,6 +1246,18 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   open in 0.25 s, a ranked column eases to zero in 0.25 s: wait for the cause
   (`wait_until_still` in `spec/support/motion_helpers.rb`, `ranked_columns_at_rest` in
   `column_picker_spec.rb`), not for a number of milliseconds.
+* ⚠️ **A click waits until nothing slides** (since 2026-12-04). The driver measures an element,
+  then presses and releases the mouse there; while a lane slides, the element moves between
+  those steps, and press and release can land on two rows: Chrome sends the click to an
+  ancestor of both, nothing opens, and the driver reports success (the guards job was red that
+  way, a row clicked right after the lane's ✕). `ClickWhenStill` (`spec/support/capybara.rb`)
+  makes every Selenium click (and `check`, `choose`, `select`) wait while
+  `document.getAnimations()` names a running CSS transition that moves or resizes something;
+  one that only repaints (a colour, the opacity, a shadow) is not waited for, and no wait
+  lasts longer than `MAX_WAIT_MS`. About 1.5 ms per click when nothing moves. A click needs no
+  `wait_until_still` of its own any more. Not seen: motion a script drives, a row a stream
+  inserts above the target. Guard: `spec/system/click_waits_for_still_layout_spec.rb` (it
+  asks when the click arrived, not whether it hit).
 * ⚠️ After a Turbo visit the assistant panel may load its frame again and restore the draft
   into a NEW composer: `turbo_visit_awaiting_panel_frame` (`spec/support/assistant_panel_helpers.rb`).
 

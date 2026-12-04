@@ -156,6 +156,88 @@ end
 
 Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeStorageReset)
 
+# A click waits until nothing on the page slides.
+#
+# The driver clicks in steps: it measures where the element is, then presses
+# and releases the mouse at that point, with a frame or more between the steps
+# on a busy machine. While a CSS transition moves the page (a lane opens and
+# shuts by easing the grid's columns for 0.25 s, layout.css), the element moves
+# between those steps. The click lands beside it, or the press and the release
+# land on two different elements and Chrome sends the click to an ancestor of
+# both: nothing happens, and the driver reports success. On 2026-12-04 the
+# guards job was red that way: the row clicked right after the lane's ✕ stood
+# 39 px lower than 40 ms later, when the list head had widened into one line,
+# and the lane stayed shut (spec/system/inbox_conversations_spec.rb). Until then
+# each such click got a wait_until_still of its own once it had failed.
+#
+# So every click of a Selenium driver, and what clicks for it (check, choose,
+# select), first waits while a CSS transition runs that moves or resizes
+# something. The browser names them itself (document.getAnimations); one that
+# only repaints (a colour, the opacity, a shadow) moves nothing and is not
+# waited for. The wait ends after MAX_WAIT_MS whatever runs, and a page that
+# cannot answer (it is navigating) is clicked at once, as before.
+# Not seen: motion a script drives (a smooth scroll), a row a stream inserts
+# above the target, the optional Playwright driver.
+# Guard: spec/system/click_waits_for_still_layout_spec.rb.
+module ClickWhenStill
+  MAX_WAIT_MS = 1000
+
+  # Transitions that repaint and move nothing; so does every property whose name
+  # ends in "color".
+  PAINT_ONLY = %w[opacity visibility box-shadow text-shadow filter backdrop-filter fill stroke].freeze
+
+  SETTLE = <<~JS
+    const [paintOnly, maxWaitMs, done] = arguments;
+    if (typeof document.getAnimations !== "function") return done(0);
+    const until = performance.now() + maxWaitMs;
+    const moving = () => document.getAnimations().filter((animation) =>
+      animation instanceof CSSTransition && animation.playState === "running" &&
+      !animation.transitionProperty.endsWith("color") && !paintOnly.includes(animation.transitionProperty));
+    const settle = () => {
+      const running = moving();
+      const left = until - performance.now();
+      if (running.length === 0 || left <= 0) return done(running.length);
+      Promise.race([
+        Promise.allSettled(running.map((animation) => animation.finished)),
+        new Promise((resolve) => setTimeout(resolve, left))
+      ]).then(settle);
+    };
+    settle();
+  JS
+
+  def click(*, **)
+    wait_until_layout_still
+    super
+  end
+
+  def right_click(*, **)
+    wait_until_layout_still
+    super
+  end
+
+  def double_click(*, **)
+    wait_until_layout_still
+    super
+  end
+
+  private
+
+  # One round trip, straight to the browser: Capybara's evaluate_async_script
+  # would set the script timeout first, a second one on every click.
+  # A dialog that is already open is not passed over: chromedriver dismisses it
+  # for the script, and the click would then go on as if nothing had been open.
+  # It raises as the click itself raised before.
+  def wait_until_layout_still
+    driver.browser.execute_async_script(SETTLE, PAINT_ONLY, MAX_WAIT_MS)
+  rescue ::Selenium::WebDriver::Error::UnexpectedAlertOpenError
+    raise
+  rescue ::Selenium::WebDriver::Error::WebDriverError
+    nil
+  end
+end
+
+Capybara::Selenium::Node.prepend(ClickWhenStill)
+
 # On macOS nothing is found here and nothing is set: the universal binary works,
 # and Selenium Manager keeps doing its job.
 Selenium::WebDriver::Chrome::Service.driver_path = LocalChrome.driver_path if LocalChrome.driver_path

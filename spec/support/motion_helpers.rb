@@ -7,6 +7,11 @@
 # control, on whatever has moved in. That hit the "+" of both meeting lists (one run in
 # ten) and, on the CI runner, the filter button of a project's meetings, whose click
 # went into the search field next to it.
+#
+# Since 2026-12-04 every click waits for a CSS transition by itself (ClickWhenStill in
+# spec/support/capybara.rb): a new click needs no wait_until_still in front of it.
+# This helper is for what that wait does not see: motion a script drives, and a box
+# the spec measures rather than clicks.
 module MotionHelpers
   # How long an element has to keep its place and size to count as still, in seconds.
   STILL_FOR = 0.15
