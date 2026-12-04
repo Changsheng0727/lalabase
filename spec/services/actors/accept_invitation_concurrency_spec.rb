@@ -88,6 +88,19 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     SQL
   end
 
+  # Called in ensure: a run that still waits is cancelled, so a broken lock fails its
+  # example instead of hanging the file. Joining a run that was cancelled here raises its
+  # error; that error is dropped, or it would replace the failure that led here.
+  def end_the_runs(release, *threads)
+    cancel_lock_waits
+    release&.<< true
+    threads.compact.each do |thread|
+      thread.join(5) || thread.kill
+    rescue StandardError
+      nil
+    end
+  end
+
   def race(account_id: nil)
     invitation
     ready = Queue.new
@@ -104,9 +117,7 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     [first, second].each { |thread| raise 'a run did not end' unless thread.join(20) }
     [first.value, second.value]
   ensure
-    cancel_lock_waits
-    release&.<< true
-    [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+    end_the_runs(release, first, second)
   end
 
   it 'creates one account and one membership, and refuses the second run cleanly' do
@@ -194,9 +205,7 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
       [first, second].each { |thread| raise 'a run did not end' unless thread.join(20) }
       [first.value, second.value]
     ensure
-      cancel_lock_waits
-      release&.<< true
-      [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+      end_the_runs(release, first, second)
     end
 
     it 'gives the new role when the change comes first: the acceptance waits and reads what it wrote' do
