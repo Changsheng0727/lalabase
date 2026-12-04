@@ -21,9 +21,12 @@ class Notifications::BroadcastService
   # The placeholder of the banner in organisations/notifications/index.
   BANNER_ID = 'new_notifications_banner'
 
-  def initialize(notification, precomputed_unread_count: nil)
+  # precomputed_unread: the two unread numbers of the recipient's navigation in
+  # the notification's organisation (what Notifications::UnreadSplit answers),
+  # when the caller counted them already. The fanout counts once per recipient.
+  def initialize(notification, precomputed_unread: nil)
     @notification = notification
-    @precomputed_unread_count = precomputed_unread_count
+    @precomputed_unread = precomputed_unread
   end
 
   def broadcast_creation
@@ -32,7 +35,7 @@ class Notifications::BroadcastService
     # Show banner if the user has the notification page open
     broadcast_new_notifications_banner
 
-    # Update the unread count (sidebar frame + count-data frame)
+    # Update the two unread numbers (both sidebar frames + count-data frame)
     broadcast_badge_update
   end
 
@@ -80,21 +83,30 @@ class Notifications::BroadcastService
   end
 
   def broadcast_badge_update
-    # Must return the same filtered count as the HTTP render path
-    # (User#unread_notifications_count), otherwise the Turbo broadcast overwrites
-    # the correct banner/badge value with the org-wide unfiltered number
-    # (notifications from projects without access).
-    unread_count = @precomputed_unread_count ||
-                   @notification.recipient.unread_notifications_count(@notification.organisation)
+    # The two numbers of the recipient's navigation, by the one rule every page
+    # counts by: Notifications::UnreadSplit, the inbox rule cut into
+    # notifications and messages where the organisation has a place for
+    # messages. Counted any other way, the broadcast overwrites the right
+    # numbers of an open page (once it was the org-wide unfiltered number, with
+    # notifications from projects without access).
+    unread = @precomputed_unread ||
+             Notifications::UnreadSplit.call(user: @notification.recipient, organisation: @notification.organisation)
 
-    # One partial owns the count streams, shared with the inbox turbo_stream
-    # templates: notifications/_unread_count_streams.turbo_stream.erb. (The
-    # header badge #notification_badge used to get a stream too; its dropdown
-    # is mounted only in the test environment, so that stream had no target.)
-    Turbo::StreamsChannel.broadcast_render_later_to(
-      badge_stream,
-      partial: 'notifications/unread_count_streams',
-      locals: { unread_count: unread_count }
-    )
+    # One partial owns the count streams, shared with the answers that change a
+    # number: notifications/_unread_count_streams.turbo_stream.erb. Its locals
+    # are two plain integers, and nothing else of the row goes on this stream:
+    # the job renders later, and the stream reaches every open page of the
+    # recipient. (The header badge #notification_badge used to get a stream
+    # too; its dropdown is mounted only in the test environment, so that stream
+    # had no target.)
+    # Enqueued in the recipient's language: the job renders in the language it
+    # was enqueued in, and the frames carry words (what each number counts).
+    I18n.with_locale(recipient_locale) do
+      Turbo::StreamsChannel.broadcast_render_later_to(
+        badge_stream,
+        partial: 'notifications/unread_count_streams',
+        locals: unread.stream_locals
+      )
+    end
   end
 end

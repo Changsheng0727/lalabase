@@ -537,15 +537,6 @@ module ApplicationHelper
     count.positive? ? "#{base} (#{count})" : base
   end
 
-  def navigation_notifications_label_tag(unread_count, include_count: true)
-    count = unread_count.to_i
-    label = content_tag(:span, I18n.t('navigation.notifications_label', count: count),
-                        data: { notification_count_listener_target: 'label' })
-    badge = render(Neo::UnreadMarkerComponent.new(count: count, live: true, class: 'ml-1',
-                                                  data: { notification_count_listener_target: 'indicator' }))
-    label + badge
-  end
-
   # Event type descriptions for notification preferences
   def event_description(event_type)
     descriptions = {

@@ -186,6 +186,19 @@ class ApplicationController < ActionController::Base
 
   helper_method :current_organisation, :current_project
 
+  # The two unread numbers of this organisation's navigation for the person signed in
+  # (Notifications::UnreadSplit: the notifications, and the conversations with something
+  # unread). Memoised per request and organisation (here, not in a helper: helpers keep no
+  # state), because one page asks several times: the sidebar, the hidden count frame, the
+  # bottom bar of a phone. An answer that changes a number asks only after its own write,
+  # and hands `sidebar_unread.stream_locals` to notifications/_unread_count_streams.
+  def sidebar_unread
+    organisation = current_organisation
+    @sidebar_unread ||= {}
+    @sidebar_unread[organisation&.id] ||= Notifications::UnreadSplit.call(user: current_user, organisation: organisation)
+  end
+  helper_method :sidebar_unread
+
   # The organisations shown in the switcher menu: the user's ACTIVE-membership orgs (active_
   # organisations already merges Membership.active), ordered case-insensitively by name and capped
   # at NavigationHelper::ORG_MENU_LIMIT. Two deliberate choices:

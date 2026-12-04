@@ -382,6 +382,7 @@ jobs:
           spec/requests/all_inboxes_live_spec.rb
           spec/requests/level_sidebar_spec.rb
           spec/requests/organisations/sidebar_rows_spec.rb
+          spec/requests/organisations/sidebar_unread_counts_spec.rb
           spec/requests/notifications_and_messages_wording_spec.rb
           spec/presenters/notification_presenter_fallback_spec.rb
           spec/requests/sidebar_header_spec.rb
@@ -766,6 +767,8 @@ jobs:
           spec/services/notifications/inbox_query_index_spec.rb
           spec/services/notifications/serializer_spec.rb
           spec/services/notifications/unread_count_parity_spec.rb
+          spec/services/notifications/unread_split_spec.rb
+          spec/services/notifications/broadcast_unread_counts_spec.rb
           spec/services/notifications/area_rights_spec.rb
           spec/services/notifications/fanout_service_area_gate_spec.rb
           spec/services/notifications/project_event_area_spec.rb

@@ -30,10 +30,14 @@ RSpec.describe Notifications::BroadcastService, :ci_guard do
     allow(Turbo::StreamsChannel).to receive(:broadcast_replace_later_to)
     allow(Turbo::StreamsChannel).to receive(:broadcast_render_later_to)
 
-    # Mock user notifications count via the canonical method (delegates to
-    # User#unread_notifications_count with org + accessible_for filter).
-    allow(user).to receive(:unread_notifications_count).and_return(3)
+    # The two unread numbers of the recipient's navigation come from the one
+    # place that counts them (Notifications::UnreadSplit: the inbox rule, cut
+    # into notifications and messages). Real numbers on the wire:
+    # broadcast_unread_counts_spec.rb.
+    allow(Notifications::UnreadSplit).to receive(:call).and_return(unread(notifications: 3, messages: 1))
   end
+
+  def unread(**) = Notifications::UnreadSplit::Counts.new(**)
 
   describe '#initialize' do
     it 'sets the notification' do
@@ -77,7 +81,7 @@ RSpec.describe Notifications::BroadcastService, :ci_guard do
         expect(Turbo::StreamsChannel).to have_received(:broadcast_render_later_to).with(
           Notifications::Streams.badge(user, organisation),
           partial: 'notifications/unread_count_streams',
-          locals: { unread_count: 3 }
+          locals: { unread_count: 3, messages_count: 1 }
         )
       end
     end
@@ -115,7 +119,7 @@ RSpec.describe Notifications::BroadcastService, :ci_guard do
         expect(Turbo::StreamsChannel).to have_received(:broadcast_render_later_to).with(
           Notifications::Streams.badge(user, organisation),
           partial: 'notifications/unread_count_streams',
-          locals: { unread_count: 3 }
+          locals: { unread_count: 3, messages_count: 1 }
         )
       end
     end
@@ -217,16 +221,16 @@ RSpec.describe Notifications::BroadcastService, :ci_guard do
 
     context 'when user has no notifications' do
       before do
-        allow(user).to receive(:unread_notifications_count).and_return(0)
+        allow(Notifications::UnreadSplit).to receive(:call).and_return(Notifications::UnreadSplit::NONE)
       end
 
-      it 'broadcasts zero count' do
+      it 'broadcasts zero counts' do
         service.broadcast_creation
 
         expect(Turbo::StreamsChannel).to have_received(:broadcast_render_later_to).with(
           Notifications::Streams.badge(user, organisation),
           partial: 'notifications/unread_count_streams',
-          locals: { unread_count: 0 }
+          locals: { unread_count: 0, messages_count: 0 }
         )
       end
     end
@@ -313,24 +317,26 @@ RSpec.describe Notifications::BroadcastService, :ci_guard do
       end
     end
 
-    it 'delegates to User#unread_notifications_count with the notification organisation' do
-      expect(user).to receive(:unread_notifications_count).with(organisation).and_return(7)
+    it 'asks Notifications::UnreadSplit for the recipient in the notification organisation' do
+      expect(Notifications::UnreadSplit).to receive(:call)
+        .with(user: user, organisation: organisation).and_return(unread(notifications: 7, messages: 2))
       allow(notification).to receive(:recipient).and_return(user)
 
       described_class.new(notification).broadcast_creation
 
       expect(Turbo::StreamsChannel).to have_received(:broadcast_render_later_to).with(
         anything,
-        hash_including(partial: 'notifications/unread_count_streams', locals: { unread_count: 7 })
+        hash_including(partial: 'notifications/unread_count_streams', locals: { unread_count: 7, messages_count: 2 })
       )
     end
 
-    it 'uses precomputed_unread_count when provided' do
-      described_class.new(notification, precomputed_unread_count: 42).broadcast_creation
+    it 'uses precomputed_unread when provided and counts nothing itself' do
+      described_class.new(notification, precomputed_unread: unread(notifications: 42, messages: 5)).broadcast_creation
 
+      expect(Notifications::UnreadSplit).not_to have_received(:call)
       expect(Turbo::StreamsChannel).to have_received(:broadcast_render_later_to).with(
         anything,
-        hash_including(partial: 'notifications/unread_count_streams', locals: { unread_count: 42 })
+        hash_including(partial: 'notifications/unread_count_streams', locals: { unread_count: 42, messages_count: 5 })
       )
     end
   end

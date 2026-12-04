@@ -131,8 +131,9 @@ module Organisations
 
       respond_to do |format|
         format.turbo_stream do
+          # Both numbers of the navigation, counted after the read was booked.
           render partial: 'notifications/unread_count_streams', formats: :turbo_stream,
-                 locals: { unread_count: current_user.unread_notifications_count(current_organisation) }
+                 locals: sidebar_unread.stream_locals
         end
         format.any { head :no_content }
       end

@@ -1,10 +1,15 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Dispatches a global event whenever the unread count changes so
-// multiple UI elements can stay in sync without requiring a full reload.
+// Says the two unread numbers of an organisation's navigation to the page, in
+// one global event, whenever either of them changes: `count` is the
+// notifications, `messages` the conversations with something unread. Every
+// element that shows one of them (notification-count-listener) stays in sync
+// without a reload. It sits on the hidden frame notification_count_data, which
+// every answer and broadcast that changes a number replaces.
 export default class extends Controller {
   static values = {
     count: Number,
+    messages: Number,
   }
 
   connect() {
@@ -15,8 +20,16 @@ export default class extends Controller {
     this.dispatchUpdate()
   }
 
+  messagesValueChanged() {
+    this.dispatchUpdate()
+  }
+
   dispatchUpdate() {
-    const count = Number.isFinite(this.countValue) ? this.countValue : 0
-    window.dispatchEvent(new CustomEvent("notifications:count-updated", { detail: { count } }))
+    const detail = { count: this.numberOf(this.countValue), messages: this.numberOf(this.messagesValue) }
+    window.dispatchEvent(new CustomEvent("notifications:count-updated", { detail }))
+  }
+
+  numberOf(value) {
+    return Number.isFinite(value) ? value : 0
   }
 }
