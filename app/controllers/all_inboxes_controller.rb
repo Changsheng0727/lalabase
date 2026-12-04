@@ -68,6 +68,13 @@ class AllInboxesController < ApplicationController
   LANE_MISSING = 'organisations/notifications/pane_missing'
 
   def index
+    # A page whose address still names a conversation or the form that starts one is
+    # led to the list of the conversations of its organisation (#messages_door). First:
+    # the way of a person with one organisation into its inbox, the next line, keeps no
+    # word of the address, and what it named would be lost there.
+    if (door = messages_door)
+      return redirect_to(door, status: :see_other)
+    end
     return redirect_to(single_inbox_path) if single_inbox_path
     return render_lane if lane_request?
 
@@ -111,22 +118,61 @@ class AllInboxesController < ApplicationController
     true
   end
 
-  # Above the organisations a lane of conversations (?conversation=, ?new=conversation)
-  # is asked of the person: on while one of their active organisations has conversations
-  # (Conversations.enabled_for?). What the lane then opens stands in an organisation that
-  # is on: a conversation found by Conversations::Locate only there
+  # Above the organisations the two lane parameters of the conversations
+  # (?conversation=, ?new=conversation) are asked of the person: they name something
+  # while one of their active organisations has conversations
+  # (Conversations.enabled_for?). What they name stands in an organisation that is on: a
+  # conversation found by Conversations::Locate only there
   # (#conversation_lane_organisation), the form only for Conversations.organisations_for,
-  # and a row's lane asks the row's organisation (Inbox::LaneKind). Asked once per request.
+  # and a row's lane asks the row's organisation. Asked once per request.
   def lane_conversations_on?
     return @lane_conversations_on if defined?(@lane_conversations_on)
 
     @lane_conversations_on = Conversations.enabled_for?(current_user)
   end
 
+  # The door of a page (InboxLane#messages_door), above the organisations: the address
+  # in the list of the conversations of the RIGHT organisation for what this page's
+  # address names, or nil. Only a page is led on, never the frame of a lane.
+  #   ?notification=<row>   a row about a conversation that is listed there: its own
+  #                         organisation. Found through the inbox reader (the person's
+  #                         own, within reach, still visible); everything else is no row.
+  #   ?conversation=<id>    the organisation the person reads it in, through the read
+  #                         rule (Conversations::Locate), if conversations are on there.
+  #                         The address names the id as the rule read it, never as sent.
+  #   ?new=conversation     #compose_door
+  # An id the person does not read yields no address: the page answers as it does for an
+  # id that names nothing.
+  def messages_door
+    return unless full_page_request?
+
+    if params[:notification].present?
+      row = Notifications::InboxQuery.row(user: current_user, reach: reach, id: params[:notification])
+      messages_door_to(row.organisation_id, conversation: row.notifiable_id) if row && Inbox::ListedElsewhere.row?(row)
+    elsif conversation_lane_param?
+      organisation = conversation_lane_organisation
+      messages_door_to(organisation, conversation: Lalabase::Uuid.dashed(params[:conversation])) if organisation
+    elsif compose_lane_param?
+      compose_door
+    end
+  end
+
+  # Where the form that starts a conversation is, for a page above the organisations
+  # that names it: with exactly one organisation the person may write in
+  # (Conversations.organisations_for), the list of its conversations with the form in
+  # the lane. With several there is no place to choose "In" at the moment: this inbox
+  # again, with its list state and without the parameter. Never a guessed organisation.
+  def compose_door
+    organisations = Conversations.organisations_for(current_user).limit(2).to_a
+    return messages_door_to(organisations.first, new: NEW_CONVERSATION) if organisations.one?
+
+    all_inboxes_path(Inbox::MasterListPresenter.clean_filters(filter_params.to_h))
+  end
+
   # The lane alone: only the header of a frame load makes one. The live redraw
   # (a stream) carries ?notification= in its address too and stays a redraw.
   # Switched on, ?conversation= and ?new=conversation name a lane as well
-  # (InboxLane#inbox_lane_requested?).
+  # (InboxLane#inbox_lane_requested?), the missing one.
   def lane_request?
     turbo_frame_request_id == 'ticket_pane' && inbox_lane_requested?
   end
@@ -140,14 +186,13 @@ class AllInboxesController < ApplicationController
   # A row the lane shows (a ticket, an object in its own frame, an event card)
   # gets the lane of the organisation, whole.
   #
-  # Switched on, a lane without a row: ?conversation=<id> is found the same way, per
-  # organisation under its own tenant through the read rule (Conversations::Locate), and
-  # every refusal (not a participant, deactivated, foreign, malformed) is the same
-  # missing lane; ?new=conversation is the form that starts one, drawn without a tenant:
-  # its "In" chooses the organisation, whose own routes answer the rest.
+  # A lane without a row (?conversation=<id>, ?new=conversation) is that same missing
+  # pane, whatever it names: a conversation and the form that starts one are shown in
+  # the list of the conversations of their organisation, a page that names them is led
+  # there (#messages_door), and a frame is never redirected. So is the lane of a row
+  # about a conversation that is listed there (InboxLane#load_inbox_pane_context).
   def render_lane
-    return render_lane_in(conversation_lane_organisation) if params[:notification].blank? && conversation_lane_param?
-    return render_compose_lane if params[:notification].blank? && compose_lane_param?
+    return render(partial: LANE_MISSING, layout: false) if params[:notification].blank?
 
     render_lane_in(Notifications::Selection.call(user: current_user, ids: [params[:notification].to_s]).keys.first)
   end
@@ -163,7 +208,7 @@ class AllInboxesController < ApplicationController
 
   # The organisation in which the person reads the conversation, if conversations are on
   # there (the instance switch or its own): a conversation of an organisation switched off
-  # is the missing lane like any other refusal.
+  # names nothing, like any other refusal.
   def conversation_lane_organisation
     organisation = Conversations::Locate.call(user: current_user, id: params[:conversation])
     organisation if organisation && Conversations.enabled_in?(organisation)
@@ -172,6 +217,8 @@ class AllInboxesController < ApplicationController
   # The form that starts a conversation, above the organisations. "In" is chosen only
   # where the page says it (the list narrowed to one with `org`) or where there is
   # nothing to choose, never guessed; its recipients load from that organisation.
+  # No address reaches it at the moment (#render_lane, #compose_door): it stays for the
+  # place above the organisations that offers the form again.
   def render_compose_lane
     organisations = Conversations.organisations_for(current_user).to_a
     return render(partial: LANE_MISSING, layout: false) if organisations.empty?

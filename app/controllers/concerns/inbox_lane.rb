@@ -8,20 +8,31 @@
 # What a row opens is not decided here: Inbox::LaneKind answers it (a ticket inline, an
 # object with a display of its own in a nested frame, a card for an event without one).
 #
-# While conversations are switched on where the lane stands (#lane_conversations_on?: the
-# organisation of the inbox; above the organisations, the person) the lane also opens a
-# conversation: for its row (found by the row's type, Inbox::LaneKind, which asks the
-# row's organisation), for
-# ?conversation=<id> (the person's own conversation without a row, e.g. one they just
-# started) and the form that starts one (?new=conversation). One lane per address, in the
-# order notification, conversation, new. The conversation is found through the read rule,
-# policy_scope(Conversation), under the organisation of the lane, never through the row's
-# subject: a conversation the person does not read is the missing lane.
+# A conversation is not shown in the lane of an inbox. Where conversations are switched on
+# in an organisation they have a list with a lane of their own
+# (Organisations::ConversationsController#index), and an inbox lists no row about one
+# (Inbox::ListedElsewhere). An address of an inbox that still names one is a door to that
+# list: a row about a conversation (?notification=), ?conversation=<id> and
+# ?new=conversation, the form that starts one, as a bookmark or an open tab keeps them.
+#   - A page is led to the list of the conversations, with what it named in the lane there
+#     (#messages_door: the organisation of the inbox here; AllInboxesController finds the
+#     organisation above them). The list state of the inbox does not travel: that list
+#     has other filters.
+#   - The frame of a lane and the answer of the search are never led on: a redirected
+#     frame would draw the whole target page into the lane. The lane answers them as it
+#     answers a row that does not exist (#load_inbox_pane_context).
+#   - A row or a conversation the person does not read is found by neither, so no answer
+#     names it: it gets what an id that names nothing gets.
+# Where conversations are off the three name nothing, as before conversations existed
+# (#lane_conversations_on?: the organisation of the inbox; above the organisations, the
+# person).
 #
-# The list of an organisation's conversations (Organisations::ConversationsController) has
-# the same lane without the rows: it includes this module for the two loaders that need no
-# notification (#load_conversation_lane_by_id, #load_compose_lane) and draws their states
-# with the partials of this lane.
+# The list of an organisation's conversations has the same lane without the rows: it
+# includes this module for the two loaders that need no notification
+# (#load_conversation_lane_by_id, #load_compose_lane) and draws their states with the
+# partials of this lane. #load_conversation_lane, the lane of a row about a conversation,
+# has no caller that reaches it while such a row is listed elsewhere wherever it has a
+# kind; it stays until the kinds of the lane are tidied up.
 module InboxLane
   extend ActiveSupport::Concern
 
@@ -81,13 +92,19 @@ module InboxLane
   #   :missing       no such row for this person, or no such conversation for them
   def load_inbox_pane_context
     @pane_state = :missing
-    return load_conversation_lane_by_id if params[:notification].blank? && conversation_lane_param?
-    return load_compose_lane if params[:notification].blank? && compose_lane_param?
+    # Without a row the address names a conversation or the form that starts one
+    # (#inbox_lane_requested?). An inbox shows neither: a page was led to the list of the
+    # conversations before (#messages_door), a frame gets the missing lane.
+    return if params[:notification].blank?
 
     # Through the policy scope (Notification.accessible_for): a row the person may
     # not see, a ticket of a lost area say, is no row to select.
-    notification = lane_rows.find_by(id: params[:notification])
+    notification = requested_lane_row
     return unless notification
+    # Nor is a row that is listed in a place of its own here (a row about a conversation
+    # where conversations are on): it is no row of this inbox, and its lane is the one of
+    # a row that does not exist.
+    return if Inbox::ListedElsewhere.row?(notification)
 
     @selected_notification = notification
     @lane_kind = Inbox::LaneKind.for(notification)
@@ -131,10 +148,53 @@ module InboxLane
     @pane_state = LANE_STATES.fetch(@lane_kind.body)
   end
 
-  # Whether the address names a lane at all: a row, or (switched on) a conversation or
-  # the form that starts one.
+  # Whether the address names a lane at all: a row, or (switched on) one of the two the
+  # inbox used to show without a row, a conversation and the form that starts one.
   def inbox_lane_requested?
     params[:notification].present? || conversation_lane_param? || compose_lane_param?
+  end
+
+  # The door of a page of the inbox of an organisation: the address in the list of the
+  # conversations of this organisation for what the page's address names (a row about a
+  # conversation that is listed there, a conversation, the form), or nil when it names
+  # none of them, when the person does not read what it names, and for every request
+  # that is no page (ApplicationController#full_page_request?). In the order of the lane:
+  # a row first, then a conversation, then the form. The row comes through the policy
+  # scope and the conversation through the read rule, so an id that is not the person's
+  # yields no address. Nothing is read on the way: the page there books the read of what
+  # it showed. AllInboxesController answers the same question above the organisations.
+  def messages_door
+    return unless full_page_request?
+
+    if params[:notification].present?
+      row = requested_lane_row
+      messages_door_to(conversation: row.notifiable_id) if row && Inbox::ListedElsewhere.row?(row)
+    elsif conversation_lane_param?
+      conversation = policy_scope(Conversation).find_by(id: params[:conversation])
+      messages_door_to(conversation: conversation.id) if conversation
+    elsif compose_lane_param?
+      messages_door_to(new: NEW_CONVERSATION)
+    end
+  end
+
+  # The list of the conversations of an organisation with one lane named: the one builder
+  # of a door's address. Of the address the request came with only the viewport travels
+  # (a phone says so there, and the list leads a phone on to the page of the conversation
+  # or of the form). A door that swallowed the word would show the wide page first, and
+  # the switch of that page reloads the address that still stands in the bar, without end
+  # (Organisations::NotificationsController#append_notification_redirect_params tells
+  # that story). No list state: that list has other filters.
+  def messages_door_to(organisation = current_organisation, **lane)
+    lane[:viewport] = params[:viewport] if ViewportSwitchable::VIEWPORT_MODES.include?(params[:viewport])
+    organisation_conversations_path(organisation, **lane)
+  end
+
+  # The row ?notification= names, through the policy scope, read once for the door of a
+  # page and for the loader of the lane.
+  def requested_lane_row
+    return @requested_lane_row if defined?(@requested_lane_row)
+
+    @requested_lane_row = lane_rows.find_by(id: params[:notification])
   end
 
   # The parameter is read first: an address without it asks no switch.
@@ -159,6 +219,8 @@ module InboxLane
   # else leave the lane missing, whatever the row names. No "what was new" block: a
   # conversation has no activities, and its own page says what is new. The bundle the
   # list draws for the row is kept, so the redrawn row keeps its look.
+  # Not reached while a row about a conversation is listed elsewhere wherever it has a
+  # kind (#load_inbox_pane_context answers the missing lane first).
   def load_conversation_lane
     conversation = policy_scope(Conversation).find_by(id: @lane_kind.conversation_id)
     return unless conversation

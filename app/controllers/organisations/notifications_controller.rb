@@ -24,6 +24,15 @@ class Organisations::NotificationsController < Organisations::BaseController
       )
     end
 
+    # A page whose address still names a conversation or the form that starts one
+    # (an old bookmark, an open tab) is led to the list of the conversations, where
+    # they are shown now (InboxLane#messages_door). Before the list is read: a
+    # redirect lists nothing.
+    if (door = messages_door)
+      skip_policy_scope
+      return redirect_to(door, status: :see_other)
+    end
+
     # List render logic (filter + pagination + grouping + empty state)
     # encapsulated in the MasterListPresenter — same code path as for
     # turbo_stream refreshes after state changes.
@@ -82,6 +91,11 @@ class Organisations::NotificationsController < Organisations::BaseController
 
   def show
     authorize @notification
+
+    # A row about a conversation that has a place of its own leads there, as its
+    # open address does, and is not read on the way.
+    door = conversation_redirect_target(@notification) if Inbox::ListedElsewhere.row?(@notification)
+    return redirect_to(door, allow_other_host: false, status: :see_other) if door
 
     # Mark as read when viewed
     @notification.mark_as_read! if @notification.unread? && !conversation_row?(@notification)
@@ -656,16 +670,20 @@ class Organisations::NotificationsController < Organisations::BaseController
     notification.notifiable_type == 'Conversation'
   end
 
-  # Where a row about a conversation leads: to the conversation, while
-  # conversations are switched on in this organisation. The row is its recipient's only while they
-  # read the conversation (NotificationPolicy, Notification.readable), and the
-  # page there asks the read rule again. Nothing is read on the way: the
-  # conversation's page says what it showed. Switched off, the row leads where
-  # it led before, and names no conversation.
+  # Where a row about a conversation leads. Where conversations have a list of
+  # their own in this organisation (Inbox::ListedElsewhere, the one owner of that
+  # question), to that list with the conversation in its lane: the address a link
+  # in a mail and an old bookmark of the row end at. The row is its recipient's
+  # only while they read the conversation (NotificationPolicy, Notification.readable),
+  # and the page there asks the read rule again. Nothing is read on the way: the
+  # conversation's page says what it showed. The address is the one every door
+  # of an inbox to that list answers (InboxLane#messages_door_to): of the address
+  # the row was opened with only the viewport travels. Where conversations are
+  # off, the row leads where it led before, and names no conversation.
   def conversation_redirect_target(notification)
-    return notification_redirect_target_with_params(notification) unless Conversations.enabled_in?(current_organisation)
+    return notification_redirect_target_with_params(notification) unless Inbox::ListedElsewhere.row?(notification)
 
-    append_notification_redirect_params(organisation_conversation_path(current_organisation, notification.notifiable_id))
+    messages_door_to(conversation: notification.notifiable_id)
   end
 
   def set_notification_for_open

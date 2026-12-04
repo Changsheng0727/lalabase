@@ -14,8 +14,6 @@ en:
           text: New notifications have arrived.
           refresh: Refresh
         index:
-          new_message: Message
-          new_message_title: New message
           title: Notifications
           ticket_exceptions: Ticket exceptions
           settings: Settings

@@ -14,8 +14,6 @@ de:
           text: Neue Mitteilungen sind da.
           refresh: Aktualisieren
         index:
-          new_message: Nachricht
-          new_message_title: Neue Nachricht
           title: Mitteilungen
           ticket_exceptions: Ticket-Ausnahmen
           settings: Einstellungen
