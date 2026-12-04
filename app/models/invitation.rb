@@ -93,6 +93,23 @@ class Invitation < ApplicationRecord
     self.class.known_locale(locale)
   end
 
+  # Changes the role or the language of a pending invitation, under the lock the
+  # acceptance takes first (Actors::AcceptInvitation), so the two never cross: a
+  # change that comes first is what the acceptance reads, and one that comes second
+  # finds the invitation accepted and writes nothing. True when written. False with
+  # nothing written for an invitation that was accepted (the record then says so)
+  # and for a value the model refuses (`errors` say which). An invitation that was
+  # withdrawn in between raises RecordNotFound.
+  def change_while_pending(**changes)
+    changes.assert_valid_keys(:role, :locale)
+    transaction do
+      lock!
+      next false if accepted?
+
+      update(changes)
+    end
+  end
+
   def accepted?
     accepted_at.present?
   end

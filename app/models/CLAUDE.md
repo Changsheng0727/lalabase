@@ -33,6 +33,10 @@ inferred from the directory layout — this map groups them:
   whatever shape a request sends and reads without the tenant); `#known_locale` skips a stored
   language the application no longer offers. The order of a request's language stands in the
   root `CLAUDE.md`, "A Request's Language".
+  Role and language of a pending invitation are changed through `Invitation#change_while_pending`
+  and nothing else: it takes the row lock the acceptance takes first, so a change and an
+  acceptance at the same moment give the old role or the new one, and a change after the
+  acceptance writes nothing (guard: `accept_invitation_concurrency_spec.rb`). Never the address.
 * **Tickets**: `ticket`, `ticket_assignment`, `ticket_attribute_definition`, `ticket_document`,
   `tag`, `tagging`, `ticket_relation` (typed relation between two tickets in one organisation,
   `doc/ticket_relations_plan.md`: ONE row per relation; “blocked by”/“follows” are

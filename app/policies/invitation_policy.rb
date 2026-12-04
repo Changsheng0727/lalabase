@@ -37,6 +37,17 @@ class InvitationPolicy < ApplicationPolicy
     user_is_admin_in_organisation? && !record.accepted?
   end
 
+  # Role and language of an invitation can be changed while it is pending. Once
+  # it is accepted they are history: the membership carries the role.
+  def update?
+    copy_link?
+  end
+
+  # No edit page: the two selects in the list of pending invitations are the form.
+  def edit?
+    false
+  end
+
   def resend?
     copy_link?
   end

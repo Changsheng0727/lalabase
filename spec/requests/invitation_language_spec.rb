@@ -490,5 +490,25 @@ RSpec.describe 'The language of an invitation', type: :request do
       expect(InvitationMailer.with(invitation: sent_invitation).invite_email.subject)
         .to eq(I18n.t('invitation_mailer.invite_email.subject', locale: :en))
     end
+
+    # Changing the language of a pending invitation mails nothing by itself. The
+    # next "send again" is written in the new language.
+    it 'sends the mail again in the new language after the language was changed in the list' do
+      invite(locale: 'de')
+      clear_enqueued_jobs
+      ActionMailer::Base.deliveries.clear
+
+      patch organisation_invitation_path(organisation, sent_invitation), params: { invitation: { locale: 'en' } }
+
+      expect(sent_invitation.locale).to eq('en')
+      expect(enqueued_jobs).to be_empty
+
+      perform_enqueued_jobs { post resend_organisation_invitation_path(organisation, sent_invitation) }
+
+      mail = ActionMailer::Base.deliveries.sole
+      expect(mail.to).to eq([invited_email])
+      expect(mail.subject).to eq(I18n.t('invitation_mailer.invite_email.subject', locale: :en))
+      expect(mail.subject).not_to eq(I18n.t('invitation_mailer.invite_email.subject', locale: :de))
+    end
   end
 end

@@ -399,4 +399,251 @@ RSpec.describe 'Inviting with a role', :ci_guard, type: :request do
       expect(project_role.reload.has_permission?('tickets', 'delete_tickets')).to be(true)
     end
   end
+  # Role and language of a pending invitation can be changed in the list, each through
+  # a select of its own. The role goes through the same two refusals as a new
+  # invitation, and nothing is written in any refusal.
+  describe 'changing a pending invitation' do
+    let!(:invitation) do
+      create(:invitation, organisation: organisation, inviter: admin, email: 'otto.neu@example.com',
+                          role: project_role, locale: 'de', sent_at: 1.hour.ago)
+    end
+    let(:list) { organisation_memberships_path(organisation) }
+
+    def change(target = invitation, **form)
+      patch organisation_invitation_path(organisation, target), params: { invitation: form }
+    end
+
+    def stored
+      Invitation.unscoped.where(id: invitation.id).pick(:role_id, :locale, :email, :accepted_at)
+    end
+
+    def expect_nothing_changed
+      expect(stored).to eq([project_role.id, 'de', 'otto.neu@example.com', nil])
+      expect(enqueued_jobs).to be_empty
+    end
+
+    it 'changes the role' do
+      change(role_id: default_role.id)
+
+      expect(response).to redirect_to(list)
+      expect(response).to have_http_status(:see_other)
+      expect(flash[:notice]).to eq(I18n.t('flash.invitations.updated'))
+      expect(stored).to eq([default_role.id, 'de', 'otto.neu@example.com', nil])
+    end
+
+    it 'changes the language and sends nothing' do
+      change(locale: 'en')
+
+      expect(response).to redirect_to(list)
+      expect(flash[:notice]).to eq(I18n.t('flash.invitations.updated'))
+      expect(stored).to eq([project_role.id, 'en', 'otto.neu@example.com', nil])
+      expect(enqueued_jobs).to be_empty
+    end
+
+    it 'takes the role away for an empty value: the acceptance gives the default role then' do
+      change(role_id: '')
+
+      expect(flash[:notice]).to eq(I18n.t('flash.invitations.updated'))
+      expect(stored.first).to be_nil
+    end
+
+    it 'never changes the address, whatever the request sends' do
+      change(email: 'somebody.else@example.com', locale: 'en')
+
+      expect(stored).to eq([project_role.id, 'en', 'otto.neu@example.com', nil])
+    end
+
+    it 'says nothing was changed when the same values come again' do
+      change(role_id: project_role.id, locale: 'de')
+
+      expect(response).to redirect_to(list)
+      expect(flash[:notice]).to be_nil
+      expect(flash[:alert]).to be_nil
+      expect_nothing_changed
+    end
+
+    it 'leaves the language alone for an empty value' do
+      change(locale: '')
+
+      expect(response).to redirect_to(list)
+      expect_nothing_changed
+    end
+
+    it 'goes back to the list as the person left it' do
+      patch organisation_invitation_path(organisation, invitation),
+            params: { invitation: { locale: 'en' }, q: 'otto', sort: 'role', direction: 'desc' }
+
+      expect(response).to redirect_to(organisation_memberships_path(organisation, q: 'otto', sort: 'role',
+                                                                                  direction: 'desc'))
+    end
+
+    it 'answers an invitation of another organisation as one that does not exist' do
+      foreign = ActsAsTenant.without_tenant { create(:invitation, organisation: create(:organisation), locale: 'de') }
+
+      change(foreign, locale: 'en')
+
+      expect(response).to have_http_status(:not_found)
+      expect(ActsAsTenant.without_tenant { foreign.reload.locale }).to eq('de')
+      # The same request for an invitation of this organisation is taken: the 404
+      # above is about whose invitation it is, not about the address. (Signed in
+      # again: the test session is written by the first answer, and an answer of
+      # the error pages writes none.)
+      sign_in admin
+      change(locale: 'en')
+      expect(stored[1]).to eq('en')
+    end
+
+    describe 'a role the admin cannot name' do
+      let(:foreign_role) { ActsAsTenant.without_tenant { create(:role, organisation: create(:organisation)) } }
+      let(:deleted_role_id) { create(:role, organisation: organisation).tap(&:destroy!).id }
+
+      {
+        'a role of another organisation' => -> { foreign_role.id },
+        'a role that was deleted' => -> { deleted_role_id },
+        'an invented id' => -> { SecureRandom.uuid },
+        'a text that is no id' => -> { 'not-an-id' },
+        'a list' => -> { [default_role.id] },
+        'a hash' => -> { { id: default_role.id } }
+      }.each do |name, value|
+        it "refuses #{name} with one answer and changes nothing" do
+          change(role_id: instance_exec(&value), locale: 'en')
+
+          expect(response).to redirect_to(list)
+          expect(flash[:alert]).to eq(unavailable_sentence)
+          expect(flash[:notice]).to be_nil
+          expect_nothing_changed
+        end
+      end
+    end
+
+    describe 'a role that carries administration power' do
+      it 'refuses the account admin role with the sentence that says why, and changes nothing' do
+        change(role_id: admin_role.id, locale: 'en')
+
+        expect(response).to redirect_to(list)
+        expect(flash[:alert]).to eq(refused_sentence)
+        expect_nothing_changed
+      end
+
+      it 'refuses a role with a right of the category "accounts" the same way' do
+        change(role_id: role_with_accounts_right('manage_users').id)
+
+        expect(flash[:alert]).to eq(refused_sentence)
+        expect_nothing_changed
+      end
+
+      # The model is the net behind the controller: the same rule, asked once more.
+      it 'is refused by the model as well' do
+        expect(invitation.change_while_pending(role: admin_role)).to be(false)
+
+        expect(invitation.errors.full_messages.to_sentence).to include(refused_sentence)
+        expect_nothing_changed
+      end
+    end
+
+    it 'refuses a language the application does not offer and changes nothing' do
+      change(locale: 'fr', role_id: default_role.id)
+
+      expect(response).to redirect_to(list)
+      expect(flash[:alert]).to include(Invitation.human_attribute_name(:locale))
+      expect(flash[:notice]).to be_nil
+      expect_nothing_changed
+    end
+
+    it 'refuses an invitation that was accepted' do
+      invitation.update!(accepted_at: 1.minute.ago)
+      accepted_at = invitation.reload.accepted_at
+
+      change(role_id: default_role.id, locale: 'en')
+
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
+      expect(stored).to eq([project_role.id, 'de', 'otto.neu@example.com', accepted_at])
+    end
+
+    # The check on the copy the request loaded passes; the row under the lock says
+    # "accepted". The answer is the one of every accepted invitation.
+    it 'refuses an invitation that is accepted between the lookup and the lock' do
+      allow_any_instance_of(Invitation).to receive(:change_while_pending).and_wrap_original do |original, **changes|
+        Invitation.unscoped.where(id: invitation.id).update_all(accepted_at: Time.current)
+        original.call(**changes)
+      end
+
+      change(role_id: default_role.id, locale: 'en')
+
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
+      expect(stored.first(2)).to eq([project_role.id, 'de'])
+    end
+
+    it 'answers an invitation that is withdrawn between the lookup and the lock as one that does not exist' do
+      allow_any_instance_of(Invitation).to receive(:change_while_pending).and_wrap_original do |original, **changes|
+        Invitation.unscoped.where(id: invitation.id).delete_all
+        original.call(**changes)
+      end
+
+      change(locale: 'en')
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'refuses a member who is no admin' do
+      member = create(:user)
+      create(:membership, organisation: organisation, user: member, role: default_role)
+      sign_in member
+
+      change(role_id: default_role.id, locale: 'en')
+
+      # The list of invitations is the admins': to anybody else no invitation exists.
+      expect(response).to have_http_status(:not_found)
+      expect_nothing_changed
+      # The admin's same request is taken: the 404 above is about who asks.
+      sign_in admin
+      change(role_id: default_role.id, locale: 'en')
+      expect(stored.first(2)).to eq([default_role.id, 'en'])
+    end
+
+    it 'refuses somebody who is not signed in' do
+      sign_out admin
+
+      change(locale: 'en')
+
+      expect(response).to have_http_status(:redirect)
+      expect_nothing_changed
+    end
+
+    ['a text', ''].each do |shape|
+      it "answers a form sent as #{shape.inspect} as a missing form" do
+        patch organisation_invitation_path(organisation, invitation), params: { invitation: shape }
+
+        expect(response).to have_http_status(:bad_request)
+        expect_nothing_changed
+      end
+    end
+
+    it 'answers a request without a form as a missing form' do
+      patch organisation_invitation_path(organisation, invitation)
+
+      expect(response).to have_http_status(:bad_request)
+      expect_nothing_changed
+    end
+
+    # The two refusals of a role that pending invitations carry say what to do, and
+    # changing the role is now one of the two ways.
+    it 'is one of the two ways the role refusals name' do
+      [I18n.t('flash.roles.has_invitations', locale: :de),
+       I18n.t('activerecord.errors.models.permission.attributes.allowed.forbidden_while_invited', locale: :de)]
+        .each { |text| expect(text).to end_with('Ziehe die Einladungen zurück oder ändere ihre Rolle.') }
+      [I18n.t('flash.roles.has_invitations', locale: :en),
+       I18n.t('activerecord.errors.models.permission.attributes.allowed.forbidden_while_invited', locale: :en)]
+        .each { |text| expect(text).to end_with('Withdraw the invitations or change their role.') }
+    end
+
+    it 'frees the role for deletion once the invitation names another one' do
+      change(role_id: default_role.id)
+
+      delete organisation_role_path(organisation, project_role)
+
+      expect(flash[:notice]).to eq(I18n.t('flash.roles.deleted'))
+      expect(Role.exists?(project_role.id)).to be(false)
+    end
+  end
 end

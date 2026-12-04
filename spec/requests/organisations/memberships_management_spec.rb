@@ -130,9 +130,13 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
     expect(workspace.css('input[type="search"]').size).to eq(1)
   end
 
-  describe 'the role of a pending invitation' do
-    def invitation_rows
-      workspace.css('#pending-invitations li').map { |row| row.css('span').map { |span| span.text.squish } }
+  describe 'the role and the language of a pending invitation' do
+    # address => the entry its select shows
+    def chosen(field)
+      workspace.css('#pending-invitations li').to_h do |row|
+        select = row.at_css("select[name='invitation[#{field}]']")
+        [row.at_css('span').text.squish, select.css('option[selected]').map { |option| option.text.squish }]
+      end
     end
 
     it 'shows the role an invitation names, and "default role" for one that names none' do
@@ -141,28 +145,27 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
 
       get organisation_memberships_path(organisation)
 
-      roles = invitation_rows.to_h { |address, named_role, _sent| [address, named_role] }
-      expect(roles).to eq('invitee@example.com' => 'Rolle: Standardrolle', 'lead@example.com' => 'Rolle: Standard-Benutzer')
+      expect(chosen(:role_id)).to eq('invitee@example.com' => ['Standardrolle'], 'lead@example.com' => ['Standard-Benutzer'])
     end
 
-    it 'shows the language of an invitation as a short label, and none for one without a language' do
+    it 'shows the language of an invitation by its own name, and none for one without a language' do
       create(:invitation, organisation: organisation, inviter: admin, email: 'english@example.com', locale: 'en',
                           sent_at: 2.days.ago)
+      create(:invitation, organisation: organisation, inviter: admin, email: 'unknown@example.com', sent_at: 2.days.ago)
+        .update_column(:locale, 'fr')
 
       get organisation_memberships_path(organisation)
 
-      labels = workspace.css('#pending-invitations li').to_h do |row|
-        label = row.at_css('abbr')
-        [row.at_css('span').text.squish, label && [label.text.squish, label['title']]]
-      end
-      expect(labels).to eq('invitee@example.com' => nil,
-                           'english@example.com' => ['EN', 'Sprache der Einladung'])
+      expect(chosen(:locale)).to eq('invitee@example.com' => ['–'], 'english@example.com' => ['English'],
+                                    'unknown@example.com' => ['–'])
+      row = workspace.css('#pending-invitations li').find { |item| item.text.include?('english@example.com') }
+      expect(row.css("select[name='invitation[locale]'] option").map { |option| option['value'] }).to eq(%w[de en])
     end
 
     it 'reads the roles of all invitations at once' do
       roles = Array.new(3) { |index| create(:role, organisation: organisation, title: "Rolle #{index}") }
       count = lambda do
-        capture_sql { get organisation_memberships_path(organisation) }.grep(/FROM "roles"/).size
+        capture_sql { get organisation_memberships_path(organisation) }.grep(/FROM "(roles|permissions)"/).size
       end
 
       create(:invitation, organisation: organisation, inviter: admin, role: roles[0], sent_at: 1.hour.ago)
@@ -174,6 +177,70 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
 
       expect(workspace.css('#pending-invitations li').size).to eq(4)
       expect(with_three).to eq(with_one)
+    end
+
+    # Each select is a form of its own that sends one field to the invitation, named
+    # for a screen reader by the address it belongs to. None stands inside the menu
+    # or inside another form: the menu's entries are forms as well.
+    it 'gives every invitation a role select and a language select, each a form of its own' do
+      get organisation_memberships_path(organisation)
+
+      row = workspace.at_css('#pending-invitations li')
+      forms = row.css('form').select { |form| form.at_css('select') }
+      expect(forms.map { |form| form['action'] }).to eq([organisation_invitation_path(organisation, invitation)] * 2)
+      expect(forms.map { |form| form.at_css('input[name="_method"]')['value'] }).to eq(%w[patch patch])
+      expect(forms.map { |form| form.css('select').map { |select| select['name'] } })
+        .to eq([['invitation[role_id]'], ['invitation[locale]']])
+      expect(row.css('select').map { |select| select['aria-label'] })
+        .to eq([I18n.t('member_management.invitation_role_for', email: 'invitee@example.com'),
+                I18n.t('member_management.invitation_language_for', email: 'invitee@example.com')])
+      expect(row.css('select').map { |select| select['id'] })
+        .to eq(["invitation_#{invitation.id}_role", "invitation_#{invitation.id}_locale"])
+      expect(row.css('form form, details select')).to be_empty
+      # The raw markup, too: a parser moves a nested form out, and it would pass above.
+      markup = response.body[%r{<li class="members-invitation-row">.*?</li>}m]
+      expect(markup.scan(%r{<form|</form>})).to eq(['<form', '</form>'] * markup.scan('<form').size)
+    end
+
+    it 'keeps the state of the list in both forms' do
+      get organisation_memberships_path(organisation, sort: 'role', direction: 'desc')
+
+      forms = workspace.css('#pending-invitations li form').select { |form| form.at_css('select') }
+      expect(forms.map { |form| form.css('input[type="hidden"][name="sort"], input[type="hidden"][name="direction"]').map { |input| input['value'] } })
+        .to eq([%w[role desc]] * 2)
+    end
+
+    # A role an invitation cannot carry stays in the select, disabled and marked, and
+    # the sentence that says why stands once under the list, tied to every role select.
+    it 'shows a role with administration power disabled, with the sentence once under the list' do
+      create(:invitation, organisation: organisation, inviter: admin, email: 'lead@example.com', sent_at: 2.days.ago)
+
+      get organisation_memberships_path(organisation)
+
+      list = workspace.at_css('#pending-invitations')
+      disabled = list.css("select[name='invitation[role_id]']").map { |select| select.css('option[disabled]').map { |option| option.text.squish } }
+      expect(disabled).to eq([['Account-Admin (nicht per Einladung)']] * 2)
+      sentences = list.css('#invitation-role-refused')
+      expect(sentences.map { |sentence| sentence.text.squish }).to eq([I18n.t('member_management.invitation_role_refused')])
+      expect(list.css("select[name='invitation[role_id]']").map { |select| select['aria-describedby'] })
+        .to eq(%w[invitation-role-refused invitation-role-refused])
+      expect(list.css("select[name='invitation[locale]']").map { |select| select['aria-describedby'] }).to eq([nil, nil])
+    end
+  end
+
+  describe 'the pending invitations of an organisation without a role of administration power in sight' do
+    # The admin role itself is such a role, so the sentence is there whenever an admin
+    # looks. Without any refused role the list has no sentence and no pointer to one.
+    it 'has no sentence under the list' do
+      allow_any_instance_of(Role).to receive(:grantable_by_invitation?).and_return(true)
+
+      get organisation_memberships_path(organisation)
+
+      list = workspace.at_css('#pending-invitations')
+      expect(list.css('select[name="invitation[role_id]"]').size).to eq(1)
+      expect(list.at_css('#invitation-role-refused')).to be_nil
+      expect(list.at_css('select[name="invitation[role_id]"]')['aria-describedby']).to be_nil
+      expect(list.css('option[disabled]')).to be_empty
     end
   end
 

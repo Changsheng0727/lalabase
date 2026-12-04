@@ -137,14 +137,9 @@ RSpec.describe InvitationPolicy, :ci_guard, type: :policy do
   end
 
   # ---------------------------------------------------------------------------
-  # update? / edit? — not overridden, should be false
+  # edit? — an invitation has no edit page (the selects in the list are its form),
+  # so this stays false although update? exists (see below)
   # ---------------------------------------------------------------------------
-  describe '#update?' do
-    it 'verweigert selbst Admin-Usern (nicht implementiert)' do
-      expect(described_class.new(admin_user, invitation).update?).to be false
-    end
-  end
-
   describe '#edit?' do
     it 'verweigert selbst Admin-Usern (nicht implementiert)' do
       expect(described_class.new(admin_user, invitation).edit?).to be false
@@ -246,6 +241,39 @@ RSpec.describe InvitationPolicy, :ci_guard, type: :policy do
           expect(scope).to be_empty
         end
       end
+    end
+  end
+  # ---------------------------------------------------------------------------
+  # update? (role and language of a pending invitation)
+  # ---------------------------------------------------------------------------
+  describe '#update?' do
+    it 'lets an admin of the organisation change a pending invitation' do
+      expect(described_class.new(admin_user, invitation).update?).to be true
+    end
+
+    it 'refuses an invitation that was accepted, also to an admin' do
+      invitation.update!(accepted_at: Time.current)
+
+      expect(described_class.new(admin_user, invitation).update?).to be false
+    end
+
+    it 'lets an admin change an invitation that ran out: sent again, it is good again' do
+      invitation.update!(sent_at: 1.year.ago)
+
+      expect(invitation).to be_out_of_date
+      expect(described_class.new(admin_user, invitation).update?).to be true
+    end
+
+    it 'refuses a member without the admin role' do
+      expect(described_class.new(member_user, invitation).update?).to be false
+    end
+
+    it 'refuses somebody without a membership' do
+      expect(described_class.new(unaffiliated_user, invitation).update?).to be false
+    end
+
+    it 'refuses the admin of another organisation' do
+      expect(described_class.new(other_org_admin, invitation).update?).to be false
     end
   end
 end
