@@ -66,16 +66,24 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     end
   end
 
+  def lock_on_the_invitation
+    /FROM "invitations".*FOR UPDATE/m
+  end
+
+  # The statement of the run that waits for the lock on the invitation, looked for by
+  # its text: another backend of this database may wait for a lock in the same moment,
+  # and that is no word about the acceptance. With no such statement in time, the first
+  # statement that waits instead (or nil), so the example names what it found.
   def waiting_query(timeout: 10)
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
     loop do
-      query = ActiveRecord::Base.connection.select_value(<<~SQL.squish)
+      queries = ActiveRecord::Base.connection.select_values(<<~SQL.squish)
         SELECT query FROM pg_stat_activity
         WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> pg_backend_pid()
-        LIMIT 1
       SQL
-      return query if query
-      return nil if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+      found = queries.find { |query| query.match?(lock_on_the_invitation) }
+      return found if found
+      return queries.first if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 
       sleep 0.02
     end
@@ -111,7 +119,7 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
     Timeout.timeout(10) { ready.pop }
     second = accept_in_thread(:second, account_id: account_id)
 
-    expect(waiting_query).to match(/FROM "invitations"/).and match(/FOR UPDATE/)
+    expect(waiting_query).to match(lock_on_the_invitation)
 
     release << true
     [first, second].each { |thread| raise 'a run did not end' unless thread.join(20) }
@@ -199,7 +207,7 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
       Timeout.timeout(10) { ready.pop }
       second = first_name == :change ? accept_in_thread(:second) : change_in_thread
 
-      expect(waiting_query).to match(/FROM "invitations"/).and match(/FOR UPDATE/)
+      expect(waiting_query).to match(lock_on_the_invitation)
 
       release << true
       [first, second].each { |thread| raise 'a run did not end' unless thread.join(20) }
