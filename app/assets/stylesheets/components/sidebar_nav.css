@@ -18,7 +18,10 @@
  * Tint stays what it is everywhere else in the app: a STATE (selected row, set
  * filter value, active switch position). That the shell uses the same value is
  * the one exception - there it is chrome, and the state inside it is therefore
- * light. */
+ * light.
+ *
+ * The search on top of the app rows (_global_search_nav_item) is no row: it is
+ * a field (.nav-search, below), also handed out by SidebarNavHelper. */
 
 .sidebar-row {
   color: rgb(var(--cream-800));
@@ -51,6 +54,76 @@
 
 .sidebar-row--active .sidebar-row__icon {
   color: rgb(var(--cream-900));
+}
+
+/* The search field on top of the app rows: a button that opens the search
+ * layer, drawn like an input so it reads as something one calls, not a page one
+ * goes to. Nobody types here.
+ *
+ * Never white, in no state: white is the tile of the open row in the same
+ * sidebar, and a white field above it would read as a second open row. The
+ * surface is one step lighter than the light sidebar (cream-100) and carries an
+ * edge. In the dark theme the same token is darker than the sidebar: there the
+ * field is a well with an edge.
+ *
+ * Its magnifier stands in the line of the row icons below: the rows pad 1rem,
+ * the field pads 1rem minus its 1px edge. 2px under it (the list's gap is 4px)
+ * the next row starts 6px below. */
+.nav-search-item {
+  margin-block-end: 0.125rem;
+}
+
+.nav-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 2rem;
+  padding-inline-start: calc(1rem - 1px);
+  padding-inline-end: calc(0.625rem - 1px);
+  border: 1px solid rgb(var(--cream-400));
+  border-radius: 0.375rem;
+  background-color: rgb(var(--cream-100));
+  color: rgb(var(--cream-600));
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nav-search:hover {
+  border-color: rgb(var(--cream-500));
+}
+
+/* The keyboard's mark, as on a row; the surface stays. */
+.nav-search:focus-visible {
+  outline: 2px solid rgb(var(--ink));
+  outline-offset: -2px;
+}
+
+.nav-search__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-search__keys {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+/* Both labels of the shortcut stand in the markup; the head script of the
+ * layout marks the platform on <html> (data-keys) before the first paint, and
+ * only the label of that mark shows. Without a mark (no script) none shows, so
+ * a label for the wrong platform never does. */
+.nav-search__key {
+  display: none;
+}
+
+html[data-keys="apple"] .nav-search__key[data-keys-for="apple"],
+html[data-keys="other"] .nav-search__key[data-keys-for="other"] {
+  display: inline;
 }
 
 /* A row with a way to the same page above the organisations (the inbox, the

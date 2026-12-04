@@ -1543,7 +1543,7 @@ de:
     assistant: Assistent
     search_in_organisation: Suche in %{organisation}
     search_close: Suche schließen
-    search_placeholder: Suchen...
+    search_placeholder: Suchen …
     create_new: Neu erstellen
     knowledge: Wissen
     documentation: Dokumentation

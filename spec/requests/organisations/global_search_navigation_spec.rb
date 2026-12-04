@@ -40,13 +40,14 @@ RSpec.describe 'Global search navigation (Stage 1)', type: :request do
     # where the search would be missing for everybody.
     before { get organisation_notifications_path(organisation, state_filters: %w[read unread]) }
 
-    it 'renders the labelled "Suche" nav button wired to the overlay controller' do
+    it 'renders the labelled search field wired to the overlay controller' do
       expect(response).to have_http_status(:ok)
       button = nav_doc.at_css('li#global-search-nav button[data-action="search-overlay#open"]')
       expect(button).to be_present
       # The visible LABEL (not just an icon) is the whole point of the redesign — assert it
       # lives INSIDE the button, so a stray "Suche" elsewhere in the chrome can't pass this.
-      expect(button.text).to include(I18n.t('navigation.search'))
+      # Since the search became a field its words are those of an empty input.
+      expect(button.at_css('.nav-search__label').text.squish).to eq(I18n.t('navigation.search_placeholder'))
     end
 
     it 'mounts the search-overlay controller on <body>' do

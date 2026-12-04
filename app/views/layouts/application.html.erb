@@ -19,7 +19,8 @@
     </script>
 
     <%# Theme mode (Light/Dark/Pop): apply before the first paint (no FOUC) + toggle logic.
-        Test/dev switch at the bottom of the sidebar. See doc/token_layer_phase2_dark_plan.md %>
+        Test/dev switch at the bottom of the sidebar. See doc/token_layer_phase2_dark_plan.md
+        Also marks the platform for the shortcut label of the sidebar's search field (data-keys). %>
     <script>
       (function () {
         var KEY = 'lb-theme', root = document.documentElement;
@@ -36,14 +37,21 @@
           }
         }
         function set(t) { try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); mark(); }
+        // The search field of the sidebar shows the shortcut of the platform: ⌘K on
+        // Apple devices, Ctrl K elsewhere. Both labels stand in its markup; the
+        // stylesheet shows the one this mark names (components/sidebar_nav.css).
+        function markKeys() {
+          root.setAttribute('data-keys', /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? 'apple' : 'other');
+        }
         apply(get()); // vor dem Paint
+        markKeys();
         window.__lbTheme = { set: set, get: get };
         document.addEventListener('click', function (e) {
           var b = e.target.closest ? e.target.closest('[data-theme-set]') : null;
           if (b) { e.preventDefault(); set(b.getAttribute('data-theme-set')); }
         });
         document.addEventListener('DOMContentLoaded', mark);
-        document.addEventListener('turbo:load', function () { apply(get()); mark(); });
+        document.addEventListener('turbo:load', function () { apply(get()); mark(); markKeys(); });
       })();
     </script>
 

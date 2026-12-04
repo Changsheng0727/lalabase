@@ -1438,7 +1438,7 @@ en:
     assistant: Assistant
     search_in_organisation: Search in %{organisation}
     search_close: Close search
-    search_placeholder: Search...
+    search_placeholder: Search …
     create_new: Create New
     knowledge: Knowledge
     documentation: Documentation

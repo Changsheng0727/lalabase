@@ -381,10 +381,13 @@ jobs:
           spec/services/notifications/subject_bundle_spec.rb
           spec/requests/all_inboxes_live_spec.rb
           spec/requests/level_sidebar_spec.rb
+          spec/requests/organisations/sidebar_rows_spec.rb
           spec/requests/notifications_and_messages_wording_spec.rb
           spec/presenters/notification_presenter_fallback_spec.rb
           spec/requests/sidebar_header_spec.rb
           spec/system/sidebar_header_spec.rb
+          spec/system/sidebar_search_field_spec.rb
+          spec/system/global_search_overlay_spec.rb
           spec/requests/account_return_spec.rb
           spec/requests/all_inboxes_entry_points_spec.rb
           spec/presenters/inbox/master_list_presenter_spec.rb

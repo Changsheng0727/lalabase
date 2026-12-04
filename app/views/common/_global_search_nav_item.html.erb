@@ -1,12 +1,23 @@
-<%# Global search nav item: the row opens the body-level overlay
-    (search_overlay_controller#open). Same access gate as the surrounding nav block;
-    placed first for discoverability. The id is a hook for specs. %>
-<li id="global-search-nav">
+<%# The search field on top of the app rows: ONE button, drawn like an input, that
+    opens the body-level search layer (search_overlay_controller#open). One types in
+    the layer, never here: no form and no second control in or beside it.
+    The shortcut names the key of the platform. Both labels stand in the markup; the
+    head script of the layout marks the platform on <html> and the stylesheet shows
+    the label for it (components/sidebar_nav.css). For a screen reader the labels
+    are decoration: the button names its shortcuts in aria-keyshortcuts.
+    Same access gate as the search layer; the id is a hook for specs. %>
+<li id="global-search-nav" class="nav-search-item">
   <button type="button"
           data-action="search-overlay#open"
-          title="<%= t('navigation.search') %> (⌘K)"
-          class="<%= sidebar_row_classes(active: false, extra: 'w-full text-start') %>">
-    <i class="bi bi-search <%= sidebar_row_icon_classes %>"></i>
-    <span><%= t('navigation.search') %></span>
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          class="<%= sidebar_search_classes %>">
+    <i class="bi bi-search shrink-0" aria-hidden="true"></i>
+    <span class="nav-search__label"><%= t('navigation.search_placeholder') %></span>
+    <span class="<%= sidebar_search_keys_classes %>">
+      <% sidebar_search_key_labels.each do |platform, label| %>
+        <kbd class="nav-search__key" data-keys-for="<%= platform %>" aria-hidden="true"><%= label %></kbd>
+      <% end %>
+    </span>
   </button>
 </li>
