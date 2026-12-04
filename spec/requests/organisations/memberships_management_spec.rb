@@ -197,6 +197,9 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
       expect(row.css('select').map { |select| select['id'] })
         .to eq(["invitation_#{invitation.id}_role", "invitation_#{invitation.id}_locale"])
       expect(row.css('form form, details select')).to be_empty
+      # Without scripts nothing sends a select by itself: each form has its button.
+      expect(forms.map { |form| form.css('noscript button[type="submit"]').map { |button| button.text.squish } })
+        .to eq([[I18n.t('member_management.apply')]] * 2)
       # The raw markup, too: a parser moves a nested form out, and it would pass above.
       markup = response.body[%r{<li class="members-invitation-row">.*?</li>}m]
       expect(markup.scan(%r{<form|</form>})).to eq(['<form', '</form>'] * markup.scan('<form').size)

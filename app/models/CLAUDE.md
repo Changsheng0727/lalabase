@@ -37,6 +37,8 @@ inferred from the directory layout — this map groups them:
   and nothing else: it takes the row lock the acceptance takes first, so a change and an
   acceptance at the same moment give the old role or the new one, and a change after the
   acceptance writes nothing (guard: `accept_invitation_concurrency_spec.rb`). Never the address.
+  Only the invitation is locked, not the role it is given: a role deleted in that moment is
+  refused by the foreign key, and that is answered like a role that does not exist.
 * **Tickets**: `ticket`, `ticket_assignment`, `ticket_attribute_definition`, `ticket_document`,
   `tag`, `tagging`, `ticket_relation` (typed relation between two tickets in one organisation,
   `doc/ticket_relations_plan.md`: ONE row per relation; “blocked by”/“follows” are

@@ -462,10 +462,42 @@ RSpec.describe 'Inviting with a role', :ci_guard, type: :request do
       expect_nothing_changed
     end
 
-    it 'leaves the language alone for an empty value' do
+    it 'leaves the language alone for an empty value, and says nothing' do
       change(locale: '')
 
       expect(response).to redirect_to(list)
+      expect(flash[:notice]).to be_nil
+      expect(flash[:alert]).to be_nil
+      expect_nothing_changed
+    end
+
+    # Only a text names a language. Another shape changes nothing and says nothing,
+    # like a field that was not sent.
+    { 'a list' => ['en'], 'a hash' => { 'a' => 'en' } }.each do |shape, value|
+      it "leaves the language alone for #{shape}, and says nothing" do
+        change(locale: value)
+
+        expect(response).to redirect_to(list)
+        expect(response).to have_http_status(:see_other)
+        expect(flash[:notice]).to be_nil
+        expect(flash[:alert]).to be_nil
+        expect_nothing_changed
+      end
+    end
+
+    # Only the invitation is locked: a role deleted in the moment of the change is
+    # refused by the database, and the list says so instead of an error page.
+    it 'answers a role deleted between the check and the write on the list, with nothing written' do
+      allow_any_instance_of(Invitation).to receive(:role_fits_the_invitation).and_wrap_original do |check|
+        check.call
+        Role.unscoped.where(id: default_role.id).delete_all
+      end
+
+      change(role_id: default_role.id)
+
+      expect(response).to redirect_to(list)
+      expect(flash[:alert]).to be_present
+      expect(flash[:notice]).to be_nil
       expect_nothing_changed
     end
 

@@ -549,6 +549,34 @@ RSpec.describe Invitation, :ci_guard, type: :model do
       expect(described_class.where(id: invitation.id).pick(:role_id, :locale)).to eq([role.id, 'de'])
     end
 
+    # Only the invitation is locked, so a role can be deleted between the check and
+    # the write. The database refuses the write then: a refusal, not an error.
+    it 'refuses a role that was deleted between the check and the write, with nothing written' do
+      allow(invitation).to receive(:role_fits_the_invitation).and_wrap_original do |check|
+        check.call
+        Role.where(id: other_role.id).delete_all
+      end
+
+      expect(invitation.change_while_pending(role: other_role, locale: 'en')).to be(false)
+
+      expect(invitation.errors.attribute_names).to eq([:role])
+      expect(described_class.where(id: invitation.id).pick(:role_id, :locale)).to eq([role.id, 'de'])
+    end
+
+    # The refused write would leave a transaction it joined unusable; it takes one of
+    # its own, so a caller that wraps the change can go on.
+    it 'leaves a transaction of its caller usable after that refusal' do
+      allow(invitation).to receive(:role_fits_the_invitation).and_wrap_original do |check|
+        check.call
+        Role.where(id: other_role.id).delete_all
+      end
+
+      described_class.transaction do
+        expect(invitation.change_while_pending(role: other_role)).to be(false)
+        expect(described_class.where(id: invitation.id).pick(:role_id, :locale)).to eq([role.id, 'de'])
+      end
+    end
+
     it 'raises for an invitation that was withdrawn in between' do
       described_class.where(id: invitation.id).delete_all
 
