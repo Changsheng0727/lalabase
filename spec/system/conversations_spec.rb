@@ -15,7 +15,12 @@ require 'rails_helper'
 # * the read of a message that arrived by itself is sent as the page's own
 #   request, and the read of what the reader asked for as theirs;
 # * a page that is open when the participation ends, or when the membership is
-#   deactivated, can send nothing more and leaves.
+#   deactivated, can send nothing more and leaves;
+# * the list of the conversations is a list with a lane: a click on a row opens
+#   the conversation beside the list and writes it into the address, the row
+#   and the count at "Nachrichten" follow the read without a reload, the "+"
+#   opens the form in the lane and a sent message leaves the list with the new
+#   conversation open, and typed text is not lost without a question.
 RSpec.describe 'A conversation between two people', :conversations_on, type: :system do
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
   let(:role) { create(:role, organisation: organisation, title: Role::ACCOUNT_ADMIN_TITLE) }
@@ -163,10 +168,17 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
     link = find("[data-conversation-row='#{result.resource.id}'] a")
     expect(link['aria-label']).to include('Rückfrage').and include(I18n.t('views.organisations.conversations.index.unread_label', count: 1))
+    # The opener of the row writes the address. Until it is connected Turbo follows
+    # the link into the frame of the lane itself, and the address stays the list's.
+    wait_for_stimulus("[data-conversation-row='#{result.resource.id}'] a", 'list-row')
     link.send_keys(:enter)
 
     expect(page).to have_css('[data-conversation-name]', text: 'Rückfrage')
     expect(page).to have_field(I18n.t('views.organisations.conversations.composer.label'))
+    # Enter opened it beside the list, as a click does: the address names it,
+    # and the row it came from is still on the page.
+    expect(page).to have_current_path(organisation_conversations_path(organisation, conversation: result.resource.id))
+    expect(page).to have_css("[data-conversation-row='#{result.resource.id}'] a.selected-row")
   end
 
   # The live signal: a message of somebody else appears in an open
@@ -471,6 +483,227 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(page).to have_no_css('#conversation_reply', wait: 10)
       expect(page).to have_no_css('#conversation_posts')
       expect(page).to have_no_text('Nur noch fuer Cleo')
+    end
+  end
+
+  # Below 1024 px the list has no lane: it stands alone under the fixed head of
+  # the phone shell, which names the page once, and a row and the "+" each lead
+  # to a page of their own.
+  describe 'the list on a phone' do
+    before do
+      page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 390, height: 844,
+                                                                            deviceScaleFactor: 1, mobile: true)
+    end
+
+    # The browser outlives the example: without this every later spec runs on a phone.
+    after do
+      page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
+      page.driver.browser.execute_cdp('Emulation.setTouchEmulationEnabled', enabled: false)
+    end
+
+    it 'is the list alone under the fixed head, and a row and the "+" lead to pages of their own' do
+      result = Actors::StartConversation.call(organisation: organisation, current_user: ada,
+                                              params: { title: 'Budget Nord', body: 'Guten Morgen Ben', recipient_ids: [ben.id] })
+      expect(result).to be_success
+      started = result.resource
+      title = I18n.t('views.organisations.conversations.index.title')
+      sign_in ben
+
+      # The address of the desk: the page finds out by itself that it stands on a phone.
+      visit organisation_conversations_path(organisation)
+
+      expect(page).to have_current_path(organisation_conversations_path(organisation, viewport: 'mobile'))
+      expect(page).to have_css('.mobile-heading h1', exact_text: title)
+      expect(all('h1').map { |heading| heading.text.squish }).to eq([title])
+      expect(page).to have_no_css('#ticket_pane', visible: :all)
+      expect(page).to have_css('a[data-conversation-new]', visible: true, count: 1)
+
+      # A row names the conversation and its last message, and leads to its page.
+      row = find("#conversation_row_#{started.id} a")
+      expect(row).to have_text('Budget Nord').and have_text('Ada Autorin: Guten Morgen Ben')
+      row.click
+
+      expect(page).to have_current_path(organisation_conversation_path(organisation, started), ignore_query: true)
+      expect(page).to have_css('[data-conversation-name]', text: 'Budget Nord')
+      expect(shown_texts).to eq(['Guten Morgen Ben'])
+
+      # The "+" leads to the page of the form.
+      visit organisation_conversations_path(organisation, viewport: 'mobile')
+      find('a[data-conversation-new]').click
+
+      expect(page).to have_current_path(new_organisation_conversation_path(organisation), ignore_query: true)
+      expect(page).to have_field(I18n.t('views.organisations.conversations.new.body'))
+    end
+  end
+
+  # The list with its lane, at desktop width (below 1024 px there is no lane).
+  describe 'the list with its lane' do
+    let(:project) { create(:project, organisation: organisation) }
+    let(:question) { I18n.t('views.organisations.notifications.pane.discard_draft') }
+
+    def start(author, recipient, title:, body:)
+      result = Actors::StartConversation.call(organisation: organisation, current_user: author,
+                                              params: { title: title, body: body, recipient_ids: [recipient.id] })
+      result.success? ? result.resource : raise(result.errors.to_s)
+    end
+
+    def list_path(**lane) = organisation_conversations_path(organisation, **lane)
+    def row(conversation) = "#conversation_row_#{conversation.id}"
+    def lane_title = '#ticket_pane #ticket_display_frame [data-lane-title]'
+    def inbox_row(user, conversation) = Notification.find_by!(recipient_id: user.id, notifiable_type: 'Conversation', notifiable_id: conversation.id)
+
+    # The number a row of the sidebar shows, as text: "" while it shows none.
+    def sidebar_count(frame)
+      page.evaluate_script(<<~JS)
+        (() => {
+          const pill = document.querySelector('#sidebar turbo-frame##{frame} [data-unread-marker="count"]')
+          return pill && !pill.classList.contains('hidden') ? pill.textContent.trim() : ''
+        })()
+      JS
+    end
+
+    def expect_sidebar_counts(notifications:, messages:)
+      page.document.synchronize(10) do
+        shown = [sidebar_count('nav_notifications_count'), sidebar_count('nav_messages_count')]
+        shown == [notifications, messages] or raise Capybara::ExpectationNotMet, "the sidebar shows #{shown.inspect}"
+      end
+    end
+
+    def open_row(conversation)
+      wait_for_stimulus("#{row(conversation)} a", 'list-row')
+      find("#{row(conversation)} a").click
+    end
+
+    it 'opens a conversation beside the list, and the row and the count at "Nachrichten" follow the read' do
+      first = start(ada, ben, title: 'Budget Nord', body: 'Guten Morgen Ben')
+      second = start(ada, ben, title: 'Zweite Sache', body: 'Noch etwas')
+      unread_ticket_rows(recipient: ben, project: project, count: 2)
+      sign_in ben
+      visit list_path
+
+      # On arrival the lane is shut and both conversations are unread.
+      expect(page).to have_css('.conversations-page .layout.hide-content')
+      expect(page).to have_css("#{row(first)}[data-unread] [data-conversation-dot]")
+      expect(page).to have_css("#{row(first)} [data-conversation-unread]", text: I18n.t('views.organisations.conversations.index.unread', count: 1))
+      expect(page).to have_css("#{row(first)} [data-conversation-last]", text: 'Ada Autorin: Guten Morgen Ben')
+      expect_sidebar_counts(notifications: '2', messages: '2')
+
+      open_row(first)
+
+      # The conversation stands beside the list, and the address names it.
+      expect(page).to have_css(lane_title, text: 'Budget Nord')
+      expect(page).to have_css('.conversations-page .layout.show-content')
+      expect(page).to have_current_path(list_path(conversation: first.id))
+      expect(page).to have_css("#{row(first)} a.selected-row")
+      expect(page).to have_css(row(second))
+      expect(shown_texts).to eq(['Guten Morgen Ben'])
+
+      # Once the message stood on screen the read is booked: the dot and the count of
+      # the row go, the row stays the open one, and "Nachrichten" counts one
+      # conversation less. Nothing of this needed a reload; "Mitteilungen" stays.
+      expect(page).to have_no_css("#{row(first)} [data-conversation-unread]", wait: 10)
+      expect(page).to have_no_css("#{row(first)} [data-conversation-dot]")
+      expect(page).to have_no_css("#{row(first)}[data-unread]")
+      expect(page).to have_css("#{row(first)} a.selected-row")
+      expect(page).to have_css("#{row(second)}[data-unread] [data-conversation-dot]")
+      expect_sidebar_counts(notifications: '2', messages: '1')
+      expect(inbox_row(ben, first).state).to eq('read')
+      expect(inbox_row(ben, second).state).to eq('queued')
+      expect(page).to have_css(lane_title, text: 'Budget Nord')
+      expect(page).to have_current_path(list_path(conversation: first.id))
+
+      # A reload draws the same: the address is the state of the page.
+      visit page.current_url
+      expect(page).to have_css(lane_title, text: 'Budget Nord')
+      expect(page).to have_css("#{row(first)} a.selected-row")
+      expect(page).to have_no_css("#{row(first)} [data-conversation-unread]")
+    end
+
+    it 'starts a conversation from the "+" in the lane, and the list shows it open with its row' do
+      earlier = start(ben, ada, title: 'Rückfrage', body: 'Kurze Frage')
+      sign_in ada
+      visit list_path
+      expect(page).to have_css(row(earlier))
+      expect(page).to have_css('.conversations-page .people-head a[data-conversation-new]', count: 1)
+
+      wait_for_stimulus('a[data-conversation-new]', 'lane-link')
+      find('a[data-conversation-new]').click
+
+      # The form stands in the lane beside the list, the address names it, and the
+      # message field has the focus.
+      expect(page).to have_css('#ticket_pane #new_conversation_form')
+      expect(page).to have_current_path(list_path(new: 'conversation'))
+      expect(page).to have_css(row(earlier))
+      expect(page).to have_css('#conversation_body:focus')
+
+      # A form without a recipient is refused: it is drawn again in the lane with its
+      # text and why, beside the list.
+      find_by_id('conversation_body').set('Aus der Liste geschrieben')
+      find('#new_conversation_form button[type="submit"]').click
+      expect(page).to have_css('#ticket_pane #conversation-form-error')
+      expect(find_by_id('conversation_body').value).to eq('Aus der Liste geschrieben')
+      expect(page).to have_css(row(earlier))
+      expect(Conversation.count).to eq(1)
+
+      find("#conversation_recipient_#{ben.id}").check
+      find_by_id('conversation_title').set('Neues Thema')
+      find('#new_conversation_form button[type="submit"]').click
+
+      # Sent: no question about the text, the new conversation is open in the lane and
+      # is the first row of the list, without a reload by hand.
+      expect(page).to have_css(lane_title, text: 'Neues Thema', wait: 10)
+      created = Conversation.find_by!(title: 'Neues Thema')
+      expect(page).to have_current_path(list_path(conversation: created.id))
+      expect(page).to have_css("#{row(created)} a.selected-row")
+      expect(page).to have_css("#{row(created)} [data-conversation-last]",
+                               text: "#{I18n.t('views.organisations.conversations.shared.you')}: Aus der Liste geschrieben")
+      expect(page.all('[data-conversation-row]').map { |each_row| each_row['data-conversation-row'] }).to eq([created.id, earlier.id])
+      expect(shown_texts).to eq(['Aus der Liste geschrieben'])
+      expect(page).to have_no_css('#new_conversation_form')
+    end
+
+    it 'asks before another row or the "+" replaces typed text: "no" keeps lane and text, "yes" moves on' do
+      first = start(ada, ben, title: 'Messestand', body: 'Wer baut am Montag auf?')
+      second = start(ada, ben, title: 'Katalog', body: 'Die Druckdaten sind da.')
+      sign_in ben
+      visit list_path
+      open_row(first)
+      expect(page).to have_css(lane_title, text: 'Messestand')
+      field = find_by_id('conversation_reply')
+      field.send_keys('Ein halber Gedanke')
+      expect(field.value).to eq('Ein halber Gedanke')
+
+      # Another row: the question is asked, in the words of the page.
+      expect(dismiss_confirm { find("#{row(second)} a").click }).to eq(question)
+
+      # "No": the lane, the text and the address stay; the other row is not opened.
+      expect(page).to have_css(lane_title, text: 'Messestand')
+      expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+      expect(page).to have_current_path(list_path(conversation: first.id))
+      expect(page).to have_css("#{row(first)} a.selected-row")
+      expect(page).to have_no_css("#{row(second)} a.selected-row")
+
+      # The "+" would replace the lane as well, and so would the way out of it.
+      expect(dismiss_confirm { find('a[data-conversation-new]').click }).to eq(question)
+      expect(page).to have_no_css('#new_conversation_form')
+      expect(dismiss_confirm { find('#ticket_pane [data-lane-close]').click }).to eq(question)
+      expect(page).to have_css(lane_title, text: 'Messestand')
+      expect(find_by_id('conversation_reply').value).to eq('Ein halber Gedanke')
+
+      # "Yes": the other row opens, and its reply field is empty.
+      accept_confirm(question) { find("#{row(second)} a").click }
+      expect(page).to have_css(lane_title, text: 'Katalog')
+      expect(page).to have_no_css(lane_title, text: 'Messestand')
+      expect(page).to have_current_path(list_path(conversation: second.id))
+      expect(page).to have_css("#{row(second)} a.selected-row")
+      expect(page).to have_no_css("#{row(first)} a.selected-row")
+      expect(find_by_id('conversation_reply').value).to eq('')
+
+      # The way out shuts the lane and takes the conversation out of the address.
+      find('#ticket_pane [data-lane-close]').click
+      expect(page).to have_css('.conversations-page .layout.hide-content')
+      expect(page).to have_current_path(list_path)
+      expect(page).to have_no_css('.selected-row')
     end
   end
 end

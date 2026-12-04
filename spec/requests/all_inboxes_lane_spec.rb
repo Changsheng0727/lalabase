@@ -1161,20 +1161,23 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       expect(refresh['data-inbox-row-refresh-url-value']).to be_nil
 
       # The answer of the conversation's read targets the count frames of an organisation's
-      # navigation. This page has none, so that answer writes nothing into it.
+      # navigation and the row of the conversation in the list of that organisation's
+      # conversations. This page has none of them, so that answer writes nothing into it.
       get all_inboxes_path(**list_state)
       page = doc
       expect(page.at_css('[data-controller~="all-inboxes-live"]')).to be_present
       expect(page.at_css('[data-controller~="all-inboxes-live"]')['data-action'])
         .to eq('inbox-row-refresh:redraw->all-inboxes-live#refresh')
       expect(page.at_css('#nav_notifications_count, #nav_messages_count, #notification_count_data')).to be_nil
+      expect(page.at_css("#conversation_row_#{conversation.id}")).to be_nil
 
       post_id = ActsAsTenant.with_tenant(south) { ConversationPost.where(conversation_id: conversation.id).pick(:id) }
       patch read_organisation_conversation_path(south, conversation), params: { up_to: post_id },
                                                                       headers: { 'Accept' => 'text/vnd.turbo-stream.html', 'Referer' => "http://www.example.com#{all_inboxes_path}" }
       expect(response).to have_http_status(:ok)
       targets = doc.css('turbo-stream').map { |stream| stream['target'] }
-      expect(targets).to contain_exactly('nav_notifications_count', 'nav_messages_count', 'notification_count_data')
+      expect(targets).to contain_exactly("conversation_row_#{conversation.id}", 'nav_notifications_count',
+                                         'nav_messages_count', 'notification_count_data')
       expect(session[:current_organisation_id]).to eq(north.id)
     end
 

@@ -64,7 +64,8 @@ Conventions:
   on a narrow page a modified or middle click opens the full view in another tab. ⚠️ Chrome sends a
   middle click as `auxclick`, never as `click` (the right button too): the controller hears
   `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
-* `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on): asks
+* `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on, and since
+  2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
   replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
   (`href=""`, the word of the new-rows banner) or one Turbo does not follow (`target="_top"`,

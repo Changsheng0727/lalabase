@@ -17,6 +17,11 @@
 # order notification, conversation, new. The conversation is found through the read rule,
 # policy_scope(Conversation), under the organisation of the lane, never through the row's
 # subject: a conversation the person does not read is the missing lane.
+#
+# The list of an organisation's conversations (Organisations::ConversationsController) has
+# the same lane without the rows: it includes this module for the two loaders that need no
+# notification (#load_conversation_lane_by_id, #load_compose_lane) and draws their states
+# with the partials of this lane.
 module InboxLane
   extend ActiveSupport::Concern
 
@@ -27,9 +32,13 @@ module InboxLane
   LANE_SHOWN_STATES = (LANE_STATES.values + [:compose]).freeze
   # ?new= value of the lane that starts a conversation.
   NEW_CONVERSATION = 'conversation'
+  # The lane of the list of the conversations themselves, the third place of the form.
+  MESSAGES_LANE = 'messages'
   # Where the form that starts a conversation stands in a lane (the hidden `lane` of the
-  # form): the inbox of the organisation, or the inbox above the organisations.
-  COMPOSE_LANES = %w[organisation above].freeze
+  # form): the inbox of the organisation, the inbox above the organisations, or the list
+  # of the organisation's conversations. The place decides where a started conversation
+  # is shown and where a refused form is drawn again (ConversationsController).
+  COMPOSE_LANES = ['organisation', 'above', MESSAGES_LANE].freeze
 
   # What the form in a lane draws (organisations/notifications/_pane_compose):
   #   organisation   the organisation it writes in, or nil while "In" is not chosen
@@ -187,12 +196,15 @@ module InboxLane
   end
 
   # ?new=conversation inside an organisation: the form, for a person who may start one,
-  # "In" this organisation, its recipients drawn at once.
-  def load_compose_lane
+  # "In" this organisation, its recipients drawn at once. lane: the place the form stands
+  # in (COMPOSE_LANES), the inbox of the organisation unless the caller is another. list:
+  # the list state the form carries back (InboxLane.compose_state), {} for a place whose
+  # address keeps none.
+  def load_compose_lane(lane: 'organisation', list: nil)
     return unless policy(Conversation).create?
 
     @compose = InboxLane.compose_state(
-      organisation: current_organisation, lane: 'organisation',
+      organisation: current_organisation, lane: lane, list: list,
       recipients: Conversations::Recipients.for(user: current_user, organisation: current_organisation)
                                            .order(:first_name, :last_name, :id).to_a,
       projects: policy_scope(Project).active.order(:name).to_a

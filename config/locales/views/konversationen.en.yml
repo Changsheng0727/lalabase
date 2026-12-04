@@ -21,6 +21,10 @@ en:
             one: "%{count} new message"
             other: "%{count} new messages"
           open: "Open %{name}"
+        lane:
+          empty_title: Choose a conversation on the left.
+          missing_title: This conversation does not exist
+          missing_body: It was deleted, or you do not take part in it.
         new:
           in: In
           in_prompt: Choose an organisation

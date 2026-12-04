@@ -90,18 +90,11 @@ class NeoInboxMasterItemComponent < ViewComponent::Base
       t('views.organisations.conversations.shared.untitled')
   end
 
-  # "Du: ..." or "<Name>: ...", the newest message; nil when there is none yet. An author
-  # whose account was erased is no longer loaded: viewer_display_name names them as unknown,
-  # as the conversation's page does.
+  # "Du: ..." or "<Name>: ...", the newest message; nil when there is none yet. The words
+  # are the list of the conversations' as well (ConversationsHelper#conversation_last_line).
   def conversation_last_line
-    return unless conversation_fact.last_line
-
-    author = if conversation_fact.own
-               t('views.organisations.conversations.shared.you')
-             else
-               helpers.viewer_display_name(conversation_fact.last_author)
-             end
-    t('views.organisations.notifications.item.conversation_last_line', author: author, text: conversation_fact.last_line)
+    helpers.conversation_last_line(text: conversation_fact.last_line, author: conversation_fact.last_author,
+                                   own: conversation_fact.own)
   end
 
   # The kind icon before the title (Inbox::RowKind), drawn while the person who looks has

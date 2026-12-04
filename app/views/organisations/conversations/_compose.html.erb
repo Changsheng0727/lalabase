@@ -1,6 +1,7 @@
 <%# locals: (organisation:, recipients:, projects:, values:, error: nil, organisations: nil, lane: nil, list: {}) %>
-<%# The form that starts a conversation, for its own page (new.html.erb) and for the lane of
-    both inboxes (organisations/notifications/_pane_compose). Fields in the order one fills
+<%# The form that starts a conversation, for its own page (new.html.erb) and for a lane
+    (organisations/notifications/_pane_compose): of both inboxes and of the list of the
+    conversations. Fields in the order one fills
     them in: "In" (the organisation), the people it goes to, the first message, and,
     optional, a title and a project as a label.
 
@@ -16,8 +17,12 @@
     recipients and keeps its text).
 
     The form posts to the chosen organisation's own route: a write from the inbox above the
-    organisations leaves the session's organisation alone. In a lane (lane:) its answer
-    stays in the lane: the new conversation, or the form again with why it was refused.
+    organisations leaves the session's organisation alone. In a lane of an inbox (lane:)
+    its answer stays in the lane: the new conversation, or the form again with why it was
+    refused. In the lane of the list of the conversations (InboxLane::MESSAGES_LANE) the
+    form leaves the frame instead: a new conversation is a new row of that list, and an
+    answer in the lane alone would leave the list beside it without it. Its answer is the
+    page, the list with the new conversation open, or with the refused form in the lane.
 
     The translate button (Neo::Translate::*, the form's second controller) stands under
     the message. Whose AI translates belongs to the organisation, so that part stands in
@@ -28,7 +33,8 @@
 <%= form_with url: create_url || '', scope: :conversation, class: 'people-form',
               html: { id: 'new_conversation_form' },
               data: { controller: 'conversation-compose neo-translate', action: 'submit->neo-translate#holdSubmit',
-                      turbo_action: ('advance' if lane) } do |form| %>
+                      turbo_action: ('advance' if lane),
+                      turbo_frame: ('_top' if lane == InboxLane::MESSAGES_LANE) } do |form| %>
   <% if lane %>
     <%= hidden_field_tag :lane, lane, id: nil %>
     <%= render 'organisations/conversations/compose_list', list: list %>

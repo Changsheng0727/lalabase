@@ -21,6 +21,10 @@ de:
             one: "%{count} neue Nachricht"
             other: "%{count} neue Nachrichten"
           open: "%{name} öffnen"
+        lane:
+          empty_title: Wähle links eine Unterhaltung.
+          missing_title: Diese Unterhaltung gibt es nicht
+          missing_body: Sie wurde gelöscht, oder du nimmst nicht daran teil.
         new:
           in: In
           in_prompt: Organisation wählen
