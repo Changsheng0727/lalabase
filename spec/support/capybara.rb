@@ -156,6 +156,44 @@ end
 
 Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeStorageReset)
 
+# An element that left its document is a stale element.
+#
+# Chrome 158 answers a command about an element whose page is just being
+# replaced with
+#   unknown error: unhandled inspector error:
+#   {"code":-32000,"message":"Node with given id does not belong to the document"}
+# where the driver used to say `stale element reference`. Capybara 3.40.0 asks
+# again after a stale element (Driver#invalid_element_errors) and gives up at
+# once on an unknown error, so a line that waits for a page to change failed in
+# the one moment it waits for. On 2026-12-05 that turned the guards job red
+# twice, in two unrelated files (a `have_no_css` while a page left, the text of
+# a heading while a page came back in another language).
+#
+# The answer is read as what it means, at the one place every command to the
+# driver passes: this message becomes a StaleElementReferenceError with the
+# driver's own words, and Capybara treats it as it treats every stale element
+# (it asks again until its wait is over, then fails). Every other unknown error
+# stays what it is: a browser or a driver in trouble, which waiting would hide.
+# The patch does nothing once the driver names the case itself.
+# Not covered, as with any stale element: a read outside Capybara's waiting
+# (`all(...).map(&:text)` on elements of a page that is leaving).
+# Guard: spec/system/browser_node_gone_spec.rb.
+module NodeGoneIsStale
+  NODE_GONE = 'Node with given id does not belong to the document'
+
+  private
+
+  def execute(*)
+    super
+  rescue ::Selenium::WebDriver::Error::UnknownError => e
+    raise unless e.message.include?(NODE_GONE)
+
+    raise ::Selenium::WebDriver::Error::StaleElementReferenceError, e.message
+  end
+end
+
+Selenium::WebDriver::Remote::Bridge.prepend(NodeGoneIsStale)
+
 # A click waits until nothing on the page slides.
 #
 # The driver clicks in steps: it measures where the element is, then presses

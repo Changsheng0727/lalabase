@@ -1357,6 +1357,19 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   its origin-specific clear leaves session storage behind. The guard checks cookies,
   local storage and session storage.
 
+* ⚠️ **Chrome 158 calls a stale element an unknown error.** A command about an element whose
+  page is just being replaced is answered `unknown error: unhandled inspector error: ... Node
+  with given id does not belong to the document`. Capybara 3.40.0 asks again after a stale
+  element and gives up at once on an unknown error, so a line that waits for a page to change
+  failed in the moment it waits for (the guards job was red that way twice on 2026-12-05, in two
+  unrelated files). `NodeGoneIsStale` (`spec/support/capybara.rb`) reads that one message as a
+  `StaleElementReferenceError` where every command to the driver passes; every other unknown
+  error stays what it is. Red with these words is the driver, not the spec: read the message
+  before the file name. Not covered, as with any stale element: a read outside Capybara's
+  waiting (`all(...).map(&:text)` on a page that is leaving). Guard:
+  `spec/system/browser_node_gone_spec.rb` (it hands the driver's HTTP client that answer and
+  counts that it was given).
+
 * ⚠️ A width or a position read once is a frame of whatever is still moving. A lane slides
   open in 0.25 s, a ranked column eases to zero in 0.25 s: wait for the cause
   (`wait_until_still` in `spec/support/motion_helpers.rb`, `ranked_columns_at_rest` in
