@@ -109,11 +109,13 @@ class ApplicationController < ActionController::Base
     return unless user_signed_in? # Check whether a user is signed in
 
     # If an organisation_id is provided in params, prefer it and set tenant. It names one
-    # organisation as a text; another shape counts as not sent.
+    # organisation as a text; another shape counts as not sent. Only an organisation the
+    # person is an ACTIVE member of is found: a deactivated membership is no membership
+    # here, and its organisation falls through like a stranger's (same answer, no hint).
     organisation_id = params[:organisation_id]
     if organisation_id.is_a?(String) && organisation_id.present?
       begin
-        organisation = current_user.organisations.find(organisation_id)
+        organisation = current_user.active_organisations.find(organisation_id)
         ActsAsTenant.current_tenant = organisation
         @current_organisation = organisation
         @current_membership = current_user.active_memberships.find_by(organisation: organisation)
@@ -137,7 +139,9 @@ class ApplicationController < ActionController::Base
 
     if session[:current_organisation_id].present?
       begin
-        organisation = current_user.organisations.find(session[:current_organisation_id])
+        # Active only, like the address above: a session that still names an organisation
+        # the person was deactivated in forgets it, as it forgets one they were removed from.
+        organisation = current_user.active_organisations.find(session[:current_organisation_id])
         ActsAsTenant.current_tenant = organisation
         @current_organisation = organisation
         @current_membership = current_user.active_memberships.find_by(organisation: organisation)

@@ -60,8 +60,8 @@
       "message": "Render path contains parameter value",
       "file": "app/controllers/organisations/overview_widgets_controller.rb",
       "line": 41,
-      "fingerprint": "c260cbfc0d08809b9b671858389ac445dbd2d21cd53d38301072f56b42bcbba3",
-      "note": "Reviewed 26.09.2026: the component class comes from the frozen PERIOD_WIDGETS hash (unknown key -> 404); the organisation is loaded through current_user.organisations, and the action answers 403 unless should_render?."
+      "fingerprint": "2fd92bf8affffcfba0e99253207f835b4ac8725fd534178afef6f2f38e93bce4",
+      "note": "Reviewed 26.09.2026: the component class comes from the frozen PERIOD_WIDGETS hash (unknown key -> 404); the organisation is loaded through current_user.active_organisations, and the action answers 403 unless should_render?. Fingerprint refreshed 05.12.2026: Organisations::BaseController#set_organisation now reads active memberships only, which Brakeman inlines into the hashed code without changing the finding. Same entry, not a new exception."
     },
     {
       "warning_type": "Cross-Site Scripting",

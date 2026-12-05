@@ -438,6 +438,7 @@ jobs:
           spec/requests/all_inboxes_spec.rb
           spec/requests/all_people_spec.rb
           spec/requests/session_organisation_follows_pages_spec.rb
+          spec/requests/cross_tenant_isolation_spec.rb
           spec/requests/all_inboxes_lane_spec.rb
           spec/requests/all_inboxes_row_actions_spec.rb
           spec/requests/all_inboxes_bulk_actions_spec.rb

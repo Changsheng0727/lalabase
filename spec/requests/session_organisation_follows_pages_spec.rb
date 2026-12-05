@@ -128,11 +128,12 @@ RSpec.describe 'The session organisation follows pages', :ci_guard, type: :reque
 
   # The tenant of a request under /org/B/ comes from its address whatever its kind, and so does
   # the membership it is checked against: a person deactivated in B gets no frame of B, even
-  # with the session in A where the membership is active.
+  # with the session in A where the membership is active. Since the resolvers find active
+  # memberships only, the refusal is a stranger's 404 (spec/requests/cross_tenant_isolation_spec.rb).
   it 'refuses a frame of B to a person deactivated in B, as before' do
     Membership.find_by(user: user, organisation: org_b).update!(active: false)
     get inbox_b(notification: row_b.id), headers: { 'Turbo-Frame' => 'ticket_pane' }
-    expect(response).to redirect_to(select_organisation_path)
+    expect(response).to have_http_status(:not_found)
     expect(session[:current_organisation_id]).to eq(org_a.id)
   end
 
@@ -170,11 +171,11 @@ RSpec.describe 'The session organisation follows pages', :ci_guard, type: :reque
   end
 
   # Review S3a round 1: the session is a back link into an organisation; one the person is
-  # deactivated in leads only to the selection.
+  # deactivated in never becomes it. The page answers as it answers a stranger: 404.
   it 'keeps it for a page of an organisation the person was deactivated in' do
     Membership.find_by(user: user, organisation: org_b).update!(active: false)
     get inbox_b
-    expect(response).to redirect_to(select_organisation_path)
+    expect(response).to have_http_status(:not_found)
     expect(session[:current_organisation_id]).to eq(org_a.id)
   end
 
