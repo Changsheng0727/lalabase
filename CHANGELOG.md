@@ -23,7 +23,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 - The token inbox narrows its list. `GET /api/v1/notifications` takes `organisation_ids[]`
   (some of the organisations the token reaches), `kinds[]` (`mention`, `assignment`,
   `comment`, `status`, `meeting`) and `q`, a search over the ticket title, the ticket number
-  (with or without `#`) and the organisation name. The counts of the answer (`total`,
+  and the organisation name. A number matches whole, with or without `#`: `#12` finds ticket
+  12, not 120. Only tickets are searched by title; a notification about a document, a note or
+  a meeting is found by its organisation name only. The counts of the answer (`total`,
   `unread_total`, `meta.by_organisation`) follow the same choice. Malformed filters, unknown
   kinds and conflicting organisation selectors return 400 `invalid_input`. A missing or
   unreachable organisation returns 404. Capability `notifications.filters`.

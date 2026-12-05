@@ -309,6 +309,22 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
       expect(ids).to be_empty
     end
 
+    it 'matches a number only whole, never as a part of a longer number' do
+      short = ticket_in(alpha, alpha_project, 'Leiter holen').tap { |ticket| ticket.update_columns(number: 9012) }
+      long = ticket_in(alpha, alpha_project, 'Leiter tragen').tap { |ticket| ticket.update_columns(number: 90_123) }
+      short_row = row(alpha, notifiable: short, project: alpha_project)
+      long_row = row(alpha, notifiable: long, project: alpha_project)
+
+      list(q: '#9012')
+      expect(ids).to eq([short_row.id])
+      list(q: '9012')
+      expect(ids).to eq([short_row.id])
+      list(q: '#90123')
+      expect(ids).to eq([long_row.id])
+      list(q: '901')
+      expect(ids).to be_empty
+    end
+
     it 'finds the rows of an organisation by part of its name' do
       list(q: 'birkenhof')
       expect(ids).to eq([fence_row.id])

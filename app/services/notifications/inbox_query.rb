@@ -43,6 +43,9 @@ module Notifications
     MAX_CHOICES = 100
     # Characters of the search text q after trimming.
     MAX_QUERY_LENGTH = 200
+    # A search that is a ticket number, with or without "#": compared whole
+    # (#search_rows). Nine digits stay inside the integer column.
+    NUMBER_SEARCH = /\A#?(\d{1,9})\z/
     # Far beyond any real inbox (100_000 pages of MAX_PER_PAGE rows), close
     # enough to keep (page - 1) * per_page inside PostgreSQL's OFFSET range: an
     # unbounded page number overflowed bigint and answered a 500.
@@ -288,19 +291,24 @@ module Notifications
       @search ? search_rows(rel) : rel
     end
 
-    # What the answer shows for a row (Notifications::Serializer): the name of its
-    # organisation, and for a row about a ticket the ticket's title and its number
-    # as "#<number>". A row about a conversation has no ticket and no title; the
-    # message, the payload, the project and the actor are not searched. ILIKE: any
-    # case, part of a word, with % _ and backslash taken as they are.
+    # The name of a row's organisation, and for a row about a ticket the ticket's
+    # title and its number. Only tickets: the title the answer shows for a row
+    # about a document, a note or a meeting (Notifications::Serializer#notifiable)
+    # is not searched, by decision of the first version of the filters (one join,
+    # on the primary key of tickets). A row about a conversation has no ticket and
+    # no title; the message, the payload, the project and the actor are not
+    # searched either. Name and title: ILIKE, any case, part of a word, with % _
+    # and backslash taken as they are. The number only whole, with or without "#"
+    # (NUMBER_SEARCH): "#12" finds ticket 12, not 120 or 312.
     def search_rows(rel)
       pattern = "%#{ActiveRecord::Base.sanitize_sql_like(@search)}%"
+      number = @search[NUMBER_SEARCH, 1]&.to_i
       ticket_join = <<~SQL.squish
         LEFT JOIN tickets ON tickets.id = notifications.notifiable_id AND notifications.notifiable_type = 'Ticket'
       SQL
-      rel.joins(:organisation).joins(ticket_join).where(<<~SQL.squish, pattern: pattern)
-        organisations.name ILIKE :pattern OR tickets.title ILIKE :pattern OR ('#' || tickets.number::text) ILIKE :pattern
-      SQL
+      condition = 'organisations.name ILIKE :pattern OR tickets.title ILIKE :pattern'
+      condition += ' OR tickets.number = :number' if number
+      rel.joins(:organisation).joins(ticket_join).where(condition, pattern: pattern, number: number)
     end
 
     # One OR branch per organisation in reach: all of its rows, or (restricted

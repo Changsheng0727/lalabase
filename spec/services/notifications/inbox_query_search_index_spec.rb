@@ -10,7 +10,9 @@ require 'rails_helper'
 # How:  EXPLAIN of the real relation, with sequential scans and sorts switched
 #       off for the transaction, as in inbox_query_index_spec.rb: the question is
 #       whether the index CAN serve the join, not which plan the statistics of
-#       the moment favour.
+#       the moment favour. The tickets table holds a few hundred rows here: on an
+#       empty table a scan of the whole index costs as much as a lookup, and the
+#       planner took either, depending on the specs that ran before.
 RSpec.describe Notifications::InboxQuery, 'index of its search' do
   let(:user) { create(:user) }
   let(:organisation) { create(:organisation) }
@@ -20,6 +22,12 @@ RSpec.describe Notifications::InboxQuery, 'index of its search' do
     ActsAsTenant.with_tenant(organisation) do
       create(:membership, user: user, organisation: organisation, active: true)
       create(:notification, recipient: user, organisation: organisation, state: 'queued')
+      project = create(:project, organisation: organisation)
+      now = Time.current
+      Ticket.insert_all!(Array.new(300) do |index|
+        { title: "Platzhalter #{index}", project_id: project.id, organisation_id: organisation.id,
+          creator_id: user.id, created_at: now, updated_at: now }
+      end)
     end
   end
 
