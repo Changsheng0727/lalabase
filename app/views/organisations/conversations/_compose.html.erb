@@ -25,16 +25,21 @@
     instead: a new conversation is a new row of that list, and an answer in the lane alone
     would leave the list beside it without it. Its answer is the page, the list with the
     new conversation open, or with the refused form in the lane.
-    In the lane of the list above the organisations (InboxLane::ABOVE_LANE) the form stays
-    in the frame: it posts to the route of the organisation chosen in "In", and a
-    controller of an organisation cannot draw the page above them. Its answer leads the
-    lane to the new conversation on that page, or draws the refused form again in the
-    lane; the list beside it asks for its rows again once the form was taken
-    (data-conversation-start, conversation-list-live).
+    In the lane of the list above the organisations (InboxLane::ABOVE_LANE) the form
+    leaves the frame as well, and posts to the route of the organisation chosen in "In".
+    Its answer is that page again, the list with the new conversation open. A controller
+    of an organisation cannot draw the page above them, so a refusal comes as a stream
+    that puts the form back into the frame of the lane. (Until 2026-12-05 this form stayed
+    in the frame: the list beside it kept the page it stood on while the address went
+    back to the first, and the frame, once told to advance the history, pushed its own
+    address with every row opened afterwards.)
 
     The translate button (Neo::Translate::*, the form's second controller) stands under
     the message. Whose AI translates belongs to the organisation, so that part stands in
-    the frame with the people (recipients_fields) and follows "In".
+    the frame with the people (recipients_fields) and follows "In". Where "In" is a
+    choice, the button reads it (its `choice`) and asks the AI of the organisation
+    chosen only: while that organisation's part loads, the frame still holds the part of
+    the one chosen before, and a draft must not go to its provider.
     Full keys, not the lazy t('.x'). %>
 <% choose = organisations.present? %>
 <% create_url = organisation && organisation_conversations_path(organisation) %>
@@ -42,8 +47,7 @@
               html: { id: 'new_conversation_form' },
               data: { controller: 'conversation-compose neo-translate', action: 'submit->neo-translate#holdSubmit',
                       turbo_action: ('advance' if lane),
-                      turbo_frame: ('_top' if lane == InboxLane::MESSAGES_LANE),
-                      conversation_start: (true if lane == InboxLane::ABOVE_LANE) } do |form| %>
+                      turbo_frame: ('_top' if InboxLane::LIST_LANES.include?(lane)) } do |form| %>
   <% if lane %>
     <%= hidden_field_tag :lane, lane, id: nil %>
     <%= render 'organisations/conversations/compose_list', list: list %>
@@ -64,7 +68,8 @@
                      id: 'conversation_in', required: true, class: 'people-input',
                      prompt: t('views.organisations.conversations.new.in_prompt'),
                      aria: { describedby: 'conversation-in-hint' },
-                     data: { conversation_compose_target: 'organisation', action: 'change->conversation-compose#choose' } %>
+                     data: { conversation_compose_target: 'organisation', neo_translate_target: 'choice',
+                             action: 'change->conversation-compose#choose change->neo-translate#choiceChanged' } %>
       <p id="conversation-in-hint" class="text-xs text-muted <%= 'hidden' if organisation %>"
          data-conversation-compose-target="hint"><%= t('views.organisations.conversations.new.in_hint') %></p>
     <% else %>

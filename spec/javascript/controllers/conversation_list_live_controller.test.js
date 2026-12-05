@@ -119,6 +119,8 @@ async function fixture({ messages = 0, rows = ["a"], told = true } = {}) {
       const fetchResponse = response ? { header: (name) => (name === "X-Conversation-Sent" ? sent : null) } : undefined
       document.emit("turbo:submit-end", { detail: { success, fetchResponse } })
     },
+    // A read was booked from the lane beside the list (conversation-read:read).
+    read() { document.emit("conversation-read:read", { detail: { id: "post", position: 1 } }) },
     hide() {
       document.visibilityState = "hidden"
       document.emit("visibilitychange")
@@ -380,19 +382,67 @@ test("a redirect is not drawn and makes the page leave, as a visit does", async 
   assert.equal(f.requests.length, 1, "a page that leaves asks nothing more")
 })
 
-test("a 404 ends the asking: conversations were switched off", async () => {
+// Conversations were switched off, or the organisation the list was narrowed
+// to left the person's reach. Until 2026-12-05 the asking ended and the rows
+// stayed: titles and last lines of what the person may no longer read.
+test("a 404 makes the page leave: the list is gone, and its rows must not stay", async () => {
   const f = await fixture()
   f.count({ count: 0, messages: 1 })
 
   await f.answer(0, respond("not found", { status: 404 }))
 
-  assert.deepEqual(f.shown(), ["a"])
-  assert.equal(f.visits.length, 0)
+  assert.deepEqual(f.visits.map((visit) => ({ url: visit.url, action: visit.options.action })),
+    [{ url: "https://lalabase.test/org/o/conversations?page=2&conversation=c", action: "replace" }])
   f.count({ count: 0, messages: 2 })
   f.hide()
   f.show()
-  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests.length, 1, "a page that leaves asks nothing more")
   assert.equal(f.timers.length, 0)
+})
+
+// The answer of a read draws its row as it stands after the read. A list asked
+// for before the read was booked still calls the row unread: arriving after
+// it, it put the unread mark back (until 2026-12-05).
+test("an answer that was under way when a read was booked is dropped, and asked for again", async () => {
+  const f = await fixture()
+  f.count({ count: 0, messages: 1 })
+  const shown = f.page.list
+
+  f.read()
+  f.answers.set("before the read", f.listOf("unread"))
+  await f.answer(0, respond("before the read"))
+
+  assert.equal(f.page.list, shown, "the rows of before the read are not drawn")
+  assert.equal(f.requests.length, 2)
+  f.answers.set("after the read", f.listOf("read"))
+  await f.answer(1, respond("after the read"))
+  assert.deepEqual(f.shown(), ["read"])
+  assert.equal(f.requests.length, 2)
+})
+
+// Above the organisations no number of the navigation follows a read, so the
+// read itself asks. In an organisation the number does, and a read that asked
+// as well would ask twice.
+test("a read asks once where nobody says a number, and leaves the asking to the number where one does", async () => {
+  const above = await fixture({ told: false })
+  above.read()
+  assert.equal(above.requests.length, 1)
+  above.read()
+  assert.equal(above.requests.length, 1, "one request at a time")
+
+  const inOrganisation = await fixture({ messages: 2 })
+  inOrganisation.read()
+  assert.equal(inOrganisation.requests.length, 0)
+  inOrganisation.count({ count: 0, messages: 1 })
+  assert.equal(inOrganisation.requests.length, 1)
+})
+
+test("stops hearing reads when the page goes", async () => {
+  const f = await fixture({ told: false })
+
+  f.controller.disconnect()
+
+  assert.equal(f.document.listening("conversation-read:read"), false)
 })
 
 test("an answer that is no markup, or holds no list, is not drawn and not asked again", async () => {

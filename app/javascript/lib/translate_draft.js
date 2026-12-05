@@ -12,6 +12,8 @@
 //   from, never a text older than that: a field that was rewritten after a
 //   translation must not get the message before it back.
 // * An emptied field forgets both.
+// * A click asks the AI of the organisation the form writes in, and no other
+//   (sourceFor).
 
 export function emptyDraft() {
   return { original: null, translated: null, language: null }
@@ -59,4 +61,27 @@ export function readAnswer(status, body) {
 // the list still offers it, else the page's default.
 export function startLanguage(remembered, offered, fallback) {
   return offered.includes(remembered) ? remembered : fallback
+}
+
+// Whose AI a click asks: the source of the organisation the form writes in
+// (Neo::Translate::SourceComponent, which names its organisation).
+//   chosen         the organisation the form's choice names ("In" of the form
+//                  that starts a conversation above the organisations), "" while
+//                  none is chosen; undefined or null in a form of one
+//                  organisation, which has no choice
+//   organisations  the organisation of every source the form holds, in order
+// The organisation's part of the form arrives a moment after the choice, and
+// until then the form still holds the part of the organisation chosen before.
+// That source is nobody's: a draft written for one organisation must not reach
+// the provider of another.
+//   { kind: "ready", index }  the source to ask
+//   { kind: "waiting" }       the part of the chosen organisation is on its way
+//   { kind: "unchosen" }      a choice, and nothing chosen
+//   { kind: "missing" }       no choice and no source
+export function sourceFor(chosen, organisations) {
+  if (chosen === undefined || chosen === null) return organisations.length > 0 ? { kind: "ready", index: 0 } : { kind: "missing" }
+  if (chosen === "") return { kind: "unchosen" }
+
+  const index = organisations.indexOf(chosen)
+  return index < 0 ? { kind: "waiting" } : { kind: "ready", index }
 }

@@ -1137,9 +1137,9 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
     end
 
     # The answer of the conversation's read targets the count frames of an organisation's
-    # navigation and the row of the conversation in the list of that organisation's
-    # conversations. This page has none of them, so the answer to a read that a tab of
-    # this page still sends writes nothing into it.
+    # navigation, and the row of the conversation only in a list the read names. This page
+    # has no such frame and names no list, so the answer to a read that a tab of this page
+    # still sends writes nothing into it.
     it 'writes no count of an organisation into this page with the answer of a read a tab of it still sends, ' \
        'and the session stays' do
       get all_inboxes_path(**list_state)
@@ -1153,8 +1153,8 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
                                                                       headers: { 'Accept' => 'text/vnd.turbo-stream.html', 'Referer' => "http://www.example.com#{all_inboxes_path}" }
       expect(response).to have_http_status(:ok)
       targets = doc.css('turbo-stream').map { |stream| stream['target'] }
-      expect(targets).to contain_exactly("conversation_row_#{conversation.id}", 'nav_notifications_count',
-                                         'nav_messages_count', 'notification_count_data')
+      expect(targets).to contain_exactly('nav_notifications_count', 'nav_messages_count', 'notification_count_data')
+      expect(doc.css('turbo-stream[targets]')).to be_empty
       expect(session[:current_organisation_id]).to eq(north.id)
     end
 

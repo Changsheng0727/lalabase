@@ -17,7 +17,9 @@ import { escapeOwned } from "escape_owner"
 //   before Turbo and the lane's own controllers see the click;
 // - a form outside the lane that loads the list or the page (the search, a filter) or that
 //   Turbo does not send (data-turbo="false", the global search): heard as its submit, in
-//   the capture phase, before it is sent;
+//   the capture phase, before it is sent. After "no" a form that sends itself (a select of
+//   the list, auto-submit) is put back to what the page shows: until 2026-12-05 the select
+//   kept the choice that was not taken, above the rows and the draft of the other;
 // - every visit of a whole page Turbo makes (a status tab, the type chip, a row that
 //   leaves for its full view, the sidebar): turbo:before-visit;
 // - Escape, which shuts the lane (layout-toggle): while the lane holds a draft, Escape is
@@ -146,7 +148,7 @@ export default class extends Controller {
     if (!form || typeof form.closest !== "function" || form.closest("#ticket_pane")) return
     const loads = String(form.method || "").toLowerCase() === "get" || form.closest('[data-turbo="false"]')
     if (!loads) return
-    this.stopUnlessDiscarded(event)
+    if (this.stopUnlessDiscarded(event) && this.constructor.sendsItself(form)) form.reset()
   }
 
   visit(event) {
@@ -169,16 +171,18 @@ export default class extends Controller {
   }
 
   // Asks when there is a draft. "Yes" empties the draft fields, "no" stops the event.
+  // Says whether it stopped the event.
   stopUnlessDiscarded(event) {
     const fields = this.draftFields()
-    if (!this.constructor.hasDraft(fields)) return
+    if (!this.constructor.hasDraft(fields)) return false
     if (window.confirm(this.questionValue)) {
       this.constructor.discard(fields)
-      return
+      return false
     }
 
     event.preventDefault()
     event.stopImmediatePropagation()
+    return true
   }
 
   draftFields() {
@@ -201,6 +205,13 @@ export default class extends Controller {
   // A form of the lane whose answer is a visit (the form that starts a conversation).
   static sentFromLane(form) {
     return Boolean(form?.matches?.('#ticket_pane form[data-turbo-action="advance"]'))
+  }
+
+  // A form whose controls send it by themselves (auto-submit: the select that narrows a
+  // list). Such a control says what the list shows. A form the person sends (a search)
+  // holds what they typed, and keeps it.
+  static sendsItself(form) {
+    return Boolean(form?.matches?.('[data-controller~="auto-submit"]'))
   }
 
   // Whether one of the fields holds text. Pure, for node:test.

@@ -12,7 +12,9 @@
     organisations the plain values of Conversations::AcrossOrganisations::Row.
     organisation: handed in only above the organisations, where a row names its
     organisation, first in the line under the name (as a row of the inbox
-    above does), and where the page of a conversation is in that organisation.
+    above does) and in the name of its link (two conversations with one title
+    in two organisations are two names to a screen reader), and where the page
+    of a conversation is in that organisation.
     The addresses of the list come from the page the row stands on
     (ConversationsHelper#conversation_list_path).
 
@@ -22,7 +24,7 @@
     message with who wrote it (last_message: the conversation's
     Conversations::LastMessages::Line, read once for the whole page, nil without
     a message). The id is the target of the read's answer, which draws this row
-    again (read.turbo_stream.erb). %>
+    again inside the list that asked (read.turbo_stream.erb). %>
 <% name = conversation_name(conversation) %>
 <% people = conversation_people_names(conversation) %>
 <% mobile = viewport_mode == 'mobile' %>
@@ -33,7 +35,7 @@
   <%= link_to (mobile ? organisation_conversation_path(organisation || current_organisation, conversation, viewport: 'mobile') : conversation_in_list_path(conversation)),
               class: class_names('people-row', 'selected-row': open),
               data: (conversation_row_data(conversation) unless mobile),
-              aria: { label: [t('views.organisations.conversations.index.open', name: name),
+              aria: { label: [t('views.organisations.conversations.index.open', name: name), organisation&.name,
                               (t('views.organisations.conversations.index.unread_label', count: unread) if unread.positive?)].compact.join(', ') } do %>
     <span class="w-2 flex-none" aria-hidden="true">
       <% if unread.positive? %><span class="block h-2 w-2 rounded-full bg-ink" data-conversation-dot></span><% end %>

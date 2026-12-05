@@ -527,3 +527,71 @@ test('closing a lane whose object is gone takes it out of the address in the sam
   // The options come from the controller's own realm: compared as JSON.
   assert.equal(JSON.stringify(calls), JSON.stringify(['replace', ['close', { history: false }]]))
 })
+
+// The lane is shut (Escape, the ✕, Back) while what it was to show is still on its way.
+// Until 2026-12-05 the answer opened the lane again when it arrived, beside an address
+// that named nothing any more.
+function laneOnItsWay({ busy }) {
+  const frame = { hasAttribute: (name) => name === 'busy' && busy }
+  const window = {
+    location: { href: 'http://lalabase.test/conversations?conversation=C' },
+    history: { pushState: () => {} }
+  }
+  const groups = { selection: ['conversation'], preview: [], form: ['new'] }
+  const controller = controllerWith({ querySelectorAll: () => [], getElementById: () => frame }, { window, groups })
+  controller.detailFrameIdValue = 'ticket_pane'
+  controller.listFrameIdsValue = []
+  controller.layoutState = { content: true }
+  controller.updateLayout = () => {}
+  return controller
+}
+
+test('a lane shut while its content was on its way stays shut when the content arrives', () => {
+  const controller = laneOnItsWay({ busy: true })
+
+  controller.closeContent()
+  controller.handleFrameLoad({ target: { id: 'ticket_pane' } })
+  assert.equal(controller.layoutState.content, false)
+
+  // Only that one answer: what loads into the lane afterwards opens it, as before.
+  controller.handleFrameLoad({ target: { id: 'ticket_pane' } })
+  assert.equal(controller.layoutState.content, true)
+})
+
+test('a lane shut with nothing on its way opens for the next thing it loads', () => {
+  const controller = laneOnItsWay({ busy: false })
+
+  controller.closeContent()
+  controller.handleFrameLoad({ target: { id: 'ticket_pane' } })
+
+  assert.equal(controller.layoutState.content, true)
+})
+
+test('what is asked for after the shut opens the lane: a row that shows it, a link that loads it', () => {
+  const shown = laneOnItsWay({ busy: true })
+  shown.closeContent()
+  shown.showContent()
+  shown.layoutState.content = false
+  shown.handleFrameLoad({ target: { id: 'ticket_pane' } })
+  assert.equal(shown.layoutState.content, true)
+
+  const asked = laneOnItsWay({ busy: true })
+  asked.closeContent()
+  asked.noteLaneRequest({ target: { id: 'other_frame' } })
+  asked.noteLaneRequest({ target: { id: 'ticket_pane' } })
+  asked.handleFrameLoad({ target: { id: 'ticket_pane' } })
+  assert.equal(asked.layoutState.content, true)
+})
+
+test('an answer for a lane that clears on close is cleared again, not left behind unseen', () => {
+  const controller = laneOnItsWay({ busy: true })
+  const events = []
+  controller.clearDetailOnCloseValue = true
+  controller.element = { dataset: {}, dispatchEvent: (event) => events.push(event.type) }
+
+  controller.closeContent()
+  controller.handleFrameLoad({ target: { id: 'ticket_pane' } })
+
+  assert.equal(JSON.stringify(events), JSON.stringify(['lane:clear-detail', 'lane:clear-detail']))
+  assert.equal(controller.layoutState.content, false)
+})

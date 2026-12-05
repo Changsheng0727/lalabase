@@ -8,9 +8,10 @@
 # of Organisations::ConversationsController#index: the same list, not a second one.
 #
 # Whom the page exists for: somebody with two or more active organisations, conversations
-# on in at least one of them (Conversations.enabled_for?). Where conversations are on
-# nowhere the address does not exist (404). A person with one organisation has nothing
-# above it and is led to the list of that organisation, with what the address named.
+# on in at least one of them (Conversations.organisations_for). Where conversations are
+# on in none of them, or the person has no active organisation, the address does not
+# exist (404). A person with one organisation has nothing above it and is led to the list
+# of that organisation, with what the address named.
 #
 # Runs WITHOUT a tenant, like the inbox and the people above the organisations, and never
 # sets the session's organisation: a row of organisation B must not move the organisation
@@ -28,9 +29,16 @@
 # never the name of an organisation.
 #
 # Nothing is written here. The form in the lane posts to the route of the organisation
-# chosen in "In" (Organisations::ConversationsController#create, lane `above`), whose
-# answer leads the lane back to this address; a reply and a read go to the routes of the
-# conversation's organisation. None of them moves the session.
+# chosen in "In" (Organisations::ConversationsController#create, lane `above`), as a form
+# of the whole page: its answer leads back to this address, the list with the new
+# conversation open, or puts the refused form back into the lane by a stream. A reply
+# and a read go to the routes of the conversation's organisation. None of them moves the
+# session.
+#
+# `org` narrows the list to one organisation, and everything the address names is asked
+# inside that narrowing: one that names no organisation of the list (it was switched off,
+# the person left it) answers 404 for the page and the list, and the missing lane for the
+# lane. A form is never opened in another organisation than the one the list shows.
 #
 # The open list follows what is written without a stream, as the list of an organisation
 # does: it asks this address with live=1 and gets the list alone
@@ -58,9 +66,12 @@ class AllConversationsController < ApplicationController
   before_action :set_viewport_mode
 
   # `org` names no organisation the list can show: one that is off, one the person left,
-  # a foreign or missing one and a malformed id answer alike.
+  # a foreign or missing one and a malformed id answer alike, as an address that does
+  # not exist (#require_conversations). Raised and not answered with a bare status: the
+  # open list leaves the page when its rows are gone (conversation-list-live visits the
+  # address), and that visit has to show the page of a 404, not an empty one.
   rescue_from Conversations::AcrossOrganisations::UnknownOrganisation do
-    head :not_found
+    raise ActionController::RoutingError, 'Not Found'
   end
 
   LANE = 'organisations/conversations/lane'
@@ -94,10 +105,12 @@ class AllConversationsController < ApplicationController
     true
   end
 
-  # Conversations are on in none of the person's active organisations (or they have
-  # none): the address does not exist, for the page, the lane and the refetch alike.
+  # Conversations are on in none of the person's active organisations, or they have
+  # none: the address does not exist, for the page, the lane and the refetch alike. Asked
+  # of the organisations and not of the switch alone (Conversations.enabled_for?): the
+  # switch of the instance says "on in every organisation", also to a person who has none.
   def require_conversations
-    raise ActionController::RoutingError, 'Not Found' unless lane_conversations_on?
+    raise ActionController::RoutingError, 'Not Found' if writable_organisations.empty?
   end
 
   # With one organisation there is nothing above it: the list of its conversations, with
@@ -134,6 +147,8 @@ class AllConversationsController < ApplicationController
   end
 
   def render_lane_alone
+    return render(partial: LANE_MISSING, layout: false) if narrowing_unknown?
+
     if conversation_lane_param?
       render_conversation_lane
     elsif compose_lane_param?
@@ -195,12 +210,24 @@ class AllConversationsController < ApplicationController
     writable_organisations.find { |organisation| organisation.id == chosen } if chosen
   end
 
+  # `org` names something, and no organisation of the list: the rule of the list
+  # (Conversations::AcrossOrganisations#narrowed, where an empty `org` is no filter),
+  # asked here for the lane and the way on for a phone, which are answered before the list
+  # is read. Until 2026-12-05 they did not ask: a tab narrowed to an organisation that
+  # was switched off meanwhile opened the form in the one organisation that was left.
+  def narrowing_unknown?
+    named = params[:org]
+    !(named.nil? || named == '') && narrowed_organisation.nil?
+  end
+
   # A phone has no lane. An address that names one leads on: to the page of the
   # conversation in its organisation, or to the page of the form where the organisation
   # to write in is clear. A conversation the reader does not read and a form without an
   # organisation lead nowhere; the list is drawn.
   def phone_lane_page
     return unless @viewport_mode == 'mobile'
+    # No way on inside a narrowing that names nothing: the list answers 404.
+    return if narrowing_unknown?
 
     if conversation_lane_param?
       organisation = conversation_lane_organisation

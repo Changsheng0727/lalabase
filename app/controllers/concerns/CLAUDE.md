@@ -267,12 +267,17 @@ and a malformed id are the one missing lane, status 200) and `load_compose_lane(
 inbox that was open before still sends. A start leads to a list with the new conversation open
 (`Organisations::ConversationsController#after_start_path`): the list above the organisations for
 `above` (with `org` where that list was narrowed), the organisation's own for the other two.
-A form of `messages` leaves the lane's frame. A form of `above` stays in it, because a controller of
-an organisation cannot draw the page above them: the frame follows the answer to
-`/conversations?conversation=<id>`, and the list beside it asks for its rows once
-(`data-conversation-start`). The frame of an old tab's lane follows the answer into the frame of
-the same id the list has; for a person with one organisation the list above them leads that frame
-on into the list of the organisation. A refusal draws the form again where it was sent from.
+A form of the two lists (`LIST_LANES`: `messages`, `above`) leaves the lane's frame
+(`data-turbo-frame="_top"`): its answer is a visit of the list, the first page with the new
+conversation open. Until 2026-12-05 the form of `above` stayed in the frame, and the list beside it
+and the browser's history went out of step with the address. A controller of an organisation cannot
+draw the page above them, so a refusal of `above` sent to the whole page comes back as a stream
+that puts the form into the lane again (`render_compose_lane`); a refusal of `messages` draws the
+organisation's own list around the form. The frame of an old tab's lane (a form sent into the
+frame) follows the answer into the frame of the same id the list has; for a person with one
+organisation the list above them leads that frame on into the list of the organisation.
+`AllConversationsController#narrowing_unknown?` asks `org` before the lane and a phone's way on
+are answered: a narrowing that names no organisation of the list opens no form and no conversation.
 The lane of a conversation without a row is ONE partial for the inbox and the
 list (`organisations/conversations/_lane`); `_pane` renders it. On a phone the list has no lane.
 

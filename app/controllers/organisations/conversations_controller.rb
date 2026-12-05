@@ -43,6 +43,8 @@ module Organisations
     # On a live answer: more posts stand behind the page it brings
     # (conversation_live_controller asks again).
     LIVE_NEWER_HEADER = 'X-Conversation-Newer'
+    # The lane with the form that starts a conversation.
+    COMPOSE_LANE = 'organisations/notifications/pane_compose'
 
     # A cursor that is no position: the address does not exist.
     rescue_from Conversations::Timeline::InvalidCursor do
@@ -165,7 +167,7 @@ module Organisations
         # The row of this conversation in the list beside the lane, and both numbers of
         # the navigation: everything read after the read was booked (read.turbo_stream).
         format.turbo_stream do
-          load_read_row
+          load_read_row if read_list_scope
           render :read
         end
         format.any { head :no_content }
@@ -209,7 +211,7 @@ module Organisations
       case @pane_state
       when :kind
         { partial: 'organisations/conversations/lane', locals: { kind: @lane_kind, eyebrow: current_organisation.name } }
-      when :compose then { partial: 'organisations/notifications/pane_compose' }
+      when :compose then { partial: COMPOSE_LANE }
       when nil then { partial: 'organisations/conversations/lane_empty' }
       else { partial: 'organisations/conversations/lane_missing' }
       end
@@ -257,12 +259,24 @@ module Organisations
     # rule again, with its people (the write locked the record, which drops what was
     # loaded with it), and with the reader's unread count and the newest message as they
     # stand after the read. No row for somebody who reads the conversation no longer.
+    # Drawn into the list the read named (#read_list_scope) and no other.
     def load_read_row
       @listed = policy_scope(Conversation).with_people.find_by(id: @conversation.id)
       return unless @listed
 
+      @list_scope = read_list_scope
       @unread = unread_counts([@listed])
       @last_messages = last_messages([@listed])
+    end
+
+    # The list beside the lane the read was sent from, by the token its page gave it
+    # (ConversationsHelper#conversation_list_scope, `list_scope` of the read). nil for a
+    # read that names none (the conversation's own page, a phone) or names it in another
+    # form: such a read draws no row. The token goes into a selector, so nothing but its
+    # own form is taken.
+    def read_list_scope
+      scope = params[:list_scope]
+      scope if scope.is_a?(String) && scope.match?(ConversationsHelper::LIST_SCOPE_FORMAT)
     end
 
     # The newest message of each conversation, read once for all of them.
@@ -335,11 +349,13 @@ module Organisations
     #                         the page: the list with the new conversation as a row, and
     #                         it open in the lane.
     #   above the organisations (ABOVE_LANE) the list there, GET /conversations, as it
-    #                         was narrowed (#above_list_state). The form stays in the
-    #                         frame of its lane, which follows this answer and draws the
-    #                         new conversation; the session keeps its organisation.
+    #                         was narrowed (#above_list_state). That form leaves the
+    #                         frame too: the answer is that page, at the first page of its
+    #                         list, where the new conversation is the first row. The
+    #                         session keeps its organisation.
     #   an inbox              draws the form no longer, but a tab that was open before
-    #                         still sends the lane value of its inbox from inside the
+    #                         still sends the lane value of its inbox (or `above`, the
+    #                         word of the inbox above the organisations) from inside the
     #                         frame of its lane. That frame follows this answer, and the
     #                         lists' lanes have a frame of the same id: the old tab's
     #                         lane draws the new conversation. Led back to the inbox, it
@@ -385,10 +401,14 @@ module Organisations
       render :index, status: :unprocessable_content
     end
 
-    # A refused form in a lane that keeps the form in its frame (the list above the
-    # organisations, an inbox of a tab that was open before): drawn again in the lane,
-    # with its text and why. Above the organisations "In" stays a choice while there is
+    # A refused form of a lane whose page this controller does not draw (the list above
+    # the organisations, an inbox of a tab that was open before): the lane again, with the
+    # form, its text and why. Above the organisations "In" stays a choice while there is
     # one, with this organisation chosen, and the form keeps the narrowing of its list.
+    #
+    # The form above the organisations is sent to the whole page, so the lane goes back
+    # into its frame by a stream. A form sent from inside the frame (an old tab) gets the
+    # lane as that frame's answer, as before.
     def render_compose_lane
       above = compose_lane == InboxLane::ABOVE_LANE
       choice = above ? Conversations.organisations_for(current_user).to_a : []
@@ -397,7 +417,10 @@ module Organisations
         form: @form, error: @form_error, list: above ? above_list_state : lane_list,
         organisations: (choice if choice.size > 1)
       )
-      render partial: 'organisations/notifications/pane_compose', layout: false, status: :unprocessable_content
+      return render(partial: COMPOSE_LANE, layout: false, status: :unprocessable_content) if turbo_frame_request?
+
+      render turbo_stream: turbo_stream.replace(ConversationsHelper::LIST_LANE_FRAME_ID, partial: COMPOSE_LANE),
+             status: :unprocessable_content
     end
 
     # The ids the form had chosen, as strings, each once.

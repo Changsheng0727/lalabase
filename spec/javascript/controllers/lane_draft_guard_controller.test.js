@@ -175,6 +175,54 @@ test('asks before a form outside the lane loads the list or the page, and leaves
   assert.equal(asked.length, 1)
 })
 
+// A control that sends its form by itself (a select of a list, auto-submit) says what the
+// list shows. After "no" the list is as it was, and so is the control: until 2026-12-05 the
+// select kept the choice that was not taken, above rows and a draft of the other.
+test('"no" puts a form that sends itself back to what the page shows, and leaves a form the person sends alone', () => {
+  const form = (selfSending) => {
+    const made = {
+      method: 'get', resets: 0,
+      closest: () => null,
+      matches: (selector) => selfSending && selector === '[data-controller~="auto-submit"]',
+      reset() { made.resets += 1 }
+    }
+    return made
+  }
+  const { controller, asked } = build({ drafts: ['Text'] })
+
+  const select = form(true)
+  const refused = event({ target: select })
+  controller.submit(refused)
+  assert.equal(asked.length, 1)
+  assert.equal(refused.prevented, true)
+  assert.equal(select.resets, 1)
+
+  // A search the person typed and sent is theirs: the words stay in the field.
+  const search = form(false)
+  controller.submit(event({ target: search }))
+  assert.equal(asked.length, 2)
+  assert.equal(search.resets, 0)
+})
+
+test('"yes" sends a form that sends itself as it stands, and nothing is put back without a draft', () => {
+  const form = () => {
+    const made = { method: 'get', resets: 0, closest: () => null, matches: () => true, reset() { made.resets += 1 } }
+    return made
+  }
+  const yes = build({ answer: true, drafts: ['Text'] })
+  const taken = form()
+  const sent = event({ target: taken })
+  yes.controller.submit(sent)
+  assert.equal(sent.prevented, false)
+  assert.equal(taken.resets, 0)
+
+  const none = build({ drafts: [] })
+  const free = form()
+  none.controller.submit(event({ target: free }))
+  assert.equal(none.asked.length, 0)
+  assert.equal(free.resets, 0)
+})
+
 test('a "yes" to a filter discards, so the visit it leads to asks no second time', () => {
   const { controller, asked } = build({ answer: true, drafts: ['Text'] })
   controller.submit(event({ target: { method: 'get', closest: () => null } }))

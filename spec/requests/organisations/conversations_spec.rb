@@ -1072,9 +1072,10 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(select.at_css('option[selected]')['value']).to eq(organisation.id)
     end
 
-    # The form above the organisations stays in the frame of its lane: its refusal is
-    # drawn there again, as the form it was. It keeps the narrowing of the list it came
-    # from and nothing else of what was sent as a list state.
+    # A tab that was open before the form above the organisations left its frame still
+    # sends it from inside that frame: its refusal is the frame's answer, the form of that
+    # lane as it is drawn now (sent to the whole page from here on). It keeps the narrowing
+    # of the list it came from and nothing else of what was sent as a list state.
     it 'draws a refused form of the lane above the organisations as the form of that lane, with the narrowing of its list' do
       sign_in ben
       post organisation_conversations_path(organisation),
@@ -1086,22 +1087,40 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       form = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane #new_conversation_form')
       expect(form.at_css('input[name="lane"]')['value']).to eq('above')
       expect(form.css('input[name^="list["]').map { |field| [field['name'], field['value']] }).to eq([['list[org]', organisation.id]])
-      expect(form['data-conversation-start']).not_to be_nil
-      expect(form['data-turbo-frame']).to be_nil
+      expect(response.media_type).to eq('text/html')
+      expect(form['data-turbo-frame']).to eq('_top')
       # One organisation to write in: "In" is no choice.
       expect(form.at_css('select#conversation_in')).to be_nil
       expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
     end
 
-    it 'marks no other form of a lane as the one that stays in its frame' do
+    # The form of a list of the conversations is sent to the whole page: a started
+    # conversation is a new row of that list. The form of an inbox's lane, which only a
+    # tab that was open before still holds, stays in the frame of its lane.
+    it 'sends the form of a list of the conversations to the whole page, and the form of an inbox into its lane' do
       sign_in ben
       start(lane: 'organisation', recipient_ids: [])
-      expect(Nokogiri::HTML(response.body).at_css('#new_conversation_form')['data-conversation-start']).to be_nil
+      expect(Nokogiri::HTML(response.body).at_css('#new_conversation_form')['data-turbo-frame']).to be_nil
 
       get organisation_conversations_path(organisation, new: 'conversation'), headers: { 'Turbo-Frame' => 'ticket_pane' }
-      form = Nokogiri::HTML(response.body).at_css('#new_conversation_form')
-      expect(form['data-conversation-start']).to be_nil
-      expect(form['data-turbo-frame']).to eq('_top')
+      expect(Nokogiri::HTML(response.body).at_css('#new_conversation_form')['data-turbo-frame']).to eq('_top')
+    end
+
+    # Sent to the whole page, the form above the organisations has no frame that takes
+    # its refusal: the answer is a stream that puts the lane back into its frame.
+    it 'answers a refused form above the organisations that was sent to the whole page with a stream for the lane' do
+      sign_in ben
+      post organisation_conversations_path(organisation),
+           params: { lane: 'above', conversation: { body: 'Ohne Empfänger', recipient_ids: [] } },
+           headers: { 'Accept' => 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+      stream = Nokogiri::HTML5.fragment(response.body).css('turbo-stream').sole
+      expect([stream['action'], stream['target']]).to eq(%w[replace ticket_pane])
+      form = Nokogiri::HTML5.fragment(stream.at_css('template').inner_html).at_css('turbo-frame#ticket_pane #new_conversation_form')
+      expect(form.at_css('textarea#conversation_body').text).to include('Ohne Empfänger')
+      expect(form.at_css('input[name="lane"]')['value']).to eq('above')
     end
   end
 
@@ -1443,8 +1462,11 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   end
 
   describe 'the read of what a page showed', :conversations_on do
-    def say_shown(as_user, up_to)
-      as(as_user).patch read_organisation_conversation_path(organisation, conversation), params: { up_to: up_to },
+    # The token by which the page that sends the read names the list it draws.
+    let(:list_scope) { "#{'c0ffee' * 5}ab" }
+
+    def say_shown(as_user, up_to, **named)
+      as(as_user).patch read_organisation_conversation_path(organisation, conversation), params: { up_to: up_to, **named },
                                                                                          headers: stream_headers
     end
 
@@ -1460,14 +1482,17 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     # The list beside an open conversation follows the read: the answer draws the row of
     # this conversation again, through the rule, with what is unread now and its newest
     # message, and both numbers of the navigation.
-    def streamed(target)
-      found = Nokogiri::HTML5.fragment(response.body).css(%(turbo-stream[target="#{target}"]))
+    def streamed(target, by: 'target')
+      found = Nokogiri::HTML5.fragment(response.body).css('turbo-stream').select { |stream| stream[by] == target }
       expect(found.size).to eq(1), "expected one stream for #{target}, got #{found.size}"
       expect(found.first['action']).to eq('replace')
       roots = Nokogiri::HTML5.fragment(found.first.at_css('template').inner_html).element_children
       expect(roots.size).to eq(1)
       roots.first
     end
+
+    # The row of the conversation, drawn into the list the read named and no other.
+    def streamed_row = streamed("[data-conversation-list-scope='#{list_scope}'] #conversation_row_#{conversation.id}", by: 'targets')
 
     it 'draws the row of the list again, read, beside both numbers of the navigation' do
       unread_ticket_rows(recipient: ben, project: project, count: 2)
@@ -1478,10 +1503,10 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
         end
       end
 
-      say_shown(ben, posts.last.id)
+      say_shown(ben, posts.last.id, list_scope: list_scope)
 
       expect(response).to have_http_status(:ok)
-      row = streamed("conversation_row_#{conversation.id}")
+      row = streamed_row
       expect([row.name, row['id'], row['data-conversation-row']]).to eq(['li', "conversation_row_#{conversation.id}", conversation.id])
       expect(row.at_css('.people-row__name').text).to eq(title)
       expect(row.at_css('[data-conversation-last]').text.strip).to eq("Ada Autorin: #{first_text}")
@@ -1499,15 +1524,27 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       shown = posts.last
       write(ada, 'Später geschrieben')
 
-      say_shown(ben, shown.id)
+      say_shown(ben, shown.id, list_scope: list_scope)
 
       expect(response).to have_http_status(:ok)
-      row = streamed("conversation_row_#{conversation.id}")
+      row = streamed_row
       expect(row['data-unread']).not_to be_nil
       expect(row.at_css('[data-conversation-dot]')).to be_present
       expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 1))
       expect(row.at_css('[data-conversation-last]').text.strip).to eq('Ada Autorin: Später geschrieben')
       expect(streamed('nav_messages_count')['data-notification-count-listener-count-value']).to eq('1')
+    end
+
+    # The conversation's own page and a phone have no list beside them and name none:
+    # their read is answered with the numbers alone, and nothing about the row is read.
+    it 'draws no row for a read that names no list' do
+      say_shown(ben, posts.last.id)
+
+      expect(response).to have_http_status(:ok)
+      targets = Nokogiri::HTML5.fragment(response.body).css('turbo-stream').map { |stream| stream['target'] || stream['targets'] }
+      expect(targets).to contain_exactly('nav_notifications_count', 'nav_messages_count', 'notification_count_data')
+      expect(response.body).not_to include(title)
+      expect(row_of(ben).state).to eq('read')
     end
 
     it 'reads only up to the post that was shown' do

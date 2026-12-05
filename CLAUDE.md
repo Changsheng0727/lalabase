@@ -377,8 +377,7 @@ guard stood before the first reader did.
     statements whether it is on or off, so no answer tells a stranger the switch.
   * `Conversations.enabled_for?(user)`, a person above the organisations: the lane
     parameters of both pages there that hold a lane (`LaneAboveOrganisations#lane_conversations_on?`:
-    `/inbox` and `/conversations`), whether `/conversations` exists at all
-    (`AllConversationsController#require_conversations`, 404 without), the draft guard of `/inbox`
+    `/inbox` and `/conversations`), the draft guard of `/inbox`
     (`InboxHelper#inbox_conversations_on?`), and through `InboxHelper#inbox_conversations_for_viewer?`
     the row "Alle Nachrichten" (the sidebar above the organisations, the phone's "Mehr" page) and
     the kind icon of every row in both inboxes, which follows the person who looks (handed to the
@@ -554,8 +553,16 @@ guard stood before the first reader did.
     under the field names the provider before the click. The service takes text and names no
     conversation: refusal 5 above stays as it is, and a translation of what OTHERS wrote would be
     a feature of its own with the read rule in front of it. The button is always shown; where the
-    AI cannot translate, a click says why and sends nothing. Guards:
-    `spec/system/conversation_translate_spec.rb`, `spec/requests/organisations/translations_spec.rb`.
+    AI cannot translate, a click says why and sends nothing.
+    ⚠️ **Above the organisations the AI is the one of the organisation chosen in "In", and of no
+    other.** The source of the button arrives with the part of the form that follows "In"; while
+    the part of the organisation just chosen is on its way, the part of the one before still
+    stands. The source names its organisation (`data-organisation`), the button reads the select
+    (`choice` target, `sourceFor` in `lib/translate_draft.js`) and is off until the two agree.
+    Until 2026-12-05 a click in that moment sent the draft to the provider of the organisation
+    chosen before. Guards:
+    `spec/system/conversation_translate_spec.rb`, `spec/requests/organisations/translations_spec.rb`,
+    "the translate button of the form" in `spec/system/all_conversations_spec.rb`.
 * **The list above the organisations** (since 2026-12-05): `AllConversationsController`,
   `GET /conversations`, "Alle Nachrichten". The list of one organisation with a wider reach: one
   list over every organisation of a person in which conversations are on, the newest post first,
@@ -564,14 +571,22 @@ guard stood before the first reader did.
   `spec/services/conversations/across_organisations_spec.rb` (both `:ci_guard`),
   `spec/system/all_conversations_spec.rb`.
   * **Whom it exists for:** two or more active organisations, conversations on in at least one
-    (`Conversations.enabled_for?`). On nowhere: 404, for the page, its lane and its refetch alike.
+    (`#require_conversations` asks `Conversations.organisations_for`, the organisations, not the
+    bare switch: with the instance switch set, `enabled_for?` says yes to a person who has none).
+    On nowhere, or no active organisation: 404, for the page, its lane and its refetch alike.
     One organisation: the list of that organisation, with the lane the address named. The row
     "Alle Nachrichten" (sidebar above the organisations, "Mehr" on a phone) stands on the same
     condition.
   * **No tenant and no session.** The page never sets the session's organisation, and `org`
     (the select that narrows the list) is never called `organisation_id`. Everything that names
-    no organisation of the list (off, left, foreign, missing, malformed) is ONE 404. An
-    organisation that is off contributes no row and is not named, not in the select either.
+    no organisation of the list (off, left, foreign, missing, malformed) is ONE 404, raised, so
+    the page of a 404 is drawn. An organisation that is off contributes no row and is not named,
+    not in the select either.
+  * ⚠️ **Everything the address names is asked inside the narrowing** (`#narrowing_unknown?`): the
+    lane and a phone's way on are answered before the list is read, so they ask `org` themselves
+    (the missing lane, the 404 of the list). Until 2026-12-05 they did not, and a tab narrowed to
+    an organisation that was switched off meanwhile opened the form in the one that was left. The
+    way to the form keeps the narrowing (`ConversationsHelper#conversation_compose_in_list_path`).
   * ⚠️ **Plain values leave the read** (`Conversations::AcrossOrganisations::Row`: id, title,
     time, people as accounts, the organisation, the unread count, the last message). The views
     run without a tenant, and there even a PRELOADED list of a tenanted model cannot be read from
@@ -583,24 +598,39 @@ guard stood before the first reader did.
     (`LaneAboveOrganisations#in_lane_organisation`; found by `Conversations::Locate`, asked
     `enabled_in?`, then through the rule again under that tenant). Everything else is ONE answer,
     the missing lane with status 200: never a 403, a title or the name of an organisation.
-  * **The form stays in the frame of the lane** (lane value `above`, `InboxLane::ABOVE_LANE`),
-    unlike the form of an organisation's list, which leaves it. It posts to the route of the
-    organisation chosen in "In", and a controller of an organisation cannot draw the page above
-    them: the answer leads the frame to `/conversations?conversation=<id>` (plus `org` where the
-    list was narrowed, nothing else the form sent as a list state), and the list beside it asks
-    for its rows once (`data-conversation-start`, `conversation-list-live`). "In" is chosen only
-    where the page says so (one organisation that is on, or the list narrowed to one), never
-    guessed.
+  * **The form leaves the frame of the lane** (`data-turbo-frame="_top"`, lane value `above`,
+    `InboxLane::LIST_LANES`), like the form of an organisation's list. It posts to the route of
+    the organisation chosen in "In"; the answer is a visit of `/conversations?conversation=<id>`
+    (plus `org` where the list was narrowed, nothing else the form sent as a list state): the
+    first page of the list with the new conversation open. A controller of an organisation cannot
+    draw the page above them, so a refusal comes back as a stream that puts the form into the
+    lane again (422). ⚠️ Until 2026-12-05 the form stayed in the frame: a start from the second
+    page left the list there without the new row, and the frame, once told to advance the
+    history, pushed its own address with every row opened afterwards (Turbo keeps a frame's
+    action). "In" is chosen only where the page says so (one organisation that is on, or the
+    list narrowed to one), never guessed.
   * **The open list asks again without a stream**, like the list of an organisation
     (`?live=1`, the list alone, the page's request and not the person's;
-    `Rack::Attack::CONVERSATION_LIST_PATH` knows both addresses): when the tab is looked at again
-    and after what the reader wrote in the lane. No number of the navigation says when, above
-    the organisations: there is no count at "Alle Nachrichten", and the numbers the sidebar there
-    shows per organisation are right at the next page.
+    `Rack::Attack::CONVERSATION_LIST_PATH` knows both addresses): when the tab is looked at again,
+    after what the reader wrote in the lane and after a read the page booked. No number of the
+    navigation says when, above the organisations: there is no count at "Alle Nachrichten", and
+    the numbers the sidebar there shows per organisation are right at the next page. A 404 (the
+    organisation of a narrowed list is gone) makes the page leave: until 2026-12-05 it kept the
+    rows it had, titles and last lines the person may no longer read.
   * **The answer of a read draws the row of the page it was asked from**
     (`ConversationsHelper#conversation_list_above?`, the referrer rule of
     `page_above_organisations?`): above the organisations with its organisation and this page's
-    address, never a link into the list of the organisation.
+    address, never a link into the list of the organisation. ⚠️ **And into that list only.** Both
+    lists draw a row under one id, so each list on a page carries a token of its own
+    (`conversation_list_scope`, 32 hex digits, new with every page), the read says it back
+    (`list_scope`) and the answer names the row inside the list with that token
+    (`conversation_list_row_target`). A read that names no list draws no row. Until 2026-12-05
+    the answer named the bare id, and one that came after the reader had gone on to the other
+    list drew its row there. The other way round: rows that were asked for before a read was
+    booked call the conversation unread, so a booked read (`conversation-read:read`) drops the
+    list request under way and asks again.
+  * **A row names its organisation in its accessible name as well** (`aria-label` of the link):
+    two conversations with one title in two organisations are two links.
   * **A phone has no lane.** A row leads to the page of the conversation in its organisation,
     and the "+" exists only where the organisation to write in is clear.
 * **The writers** are called by those two controllers and by nothing else: no mail, no token door.

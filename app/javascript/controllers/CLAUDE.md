@@ -75,6 +75,8 @@ Conventions:
   Escape (it answers `ownsEscape()` while a draft stands and asks `escapeOwned` of the others). "Yes"
   empties the fields. Clicks and submits are captured on `document`, since the sidebar and
   global search sit outside the inbox wrapper; both listeners are removed on disconnect.
+  After "no" a form that sends itself (`auto-submit`, the select that narrows a list) is put back to
+  what the page shows (`form.reset()`, `sendsItself`); a search the person typed keeps its words.
   Not Back, a reload (a visit of the current address, also `leave()` of an ended
   conversation) or closing the tab. The visit a form sent from the lane proposes is not asked about,
   until the lane loaded its answer or the send failed (`turbo:submit-end` without success,
@@ -121,7 +123,11 @@ Conventions:
   language translates the original, "restore" never brings back a text older than the one the
   translation was made from. Whose AI translates is the `source` TARGET
   (`Neo::Translate::SourceComponent`), not a value: above the organisations it stands in the frame
-  that follows "In". Where the AI cannot translate, a click opens the source's notice and sends
+  that follows "In". ⚠️ There the source in the page can be the one of the organisation chosen
+  BEFORE (its frame is still loading): the source names its organisation, the select is the `choice`
+  target, and `sourceFor` (lib) says `waiting` until they agree; the button is off for that long and
+  a click sends nothing (until 2026-12-05 it sent the draft to the other organisation's provider).
+  Where the AI cannot translate, a click opens the source's notice and sends
   nothing. While the answer is on its way the field is read-only and `holdSubmit` stops the form
   (Enter sends in the reply field). The script holds no text: the line carries the page's sentences.
   The language chosen last is kept in `localStorage`. Browser guard:
@@ -161,6 +167,12 @@ Conventions:
   templates; closed `NOT_OWNERS` list with reasons). ⚠️ An `ownsEscape()` that remains true
   when nothing is open keeps the lane open forever: tie it to the state checked by
   its own Escape handler.
+* **A lane shut while its content is on its way stays shut** (`layout_toggle`, since 2026-12-05): a
+  loaded detail frame shows the lane (`handleFrameLoad`), so an answer that arrived after Escape, the
+  ✕ or Back opened it again beside an address that named nothing. `closeContent` notes a `busy`
+  detail frame (`shutWhileLoading`), that one load is let pass, and whatever is asked for next opens
+  the lane as before (`showContent`, a new request of the frame: `noteLaneRequest`). Browser guard:
+  "keeps the lane shut" in `spec/system/all_conversations_spec.rb`.
 * `neo_autosuggest` has two modes: without `url`, it filters preloaded options in the browser; with `url`,
   it queries the server. Confirmed selection, request numbering, debouncing and cancellation live in
   `lib/autosuggest_search.js` (pin `autosuggest_search`, Node tests).
@@ -344,17 +356,19 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   the document, only when the answer names the post it wrote in `X-Conversation-Sent`: their own
   message changes no number, and no other form of the page asks). Above the organisations the
   mount names no `messages` (no such number stands on that page), so the list asks for the other
-  reasons alone, and for one more: the form that starts a conversation stays in the lane there
-  (`form[data-conversation-start]`), and a start the server took is a row the list has not got.
-  Which form that ended is news is one rule, `written` in the lib. Never by the clock, and a hidden
+  reasons alone, and for one more: a read the page booked (`conversation-read:read`, heard on the
+  document). On both lists a booked read marks the request under way stale (`readBooked`,
+  `current`): its rows were read before the read and would put the unread mark back
+  (until 2026-12-05 they did). Never by the clock, and a hidden
   tab asks nothing. It fetches the `url` value,
   the list's own address with `live=1`, written by the server (`conversation_list_live_data`), and
   puts the answer's `list` target (`organisations/conversations/_list`) in the place of the one on
   the page, nothing else: the head, the lane, a draft, its caret and its scroll position stay. The
   answer marks no row; `list-row` marks the open one from the address when it connects. It asks as
   a script and follows no redirect: 401 is no answer (nothing asked again until another number is
-  said or the server takes a reply), a redirect makes the page leave, a 404 (conversations switched
-  off) ends the asking;
+  said or the server takes a reply), a redirect and a 404 (conversations switched off, the
+  organisation of a narrowed list gone) make the page leave (`leaves`; until 2026-12-05 a 404 only
+  ended the asking and the rows stayed on screen);
   network, 408, 429 and 5xx are asked again with a growing pause; an error of its own code is
   passed to `reportError` and not asked again. One request at a time, a signal during one asks once
   more (a reply goes through the same gate and leaves a pause as it is), an answer for a list that

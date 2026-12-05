@@ -56,6 +56,11 @@ module InboxLane
   # organisations for ABOVE_LANE, the organisation's own for the other two
   # (ConversationsController#after_start_path).
   COMPOSE_LANES = ['organisation', ABOVE_LANE, MESSAGES_LANE].freeze
+  # The two of them that are the lane of a list of the conversations: there the form is
+  # sent to the whole page, because a started conversation is a new row of that list
+  # (organisations/conversations/_compose). The form of an inbox's lane, which only a tab
+  # that was open before still holds, stays in the frame of its lane.
+  LIST_LANES = [MESSAGES_LANE, ABOVE_LANE].freeze
   # What #messages_door_to takes in the place of an organisation for the list of the
   # conversations above them.
   ABOVE_ORGANISATIONS = :above_organisations

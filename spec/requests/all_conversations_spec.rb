@@ -155,6 +155,21 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
       expect(response).to have_http_status(:not_found)
     end
 
+    # The switch of the instance says conversations are on in every organisation. A person
+    # without an active one has none to read or to write in: until 2026-12-05 the page
+    # showed them an empty list and a "+" that led nowhere.
+    it 'answers a person without an active organisation 404 while the switch of the instance is on as well' do
+      [north, south, quiet].each { |organisation| Membership.find_by(user: user, organisation: organisation).update!(active: false) }
+      switch_conversations(on: true)
+
+      get all_conversations_path
+      expect_not_found
+      get all_conversations_path(new: 'conversation'), headers: frame
+      expect_not_found
+      get all_conversations_path(live: 1), headers: { 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'text/html' }
+      expect(response).to have_http_status(:not_found)
+    end
+
     it 'leads nobody who is not signed in anywhere but to the sign-in' do
       sign_out user
 
@@ -192,6 +207,20 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
       expect(newest.at_css('[data-conversation-unread]').text.strip).to eq('1 neu')
       expect(newest.at_css('[data-conversation-last]').text.strip).to eq('Ada Autorin: Das Angebot steht.')
       expect(newest.at_css('time')['datetime']).to be_present
+    end
+
+    # Two conversations with one title in two organisations were one name to a screen
+    # reader until 2026-12-05: the name of a row's link says its organisation as well.
+    it 'names the organisation in the name of the link of a row' do
+      twin_north = conversation_in(north, title: 'Jahresplanung', ago: 10.minutes)
+      twin_south = conversation_in(south, title: 'Jahresplanung', ago: 5.minutes)
+
+      get all_conversations_path, params: { locale: 'de' }
+
+      opens = I18n.t('views.organisations.conversations.index.open', name: 'Jahresplanung', locale: :de, raise: true)
+      unread = I18n.t('views.organisations.conversations.index.unread_label', count: 1, locale: :de, raise: true)
+      expect(row(twin_south).at_css('a')['aria-label']).to eq("#{opens}, Suedhang AG, #{unread}")
+      expect(row(twin_north).at_css('a')['aria-label']).to eq("#{opens}, Nordwind GmbH, #{unread}")
     end
 
     it 'opens a row in the lane of this page, never in a list of an organisation' do
@@ -267,9 +296,28 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
           get all_conversations_path(org: org)
           expect(response).to have_http_status(:not_found), org
           expect(response.body).not_to include('Nord, alt')
+          sign_in user
         end
         get all_conversations_path, params: { org: [north.id] }
         expect(response).to have_http_status(:not_found)
+      end
+
+      # The open list asks for its rows by itself, is answered 404 once its organisation
+      # is gone, and visits the address (conversation-list-live). That visit is a page:
+      # until 2026-12-05 the answer was a bare status, and the visit drew an empty page.
+      # (The body here is the page the test environment draws for a raised 404; in
+      # production it is public/404.html.)
+      it 'answers a narrowing that names nothing as an address that does not exist, with a page' do
+        Membership.find_by!(user: user, organisation: south).update!(active: false)
+
+        get all_conversations_path(org: south.id, live: 1), headers: { 'X-Requested-With' => 'XMLHttpRequest' }
+        expect_not_found
+        expect(response.body).not_to include('Sued, neu')
+
+        get all_conversations_path(org: south.id)
+        expect(response).to have_http_status(:not_found)
+        expect(response.body).to be_present
+        expect(response.body).not_to include('Sued, neu')
       end
 
       it 'offers no choice while one organisation contributes' do
@@ -401,6 +449,20 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
 
       expect(page.at_css('[data-conversation-empty] a')['href']).to eq(all_conversations_path(new: 'conversation'))
     end
+
+    # The form opened from a narrowed list knows where to write: "In" stands on that
+    # organisation. The link of the empty list (and the address the "+" names) dropped the
+    # narrowing until 2026-12-05, and the writer chose the organisation a second time.
+    it 'keeps the narrowing of the list in the way to the form, also in the list the page asked for again' do
+      to_form = all_conversations_path(org: south.id, new: 'conversation')
+
+      get all_conversations_path(org: south.id)
+      expect(page.at_css('[data-conversation-empty] a')['href']).to eq(to_form)
+      expect(plus.first['href']).to eq(to_form)
+
+      get all_conversations_path(org: south.id, live: 1), headers: { 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'text/html' }
+      expect(page.at_css('[data-conversation-empty] a')['href']).to eq(to_form)
+    end
   end
 
   describe 'the lane' do
@@ -512,9 +574,38 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
         expect(form.at_css('button[type="submit"]')['disabled']).not_to be_nil
         expect(form.at_css("select#conversation_in option[value=\"#{south.id}\"]")['data-create-url'])
           .to eq(organisation_conversations_path(south))
-        # Sent into the lane, not to the whole page: a refusal draws the form again here.
-        expect(form['data-turbo-frame']).to be_nil
-        expect(form['data-conversation-start']).not_to be_nil
+        # Sent to the whole page, as the form of the list of one organisation is: its
+        # answer is this page again, with the new conversation as a row and open in the lane.
+        expect(form['data-turbo-frame']).to eq('_top')
+        expect(form['data-turbo-action']).to eq('advance')
+      end
+
+      # A tab narrowed to one organisation stays open while conversations are switched off
+      # there. Until 2026-12-05 its "+" opened the form in the one organisation that was
+      # left, without a word: only the list looked at the narrowing.
+      it 'draws no form and no conversation for a narrowing that names no organisation of the list, and leads a phone nowhere' do
+        south.update!(conversations_enabled: false)
+        lane_alone(conversation: SecureRandom.uuid)
+        missing = response.body
+
+        lane_alone(new: 'conversation', org: south.id)
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to eq(missing)
+        expect(response.body).not_to include('Nordwind GmbH')
+
+        lane_alone(conversation: north_one.id, org: south.id)
+        expect(response.body).to eq(missing)
+
+        get all_conversations_path(new: 'conversation', org: south.id, viewport: 'mobile')
+        expect_not_found
+        get all_conversations_path(conversation: north_one.id, org: south.id, viewport: 'mobile')
+        expect_not_found
+
+        # The same addresses without the narrowing lead where they led.
+        lane_alone(new: 'conversation')
+        expect(form['action']).to eq(organisation_conversations_path(north))
+        get all_conversations_path(new: 'conversation', viewport: 'mobile')
+        expect(response).to redirect_to(new_organisation_conversation_path(north))
       end
 
       it 'writes "In" where the list is narrowed to one organisation, and carries that list state' do
@@ -545,11 +636,11 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
         expect(lane['src']).to eq(all_conversations_path(new: 'conversation'))
       end
 
-      it 'starts a conversation in the second organisation from the lane, comes back to this page, and the session stays in the first' do
+      it 'starts a conversation in the second organisation, comes back to this page with it open, and the session stays in the first' do
         work_in(north)
 
         post organisation_conversations_path(south),
-             params: { lane: 'above', conversation: { body: 'Von oben', recipient_ids: [colleague.id] } }, headers: frame
+             params: { lane: 'above', conversation: { body: 'Von oben', recipient_ids: [colleague.id] } }
 
         started = in_org(south) { Conversation.where(creator_id: user.id).sole }
         expect(response).to have_http_status(:see_other)
@@ -557,16 +648,43 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
         expect(Rack::Utils.parse_nested_query(URI(response.location).query)).to eq('conversation' => started.id)
         expect(session[:current_organisation_id]).to eq(north.id)
 
-        # The frame of the lane follows the answer.
-        get response.location, headers: frame
+        # The form left the frame: the answer is the page, the new conversation is the
+        # first row of its list, and the lane asks for it.
+        get response.location
         expect(response).to have_http_status(:ok)
+        expect(rows.first['data-conversation-row']).to eq(started.id)
+        expect(row(started).at_css('a.selected-row')).to be_present
+        expect(lane['src']).to eq(all_conversations_path(conversation: started.id))
+        expect(session[:current_organisation_id]).to eq(north.id)
+
+        get lane['src'], headers: frame
         expect(lane.at_css('turbo-frame#ticket_display_frame')['src'])
           .to eq(organisation_conversation_path(south, started, frame: 'content', frame_id: 'ticket_display_frame'))
         expect(lane.at_css('.inbox-lane-head__project').text.strip).to eq('Suedhang AG')
-        expect(session[:current_organisation_id]).to eq(north.id)
+      end
 
-        get all_conversations_path
-        expect(row_titles.first).to eq('Ada Autorin')
+      # The form is sent to the whole page, and a controller of an organisation cannot
+      # draw the page above them: a refusal comes as a stream that puts the form back
+      # into the frame of the lane, with its text and why.
+      it 'draws a refused form again in the lane of this page, by a stream that names the frame of the lane' do
+        post organisation_conversations_path(south),
+             params: { lane: 'above', list: { org: south.id }, conversation: { body: 'Ohne Empfaenger', recipient_ids: [] } },
+             headers: { 'Accept' => 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml',
+                        'Referer' => "http://www.example.com#{all_conversations_path(new: 'conversation', org: south.id)}" }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+        streams = Nokogiri::HTML5.fragment(response.body).css('turbo-stream')
+        expect(streams.map { |stream| [stream['action'], stream['target']] }).to eq([%w[replace ticket_pane]])
+        redrawn = Nokogiri::HTML5.fragment(streams.first.at_css('template').inner_html)
+        form = redrawn.at_css('turbo-frame#ticket_pane #new_conversation_form')
+        expect(form.at_css('textarea#conversation_body').text).to include('Ohne Empfaenger')
+        expect(redrawn.at_css('#conversation-form-error')).to be_present
+        expect(form['data-turbo-frame']).to eq('_top')
+        expect(form['action']).to eq(organisation_conversations_path(south))
+        expect(form.at_css('select#conversation_in option[selected]')['value']).to eq(south.id)
+        expect(form.at_css('input[name="list[org]"]')['value']).to eq(south.id)
+        expect(in_org(south) { Conversation.where(creator_id: user.id).count }).to eq(0)
       end
 
       it 'comes back to the list as it was narrowed, and takes nothing else of the form for a list state' do
@@ -693,21 +811,53 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
     end
   end
 
+  # The answer of a read draws the row of its conversation again. Both lists draw a row
+  # with one id, and the answer arrives when it arrives: until 2026-12-05 one that came
+  # after the reader had gone on to the other list drew its row there, with the link and
+  # without the organisation of the list it was asked from. The page names the list it
+  # draws by a token of its own, the read says that token, and the answer draws into
+  # that list and no other.
   describe 'the answer of a read, drawn into this page' do
     let!(:south_one) { conversation_in(south, title: 'Sued-Zebra') }
+    let(:above) { "http://www.example.com#{all_conversations_path(conversation: south_one.id)}" }
 
-    def book_read(referer:)
+    def list_scope = page.at_css('[data-controller~="conversation-list-live"]')['data-conversation-list-scope']
+
+    def book_read(referer:, list_scope:)
       newest = in_org(south) { ConversationPost.where(conversation_id: south_one.id).in_order.last }
-      patch read_organisation_conversation_path(south, south_one), params: { up_to: newest.id },
+      patch read_organisation_conversation_path(south, south_one), params: { up_to: newest.id, list_scope: list_scope }.compact,
                                                                    headers: { 'Accept' => 'text/vnd.turbo-stream.html',
                                                                               'Referer' => referer }
       expect(response).to have_http_status(:ok)
-      Nokogiri::HTML(response.body).at_css("turbo-stream[target='conversation_row_#{south_one.id}'] template")
+      Nokogiri::HTML5.fragment(response.body).css('turbo-stream')
     end
 
-    it 'draws the row with this page\'s address and its organisation, read' do
-      redrawn = book_read(referer: "http://www.example.com#{all_conversations_path(conversation: south_one.id)}")
+    def row_stream(streams) = streams.select { |stream| "#{stream['target']}#{stream['targets']}".include?('conversation_row_') }
 
+    it 'names its list by a token of its own, another one for every page, and none in the list it asks for again' do
+      get all_conversations_path
+      first = list_scope
+      get all_conversations_path
+      second = list_scope
+
+      expect(first).to match(/\A[0-9a-f]{32}\z/)
+      expect(second).to match(/\A[0-9a-f]{32}\z/)
+      expect(second).not_to eq(first)
+
+      get all_conversations_path(live: 1), headers: { 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'text/html' }
+      expect(response.body).not_to include('data-conversation-list-scope')
+    end
+
+    it 'draws the row into the list that asked, with this page\'s address and its organisation, read' do
+      get all_conversations_path
+      scope = list_scope
+
+      stream = row_stream(book_read(referer: above, list_scope: scope)).sole
+
+      expect(stream['action']).to eq('replace')
+      expect(stream['target']).to be_nil
+      expect(stream['targets']).to eq("[data-conversation-list-scope='#{scope}'] #conversation_row_#{south_one.id}")
+      redrawn = Nokogiri::HTML5.fragment(stream.at_css('template').inner_html)
       link = redrawn.at_css('a')
       expect(link['href']).to eq(all_conversations_path(conversation: south_one.id))
       expect(link['data-list-row-url-value']).to eq(all_conversations_path(conversation: south_one.id))
@@ -716,10 +866,23 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
     end
 
     it 'draws the row of the organisation\'s own list for a page of that organisation' do
-      redrawn = book_read(referer: "http://www.example.com#{organisation_conversations_path(south, conversation: south_one.id)}")
+      stream = row_stream(book_read(referer: "http://www.example.com#{organisation_conversations_path(south, conversation: south_one.id)}",
+                                    list_scope: 'ab' * 16)).sole
 
+      redrawn = Nokogiri::HTML5.fragment(stream.at_css('template').inner_html)
+      expect(stream['targets']).to eq("[data-conversation-list-scope='#{'ab' * 16}'] #conversation_row_#{south_one.id}")
       expect(redrawn.at_css('a')['href']).to eq(organisation_conversations_path(south, conversation: south_one.id))
       expect(redrawn.at_css('[data-conversation-organisation]')).to be_nil
+    end
+
+    it 'draws no row for a read that names no list, or names one in words no page writes' do
+      [nil, '', 'ab' * 15, 'AB' * 16, "#{'ab' * 16}'] *, [x='", 'zz' * 16].each do |named|
+        streams = book_read(referer: above, list_scope: named)
+
+        expect(row_stream(streams)).to be_empty, named.inspect
+        expect(streams.pluck('target')).to include('nav_notifications_count'), named.inspect
+        expect(response.body).not_to include('Sued-Zebra'), named.inspect
+      end
     end
   end
 
