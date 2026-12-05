@@ -19,7 +19,7 @@ require 'rails_helper'
 #       a sort can be cheaper; both made a first version of this spec flaky). The
 #       index must carry the time cut in its Index Cond: an index that only
 #       narrows to the recipient does not serve the cursor.
-RSpec.describe Notifications::InboxQuery, 'indexes of its two orders' do
+RSpec.describe Notifications::InboxQuery, 'indexes for ordering and search' do
   let(:user) { create(:user) }
   let(:organisation) { create(:organisation) }
   let(:token) { create(:personal_access_token, user: user, organisations: [organisation]) }
@@ -32,10 +32,10 @@ RSpec.describe Notifications::InboxQuery, 'indexes of its two orders' do
   end
 
   # The query reads without a tenant, as #page runs it.
-  def plan(**cursor)
+  def plan(**filters)
     connection = ActiveRecord::Base.connection
     ActsAsTenant.without_tenant do
-      relation = described_class.new(user: user, reach: token.reach, status: 'all', **cursor).relation.limit(50)
+      relation = described_class.new(user: user, reach: token.reach, status: 'all', **filters).relation.limit(50)
       connection.transaction(requires_new: true) do
         connection.execute('SET LOCAL enable_seqscan = off')
         connection.execute('SET LOCAL enable_sort = off')
@@ -59,5 +59,9 @@ RSpec.describe Notifications::InboxQuery, 'indexes of its two orders' do
   it 'reads the order by arrival and its arrived_since by the index on last_event_at' do
     expect(plan(arrived_since: 1.day.ago.iso8601))
       .to match(cut_by_index('index_notifications_on_recipient_and_last_event_at', 'last_event_at'))
+  end
+
+  it 'can look up each searched ticket by the notification subject ID' do
+    expect(plan(search: 'needle')).to match(/Index Scan using tickets_pkey on tickets.*\n\s*Index Cond: \(id = notifications\.notifiable_id\)/)
   end
 end

@@ -180,7 +180,7 @@ module Notifications
       limit = parse_per_page(per_page)
       ActsAsTenant.without_tenant do
         rows = relation.limit(limit).offset((page_number - 1) * limit)
-                       .includes(:actor, :organisation, :project, :notifiable).to_a
+                       .preload(:actor, :organisation, :project, :notifiable).to_a
         self.class.preload_titles(rows)
         unread_by_organisation = base.unread.group(:organisation_id).count
         Page.new(rows: rows, page: page_number, per_page: limit, total: relation.count,
@@ -286,8 +286,7 @@ module Notifications
     # first): a search that ran beside the rights would count what no row shows.
     def narrowed(rel)
       rel = rel.where(Notifications::Kinds.condition(@kinds)) if @kinds
-      rel = rel.where(search_condition) if @search
-      rel
+      @search ? search_rows(rel) : rel
     end
 
     # What the answer shows for a row (Notifications::Serializer): the name of its
@@ -295,15 +294,14 @@ module Notifications
     # as "#<number>". A row about a conversation has no ticket and no title; the
     # message, the payload, the project and the actor are not searched. ILIKE: any
     # case, part of a word, with % _ and backslash taken as they are.
-    def search_condition
+    def search_rows(rel)
       pattern = "%#{ActiveRecord::Base.sanitize_sql_like(@search)}%"
-      table = Notification.arel_table
-      tickets = Ticket.arel_table
-      number = Arel::Nodes::NamedFunction.new('CONCAT', [Arel::Nodes.build_quoted('#'), tickets[:number]])
-      titled = Ticket.where(tickets[:title].matches(pattern)).or(Ticket.where(number.matches(pattern))).select(:id)
-      named = Organisation.where(Organisation.arel_table[:name].matches(pattern)).select(:id)
-      table[:organisation_id].in(named.arel)
-                             .or(table[:notifiable_type].eq('Ticket').and(table[:notifiable_id].in(titled.arel)))
+      ticket_join = <<~SQL.squish
+        LEFT JOIN tickets ON tickets.id = notifications.notifiable_id AND notifications.notifiable_type = 'Ticket'
+      SQL
+      rel.joins(:organisation).joins(ticket_join).where(<<~SQL.squish, pattern: pattern)
+        organisations.name ILIKE :pattern OR tickets.title ILIKE :pattern OR ('#' || tickets.number::text) ILIKE :pattern
+      SQL
     end
 
     # One OR branch per organisation in reach: all of its rows, or (restricted
