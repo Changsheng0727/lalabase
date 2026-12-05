@@ -39,11 +39,13 @@ RSpec.describe 'Webhooks::Repositories', :ci_guard, type: :request do
   end
 
   # signature: :valid (HMAC of body with repo secret), :missing (no header), or
-  # an explicit string to forge a specific bad/foreign signature.
-  def post_webhook(id:, body:, event: 'push', signature: :valid)
-    sig = signature == :valid ? sign(repository.webhook_secret, body) : signature
+  # an explicit string to forge a specific bad/foreign signature. delivery: the
+  # X-GitHub-Delivery id GitHub sends with every request; nil sends none.
+  def post_webhook(id:, body:, event: 'push', signature: :valid, delivery: nil, secret: repository.webhook_secret)
+    sig = signature == :valid ? sign(secret, body) : signature
     headers = { 'Content-Type' => 'application/json', 'X-GitHub-Event' => event }
     headers['X-Hub-Signature-256'] = sig unless sig == :missing
+    headers['X-GitHub-Delivery'] = delivery if delivery
     post "/webhooks/repositories/#{id}", params: body, headers: headers
   end
 
@@ -163,6 +165,137 @@ RSpec.describe 'Webhooks::Repositories', :ci_guard, type: :request do
       expect { post_webhook(id: repository.id, body: blank_after) }
         .not_to have_enqueued_job(RepoReindexJob)
       expect(response).to have_http_status(:no_content)
+    end
+  end
+
+  # --- idempotency: one reindex per GitHub delivery ---------------------------
+  # GitHub signs the body only, and redelivers a push with the same X-GitHub-Delivery
+  # id (by hand from the settings page, or by a sender that retries). The id is the
+  # replay protection: a delivery recorded before enqueues nothing.
+
+  context 'the same delivery twice' do
+    let(:body) { push_body(after: 'redelivered1') }
+
+    it 'enqueues one reindex and answers the second with 200 duplicate' do
+      expect do
+        Prosopite.pause do
+          post_webhook(id: repository.id, body: body, delivery: 'delivery-1')
+          expect(response).to have_http_status(:accepted)
+
+          post_webhook(id: repository.id, body: body, delivery: 'delivery-1')
+        end
+      end.to have_enqueued_job(RepoReindexJob).exactly(:once)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq('status' => 'duplicate')
+      expect(WebhookDelivery.where(repository_id: repository.id).pluck(:delivery_id, :event))
+        .to eq([%w[delivery-1 push]])
+    end
+  end
+
+  context 'two different deliveries' do
+    it 'enqueues a reindex for each' do
+      # Paused around the matcher too: it loads the repository of each job it counts.
+      Prosopite.pause do
+        expect do
+          post_webhook(id: repository.id, body: push_body(after: 'first111'), delivery: 'delivery-1')
+          post_webhook(id: repository.id, body: push_body(after: 'second22'), delivery: 'delivery-2')
+        end.to have_enqueued_job(RepoReindexJob).exactly(:twice)
+      end
+
+      expect(response).to have_http_status(:accepted)
+    end
+  end
+
+  context 'one delivery id at two repositories' do
+    let(:other_repository) do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:project_repository, project: project, organisation: organisation,
+                                    full_name: 'acme/frontend', default_branch: 'main')
+      end
+    end
+
+    it 'counts per repository, so each enqueues its reindex' do
+      other_repository
+      clear_enqueued_jobs
+
+      Prosopite.pause do
+        expect do
+          post_webhook(id: repository.id, body: push_body, delivery: 'shared-id')
+          post_webhook(id: other_repository.id, body: push_body, delivery: 'shared-id',
+                       secret: other_repository.webhook_secret)
+        end.to have_enqueued_job(RepoReindexJob).exactly(:twice)
+      end
+    end
+  end
+
+  context 'without a delivery id' do
+    # Another sender, or a request made by hand, carries none: nothing tells its
+    # redelivery apart, so every request is processed as before.
+    it 'processes every request as it always did' do
+      Prosopite.pause do
+        expect { 2.times { post_webhook(id: repository.id, body: push_body) } }
+          .to have_enqueued_job(RepoReindexJob).exactly(:twice)
+      end
+
+      expect(response).to have_http_status(:accepted)
+      expect(WebhookDelivery.count).to eq(0)
+    end
+  end
+
+  context 'a delivery with a bad signature' do
+    it 'answers the empty 401 and records nothing, so the real delivery still runs' do
+      Prosopite.pause do
+        post_webhook(id: repository.id, body: push_body, delivery: 'delivery-1', signature: 'sha256=deadbeef')
+        expect(response).to have_http_status(:unauthorized)
+        expect(response.body).to be_empty
+        expect(WebhookDelivery.count).to eq(0)
+
+        expect { post_webhook(id: repository.id, body: push_body, delivery: 'delivery-1') }
+          .to have_enqueued_job(RepoReindexJob).exactly(:once)
+      end
+      expect(response).to have_http_status(:accepted)
+    end
+  end
+
+  context 'a delivery that is not processed' do
+    it 'records nothing for another event, which keeps its 204' do
+      ping = { zen: 'Keep it logically awesome.' }.to_json
+      Prosopite.pause { 2.times { post_webhook(id: repository.id, body: ping, event: 'ping', delivery: 'ping-1') } }
+
+      expect(response).to have_http_status(:no_content)
+      expect(WebhookDelivery.count).to eq(0)
+    end
+
+    it 'records nothing for a push on another branch, which keeps its 204' do
+      feature = push_body(ref: 'refs/heads/feature-x')
+      Prosopite.pause { 2.times { post_webhook(id: repository.id, body: feature, delivery: 'feature-1') } }
+
+      expect(response).to have_http_status(:no_content)
+      expect(WebhookDelivery.count).to eq(0)
+    end
+  end
+
+  context 'a delivery whose job the queue refuses' do
+    it 'forgets the delivery, so GitHub\'s redelivery is processed instead of called a duplicate' do
+      Prosopite.pause do
+        allow(RepoReindexJob).to receive(:perform_later).and_return(false)
+        post_webhook(id: repository.id, body: push_body, delivery: 'delivery-1')
+        expect(response).to have_http_status(:accepted) # the answer it always gave
+        expect(WebhookDelivery.count).to eq(0)
+
+        allow(RepoReindexJob).to receive(:perform_later).and_call_original
+        expect { post_webhook(id: repository.id, body: push_body, delivery: 'delivery-1') }
+          .to have_enqueued_job(RepoReindexJob).exactly(:once)
+      end
+    end
+  end
+
+  context 'a HEAD request' do
+    # The webhook has a POST route only; a HEAD finds none, as before.
+    it 'finds no route' do
+      head "/webhooks/repositories/#{repository.id}"
+      expect(response).to have_http_status(:not_found)
     end
   end
 
