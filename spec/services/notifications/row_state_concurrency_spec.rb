@@ -9,13 +9,9 @@ require 'rails_helper'
 #        unread request that loaded the row as read wrote "queued" over an
 #        archive that committed meanwhile: the archived row came back into the
 #        inbox. And two copies of one request both wrote.
-RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_guard, type: :service do
-  self.use_transactional_tests = false
-
+RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_guard, :real_transactions, type: :service do
   before do
-    DatabaseCleaner.clean
-    DatabaseCleaner.strategy = :truncation
-    DatabaseCleaner.start
+    make_token_owner_a_member(user, organisation)
     Prosopite.pause
   end
 
@@ -34,22 +30,15 @@ RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_gua
     end
   end
 
-  # Lets the thread marked :hold_in_lock stop inside the row lock, before it writes,
-  # until `release` is fed.
-  def hold_inside_lock(held, release)
-    allow(described_class).to receive(:apply).and_wrap_original do |original, *args|
-      if Thread.current[:hold_in_lock]
-        Thread.current[:hold_in_lock] = false
-        held << true
-        release.pop
-      end
-      original.call(*args)
-    end
+  let(:reach) { PersonalAccessToken::Reach.new(project_ids_by_organisation: { organisation.id => nil }) }
+
+  def change(notification, to)
+    described_class.change(id: notification.id, user: user, reach: reach, to: to)
   end
 
-  def in_thread(hold: false, pid: nil)
+  def in_thread(pid: nil)
     Thread.new do
-      Thread.current[:hold_in_lock] = hold
+      Thread.current.report_on_exception = false # The example receives the worker's exception through Thread#value.
       Prosopite.pause
       ActiveRecord::Base.connection_pool.with_connection do
         pid << ActiveRecord::Base.connection.select_value('SELECT pg_backend_pid()') if pid
@@ -65,33 +54,36 @@ RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_gua
     Timeout.timeout(10) { sleep 0.01 until ActiveRecord::Base.connection.select_value(sql).to_i.positive? }
   end
 
-  def loaded(notification)
-    ActsAsTenant.without_tenant { Notification.find(notification.id) }
-  end
-
   def state_of(notification)
     ActsAsTenant.without_tenant { Notification.where(id: notification.id).pick(:state) }
   end
 
-  # The second request loaded the row before the first one wrote: it carries a stale copy.
-  def race(first:, second:, notification:)
+  # The first transaction holds the notification lock until the second connection waits for it.
+  def race(notification, second:, &first)
     held = Queue.new
     release = Queue.new
     pid = Queue.new
-    hold_inside_lock(held, release)
-    stale = loaded(notification)
-    holder = in_thread(hold: true) { described_class.change(loaded(notification), to: first) }
+    holder = in_thread do
+      Notification.transaction do
+        first.call
+        held << true
+        release.pop
+      end
+    end
     Timeout.timeout(10) { held.pop }
-    waiter = in_thread(pid: pid) { described_class.change(stale, to: second) }
+    waiter = in_thread(pid: pid) { change(notification, second) }
     wait_for_lock(Timeout.timeout(10) { pid.pop })
     release << true
-    [holder, waiter].each { |thread| thread.join(10) || raise('a thread did not finish') }
+    Timeout.timeout(10) { [holder.value, waiter.value] }
+  ensure
+    release&.push(true)
+    [holder, waiter].compact.each { |thread| thread.kill.join if thread.alive? }
   end
 
   it 'keeps a row archived when mark_as_unread waited for an archive' do
     notification = row(state: 'read')
 
-    race(first: :archive, second: :unread, notification: notification)
+    race(notification, second: :unread) { change(notification, :archive) }
 
     expect(state_of(notification)).to eq('archived')
   end
@@ -99,7 +91,7 @@ RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_gua
   it 'keeps a row archived when mark_as_read waited for an archive' do
     notification = row(state: 'queued')
 
-    race(first: :archive, second: :read, notification: notification)
+    race(notification, second: :read) { change(notification, :archive) }
 
     expect(state_of(notification)).to eq('archived')
   end
@@ -107,7 +99,7 @@ RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_gua
   it 'archives a row when the archive waited for mark_as_unread' do
     notification = row(state: 'read')
 
-    race(first: :unread, second: :archive, notification: notification)
+    race(notification, second: :archive) { change(notification, :unread) }
 
     expect(state_of(notification)).to eq('archived')
   end
@@ -115,21 +107,35 @@ RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_gua
   it 'writes the row once when the same unread request runs twice at the same time' do
     notification = row(state: 'read')
     updates = Queue.new
-    subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+    capture = lambda do |*, payload|
       updates << payload[:sql] if payload[:sql].match?(/\AUPDATE "notifications"/)
     end
 
-    race(first: :unread, second: :unread, notification: notification)
-
-    ActiveSupport::Notifications.unsubscribe(subscriber)
+    ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+      race(notification, second: :unread) { change(notification, :unread) }
+    end
     expect(state_of(notification)).to eq('queued')
     expect(updates.size).to eq(1)
+  end
+
+  it 'rechecks the project when the row lock waits for a ticket move' do
+    project, destination = ActsAsTenant.with_tenant(organisation) { create_list(:project, 2, organisation: organisation) }
+    make_token_owner_a_member(user, organisation, projects: [project])
+    notification = row(state: 'read')
+    ActsAsTenant.with_tenant(organisation) { notification.update!(project: project) }
+
+    expect do
+      race(notification, second: :unread) do
+        ActsAsTenant.with_tenant(organisation) { notification.update!(project: destination) }
+      end
+    end.to raise_error(ActiveRecord::RecordNotFound)
+    expect(state_of(notification)).to eq('read')
   end
 
   it 'marks a read row unread when nothing else runs (the counterpart of the races above)' do
     notification = row(state: 'read')
 
-    described_class.change(loaded(notification), to: :unread)
+    change(notification, :unread)
 
     expect(state_of(notification)).to eq('queued')
   end
@@ -137,7 +143,7 @@ RSpec.describe Notifications::RowState, 'concurrent actions on one row', :ci_gua
   it 'refuses an action it does not know' do
     notification = row(state: 'read')
 
-    expect { described_class.change(loaded(notification), to: :restore) }.to raise_error(ArgumentError)
+    expect { change(notification, :restore) }.to raise_error(ArgumentError)
     expect(state_of(notification)).to eq('read')
   end
 end

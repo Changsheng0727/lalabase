@@ -229,22 +229,17 @@ RSpec.describe 'API V1 notifications mark_as_unread', :ci_guard, type: :request 
     end
   end
 
-  # The request found the row before the other change landed. The decision is taken on the
-  # row as it is under the row lock (Notifications::RowState), never on the copy the lookup
-  # loaded. Threads that really wait for each other: row_state_concurrency_spec.rb.
-  describe 'a change that lands between the lookup and the write' do
-    def archive_after_lookup
-      allow(Notifications::RowState).to receive(:change).and_wrap_original do |original, notification, **options|
-        ActsAsTenant.without_tenant do
-          Notification.where(id: notification.id).update_all(state: 'archived', archived_at: Time.current)
-        end
-        original.call(notification, **options)
+  describe 'a change that commits before the write takes the row lock' do
+    def before_change(&block)
+      allow(Notifications::RowState).to receive(:change).and_wrap_original do |original, **args|
+        in_org(&block)
+        original.call(**args)
       end
     end
 
     it 'leaves the row archived when an archive lands before mark_as_unread writes' do
       read = row(state: 'read', read_at: 2.hours.ago)
-      archive_after_lookup
+      before_change { read.archive! }
 
       unread!(read)
 
@@ -255,13 +250,24 @@ RSpec.describe 'API V1 notifications mark_as_unread', :ci_guard, type: :request 
 
     it 'leaves the row archived when an archive lands before mark_as_read writes' do
       unread = row(state: 'queued')
-      archive_after_lookup
+      before_change { unread.archive! }
 
       post "/api/v1/notifications/#{unread.id}/mark_as_read", headers: headers
 
       expect(response).to have_http_status(:ok)
       expect(data['state']).to eq('archived')
       expect(unread.reload.state).to eq('archived')
+    end
+
+    it 'answers 404 and preserves the read state when the row has moved outside the token scope' do
+      limited = token(project_scopes: { organisation => [project] })
+      read = row(state: 'read', read_at: 2.hours.ago)
+      before_change { read.update!(project: other_project) }
+
+      unread!(read, limited)
+
+      expect(response).to have_http_status(:not_found)
+      expect(read.reload.state).to eq('read')
     end
 
     it 'marks a read row unread when nothing lands in between' do

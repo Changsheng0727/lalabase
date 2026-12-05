@@ -111,8 +111,8 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `kinds[]` (mention, assignment with unassign, comment, status, meeting). The meeting rule
   reads `Inbox::RowKind::PROJECT_OBJECTS` (a project event naming a meeting first), as SQL over
   the row's columns. No kind for a conversation.
-* `row_state.rb` (`Notifications::RowState`): the single row actions of the token inbox
-  (read, unread, archive) write only here, under the row lock and on the row as it is then:
+* `row_state.rb` (`Notifications::RowState`): the REST inbox actions
+  (read, unread, archive) lock the row through the authorized InboxQuery relation before writing:
   unread changes only a read row, an archived row stays archived. Guard:
   `spec/services/notifications/row_state_concurrency_spec.rb`.
 * **Order and date range of the web app's notification lists** (since 24 November 2026): Every list orders

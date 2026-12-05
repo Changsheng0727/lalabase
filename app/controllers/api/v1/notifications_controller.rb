@@ -11,7 +11,7 @@ module Api
       # token reach (PersonalAccessToken#reach) + ownership (recipient = current
       # user), both applied inside InboxQuery on every query; a Pundit layer would
       # sit on top without additional guarantee. New actions in this controller
-      # MUST read through InboxQuery (.call, .relation or load_user_notification).
+      # MUST read through InboxQuery (.call, .relation or RowState).
       skip_after_action :verify_authorized
       skip_after_action :verify_policy_scoped
 
@@ -57,20 +57,20 @@ module Api
 
       # POST /api/v1/notifications/:id/mark_as_read
       def mark_as_read
-        notification = Notifications::RowState.change(load_user_notification(params[:id]), to: :read)
+        notification = change_row(:read)
         render json: { data: { id: notification.id, state: notification.state, read_at: notification.read_at&.iso8601 } }
       end
 
       # POST /api/v1/notifications/:id/archive
       def archive
-        notification = Notifications::RowState.change(load_user_notification(params[:id]), to: :archive)
+        notification = change_row(:archive)
         render json: { data: { id: notification.id, state: notification.state } }
       end
 
       # POST /api/v1/notifications/:id/mark_as_unread (API 1.17): a read row becomes
       # unread; an unread row and an archived row stay as they are, the answer says which.
       def mark_as_unread
-        notification = Notifications::RowState.change(load_user_notification(params[:id]), to: :unread)
+        notification = change_row(:unread)
         render json: { data: { id: notification.id, state: notification.state, read_at: notification.read_at&.iso8601 } }
       end
 
@@ -93,12 +93,8 @@ module Api
 
       private
 
-      # A row outside the token's reach is a 404, exactly like a missing one.
-      def load_user_notification(id)
-        ActsAsTenant.without_tenant do
-          Notifications::InboxQuery.relation(user: current_user, reach: current_token.reach,
-                                             status: 'all', include_archived: true).find(id)
-        end
+      def change_row(state)
+        Notifications::RowState.change(id: params[:id], user: current_user, reach: current_token.reach, to: state)
       end
     end
   end

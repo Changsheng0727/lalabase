@@ -4,10 +4,10 @@
 # /api/v1/notifications/:id/{mark_as_read,archive,mark_as_unread}): the one
 # place where they write, so they cannot overtake each other on the same row.
 #
-# The caller found the row through its own gate (InboxQuery, recipient and
-# reach) and holds a copy loaded before. Another request may have changed the
-# row since. So the row is locked (SELECT ... FOR UPDATE, which reloads it) and
-# the rule decides on the row as it is under the lock:
+# Lock the row through InboxQuery in the same transaction as the write. A ticket
+# move updates the notification's project_id. PostgreSQL rechecks the inbox
+# predicate if the locking SELECT waits for that move, so a row that has left
+# the token's reach raises RecordNotFound.
 #
 #   read     Notification#mark_as_read!   (nothing on a read or archived row)
 #   archive  Notification#archive!
@@ -31,13 +31,17 @@ module Notifications
     CHANGES = %i[read unread archive].freeze
 
     # @return [Notification] the row as it is after the change
-    def self.change(notification, to:)
+    def self.change(id:, user:, reach:, to:)
       raise ArgumentError, "unknown change #{to.inspect}" unless CHANGES.include?(to)
 
-      ActsAsTenant.with_tenant(notification.organisation) do
-        notification.with_lock { apply(notification, to) }
+      ActsAsTenant.without_tenant do
+        Notification.transaction do
+          visible = InboxQuery.relation(user: user, reach: reach, status: 'all', include_archived: true)
+          notification = visible.lock.find(id)
+          ActsAsTenant.with_tenant(notification.organisation) { apply(notification, to) }
+          notification
+        end
       end
-      notification
     end
 
     def self.apply(notification, change)
