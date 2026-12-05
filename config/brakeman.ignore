@@ -100,15 +100,6 @@
       "note": "Reviewed 26.09.2026: advisory lock id is Zlib.crc32(...), an Integer computed locally; the id string only goes into the hash, never into SQL."
     },
     {
-      "warning_type": "Format Validation",
-      "check_name": "ValidationRegex",
-      "message": "Insufficient validation for `url` using `/\\Ahttps?:\\/\\//i`. Use `\\A` and `\\z` as anchors",
-      "file": "app/models/ai_credential_document.rb",
-      "line": 39,
-      "fingerprint": "92b631ed4373251cbee0c12dd193bcd8e5df98dafaa9977e8745a8bd81f8160a",
-      "note": "Reviewed 26.09.2026: ALLOWED_URL_SCHEMES is anchored with \\A; it only has to fix the scheme, and a value starting with https:// cannot be a javascript: or data: URL."
-    },
-    {
       "warning_type": "SQL Injection",
       "check_name": "SQL",
       "message": "Possible SQL injection",
