@@ -240,10 +240,13 @@ Since 2026-12-04 the list of conversations (`Organisations::ConversationsControl
 list with a lane as well and includes `InboxLane` for its two loaders without a row:
 `load_conversation_lane_by_id` (`?conversation=<id>`; not found, not read, another organisation's
 and a malformed id are the one missing lane, status 200) and `load_compose_lane(lane:, list:)`
-(`?new=conversation`). `COMPOSE_LANES` names the three places the form can stand in:
-`organisation`, `above`, `messages` (`MESSAGES_LANE`). A form of `messages` leaves the lane's frame:
-a start leads to the list with the new conversation open, a refusal draws the page again with the
-form in the lane. The lane of a conversation without a row is ONE partial for the inbox and the
+(`?new=conversation`). `COMPOSE_LANES` names the three places the form can come from:
+`organisation`, `above`, `messages` (`MESSAGES_LANE`). Only the list draws it now; the other two
+are what a tab of an inbox that was open before still sends. A start leads to the list with the
+new conversation open for all three (`Organisations::ConversationsController#after_start_path`):
+a form of `messages` leaves the lane's frame, and the frame of an old tab's lane follows the answer
+into the frame of the same id the list has. A refusal draws the form again where it was sent from.
+The lane of a conversation without a row is ONE partial for the inbox and the
 list (`organisations/conversations/_lane`); `_pane` renders it. On a phone the list has no lane.
 
 A controller that does not serve pages declares this itself (`serves_pages?` → `false`), currently

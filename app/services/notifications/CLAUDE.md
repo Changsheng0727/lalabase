@@ -77,7 +77,11 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   * the bell, the briefing tile and the overview's two notification widgets.
 
   Unchanged on purpose: `Notification.readable`, `.inbox_unread`, `User#unread_notifications_count`,
-  the token inbox (`InboxQuery.call`, `.relation`, the serializer), the lane and the doors of a row.
+  the token inbox (`InboxQuery.call`, `.relation`, the serializer). The address of such a row
+  (`open`, `show`) and a lane address that names it lead to the list of the conversations
+  (`InboxLane#messages_door`, map of `app/controllers/concerns`); the frame of a lane answers the
+  missing lane. A list draws such a row only where conversations are off, by its event: nothing
+  names a row by its conversation (`Conversations::RowFacts` is gone since 2026-12-04).
   Guards: `spec/services/inbox/listed_elsewhere_spec.rb`, `spec/requests/inbox_without_conversation_rows_spec.rb`,
   `inbox_query_listed_elsewhere_spec.rb`, `spec/components/notification_surfaces_without_conversation_rows_spec.rb`.
 * `unread_signals.rb` + `app/jobs/notifications/unread_signals_job.rb` — the dot on the
@@ -166,7 +170,12 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`#resolve!`). `project` is nil, the head names the organisation, `full_path`/`frame_path` are the
   organisation's conversation routes (`Inbox::ObjectFrame::PROJECTLESS_ROUTES`), and the lane
   draws no 5-second timer (the conversation books its own read). Switched off there, `for` answers
-  nil as before; the lists preload the row's organisation, so asking it reads nothing per row. The
+  nil as before; the lists preload the row's organisation, so asking it reads nothing per row.
+  ⚠️ Since 2026-12-04 no lane opens that kind: where it exists the row is listed among the
+  conversations, the loader answers `:missing` first and a page is led to the list. The kind is
+  still asked for the head that a row action, the row redraw of an organisation's inbox
+  (`NotificationsController#row`) or the redraw of `/inbox` draws for a tab that was open
+  before, until the kinds of the lane are tidied up. The
   kind icon of every row is `Inbox::RowKind` (by type, and for one project event by the payload's
   object), never by loading the subject, drawn while the person who looks has conversations in one of
   their organisations (`kind_icons:`, `InboxHelper#inbox_conversations_for_viewer?`).

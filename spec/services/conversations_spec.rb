@@ -272,7 +272,6 @@ RSpec.describe Conversations, :ci_guard do
         app/views/organisations/mobile_navigation/more.html.erb
         app/services/inbox/lane_kind.rb
         app/controllers/concerns/inbox_lane.rb
-        app/services/conversations/row_facts.rb
         app/components/neo_inbox_master_item_component.rb
         app/helpers/inbox_helper.rb
         app/controllers/all_inboxes_controller.rb

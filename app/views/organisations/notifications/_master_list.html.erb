@@ -63,7 +63,6 @@
                     group_unread: presenter.group_unread(notification),
                     query_context: query_context,
                     organisation_name: organisation_names&.fetch(notification.organisation_id, nil),
-                    conversation_facts: presenter.conversation_facts,
                     kind_icons: inbox_conversations_for_viewer?
                   ) %>
             </div>
@@ -76,7 +75,6 @@
                                                        selected: selected_id == notification.id,
                                                        query_context: query_context,
                                                        organisation_name: organisation_names&.fetch(notification.organisation_id, nil),
-                                                       conversation_facts: presenter.conversation_facts,
                                                        kind_icons: inbox_conversations_for_viewer?) %>
           </div>
         <% end %>

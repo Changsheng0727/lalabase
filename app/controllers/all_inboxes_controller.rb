@@ -405,7 +405,6 @@ class AllInboxesController < ApplicationController
           params: filters, time_zone: current_user.time_zone,
           through_page: redraw? ? params[:through_page] : nil
         ).load!
-        @presenter.load_conversation_facts!(current_user) unless @redraw_list == false
       end
       @unread_count = shown_organisations.sum { |organisation| organisation[:unread_listed] }
     end

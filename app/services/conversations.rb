@@ -106,7 +106,7 @@ module Conversations
   end
 
   # The organisations a person may write in above them (the inbox at /inbox: where its
-  # old address of the form leads, "In" of the form, Conversations::RowFacts): their active
+  # old address of the form leads, "In" of the form): their active
   # organisations in which conversations are on, by name. While the instance switch is
   # on that is every active one. Who may write to whom inside one is
   # Conversations::Recipients and ConversationPolicy.

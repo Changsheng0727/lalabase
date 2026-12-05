@@ -47,8 +47,9 @@ module InboxLane
   MESSAGES_LANE = 'messages'
   # Where the form that starts a conversation stands in a lane (the hidden `lane` of the
   # form): the inbox of the organisation, the inbox above the organisations, or the list
-  # of the organisation's conversations. The place decides where a started conversation
-  # is shown and where a refused form is drawn again (ConversationsController).
+  # of the organisation's conversations. The place decides where a refused form is drawn
+  # again; a started conversation is shown in the list of the conversations from every
+  # one of them (ConversationsController#after_start_path).
   COMPOSE_LANES = ['organisation', 'above', MESSAGES_LANE].freeze
 
   # What the form in a lane draws (organisations/notifications/_pane_compose):
@@ -56,7 +57,7 @@ module InboxLane
   #   organisations  the choice of "In" above the organisations, nil inside one
   #   recipients, projects  of that organisation, nil when its frame loads them
   #   list           the list state of the inbox (the dimensions of the list), which travels
-  #                  with the form so that the inbox address it leads to keeps it; nil: the
+  #                  with the form so that a refused form drawn again carries it too; nil: the
   #                  list state of this request's address (InboxHelper#inbox_list_query)
   def self.compose_state(organisation:, lane:, recipients: nil, projects: nil, form: {}, error: nil, organisations: nil,
                          list: nil)
@@ -229,8 +230,6 @@ module InboxLane
     return unless lane_object_allowed?
 
     @lane_row_bundle, @lane_bundle_unread = lane_row_bundle(@selected_notification)
-    # The open row is drawn again at the top of the lane, with what the list says of it.
-    @lane_row_facts = Conversations::RowFacts.call(user: current_user, notifications: [@selected_notification])
     @pane_state = :kind
   end
 

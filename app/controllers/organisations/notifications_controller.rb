@@ -72,14 +72,15 @@ class Organisations::NotificationsController < Organisations::BaseController
     end
   end
 
-  # The list of the open row, drawn again, changing nothing. The lane of a conversation
-  # asks for it once a read the reader did is booked (inbox-row-refresh): the read changes
-  # the row's state on the server, and the list, the count at "Ungelesen" and the head of
-  # the lane show it without a reload, as after the 5 s timer of another row (update): a
-  # row read in the view of the unread leaves it. Found through the policy scope like every
-  # action on a row; the list state travels in the address (the page's, when the lane
-  # asks). A stream only. A door of the conversations: switched off in this organisation
-  # it does not exist.
+  # The list of the open row, drawn again, changing nothing. A lane that shows a
+  # conversation asks for it once a read the reader did is booked (inbox-row-refresh).
+  # No lane of this inbox opens a conversation any more (it stands in the list of the
+  # conversations), so only a tab that was open before still asks. It gets the list as
+  # it is now, without a row of the conversation, the count at "Ungelesen" and the head
+  # of the lane with the row's state, as after the 5 s timer of another row (update).
+  # Found through the policy scope like every action on a row; the list state travels in
+  # the address (the page's, when the lane asks). A stream only. A door of the
+  # conversations: switched off in this organisation it does not exist.
   def row
     authorize @notification, :show?
     return head(:not_found) unless Conversations.enabled_in?(current_organisation)
@@ -920,15 +921,13 @@ class Organisations::NotificationsController < Organisations::BaseController
       policy_scope(current_user.notifications).for_current_tenant_user(current_user).channel_in_app,
       merged, time_zone: current_user.time_zone, listed_elsewhere_in: listed_elsewhere_here
     )
-    # What the list says of its conversation rows is read when the list draws its first
-    # row: a lane or a badge that builds this presenter draws no list and reads nothing.
     Inbox::MasterListPresenter.new(
       page: params[:page],
       scope: base_scope,
       params: merged,
       through_page: (params[:through_page] if action_name == 'row'),
       time_zone: current_user.time_zone
-    ).conversation_facts_for(current_user)
+    )
   end
   helper_method :build_master_list_presenter
 

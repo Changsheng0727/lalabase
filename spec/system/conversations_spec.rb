@@ -3,9 +3,9 @@
 require 'rails_helper'
 
 # With two browsers and real clicks: one person starts a conversation, the
-# other finds it in their inbox, opens it and answers; both write and each
-# page follows the other; and then one of them loses the access while their
-# page is still open.
+# other finds it in the list of the conversations, opens it and answers; both
+# write and each page follows the other; and then one of them loses the access
+# while their page is still open.
 #
 # What the browser adds to the request specs:
 # * the read is booked by the page and only once the newest message stood on
@@ -91,16 +91,20 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
     expect(row_of(ben)).to have_attributes(state: 'queued', group_count: 1)
 
     Capybara.using_session(:ben) do
-      # Ben finds the row in his inbox; it names the conversation and its last message.
+      # Ben finds the conversation in the list of the conversations; its row names it
+      # and its last message. His inbox lists no row of it.
       visit organisation_notifications_path(organisation, state_filters: %w[read unread])
-      row = find("[data-notification-id='#{row_of(ben).id}']")
+      expect(page).to have_css('#inbox_master_list')
+      expect(page).to have_no_css("#inbox_master_list [data-notification-id='#{row_of(ben).id}']")
+      visit organisation_conversations_path(organisation)
+      row = find("#conversation_row_#{conversation.id}")
       expect(row).to have_text('Budget Nord')
       expect(row).to have_text('Ada Autorin: Guten Morgen Ben')
 
-      # The row leads to the conversation (its full view; on this wide window a click
-      # opens it in the lane, spec/system/inbox_conversations_spec.rb). Arriving there
-      # has read nothing yet; the page says what it showed once the message stood on screen.
-      visit row.find('a.inbox-row__link')['data-inbox-master-item-fullview-url-value']
+      # The conversation's own page (on this wide window a click on the row opens it in
+      # the lane beside the list, "the list with its lane" below). Arriving there has
+      # read nothing yet; the page says what it showed once the message stood on screen.
+      visit organisation_conversation_path(organisation, conversation)
       expect(page).to have_current_path(organisation_conversation_path(organisation, conversation), ignore_query: true)
       expect(shown_texts).to eq(['Guten Morgen Ben'])
       expect(page).to have_css('[data-conversation-new-divider]')

@@ -9,9 +9,9 @@
 # Only through the read rule (ConversationPost.visible_to): a conversation the person does
 # not read has no line. One statement for all the ids and one for their authors, never one
 # per conversation, under the tenant of the caller. Every list that names the last message
-# of a conversation reads it here, so the read and the cut have one home: the rows of an
-# inbox (Conversations::RowFacts) and the list of the conversations themselves. The words
-# around a line ("Du: ...", "<name>: ...") are ConversationsHelper#conversation_last_line.
+# of a conversation reads it here, so the read and the cut have one home: today the list
+# of the conversations. The words around a line ("Du: ...", "<name>: ...") are
+# ConversationsHelper#conversation_last_line.
 module Conversations
   class LastMessages
     # text: the message, cut to ConversationPost::LAST_LINE_LENGTH with "…" where it was

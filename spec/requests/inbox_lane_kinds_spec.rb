@@ -368,67 +368,16 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
     end
   end
 
-  # Switched on, a row about a conversation opens the conversation in the lane: found by the
-  # row's type, loaded through the read rule under the organisation, drawn by the
-  # conversation's own controller in the frame the lane holds. Every refusal is the missing
-  # lane, and each example first shows the row is there.
+  # Switched on, a row about a conversation is no row of this inbox: the conversation
+  # stands in the list of the conversations (Inbox::ListedElsewhere), and the lane of
+  # this inbox answers the missing lane for its row, for ?conversation= and for
+  # ?new=conversation, whoever asks. A page that names one of them is led to that list
+  # (spec/requests/inbox_conversation_doors_spec.rb).
   describe 'a row about a conversation, switched on', :conversations_on do
     let(:lane_frame) { 'turbo-frame#ticket_pane' }
 
-    def conversation_frame_path(conversation)
-      organisation_conversation_path(organisation, conversation, frame: 'content', frame_id: 'ticket_display_frame')
-    end
-
-    def colleague_membership_user_id
-      ActsAsTenant.with_tenant(organisation) { create(:membership, user: colleague, organisation: organisation, active: true) }
-      colleague.id
-    end
-
     def missing?(answer)
       answer.at_css("#{lane_frame} .inbox-lane-notice__title")&.text == I18n.t('views.organisations.notifications.pane.missing_title')
-    end
-
-    it 'opens the conversation in the frame, names the organisation and draws no read timer' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-
-      pane = lane(row).at_css(lane_frame)
-
-      expect(controller.instance_variable_get(:@pane_state)).to eq(:kind)
-      expect(pane.at_css('turbo-frame#ticket_display_frame')['src']).to eq(conversation_frame_path(conversation))
-      expect(pane.at_css('.inbox-lane-head__project').text.strip).to eq('Nord GmbH')
-      expect(pane.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
-      expect(pane.at_css('a.inbox-lane-actions__open').text).to include(I18n.t('views.organisations.notifications.pane.open_full_view_of.conversation'))
-      expect(pane.at_css('#inbox_pane_status_pills')).to be_present
-      expect(pane.at_css('[data-controller~="pane-mark-read-delay"]')).to be_nil
-      expect(pane.at_css('.inbox-new-activity')).to be_nil
-      # The open row, drawn again at the top of the lane's answer, names the conversation.
-      redrawn = lane(row).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
-      expect(redrawn.at_css('.inbox-row__title').text.strip).to eq(conversation.title)
-      expect(redrawn.to_html).not_to include(conversation.id)
-    end
-
-    it 'answers the missing lane to a participant whose participation ended, after the row was open' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-      expect(lane(row).at_css('turbo-frame#ticket_display_frame')).to be_present
-
-      ActsAsTenant.with_tenant(organisation) { ConversationParticipant.where(conversation: conversation, user: user).delete_all }
-
-      expect(Notification.exists?(row.id)).to be(true)
-      expect(missing?(lane(row))).to be(true)
-      expect(response.body).not_to include(conversation.id)
-    end
-
-    it 'answers the missing lane to a deactivated member, after the row was open' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-      expect(lane(row).at_css('turbo-frame#ticket_display_frame')).to be_present
-
-      # Deactivated in this organisation, still active in another, so the request reaches
-      # the inbox of this one only through the organisation's own door.
-      ActsAsTenant.with_tenant(organisation) { membership.update!(active: false) }
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], notification: row.id), headers: frame
-
-      expect(response.body).not_to include(conversation.id)
-      expect(response.body).not_to include('ticket_display_frame')
     end
 
     it 'answers the missing lane to an account admin who does not take part, for a row that exists' do
@@ -446,19 +395,6 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(response.body).not_to include(conversation.id)
     end
 
-    it 'opens the own conversation without a row through ?conversation=' do
-      _row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: user)
-      expect(Notification.where(recipient: user, notifiable_id: conversation.id)).to be_empty
-
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id), headers: frame
-      pane = Nokogiri::HTML(response.body).at_css(lane_frame)
-
-      expect(pane.at_css('turbo-frame#ticket_display_frame')['src']).to eq(conversation_frame_path(conversation))
-      expect(pane.at_css('.inbox-lane-head__project').text.strip).to eq('Nord GmbH')
-      expect(pane.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
-      expect(pane.at_css('#inbox_pane_status_pills')).to be_nil
-    end
-
     it 'answers ?conversation= of somebody else and of nothing with the missing lane' do
       _row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: colleague)
       expect(Conversation.visible_to(colleague).exists?(conversation.id)).to be(true)
@@ -470,119 +406,34 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       end
     end
 
-    it 'shows the row, not ?conversation=, when the address names both' do
+    it 'leads a page to the conversation of the row, not to ?conversation=, when the address names both' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
       _other_row, other = conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: 'Zweite')
 
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], notification: row.id, conversation: other.id),
-          headers: frame
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], notification: row.id, conversation: other.id)
 
-      src = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_display_frame')['src']
-      expect(src).to eq(conversation_frame_path(conversation))
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: conversation.id))
+      expect(response.location).not_to include(other.id)
     end
 
     it 'answers what it answered before once conversations are switched off' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-      expect(lane(row).at_css('turbo-frame#ticket_display_frame')).to be_present
+      expect(missing?(lane(row))).to be(true)
 
       switch_conversations(on: false)
       pane = lane(row).at_css(lane_frame)
 
       expect(controller.instance_variable_get(:@pane_state)).to eq(:non_ticket)
+      expect(pane.at_css('a.inbox-lane-notice__link')['href']).to start_with(open_organisation_notification_path(organisation, row))
       expect_no_trace_of_conversation(pane.to_html, conversation)
       get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id), headers: frame
       expect(missing?(Nokogiri::HTML(response.body))).to be(true)
     end
 
-    it 'names each conversation row of the list by its conversation, with as many statements for ten rows as for two' do
-      list = lambda do
-        capture_sql { get organisation_notifications_path(organisation, state_filters: %w[read unread], view_mode: 'chronological') }.size
-      end
-      rows = Array.new(2) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n}").first }
-      list.call # warm-up
-      with_two = list.call
-      titles = Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }
-      expect(titles).to include('Gespraech 0', 'Gespraech 1')
-
-      rows += Array.new(8) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n + 2}").first }
-      with_ten = list.call
-
-      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech 9')
-      expect(rows.size).to eq(10)
-      expect(with_ten).to eq(with_two)
-      rows.each { |row| expect(response.body).not_to include(row.notifiable_id) }
-    end
-
-    it 'draws the form that starts a conversation for ?new=conversation, "In" this organisation as plain text' do
-      colleague_id = colleague_membership_user_id
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
-      pane = Nokogiri::HTML(response.body).at_css(lane_frame)
-
-      expect(controller.instance_variable_get(:@pane_state)).to eq(:compose)
-      expect(pane.at_css('.inbox-lane-head__project').text.strip).to eq(I18n.t('views.organisations.notifications.pane.compose_title'))
-      form = pane.at_css('form#new_conversation_form')
-      expect(form['action']).to eq(organisation_conversations_path(organisation))
-      expect(form.at_css('input[name="lane"]')['value']).to eq('organisation')
-      expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
-      expect(form.at_css('select#conversation_in')).to be_nil
-      expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }).to include(colleague_id)
-      expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
-      # Review round 5 (finding 3): a typed title is a draft as well.
-      expect(form.at_css('input#conversation_title[data-lane-draft]')).to be_present
-      expect(form.at_css('button[type="submit"]')['disabled']).to be_nil
-    end
-
-    it 'answers ?new=conversation with the missing lane for a person the policy does not let start one' do
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
-      expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
-
-      allow_any_instance_of(ConversationPolicy).to receive(:create?).and_return(false)
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
-
-      expect(missing?(Nokogiri::HTML(response.body))).to be(true)
-    end
-
-    it 'carries the list state in the form of the lane and keeps the lane in the address of the search' do
-      get organisation_notifications_path(organisation, state_filters: %w[unread], view_mode: 'chronological', new: 'conversation'),
-          headers: frame
-      form = Nokogiri::HTML(response.body).at_css('form#new_conversation_form')
-      expect(form.css('input[name="list[state_filters][]"]').map { |field| field['value'] }).to eq(%w[unread])
-      expect(form.at_css('input[name="list[view_mode]"]')['value']).to eq('chronological')
-
-      _row, conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: user)
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id)
-      search = Nokogiri::HTML(response.body).at_css('form.inbox-search')
-      expect(search.at_css('input[name="conversation"]')['value']).to eq(conversation.id)
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation')
-      expect(Nokogiri::HTML(response.body).at_css('form.inbox-search input[name="new"]')['value']).to eq('conversation')
-
-      switch_conversations(on: false)
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: conversation.id, new: 'conversation')
-      search = Nokogiri::HTML(response.body).at_css('form.inbox-search')
-      expect(search.at_css('input[name="conversation"], input[name="new"]')).to be_nil
-    end
-
-    it 'answers ?new=conversation with the missing lane while conversations are switched off' do
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
-      expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
-
-      switch_conversations(on: false)
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
-
-      expect(missing?(Nokogiri::HTML(response.body))).to be(true)
-      expect(response.body).not_to include('new_conversation_form')
-    end
-
-    it 'lets the lane ask for its row once the conversation booked its read, and the page guard a draft' do
-      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-
-      content = lane(row).at_css('turbo-frame#ticket_pane .inbox-lane-content')
-      expect(content['data-controller']).to eq('inbox-row-refresh')
-      expect(content['data-action']).to eq('conversation-read:read->inbox-row-refresh#refresh')
-      address = URI(content['data-inbox-row-refresh-url-value'])
-      expect(address.path).to eq(row_organisation_notification_path(organisation, row))
-      expect(Rack::Utils.parse_nested_query(address.query)).to include('state_filters' => %w[read unread])
-
+    # A tab that was open before may still hold a reply or the form in its lane: the page
+    # keeps the question before typed text is lost, and the lane parameters it knew.
+    it 'keeps the draft guard and the lane parameters of the page while conversations are on, and neither once they are off' do
       get organisation_notifications_path(organisation, state_filters: %w[read unread])
       page = Nokogiri::HTML(response.body).at_css('.inbox-page')
       expect(page['data-controller'].split).to include('lane-draft-guard')
@@ -598,12 +449,13 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(JSON.parse(page['data-lane-params'])).to include('selection' => %w[notification], 'form' => [])
     end
 
-    # Review of PR 308 (finding 4): the read of a conversation in the lane redraws what the 5 s
-    # timer of another row redraws (update.turbo_stream.erb): the list through the presenter,
-    # the count at "Ungelesen" and the head of the lane. The row alone left the count and the
-    # head unread, and kept a read row in the view of the unread.
-    it 'draws the list again as a stream, with the count and the head of the lane, and changes nothing' do
+    # A tab that was open before may still hold a conversation in the lane of this inbox,
+    # and asks for this redraw once the read of what it showed is booked. The answer is
+    # the list as it is now: no row of the conversation, the number of the list, and the
+    # head of the lane with its way to the conversation.
+    it 'draws the list again as a stream for a tab that still holds the conversation open, without a row of it, and changes nothing' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      ticket_row = unread_ticket_rows(recipient: user, project: project, count: 1).first
       before = row.reload.attributes
 
       get row_organisation_notification_path(organisation, row, state_filters: %w[read unread]),
@@ -613,73 +465,37 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(response.media_type).to eq('text/vnd.turbo-stream.html')
       answer = Nokogiri::HTML(response.body)
       list = answer.at_css('turbo-stream[action="replace"][target="inbox_master_list"] template')
-      expect(list.at_css("[data-notification-id='#{row.id}'] .inbox-row__title").text.strip).to eq(conversation.title)
-      expect(list.at_css("[data-notification-id='#{row.id}']")['class']).to include('selected-row')
+      expect(list.at_css("[data-notification-id='#{ticket_row.id}']")).to be_present
+      expect(list.at_css("[data-notification-id='#{row.id}']")).to be_nil
       expect(answer.at_css('turbo-stream[action="replace"][target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
       head = answer.at_css('turbo-stream[action="replace"][targets] template #inbox_pane_status_pills')
-      expect(head).to be_present
-      # Review round 6 (finding 3): the head drawn again keeps its way to the conversation.
       expect(head.at_css('a.inbox-lane-actions__open')['href']).to eq(organisation_conversation_path(organisation, conversation))
       expect(row.reload.attributes).to eq(before)
       expect(list.to_html).not_to include(conversation.id)
     end
 
-    it 'retains all already-loaded list pages after reading a conversation' do
+    it 'keeps every list page that tab had loaded, and the head follows the state of the row' do
       stub_const('Inbox::MasterListPresenter::PAGE_SIZE', 2)
-      rows = Array.new(3) do |index|
-        conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Conversation #{index}").first
-      end
-      rows.last.update!(state: :read, read_at: Time.current)
-      get row_organisation_notification_path(organisation, rows.last, state_filters: %w[read unread], view_mode: 'chronological', page: 1, through_page: 2),
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+      row.update!(state: :read, read_at: Time.current)
+      ticket_rows = unread_ticket_rows(recipient: user, project: project, count: 3)
+
+      get row_organisation_notification_path(organisation, row, state_filters: %w[read unread], view_mode: 'chronological', page: 1, through_page: 2),
           headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
       expect(response).to have_http_status(:ok)
       answer = Nokogiri::HTML(response.body)
       list = answer.at_css('turbo-stream[target="inbox_master_list"] template')
-      expect(list.css('[data-notification-item]').pluck('data-notification-item')).to match_array(rows.map(&:id))
+      expect(list.css('[data-notification-item]').pluck('data-notification-item')).to match_array(ticket_rows.map(&:id))
       scroller = list.at_css('#inbox_master_list')
       expect(scroller['data-neo-endless-scroll-first-page-value']).to eq('1')
       expect(scroller['data-neo-endless-scroll-page-value']).to eq('2')
-      expect(list.at_css(".inbox-row[data-notification-id='#{rows.last.id}']")['class']).not_to include('inbox-row--unread')
-      expect(answer.at_css('#inbox_unread_count').text.strip).to eq('2')
+      expect(answer.at_css('#inbox_unread_count').text.strip).to eq('3')
       head_stream = answer.at_css('turbo-stream[targets]')
-      expect(head_stream['targets']).to eq("#inbox_pane_status_pills[data-notification-id='#{rows.last.id}']")
-    end
-
-    it 'takes a row that turned read out of the view of the unread, and the count and the head follow' do
-      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-      other, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: 'Zweite')
-      row.update!(state: :read, read_at: Time.current)
-
-      get row_organisation_notification_path(organisation, row, state_filters: %w[unread]),
-          headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
-
-      answer = Nokogiri::HTML(response.body)
-      list = answer.at_css('turbo-stream[action="replace"][target="inbox_master_list"] template')
-      expect(list.at_css("[data-notification-id='#{row.id}']")).to be_nil
-      expect(list.at_css("[data-notification-id='#{other.id}']")).to be_present
-      expect(answer.at_css('turbo-stream[target="inbox_unread_count"] template #inbox_unread_count').text.strip).to eq('1')
-      head = answer.at_css('turbo-stream[targets] template #inbox_pane_status_pills')
+      expect(head_stream['targets']).to eq("#inbox_pane_status_pills[data-notification-id='#{row.id}']")
+      head = head_stream.at_css('template #inbox_pane_status_pills')
       expect(head.text).to include(words(:mark_unread))
       expect(head.text).not_to include(words(:mark_read))
-    end
-
-    # Review of PR 308 (finding 10): what the list says of its conversation rows is read where a
-    # list is drawn, never for a request that builds the list and draws none (the lane, JSON).
-    it 'reads what the list says of its conversations only where a list is drawn' do
-      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
-      conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: 'Zweite')
-      allow(Conversations::RowFacts).to receive(:call).and_call_original
-
-      lane(row, view_mode: 'chronological')
-      expect(Conversations::RowFacts).to have_received(:call).once
-      expect(Conversations::RowFacts).to have_received(:call).with(user: user, notifications: [row])
-
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], format: :json)
-      expect(response).to have_http_status(:ok)
-      expect(Conversations::RowFacts).to have_received(:call).once
-
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], view_mode: 'chronological')
-      expect(Conversations::RowFacts).to have_received(:call).twice
     end
 
     it 'answers the row redraw with 404 while conversations are switched off' do
@@ -941,7 +757,8 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
   # The switch of one organisation (organisations.conversations_enabled), with
   # LALABASE_CONVERSATIONS unset: Lea is a member of Nord, switched on, and of Süd. A row of
   # Süd written while Süd was on is drawn and opened, once Süd is switched off, exactly as
-  # every row about a conversation was before the switch existed; Nord's open as before.
+  # every row about a conversation was before the switch existed; Nord's is no row of its
+  # inbox and leads to the list of the conversations of Nord.
   describe 'a row about a conversation, the switch of one organisation' do
     let(:sued) { create(:organisation, name: 'Süd GmbH') }
     let(:stream) { { 'Accept' => 'text/vnd.turbo-stream.html' } }
@@ -959,26 +776,22 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
         I18n.t('views.organisations.notifications.pane.missing_title')
     end
 
-    def frame_path(org, conversation)
-      organisation_conversation_path(org, conversation, frame: 'content', frame_id: 'ticket_display_frame')
-    end
-
     def sued_lane(**query)
       get organisation_notifications_path(sued, state_filters: %w[read unread], **query), headers: frame
       expect(response).to have_http_status(:ok)
       Nokogiri::HTML(response.body)
     end
 
-    it 'opens a row of the organisation that is on, and draws a row of the one switched off by its event' do
+    it 'answers the missing lane for a row of the organisation that is on, and draws a row of the one switched off by its event' do
       nord_row, nord_conversation = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
       sued.update!(conversations_enabled: true)
       sued_row, sued_conversation = conversation_notification_row(organisation: sued, recipient: user, author: colleague,
                                                                   title: 'Lager Süd')
-      expect(sued_lane(notification: sued_row.id).at_css('turbo-frame#ticket_display_frame')['src'])
-        .to eq(frame_path(sued, sued_conversation))
+      expect(missing?(sued_lane(notification: sued_row.id))).to be(true)
       sued.update!(conversations_enabled: false)
 
-      expect(lane(nord_row).at_css('turbo-frame#ticket_display_frame')['src']).to eq(frame_path(organisation, nord_conversation))
+      expect(missing?(lane(nord_row))).to be(true)
+      expect(response.body).not_to include(nord_conversation.id)
 
       pane = sued_lane(notification: sued_row.id).at_css('turbo-frame#ticket_pane')
       expect(controller.instance_variable_get(:@pane_state)).to eq(:non_ticket)
@@ -1005,46 +818,34 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       expect(response.body).not_to include('turbo-stream')
 
       get open_organisation_notification_path(organisation, nord_row)
-      expect(response.location).to include(organisation_conversation_path(organisation, nord_row.notifiable_id))
+      expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: nord_row.notifiable_id))
       get open_organisation_notification_path(sued, sued_row)
       expect(response).to have_http_status(:redirect)
       expect(response.location).not_to include('/conversations')
       expect(response.location).not_to include(sued_conversation.id)
     end
 
-    it 'opens no lane for ?conversation= and ?new=conversation in the organisation switched off' do
+    it 'opens no lane and leads nowhere for ?conversation= and ?new=conversation in the organisation switched off' do
       _row, nord_conversation = conversation_notification_row(organisation: organisation, recipient: colleague, author: user)
       _row, sued_conversation = conversation_notification_row(organisation: sued, recipient: colleague, author: user,
                                                               title: 'Lager Süd')
 
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: nord_conversation.id),
-          headers: frame
-      expect(Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_display_frame')['src'])
-        .to eq(frame_path(organisation, nord_conversation))
-      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation'), headers: frame
-      expect(Nokogiri::HTML(response.body).at_css('form#new_conversation_form')).to be_present
+      # Where conversations are on, a page that names them is led to the list of the conversations.
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], conversation: nord_conversation.id)
+      expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: nord_conversation.id))
+      get organisation_notifications_path(organisation, state_filters: %w[read unread], new: 'conversation')
+      expect(response.location).to end_with(organisation_conversations_path(organisation, new: 'conversation'))
 
       expect(missing?(sued_lane(conversation: sued_conversation.id))).to be(true)
       expect(response.body).not_to include(sued_conversation.id)
       expect(missing?(sued_lane(new: 'conversation'))).to be(true)
       expect(response.body).not_to include('new_conversation_form')
-    end
-
-    it 'names each conversation row of the organisation that is on with as many statements for ten rows as for two' do
-      list = lambda do
-        capture_sql { get organisation_notifications_path(organisation, state_filters: %w[read unread], view_mode: 'chronological') }.size
+      [{ conversation: sued_conversation.id }, { new: 'conversation' }].each do |named|
+        get organisation_notifications_path(sued, state_filters: %w[read unread], **named)
+        expect(response).to have_http_status(:ok)
+        expect(response.location).to be_nil
+        expect(response.body).not_to include('new_conversation_form', sued_conversation.id)
       end
-      rows = Array.new(2) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n}").first }
-      list.call # warm-up
-      with_two = list.call
-      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech 0', 'Gespraech 1')
-
-      rows += Array.new(8) { |n| conversation_notification_row(organisation: organisation, recipient: user, author: colleague, title: "Gespraech #{n + 2}").first }
-      with_ten = list.call
-
-      expect(Nokogiri::HTML(response.body).css('.inbox-row__title').map { |node| node.text.strip }).to include('Gespraech 9')
-      expect(rows.size).to eq(10)
-      expect(with_ten).to eq(with_two)
     end
   end
 
@@ -1061,14 +862,16 @@ RSpec.describe 'The lane of the inbox for the kinds of things', :ci_guard, type:
       end
     end
 
-    it 'is drawn on the row the lane draws again, for a person with an organisation that is on' do
-      organisation.update!(conversations_enabled: true)
-      row, = conversation_notification_row(organisation: organisation, recipient: user, author: colleague)
+    it 'is drawn on the row the lane draws again, for a person with an organisation that is on, and not otherwise' do
+      row = note_row
+      redrawn = -> { lane(row).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template)) }
+      expect(redrawn.call.at_css('.inbox-row__title')).to be_present
+      expect(redrawn.call.at_css('.inbox-row__kind')).to be_nil
 
-      redrawn = lane(row).at_css(%(turbo-stream[action="replace"][target="notification_#{row.id}"] template))
+      sued.update!(conversations_enabled: true)
 
-      expect(redrawn.at_css('.inbox-row__title')).to be_present
-      expect(redrawn.at_css('.inbox-row__kind')).to be_present
+      expect(redrawn.call.at_css('.inbox-row__title')).to be_present
+      expect(redrawn.call.at_css('.inbox-row__kind')).to be_present
     end
 
     it 'is drawn in the list of an organisation that is off for a person with another organisation on, and not otherwise' do

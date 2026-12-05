@@ -862,7 +862,6 @@ jobs:
           spec/services/conversations/recipients_spec.rb
           spec/services/conversations/live_signal_spec.rb
           spec/services/conversations/locate_spec.rb
-          spec/services/conversations/row_facts_spec.rb
           spec/services/conversations/last_messages_spec.rb
           spec/channels/conversations/live_channel_spec.rb
           spec/requests/conversation_live_throttle_spec.rb
@@ -871,6 +870,7 @@ jobs:
           spec/system/conversations_spec.rb
           spec/system/conversation_list_live_spec.rb
           spec/system/inbox_conversations_spec.rb
+          spec/system/messages_end_to_end_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb

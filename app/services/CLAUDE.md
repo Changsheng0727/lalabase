@@ -152,9 +152,9 @@ Directory overview (selection):
   `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
   `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
   posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
-  `row_facts.rb` (what the two inbox lists say about a conversation row: name and last message,
-  per organisation under its tenant, never per row, one message read per conversation; only rows of
-  an organisation where conversations are on) and `locate.rb` (the organisation of a
+  `last_messages.rb` (the newest message of each conversation of a list, one read for the list and
+  one row of the index per conversation, never its history; the list of the conversations is its
+  reader, and no inbox names a row by its conversation any more) and `locate.rb` (the organisation of a
   conversation above the organisations, per organisation under its tenant, every active one: the door
   asks the switch); `Conversations.organisations_for` is the one list of organisations a person may
   write in above them, only those where conversations are on. The questions of the switch live in
