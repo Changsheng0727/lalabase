@@ -131,6 +131,9 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
       list(organisation_id: alpha.id, organisation_ids: [beta.id])
       expect(bad_request_message).to eq('organisation_id and organisation_ids[] cannot be combined')
 
+      list(organisation_id: foreign.id, organisation_ids: [beta.id])
+      expect(bad_request_message).to eq('organisation_id and organisation_ids[] cannot be combined')
+
       list(organisation_id: alpha.id)
       expect(response).to have_http_status(:ok)
       list(organisation_ids: [beta.id])
@@ -181,11 +184,13 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
     end
 
     it 'answers 400 for more than 100 entries; 100 entries are read' do
-      list(organisation_ids: Array.new(101) { SecureRandom.uuid })
+      ids = Array.new(100) { SecureRandom.uuid }
+      list(organisation_ids: ids + [alpha.id])
       expect(bad_request_message).to eq('too many organisation_ids[] (at most 100)')
 
-      list(organisation_ids: [alpha.id] * 100)
-      expect(response).to have_http_status(:ok)
+      # The additional spelling is the same choice. The valid-size list reaches the scope check.
+      list(organisation_ids: ids + [ids.first.delete('-').upcase])
+      not_found!
     end
 
     it 'answers 404 for a project outside the chosen organisations; inside them it answers 200' do

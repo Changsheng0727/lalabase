@@ -39,8 +39,7 @@ module Notifications
     DEFAULT_STATUS = 'unread'
     MAX_PER_PAGE = 100
     DEFAULT_PER_PAGE = 25
-    # Entries of one list parameter (organisation_ids[], kinds[]) after dropping
-    # blanks and repeats. A bound, so a request cannot grow the statement at will.
+    # Distinct choices after canonicalizing UUIDs and kind names.
     MAX_CHOICES = 100
     # Characters of the search text q after trimming.
     MAX_QUERY_LENGTH = 200
@@ -167,8 +166,8 @@ module Notifications
       @status = parse_status(status)
       @since = parse_since(since, name: 'since')
       @arrived_since = parse_since(arrived_since, name: 'arrived_since')
+      @organisation_ids = parse_organisation_ids(organisation_ids, singular: organisation_id)
       @organisation_id = parse_organisation_id(organisation_id)
-      @organisation_ids = parse_organisation_ids(organisation_ids)
       @project_id = parse_project_id(project_id)
       @kinds = parse_kinds(kinds)
       @search = parse_search(search)
@@ -494,14 +493,13 @@ module Notifications
     # against the reach and the person's membership, one out of reach (or missing)
     # raises the same OrganisationNotReachable. An empty choice is no choice. With
     # organisation_id as well the request contradicts itself.
-    def parse_organisation_ids(value)
-      entries = parse_list(value, name: 'organisation_ids')
-      return nil unless entries
-      raise InvalidArgument, 'organisation_id and organisation_ids[] cannot be combined' if @organisation_id
-
-      ids = entries.map do |raw|
+    def parse_organisation_ids(value, singular:)
+      ids = parse_list(value, name: 'organisation_ids') do |raw|
         Lalabase::Uuid.dashed(raw) || raise(InvalidArgument, "invalid organisation_ids[] entry #{raw.inspect} (expected a UUID)")
-      end.uniq
+      end
+      return unless ids
+      raise InvalidArgument, 'organisation_id and organisation_ids[] cannot be combined' unless singular.to_s.strip.empty?
+
       ids.each do |id|
         raise OrganisationNotReachable, ORGANISATION_NOT_REACHABLE if currently_accessible_projects(id).nil?
       end
@@ -511,7 +509,7 @@ module Notifications
     # Names of Notifications::Kinds, read like status (trimmed, any case). An
     # unknown one is refused, a kind for conversations too: there is none.
     def parse_kinds(value)
-      kinds = parse_list(value, name: 'kinds')&.map(&:downcase)&.uniq
+      kinds = parse_list(value, name: 'kinds', &:downcase)
       return nil unless kinds
 
       unknown = kinds - Notifications::Kinds::NAMES
@@ -538,17 +536,18 @@ module Notifications
     end
 
     # A list parameter (name[] in a query string, an Array in JSON): nil when absent,
-    # blank or without a non-blank entry; its trimmed entries, repeats dropped,
-    # otherwise. A plain value or a hash is refused, so is an entry that is no text.
+    # blank or without a non-blank entry. Canonicalize each choice before counting
+    # distinct values against the limit.
     def parse_list(value, name:)
       return nil if value.nil? || (value.is_a?(String) && value.strip.empty?)
       raise InvalidArgument, "invalid #{name} (expected a list, #{name}[])" unless value.is_a?(Array)
 
-      entries = value.map do |entry|
+      entries = value.filter_map do |entry|
         raise InvalidArgument, "invalid #{name}[] entry (expected a text)" unless entry.is_a?(String)
 
-        entry.strip
-      end.reject(&:empty?).uniq
+        text = entry.strip
+        yield(text) unless text.empty?
+      end.uniq
       raise InvalidArgument, "too many #{name}[] (at most #{MAX_CHOICES})" if entries.size > MAX_CHOICES
 
       entries.presence

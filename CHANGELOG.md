@@ -24,8 +24,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   (some of the organisations the token reaches), `kinds[]` (`mention`, `assignment`,
   `comment`, `status`, `meeting`) and `q`, a search over the ticket title, the ticket number
   (with or without `#`) and the organisation name. The counts of the answer (`total`,
-  `unread_total`, `meta.by_organisation`) follow the same choice. A value the API does not
-  know is refused with 400 `invalid_input`. Capability `notifications.filters`.
+  `unread_total`, `meta.by_organisation`) follow the same choice. Malformed filters, unknown
+  kinds and conflicting organisation selectors return 400 `invalid_input`. A missing or
+  unreachable organisation returns 404. Capability `notifications.filters`.
 - `POST /api/v1/notifications/:id/mark_as_unread` makes a read notification unread again. An
   unread or archived notification stays as it is, and the answer names its state. Capability
   `notifications.mark_as_unread`, API version 1.17.0.
