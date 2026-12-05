@@ -213,12 +213,26 @@ the controller serves pages (`serves_pages?`, true by default). Three consumers:
 `authorize target, :show?`), `:card` (event card), `:unauthorized`, `:non_ticket` (no
 entry), `:missing`. ONE partial (`organisations/notifications/_pane`) renders the first three.
 The including controller provides `filter_params` (the lane request's list state, for the
-redrawn row's bundle size). Since 2026-12-01 (while conversations are switched on) a kind may
-have NO project: a conversation (`@lane_kind.conversation?`) is found through
-`policy_scope(Conversation).find_by` under the lane's organisation and handed to the kind
-(`resolve!`); not found is `:missing`. The address may also name `?conversation=<id>` (no row) and
-`?new=conversation` (state `:compose`, partial `organisations/notifications/pane_compose`), in the
-order notification, conversation, new (`inbox_lane_requested?`). `lane_kind_for_head` resolves the
+redrawn row's bundle size). That bundle is read through the seam of the list
+(`Inbox::MasterListPresenter.narrow`), with `listed_elsewhere_here`: the lane's organisation while
+a conversation row has a place of its own there (`Inbox::ListedElsewhere`); the inbox of an
+organisation uses the same method for its list, its numbers and its actions on everything. Since 2026-12-04 an inbox
+shows no conversation. Where a conversation has a kind (switched on) its row is listed elsewhere, and
+the three lane addresses of the conversations (`?notification=<row of one>`, `?conversation=<id>`,
+`?new=conversation`, read in that order, `inbox_lane_requested?`) are doors to the list of the
+conversations. `messages_door` answers the address there for a PAGE (`full_page_request?`): the
+inbox of an organisation in `InboxLane`, above the organisations in `AllInboxesController` (the
+row's organisation, `Conversations::Locate`, the one organisation of `Conversations.organisations_for`;
+there the door stands before the way of a person with one organisation into its inbox, which keeps
+no word of the address). `messages_door_to` is the one builder of that address, also for the
+address of a row (`open`, `show`): the lane and the `viewport`, nothing else of the request.
+The row comes through the policy scope and the conversation through the read rule: an id the
+person does not read yields no address and gets the answer of an id that names nothing. A frame is
+never redirected (the whole target page would be drawn into the lane): `load_inbox_pane_context`
+answers `:missing` for the three. Where conversations are off they name nothing, as before.
+`load_conversation_lane`, `AllInboxesController#render_compose_lane` and the conversation parts of
+`_pane` are reached by no address and stay until the kinds of the lane are tidied up.
+`lane_kind_for_head` resolves the
 conversation of a row whose head an action redraws; it lives here because a controller that names
 a conversation model must not also broadcast (conversation guard, refusal 4). A note's inner frame is rendered by its own
 controller and checks the switch above through the referrer, like any fragment.
@@ -226,10 +240,13 @@ Since 2026-12-04 the list of conversations (`Organisations::ConversationsControl
 list with a lane as well and includes `InboxLane` for its two loaders without a row:
 `load_conversation_lane_by_id` (`?conversation=<id>`; not found, not read, another organisation's
 and a malformed id are the one missing lane, status 200) and `load_compose_lane(lane:, list:)`
-(`?new=conversation`). `COMPOSE_LANES` names the three places the form can stand in:
-`organisation`, `above`, `messages` (`MESSAGES_LANE`). A form of `messages` leaves the lane's frame:
-a start leads to the list with the new conversation open, a refusal draws the page again with the
-form in the lane. The lane of a conversation without a row is ONE partial for the inbox and the
+(`?new=conversation`). `COMPOSE_LANES` names the three places the form can come from:
+`organisation`, `above`, `messages` (`MESSAGES_LANE`). Only the list draws it now; the other two
+are what a tab of an inbox that was open before still sends. A start leads to the list with the
+new conversation open for all three (`Organisations::ConversationsController#after_start_path`):
+a form of `messages` leaves the lane's frame, and the frame of an old tab's lane follows the answer
+into the frame of the same id the list has. A refusal draws the form again where it was sent from.
+The lane of a conversation without a row is ONE partial for the inbox and the
 list (`organisations/conversations/_lane`); `_pane` renders it. On a phone the list has no lane.
 
 A controller that does not serve pages declares this itself (`serves_pages?` → `false`), currently

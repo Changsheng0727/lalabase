@@ -17,12 +17,14 @@
     recipients and keeps its text).
 
     The form posts to the chosen organisation's own route: a write from the inbox above the
-    organisations leaves the session's organisation alone. In a lane of an inbox (lane:)
-    its answer stays in the lane: the new conversation, or the form again with why it was
-    refused. In the lane of the list of the conversations (InboxLane::MESSAGES_LANE) the
-    form leaves the frame instead: a new conversation is a new row of that list, and an
-    answer in the lane alone would leave the list beside it without it. Its answer is the
-    page, the list with the new conversation open, or with the refused form in the lane.
+    organisations leaves the session's organisation alone. In a lane of an inbox (lane:;
+    an inbox draws the form no longer, a tab that was open before still holds it) its
+    answer stays in the frame of that lane: the new conversation, as the lane of the list
+    of the conversations draws it, or the form again with why it was refused. In the lane
+    of the list of the conversations (InboxLane::MESSAGES_LANE) the form leaves the frame
+    instead: a new conversation is a new row of that list, and an answer in the lane alone
+    would leave the list beside it without it. Its answer is the page, the list with the
+    new conversation open, or with the refused form in the lane.
 
     The translate button (Neo::Translate::*, the form's second controller) stands under
     the message. Whose AI translates belongs to the organisation, so that part stands in

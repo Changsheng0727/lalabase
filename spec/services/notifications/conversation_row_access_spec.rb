@@ -295,10 +295,15 @@ RSpec.describe 'Inbox rows about a conversation by the read rule of the conversa
       end
     end
 
+    # The scan has to find calls at all, or the claim below is empty. It found ten
+    # or more while the inbox of an organisation, the bell and the briefing counted
+    # through this method; they count the notifications of the navigation now
+    # (Notifications::UnreadSplit, whose organisation is a required keyword). The
+    # caller that is left is named, so the scan is held by a file and not by a number.
     it 'is asked by no caller: every call names an organisation' do
       on_a_user = calls.reject { |_file, receiver, _arguments| receiver == 'briefing' }
 
-      expect(on_a_user.size).to be >= 10
+      expect(on_a_user.map(&:first)).to include('app/views/notifications/_badge.html.erb')
       expect(on_a_user.select { |_file, _receiver, arguments| arguments.to_s.strip.empty? }).to eq([])
     end
   end

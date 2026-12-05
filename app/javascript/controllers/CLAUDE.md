@@ -67,7 +67,7 @@ Conventions:
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on, and since
   2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
-  replaces or shuts the lane: a click on a row, "+ Nachricht", the ✕, a link to the current address
+  replaces or shuts the lane: a click on a row, the "+" of the list, the ✕, a link to the current address
   (`href=""`, the word of the new-rows banner) or one Turbo does not follow (`target="_top"`,
   `data-turbo="false"`: no visit is announced), a GET form or a `data-turbo="false"` form outside the
   lane (search, filters, the global search, before it is sent), every Turbo visit
@@ -81,11 +81,18 @@ Conventions:
   `turbo:frame-missing`). An answer without the lane or the conversation's frame (the organisation
   picker, the sign-in, an error page) keeps the frame and its draft while one stands
   (`turbo:frame-missing` prevented), and the answer is visited as a page, which asks: Turbo's
-  default wrote "Content missing" and dropped the typed text. ⚠️ The search asks although it loads the list frame alone: the replace
+  default wrote "Content missing" and dropped the typed text. ⚠️ Since 2026-12-04 an inbox holds no
+  conversation and no form in its lane (their addresses lead to the list), so the draft fields stand
+  in the list alone. There the form that starts a conversation is sent to the whole page
+  (`data-turbo-frame="_top"`), not into the lane: its answer is a visit that is not asked about, also
+  when it is another page than the list (the organisation picker, the sign-in). The reply field is
+  still covered. Browser guard: `spec/system/inbox_conversations_spec.rb` (it opens the list).
+  ⚠️ The search asks although it loads the list frame alone: the replace
   visit it proposes fires `turbo:before-cache`, and `turbo_cache` empties every `*_display_frame`
   of the live page, the lane's included.
 * `inbox_row_refresh` (since 2026-12-01): on `conversation-read:read` from the conversation in the lane, the list
-  is drawn again. In the organisation inbox one GET of the row's `row` address with the page's list
+  is drawn again. ⚠️ Since 2026-12-04 no inbox opens a conversation in its lane where conversations are on,
+  so only a tab that was open before still sends it. In the organisation inbox one GET of the row's `row` address with the page's list
   state (`listActionAddress`): a stream that changes nothing and redraws what the 5 s timer redraws
   (the list, the count at "Ungelesen", the lane head). Above the organisations (no address) it
   dispatches `inbox-row-refresh:redraw`, which `all-inboxes-live#refresh` hears; that redraw
@@ -102,6 +109,10 @@ Conventions:
   one in between); "Senden" waits for that frame's `turbo:frame-load` (`loaded`), or it would send the
   people of the organisation chosen before. Pure parts are static methods, tested from source
   (`spec/javascript/controllers/*_test.js`): a module under `lib/` would need a hand-written pin.
+  ⚠️ Since 2026-12-04 no page draws the form with a choice of "In" (a page above the organisations
+  that names the form is led to the list of the one organisation, or back to `/inbox`); the list of
+  an organisation draws it with "In" as plain text. The choice is still drawn for a tab that was
+  open before, when a write it sends with the lane value `above` is refused.
 * `neo_translate` (2026-12-04): the translate button of a field somebody writes to others in, mounted
   on the FORM beside the form's own controller (`neo-chat-composer neo-translate`). It sends the
   field's text to the organisation's translation door and writes the answer INTO the field

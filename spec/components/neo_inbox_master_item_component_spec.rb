@@ -214,10 +214,10 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
     expect(html).not_to include('Relaunch-Zebra')
   end
 
-  # Switched on, every row carries a kind icon (Inbox::RowKind), and a row about a
-  # conversation names the conversation and its last message from the facts the list
-  # read through the read rule (Conversations::RowFacts). Without a fact it is drawn as
-  # before; and the markup names no id and no address of a conversation either way.
+  # Switched on, every row carries a kind icon (Inbox::RowKind). A row about a
+  # conversation is no row of a list of the notifications there (Inbox::ListedElsewhere);
+  # drawn all the same, it is titled by its event, and its markup names no id and no
+  # address of a conversation.
   describe 'switched on', :conversations_on do
     let(:author) { create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel') }
 
@@ -276,109 +276,18 @@ RSpec.describe NeoInboxMasterItemComponent, type: :component do
       expect(page).not_to have_css('.inbox-row__kind', visible: :all)
     end
 
-    it 'names the conversation, its last message and the new ones from the fact, and no address of it' do
+    it 'draws a conversation row by its event, as where conversations are off, and names nothing of the conversation' do
       row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
       ActsAsTenant.with_tenant(organisation) do
         create(:conversation_post, conversation: conversation, organisation: organisation, user: author, body: 'Der Termin steht.')
-        row.update!(group_count: 2)
       end
-      facts = Conversations::RowFacts.call(user: user, notifications: [row])
-      expect(facts).to have_key(conversation.id)
 
-      html = render_inline(described_class.new(notification: row, conversation_facts: facts)).to_html
-
-      expect(page).to have_css('.inbox-row__title', text: 'Budget Nord GmbH', exact_text: true)
-      expect(page).to have_css('.inbox-row__meta-text', text: 'Nina Beispiel: Der Termin steht.', exact_text: true)
-      expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 2))
-      expect(page.find('.inbox-row__new')[:title]).to eq(I18n.t('views.organisations.notifications.item.conversation_badge_title', count: 2))
-      expect(html).not_to include(conversation.id)
-      expect(html).not_to include('/conversations')
-    end
-
-    it 'says "Du" for the own last message and names the organisation first above the organisations' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author, title: nil)
-      ActsAsTenant.with_tenant(organisation) do
-        create(:conversation_post, conversation: conversation, organisation: organisation, user: user, body: 'Passt so.')
-      end
-      facts = Conversations::RowFacts.call(user: user, notifications: [row])
-
-      render_inline(described_class.new(notification: row, conversation_facts: facts, organisation_name: 'Nordwind GmbH'))
-
-      you = I18n.t('views.organisations.conversations.shared.you')
-      expect(page).to have_css('.inbox-row__title', text: 'Nina Beispiel', exact_text: true)
-      expect(page).to have_css('.inbox-row__meta-text', text: "Nordwind GmbH · #{you}: Passt so.", exact_text: true)
-    end
-
-    # Review of PR 308 (finding 7): an erased account is hidden from its posts' author (User's
-    # soft-delete scope); the conversation's own page names such an author as unknown, and so
-    # does the row, instead of ": Termin steht".
-    it 'names the author of the last message as unknown once that account was erased' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
-      ActsAsTenant.with_tenant(organisation) do
-        create(:conversation_post, conversation: conversation, organisation: organisation, user: author, body: 'Termin steht')
-      end
-      author.soft_delete!
-      facts = Conversations::RowFacts.call(user: user, notifications: [row])
-
-      render_inline(described_class.new(notification: row, conversation_facts: facts, organisation_name: 'Nordwind GmbH'))
-
-      unknown = I18n.t('views.helpers.application.unknown_user')
-      expect(page).to have_css('.inbox-row__meta-text', text: "Nordwind GmbH · #{unknown}: Termin steht", exact_text: true)
-    end
-
-    # Review of PR 308 (finding 8): "3 neu" on a conversation counts its new messages, and its
-    # title says that, not "1 Aktualisierung zu diesem Ticket" from the bundle of the list.
-    it 'titles "n neu" of a conversation with its new messages' do
-      row, = conversation_notification_row(organisation: organisation, recipient: user, author: author)
-      ActsAsTenant.with_tenant(organisation) { row.update!(group_count: 3) }
-      facts = Conversations::RowFacts.call(user: user, notifications: [row])
-
-      render_inline(described_class.new(notification: row, conversation_facts: facts, group_count: 1))
-
-      title = I18n.t('views.organisations.notifications.item.conversation_badge_title', count: 3)
-      expect(page).to have_css('.inbox-row__new', text: I18n.t('views.organisations.notifications.item.new_count', count: 3))
-      expect(page.find('.inbox-row__new')[:title]).to eq(title)
-    end
-
-    # Review round 5 (finding 5a): a read keeps the count of the folded row (RowEvents.read_up_to!
-    # leaves group_count), so a conversation row that is wholly read must not show "3 neu".
-    it 'shows no "n neu" on a conversation row that is read' do
-      row, = conversation_notification_row(organisation: organisation, recipient: user, author: author)
-      ActsAsTenant.with_tenant(organisation) { row.update!(group_count: 3, state: :read, read_at: Time.current) }
-      facts = Conversations::RowFacts.call(user: user, notifications: [row])
-
-      # As the list draws it: the row alone, none of it unread.
-      render_inline(described_class.new(notification: row, conversation_facts: facts, group_count: 1, group_unread: 0))
-
-      expect(page).to have_css('.inbox-row__title', text: 'Budget Nord GmbH')
-      expect(page).not_to have_css('.inbox-row__new', visible: :all)
-    end
-
-    # Review of PR 308 (finding 14): the names in the row are spelled as the reader chose, as the
-    # lane and the conversation's page spell them (viewer_display_name).
-    it 'spells the people of the row as the reader chose' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author, title: nil)
-      ActsAsTenant.with_tenant(organisation) do
-        create(:conversation_post, conversation: conversation, organisation: organisation, user: author, body: 'Hallo')
-      end
-      user.preference_store.set!('name_display', 'first_last_initial')
-      allow_any_instance_of(ApplicationController).to receive(:current_user).and_return(user)
-      facts = Conversations::RowFacts.call(user: user, notifications: [row])
-
-      render_inline(described_class.new(notification: row, conversation_facts: facts))
-
-      expect(page).to have_css('.inbox-row__title', text: 'Nina B.', exact_text: true)
-      expect(page).to have_css('.inbox-row__meta-text', text: 'Nina B.: Hallo', exact_text: true)
-    end
-
-    it 'draws a conversation row without a fact by its event, as before' do
-      row, conversation = conversation_notification_row(organisation: organisation, recipient: user, author: author)
-      expect(Conversations::RowFacts.call(user: user, notifications: [row])).to have_key(conversation.id)
-
-      html = render_inline(described_class.new(notification: row, conversation_facts: {})).to_html
+      html = render_inline(described_class.new(notification: row)).to_html
 
       label = I18n.t('views.organisations.notifications.event_short.conversation_posted')
       expect(page).to have_css('.inbox-row__title', text: label, exact_text: true)
+      expect(page).to have_css('.inbox-row__meta-text', text: "Nina Beispiel #{label}", exact_text: true)
+      expect(html).not_to include('Der Termin steht.')
       expect_no_trace_of_conversation(html, conversation)
     end
   end

@@ -455,9 +455,66 @@ RSpec.describe Inbox::MasterListPresenter do
       expect(grouped.group_total(row)).to eq(1)
       expect(grouped.group_unread(row)).to eq(1)
       expect(chronological.notifications.map(&:id)).to eq([row.id])
-      search = ->(term) { described_class.narrow(scope, { 'search' => term }.with_indifferent_access, time_zone: Time.zone) }
+      search = lambda do |term|
+        described_class.narrow(scope, { 'search' => term }.with_indifferent_access, time_zone: Time.zone, listed_elsewhere_in: [])
+      end
       expect(search.call('Budget Nord')).to be_empty
       expect(search.call('Nina Beispiel').map(&:id)).to eq([row.id])
+    end
+  end
+
+  # The seam of both inbox lists. In an organisation the caller names (one where
+  # conversations have a place of their own), a row about a conversation is no
+  # row of the list: not as a row, not under a period, not in a count of the
+  # list, not in a bundle and not in the search.
+  describe '.narrow and the rows that are listed elsewhere' do
+    let(:author) { create(:user, organisation: organisation, first_name: 'Nina', last_name: 'Beispiel') }
+
+    def narrowed(organisation_ids, filters = {})
+      described_class.narrow(scope, filters.with_indifferent_access, time_zone: Time.zone, listed_elsewhere_in: organisation_ids)
+    end
+
+    def list_of(organisation_ids)
+      described_class.new(page: nil, scope: narrowed(organisation_ids), params: { view_mode: 'grouped' }).load!
+    end
+
+    it 'cannot be asked without the organisations whose rows are listed elsewhere' do
+      expect { described_class.narrow(scope, {}, time_zone: Time.zone) }.to raise_error(ArgumentError, /listed_elsewhere_in/)
+    end
+
+    it 'leaves the row, its period, its counts, its bundle and its search hit out where the organisation is named' do
+      ticket_row = notif(ticket_a, created_at: Time.current)
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: author, at: 40.days.ago)
+      here = [organisation.id]
+
+      list = list_of(here)
+
+      aggregate_failures do
+        expect(list.notifications.map(&:id)).to eq([ticket_row.id])
+        expect(list.grouped_notifications.keys).to eq([:today])
+        expect(list.total_count).to eq(1)
+        expect(list.group_unread(row)).to eq(0)
+        expect(described_class.bundle_unread?(row, scope: narrowed(here), params: {})).to be(false)
+        expect(described_class.bundle_size(row, scope: narrowed(here), params: {})).to eq(1)
+        expect(narrowed(here, 'search' => 'Nina Beispiel')).to be_empty
+        expect(described_class.bundle_unread?(ticket_row, scope: narrowed(here), params: {})).to be(true)
+      end
+    end
+
+    it 'keeps all of it where no organisation is named' do
+      ticket_row = notif(ticket_a, created_at: Time.current)
+      row, = conversation_notification_row(organisation: organisation, recipient: user, author: author, at: 40.days.ago)
+
+      list = list_of([])
+
+      aggregate_failures do
+        expect(list.notifications.map(&:id)).to eq([ticket_row.id, row.id])
+        expect(list.grouped_notifications.keys).to eq(%i[today older])
+        expect(list.total_count).to eq(2)
+        expect(list.group_unread(row)).to eq(1)
+        expect(described_class.bundle_unread?(row, scope: narrowed([]), params: {})).to be(true)
+        expect(narrowed([], 'search' => 'Nina Beispiel').map(&:id)).to eq([row.id])
+      end
     end
   end
 end

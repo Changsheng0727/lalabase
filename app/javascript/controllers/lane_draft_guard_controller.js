@@ -1,14 +1,15 @@
 import { Controller } from "@hotwired/stimulus"
 import { escapeOwned } from "escape_owner"
 
-// The question before typed text is lost in the lane of an inbox (while conversations are
-// switched on). A field of the lane marked [data-lane-draft] (the message and the title of
+// The question before typed text is lost in the lane beside the list of the conversations
+// (and in the lane of an inbox, which holds no such field since conversations are shown in
+// their own list). A field of the lane marked [data-lane-draft] (the message and the title of
 // the form that starts a conversation, the reply field of a conversation) holding text that
 // was not sent is a draft. Before anything replaces or shuts the lane, the page asks
 // (window.confirm, a translated sentence); "no" keeps the lane and the text as they are,
 // "yes" discards the text and lets the action go on:
 //
-// - a click that loads another thing into the lane (a row, "+ Nachricht"), shuts it (the
+// - a click that loads another thing into the lane (a row, the "+" of the list), shuts it (the
 //   ✕), loads the address the page stands on again (href="", the word of the banner that
 //   announces new rows) or leaves the page past Turbo (target="_top", such as the way to
 //   the full view, and data-turbo="false", such as the organisation switcher: Turbo does
@@ -36,7 +37,9 @@ import { escapeOwned } from "escape_owner"
 // "Content missing" into the frame, and the form with the text would be gone. While a draft
 // stands the frame keeps what it holds, and the answer is visited as a page: that visit
 // asks like any other, "no" keeps lane and text, "yes" leaves, as a conversation's own page
-// leaves on such an answer.
+// leaves on such an answer. (In the list of the conversations the form that starts one is
+// sent to the whole page, data-turbo-frame="_top", not into the lane: its answer is a visit
+// from the start and, as the answer of a form sent from the lane, is not asked about.)
 //
 // Not covered, on purpose: Back, a reload (a visit of the address the page stands on,
 // which is also how a conversation whose participation ended leaves) and closing the tab.

@@ -15,9 +15,11 @@
 # What asks it are the doors, and each asks the organisation it opens:
 # the routes of the conversations (a constraint in config/routes.rb) and their
 # controllers once more (ConversationsSwitch), by the organisation in the
-# address (doors_shut?, enabled_for_id?); the rows of the navigation, the way from a
-# notification to its conversation (Organisations::NotificationsController),
-# the lane of an inbox (InboxLane, Inbox::LaneKind), the live signal of a
+# address (doors_shut?, enabled_for_id?); the rows of the navigation, the redraw
+# of an inbox row for the lane of a conversation
+# (Organisations::NotificationsController#row), the lane parameters of an inbox
+# and their doors to the list of the conversations (InboxLane, Inbox::LaneKind;
+# the way from a row about a conversation asks Inbox::ListedElsewhere), the live signal of a
 # conversation (Conversations::LiveSignal) and its channel
 # (Conversations::LiveChannel), by the organisation they stand in
 # (enabled_in?); the inbox above the organisations, by the person
@@ -103,8 +105,8 @@ module Conversations
     organisations_for(user, env).exists?
   end
 
-  # The organisations a person may write in above them (the inbox at /inbox: "In" of the
-  # form, "+ Nachricht", Conversations::Locate, Conversations::RowFacts): their active
+  # The organisations a person may write in above them (the inbox at /inbox: where its
+  # old address of the form leads, "In" of the form): their active
   # organisations in which conversations are on, by name. While the instance switch is
   # on that is every active one. Who may write to whom inside one is
   # Conversations::Recipients and ConversationPolicy.

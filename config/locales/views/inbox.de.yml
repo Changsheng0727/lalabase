@@ -14,8 +14,6 @@ de:
           text: Neue Mitteilungen sind da.
           refresh: Aktualisieren
         index:
-          new_message: Nachricht
-          new_message_title: Neue Nachricht
           title: Mitteilungen
           ticket_exceptions: Ticket-Ausnahmen
           settings: Einstellungen
@@ -87,9 +85,6 @@ de:
           bundle_badge_title:
             one: "%{count} Aktualisierung zu diesem Ticket"
             other: "%{count} Aktualisierungen zu diesem Ticket"
-          conversation_badge_title:
-            one: "%{count} neue Nachricht in dieser Unterhaltung"
-            other: "%{count} neue Nachrichten in dieser Unterhaltung"
         event_short:
           ticket_commented: hat kommentiert
           ticket_assigned: hat dir zugewiesen

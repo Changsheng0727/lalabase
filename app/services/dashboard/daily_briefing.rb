@@ -79,9 +79,12 @@ module Dashboard
       @period_hours[Overview::TimePeriod.normalize(period_key)] ||= compute_period_hours(period_key)
     end
 
-    # Consistent with the inbox badge in the navigation (channel_in_app + access).
+    # The number at "Mitteilungen" in the navigation (Notifications::UnreadSplit:
+    # channel_in_app + access, and without the messages where they have a place
+    # of their own in this organisation). The tile links to the inbox, whose list
+    # shows exactly these rows.
     def unread_notifications_count
-      @unread_notifications_count ||= user.unread_notifications_count(organisation)
+      @unread_notifications_count ||= Notifications::UnreadSplit.call(user: user, organisation: organisation).notifications_count
     end
 
     # Aggregated feed: one entry per (Trackable, Actor) with a headline action

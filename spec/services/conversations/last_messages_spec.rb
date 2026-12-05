@@ -4,13 +4,14 @@ require 'rails_helper'
 
 # What: Conversations::LastMessages, the newest message of each of some conversations as a
 #       list names it: its text cut to one line, its author, and whether the reader wrote it.
-# Why:  two lists name the last message of a conversation, the rows of an inbox
-#       (Conversations::RowFacts) and the list of the conversations themselves, and both read
-#       it here. A line is text of a conversation, so it is read only through the rule
-#       (ConversationPost.visible_to): somebody who does not read a conversation gets no line
-#       of it, whatever ids the caller hands in. Pinned as well: the cost does not grow with
-#       the number of conversations, and nothing is read for nobody or for no conversation.
-#       The cut itself is pinned through its first caller (row_facts_spec.rb).
+# Why:  every list that names the last message of a conversation reads it here (today the
+#       list of the conversations). A line is text of a conversation, so it is read only
+#       through the rule (ConversationPost.visible_to): somebody who does not read a
+#       conversation gets no line of it, whatever ids the caller hands in. Pinned as well:
+#       which message is the newest (by position, a system entry is none), the cut, that
+#       the read takes one message of each conversation and not its history, that the cost
+#       does not grow with the number of conversations, and that nothing is read for nobody
+#       or for no conversation.
 RSpec.describe Conversations::LastMessages, :ci_guard do
   let(:reader) { create(:user, first_name: 'Lea', last_name: 'Leser') }
   let(:author) { create(:user, first_name: 'Kai', last_name: 'Kollege') }
@@ -91,6 +92,103 @@ RSpec.describe Conversations::LastMessages, :ci_guard do
 
     expect(text.length).to eq(ConversationPost::LAST_LINE_LENGTH)
     expect(text).to start_with('Okapi Okapi').and end_with('…')
+  end
+
+  it 'skips a system entry, and leaves a message of exactly the full length whole' do
+    conversation = conversation_with(author, reader)
+    write(conversation, author, 'Vor dem Eintrag')
+    Prosopite.pause do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:conversation_post, :system, conversation: conversation, organisation: organisation, user: author)
+      end
+    end
+    expect(lines([conversation]).fetch(conversation.id).text).to eq('Vor dem Eintrag')
+
+    exact = 'x' * ConversationPost::LAST_LINE_LENGTH
+    write(conversation, author, exact)
+    expect(lines([conversation]).fetch(conversation.id).text).to eq(exact)
+  end
+
+  # The cut never splits what the reader sees as one character (a flag, an emoji joined
+  # from several, a letter with a combining accent).
+  it 'cuts between characters as the reader sees them, never inside one' do
+    keep = ConversationPost::LAST_LINE_LENGTH - 2
+    characters = ["\u{1F1E9}\u{1F1EA}", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "e\u0301"]
+    conversations = characters.each_with_index.map do |character, n|
+      conversation_with(author, reader, title: "Zeichen #{n}")
+        .tap { |conversation| write(conversation, author, "#{'a' * keep}#{character}#{'b' * 20}") }
+    end
+
+    answer = lines(conversations)
+
+    conversations.each { |conversation| expect(answer.fetch(conversation.id).text).to eq("#{'a' * keep}…") }
+  end
+
+  # The newest message is the one with the highest position, whatever its clock says.
+  it 'takes the newest message by its position, not by its time' do
+    conversation = conversation_with(author, reader)
+    write(conversation, author, 'Erste')
+    second = write(conversation, author, 'Zweite')
+    Prosopite.pause { ActsAsTenant.with_tenant(organisation) { second.update_columns(created_at: 1.day.ago, updated_at: 1.day.ago) } }
+
+    expect(lines([conversation]).fetch(conversation.id).text).to eq('Zweite')
+  end
+
+  # The newest message of a conversation is one row read through the index of its
+  # positions, not a sort of its whole history: a list asks this on every draw. Measured as
+  # the rows the statement reads from conversation_posts (EXPLAIN ANALYZE, sequential scans
+  # off: the question is whether the read is bounded by the conversations, not which plan
+  # the statistics of a small table favour).
+  it 'reads one message of each conversation, not its history' do
+    conversations = Array.new(2) { |n| conversation_with(author, reader, title: "Lang #{n}") }
+    conversations.each do |conversation|
+      write(conversation, author, 'Nachricht 1')
+      history(conversation, 25)
+    end
+
+    statement = posts_statement do
+      expect(lines(conversations).values.map(&:text)).to eq(['Nachricht 26'] * 2)
+    end
+
+    expect(rows_read_from_posts(statement)).to be <= 3 * conversations.size
+  end
+
+  # Messages at the positions after the first, without their rich body: only the plain
+  # mirror is read here.
+  def history(conversation, count)
+    Prosopite.pause do
+      ActsAsTenant.with_tenant(organisation) do
+        ConversationPost.insert_all!(
+          (2..(count + 1)).map do |position|
+            { organisation_id: conversation.organisation_id, conversation_id: conversation.id, user_id: author.id,
+              kind: 'message', origin: 'web', position: position, plain_text_version: "Nachricht #{position}",
+              created_at: Time.current, updated_at: Time.current }
+          end
+        )
+      end
+    end
+  end
+
+  def posts_statement(&)
+    statements = []
+    record = lambda do |*, payload|
+      statements << { sql: payload[:sql], binds: payload[:binds] } if payload[:sql].include?('"conversation_posts"')
+    end
+    ActiveSupport::Notifications.subscribed(record, 'sql.active_record', &)
+    expect(statements.size).to eq(1)
+    statements.first
+  end
+
+  def rows_read_from_posts(statement)
+    connection = ActiveRecord::Base.connection
+    explained = connection.transaction(requires_new: true) do
+      connection.execute('SET LOCAL enable_seqscan = off')
+      connection.exec_query("EXPLAIN (ANALYZE, FORMAT JSON) #{statement[:sql]}", 'EXPLAIN', statement[:binds]).rows.first.first
+    end
+    plan = explained.is_a?(String) ? JSON.parse(explained) : explained
+    nodes = ->(node) { [node, *Array(node['Plans']).flat_map { |child| nodes.call(child) }] }
+    nodes.call(plan.first['Plan']).select { |node| node['Relation Name'] == 'conversation_posts' }
+         .sum { |node| (node['Actual Rows'] + node.fetch('Rows Removed by Filter', 0)) * node['Actual Loops'] }
   end
 
   it 'reads with the same number of statements for one conversation and for six' do

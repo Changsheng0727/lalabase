@@ -80,7 +80,7 @@ class ConversationPost < ApplicationRecord
   # database to one character more than LAST_LINE_LENGTH (the plain mirror, never the rich
   # body), so the reader can tell a cut line from a line of exactly that length. A system
   # entry is no line. Only behind the rule, for a list that names a conversation's last
-  # message (Conversations::RowFacts): ConversationPost.visible_to(user).newest_messages(ids).
+  # message (Conversations::LastMessages): ConversationPost.visible_to(user).newest_messages(ids).
   #
   # The posts it reads are one row of the index of the positions per conversation (newest
   # first, LIMIT 1, a LATERAL join from the conversations), however long the history: the

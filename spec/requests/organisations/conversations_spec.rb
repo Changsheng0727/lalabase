@@ -293,6 +293,22 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row_of(ben)).to have_attributes(state: 'queued', read_at: nil)
     end
 
+    # The lane of a conversation has no notification behind it: its head names the
+    # organisation and the way to the conversation's own page, and nothing of a row of an
+    # inbox stands in it (no actions on a notification, no read timer, no "what was new").
+    it 'names the organisation and the way to the page of the conversation in the head of the lane, and draws nothing of a notification' do
+      as(ben).get list_path(conversation: conversation.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:kind)
+      expect(lane.at_css('.inbox-lane-head__project').text.strip).to eq('Nord GmbH')
+      expect(lane.at_css('a.inbox-lane-actions__open').text)
+        .to include(I18n.t('views.organisations.notifications.pane.open_full_view_of.conversation'))
+      expect(lane.at_css('#inbox_pane_status_pills')).to be_nil
+      expect(lane.at_css('[data-controller~="pane-mark-read-delay"]')).to be_nil
+      expect(lane.at_css('.inbox-new-activity')).to be_nil
+    end
+
     it 'answers the frame of the lane with the lane alone' do
       sign_in ben
       lane_alone(conversation.id)
@@ -492,6 +508,34 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(last_line).to eq("#{I18n.t('views.helpers.application.unknown_user')}: #{first_text}")
     end
 
+    # A blank title, written past the model, is no title: the row is named by the others.
+    it 'takes a blank title for no title' do
+      as(ben).get list_path
+      expect(row.at_css('.people-row__name').text).to eq(title)
+
+      in_org { Conversation.find(conversation.id).update_columns(title: '  ') }
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(row.at_css('.people-row__name').text).to eq('Ada Autorin')
+      expect(row.css('.people-row__sub').map { |line| line.text.strip }).to eq(["Ada Autorin: #{first_text}"])
+    end
+
+    # The names in a row are spelled as the reader chose, as the lane and the conversation's
+    # page spell them (viewer_display_name): the others in a conversation without a title,
+    # and the author of the last message.
+    it 'spells the people of a row as the reader chose' do
+      untitled = started_by(ada, recipients: [ben], body: 'Hallo')
+      Prosopite.pause { ben.preference_store.set!('name_display', 'first_last_initial') }
+
+      as(ben).get list_path
+
+      expect(response).to have_http_status(:ok)
+      expect(row(untitled.id).at_css('.people-row__name').text).to eq('Ada A.')
+      expect(last_line(untitled.id)).to eq('Ada A.: Hallo')
+      expect(last_line).to eq("Ada A.: #{first_text}")
+    end
+
     it 'cuts a long last message and says so with an ellipsis' do
       write(ada, 'Wort ' * 60)
 
@@ -564,6 +608,40 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(form.css('input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
       expect(lane.at_css('[data-lane-close]')).to be_present
       expect(page.css('.selected-row')).to be_empty
+    end
+
+    it 'names "In" as plain text in the form of the lane, takes the message and the title for drafts, and lets "Senden" go' do
+      as(ben).get list_path(new: 'conversation')
+
+      expect(response).to have_http_status(:ok)
+      expect(controller.instance_variable_get(:@pane_state)).to eq(:compose)
+      expect(lane.at_css('.inbox-lane-head__project').text.strip).to eq(I18n.t('views.organisations.notifications.pane.compose_title'))
+      form = lane.at_css('form#new_conversation_form')
+      expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
+      expect(form.at_css('select#conversation_in')).to be_nil
+      expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
+      expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
+      # A typed title is a draft as well.
+      expect(form.at_css('input#conversation_title[data-lane-draft]')).to be_present
+      expect(form.at_css('button[type="submit"]')['disabled']).to be_nil
+    end
+
+    it 'draws no form for a person the policy does not let start one, on the page and in the frame of the lane' do
+      as(ben).get list_path(new: 'conversation')
+      expect(lane.at_css('form#new_conversation_form')).to be_present
+      get list_path(new: 'conversation'), headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect(page.at_css('turbo-frame#ticket_pane form#new_conversation_form')).to be_present
+
+      allow_any_instance_of(ConversationPolicy).to receive(:create?).and_return(false)
+
+      get list_path(new: 'conversation')
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('new_conversation_form')
+      expect(page.at_css('.conversations-page')['class'].split).not_to include('show-content')
+      get list_path(new: 'conversation'), headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css('turbo-frame#ticket_pane')).to be_present
+      expect(response.body).not_to include('new_conversation_form')
     end
 
     it 'leads from the empty list to the form in the lane' do
@@ -873,9 +951,11 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     end
   end
 
-  # The form in the lane of an inbox posts to the organisation's own route and stays in the
-  # lane: a started conversation opens in the lane of the inbox it came from (?conversation=,
-  # the starter has no row yet), a refused form is drawn again there with its text and why.
+  # A form in a lane posts to the organisation's own route. An inbox draws that form no
+  # longer, but a tab that was open before still holds it and sends the lane value of its
+  # inbox: a started conversation leads to the list of the conversations with the new one
+  # in its lane, and the frame of the old tab's lane, which has the same id, draws it. A
+  # refused form is drawn again in the lane it came from, with its text and why.
   describe 'starting a conversation from a lane', :conversations_on do
     def start(lane:, recipient_ids: [ada.id], body: 'Aus der Spalte')
       post organisation_conversations_path(organisation),
@@ -885,35 +965,41 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
     def started = in_org { Conversation.where(creator_id: ben.id).order(:created_at).last }
 
-    it 'leads to the lane of the inbox it came from, with the new conversation open' do
+    it 'leads a form sent from the lane of an inbox to the list of the conversations, and the frame that follows draws the new conversation' do
       sign_in ben
 
-      start(lane: 'organisation')
-      expect(response).to have_http_status(:see_other)
-      expect(response.location).to end_with(organisation_notifications_path(organisation, conversation: started.id))
+      %w[organisation above].each do |lane|
+        start(lane: lane)
+        expect(response).to have_http_status(:see_other)
+        expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: started.id))
 
-      start(lane: 'above')
-      expect(response).to have_http_status(:see_other)
-      expect(response.location).to end_with(all_inboxes_path(conversation: started.id))
+        # The frame of the lane follows the answer, as the tab that sent the form does.
+        get response.location, headers: { 'Turbo-Frame' => 'ticket_pane' }
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include('<html')
+        frame = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane turbo-frame#ticket_display_frame')
+        expect(frame['src'])
+          .to eq(organisation_conversation_path(organisation, started, frame: 'content', frame_id: 'ticket_display_frame'))
+      end
     end
 
-    it 'keeps the list state of the inbox in the address it leads to' do
+    it 'names the conversation alone in the address it leads to, whatever list state the form of an inbox carried' do
       sign_in ben
       post organisation_conversations_path(organisation),
            params: { lane: 'organisation', list: { state_filters: %w[unread], view_mode: 'chronological', org: SecureRandom.uuid },
                      conversation: { body: 'Mit Liste', recipient_ids: [ada.id] } },
            headers: { 'Turbo-Frame' => 'ticket_pane' }
       expect(response).to have_http_status(:see_other)
-      query = Rack::Utils.parse_nested_query(URI(response.location).query)
-      expect(query).to eq('state_filters' => %w[unread], 'view_mode' => 'chronological', 'conversation' => started.id)
+      expect(URI(response.location).path).to eq(organisation_conversations_path(organisation))
+      expect(Rack::Utils.parse_nested_query(URI(response.location).query)).to eq('conversation' => started.id)
 
       post organisation_conversations_path(organisation),
            params: { lane: 'above', list: { state_filters: %w[read unread], org: organisation.id, evil: 'x' },
                      conversation: { body: 'Von oben', recipient_ids: [ada.id] } },
            headers: { 'Turbo-Frame' => 'ticket_pane' }
-      expect(URI(response.location).path).to eq(all_inboxes_path)
-      expect(Rack::Utils.parse_nested_query(URI(response.location).query))
-        .to eq('state_filters' => %w[read unread], 'org' => organisation.id, 'conversation' => started.id)
+      expect(response).to have_http_status(:see_other)
+      expect(URI(response.location).path).to eq(organisation_conversations_path(organisation))
+      expect(Rack::Utils.parse_nested_query(URI(response.location).query)).to eq('conversation' => started.id)
     end
 
     it 'carries the list state again in a refused form of a lane' do
@@ -1825,23 +1911,27 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   end
 
   describe 'from the inbox' do
-    it 'leads from the row to the conversation and reads nothing on the way', :conversations_on do
+    # The row is no row of the inbox list where conversations are on; its address (a mail
+    # carries it) leads to the list of the conversations with the conversation in the lane.
+    it 'leads from the address of the row to the conversation in the lane of the list, and reads nothing on the way', :conversations_on do
       row = row_of(ben)
 
-      as(ben).get organisation_notifications_path(organisation, state_filters: %w[read unread])
-      link = page.at_css("[data-notification-id='#{row.id}'] a[data-inbox-master-item-fullview-url-value*='/open']")
-      expect(link).to be_present
-
-      as(ben).get link['data-inbox-master-item-fullview-url-value']
+      as(ben).get open_organisation_notification_path(organisation, row)
 
       expect(response).to have_http_status(:see_other)
-      expect(URI(response.location).path).to eq(conversation_path)
+      expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: conversation.id))
       expect(row.reload).to have_attributes(state: 'queued', read_at: nil)
       expect(read_mark(ben)).to eq(0)
 
       get response.location
       expect(response).to have_http_status(:ok)
-      expect(row.reload.state).to eq('queued')
+      expect(page.at_css('turbo-frame#ticket_pane turbo-frame#ticket_display_frame')['src'])
+        .to eq(conversation_path(frame: 'content', frame_id: 'ticket_display_frame'))
+      # The frame the lane loads next reads nothing either: the page says what it showed.
+      get conversation_path(frame: 'content', frame_id: 'ticket_display_frame'), headers: { 'Turbo-Frame' => 'ticket_display_frame' }
+      expect(response).to have_http_status(:ok)
+      expect(row.reload).to have_attributes(state: 'queued', read_at: nil)
+      expect(read_mark(ben)).to eq(0)
     end
 
     it 'leads to no conversation while conversations are switched off' do

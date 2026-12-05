@@ -117,8 +117,8 @@ module ConversationsHelper
   end
 
   # "Du: ..." or "<name>: ...": the newest message of a conversation as a list names it
-  # under the conversation, nil without a text. One wording for every list that does (the
-  # rows of an inbox and the list of the conversations; the line itself is read by
+  # under the conversation, nil without a text. One wording for every list that does
+  # (today the list of the conversations; the line itself is read by
   # Conversations::LastMessages). An author whose account was erased is no longer
   # loaded: viewer_display_name names them as unknown, as the conversation's page does.
   def conversation_last_line(text:, author:, own:)

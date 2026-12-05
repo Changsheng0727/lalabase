@@ -329,23 +329,24 @@ module Organisations
     end
 
     # Where a started conversation is shown: its page, or, for the form in a lane, the
-    # lane it came from with the new conversation open (?conversation=: in an inbox the
-    # starter has no row until somebody answers). In an inbox the frame of the lane
-    # follows this answer, and the inbox address becomes this one. In the list of the
-    # conversations the form leaves the frame (organisations/conversations/_compose), so
-    # the answer is the page: the list with the new conversation as a row, and it open
-    # in the lane.
+    # list of the conversations with the new conversation in its lane. The list's own
+    # form leaves the frame (organisations/conversations/_compose), so its answer is the
+    # page: the list with the new conversation as a row, and it open in the lane. An
+    # inbox draws the form no longer, but a tab that was open before still sends the
+    # lane value of its inbox from inside the frame of its lane. That frame follows
+    # this answer, and the list's lane has a frame of the same id: the old tab's lane
+    # draws the new conversation. Led back to the inbox, it drew the missing lane for a
+    # conversation that was written.
     def after_start_path(conversation)
-      case compose_lane
-      when 'organisation'
-        organisation_notifications_path(current_organisation, **lane_list.except(:org), conversation: conversation.id)
-      when 'above' then all_inboxes_path(**lane_list.except(:project_id), conversation: conversation.id)
-      when InboxLane::MESSAGES_LANE then helpers.conversation_in_list_path(conversation)
-      else organisation_conversation_path(current_organisation, conversation)
+      if compose_lane
+        helpers.conversation_in_list_path(conversation)
+      else
+        organisation_conversation_path(current_organisation, conversation)
       end
     end
 
-    # The list state of the inbox the form was sent from (InboxLane.list_state).
+    # The list state of the inbox the form was sent from (InboxLane.list_state), for a
+    # refused form that is drawn again in that lane.
     def lane_list
       @lane_list ||= InboxLane.list_state(params[:list]).symbolize_keys
     end

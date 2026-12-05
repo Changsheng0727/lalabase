@@ -24,6 +24,15 @@ class Organisations::NotificationsController < Organisations::BaseController
       )
     end
 
+    # A page whose address still names a conversation or the form that starts one
+    # (an old bookmark, an open tab) is led to the list of the conversations, where
+    # they are shown now (InboxLane#messages_door). Before the list is read: a
+    # redirect lists nothing.
+    if (door = messages_door)
+      skip_policy_scope
+      return redirect_to(door, status: :see_other)
+    end
+
     # List render logic (filter + pagination + grouping + empty state)
     # encapsulated in the MasterListPresenter — same code path as for
     # turbo_stream refreshes after state changes.
@@ -33,7 +42,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     @pagy                      = @presenter.pagy
     @total_notifications_count = @presenter.total_count
 
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @projects     = policy_scope(Project).includes(:organisation)
 
     # Inbox pane: with ?notification=:id the associated ticket is shown in the
@@ -63,25 +72,31 @@ class Organisations::NotificationsController < Organisations::BaseController
     end
   end
 
-  # The list of the open row, drawn again, changing nothing. The lane of a conversation
-  # asks for it once a read the reader did is booked (inbox-row-refresh): the read changes
-  # the row's state on the server, and the list, the count at "Ungelesen" and the head of
-  # the lane show it without a reload, as after the 5 s timer of another row (update): a
-  # row read in the view of the unread leaves it. Found through the policy scope like every
-  # action on a row; the list state travels in the address (the page's, when the lane
-  # asks). A stream only. A door of the conversations: switched off in this organisation
-  # it does not exist.
+  # The list of the open row, drawn again, changing nothing. A lane that shows a
+  # conversation asks for it once a read the reader did is booked (inbox-row-refresh).
+  # No lane of this inbox opens a conversation any more (it stands in the list of the
+  # conversations), so only a tab that was open before still asks. It gets the list as
+  # it is now, without a row of the conversation, the count at "Ungelesen" and the head
+  # of the lane with the row's state, as after the 5 s timer of another row (update).
+  # Found through the policy scope like every action on a row; the list state travels in
+  # the address (the page's, when the lane asks). A stream only. A door of the
+  # conversations: switched off in this organisation it does not exist.
   def row
     authorize @notification, :show?
     return head(:not_found) unless Conversations.enabled_in?(current_organisation)
 
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @lane_kind = lane_kind_for_head(@notification)
     respond_to { |format| format.turbo_stream }
   end
 
   def show
     authorize @notification
+
+    # A row about a conversation that has a place of its own leads there, as its
+    # open address does, and is not read on the way.
+    door = conversation_redirect_target(@notification) if Inbox::ListedElsewhere.row?(@notification)
+    return redirect_to(door, allow_other_host: false, status: :see_other) if door
 
     # Mark as read when viewed
     @notification.mark_as_read! if @notification.unread? && !conversation_row?(@notification)
@@ -125,7 +140,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     case action_type
     when 'read', 'mark_read'
       change_notification_state!('read')
-      @unread_count = current_user.unread_notifications_count(current_organisation)
+      @unread_count = list_unread_count
 
       respond_to do |format|
         format.turbo_stream
@@ -133,7 +148,7 @@ class Organisations::NotificationsController < Organisations::BaseController
       end
     when 'archive'
       change_notification_state!('archive')
-      @unread_count = current_user.unread_notifications_count(current_organisation)
+      @unread_count = list_unread_count
 
       respond_to do |format|
         format.turbo_stream
@@ -153,7 +168,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     # Bundling: one ticket = one inbox row. Reading cascades to ALL
     # notifications of this ticket — you look in once, everything done.
     change_notification_state!('read')
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @action_type = 'mark_read'
     setup_pane_vars_from_action_notification
 
@@ -166,7 +181,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   def mark_unread
     authorize @notification, :mark_unread?
     change_notification_state!('unread')
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @action_type = 'mark_unread'
     setup_pane_vars_from_action_notification
 
@@ -180,7 +195,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     authorize @notification, :archive?
     # Bundling: archiving applies to the whole ticket (all siblings).
     change_notification_state!('archive')
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @action_type = 'archive'
     setup_pane_vars_from_action_notification
 
@@ -195,7 +210,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     authorize @notification, :archive?
     # Bundling: archiving took the whole ticket, so does the way back.
     change_notification_state!('unarchive')
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @action_type = 'unarchive'
     setup_pane_vars_from_action_notification
 
@@ -209,8 +224,10 @@ class Organisations::NotificationsController < Organisations::BaseController
   def stats
     authorize :notifications, :stats?
 
-    # Optimized statistics query - single DB hit with conditional aggregation
-    base_scope = policy_scope(current_user.notifications).for_current_tenant_user(current_user).channel_in_app
+    # Optimized statistics query - single DB hit with conditional aggregation.
+    # The numbers of the list of the notifications: without the rows that are
+    # listed in a place of their own here.
+    base_scope = listed_here(policy_scope(current_user.notifications).for_current_tenant_user(current_user).channel_in_app)
 
     stats_query = base_scope.group(
       "CASE
@@ -257,13 +274,16 @@ class Organisations::NotificationsController < Organisations::BaseController
     selected_ids = Array(params[:ids]).reject(&:blank?)
     return refuse_empty_selection if empty_selection?(selected_ids)
 
+    # Without ids "everything" is what the list of the notifications shows: a row
+    # that is listed in a place of its own here stays unread (a message is read as
+    # far as its reader was shown, on its own page). A selection names its rows.
     marked_count = if selected_ids.any?
                      change_selected_states!(scope, selected_ids, 'read')
                    else
-                     scope.unread.bulk_transition!(state: 'read', read_at: Time.current)
+                     listed_here(scope).unread.bulk_transition!(state: 'read', read_at: Time.current)
                    end
 
-    @unread_count = current_user.unread_notifications_count(current_organisation)
+    @unread_count = list_unread_count
     @notifications = policy_scope(current_user.notifications)
                      .for_current_tenant_user(current_user)
                      .channel_in_app
@@ -298,10 +318,11 @@ class Organisations::NotificationsController < Organisations::BaseController
       selected_ids = Array(params[:ids]).reject(&:blank?)
       return refuse_empty_selection if empty_selection?(selected_ids)
 
+      # Without ids: the read rows of the list of the notifications, as in mark_all_read.
       archived_count = if selected_ids.any?
                          change_selected_states!(scope, selected_ids, 'archive')
                        else
-                         scope.read.bulk_transition!(state: 'archived', archived_at: Time.current)
+                         listed_here(scope).read.bulk_transition!(state: 'archived', archived_at: Time.current)
                        end
 
       # Refresh data for response (exclude archived)
@@ -535,25 +556,26 @@ class Organisations::NotificationsController < Organisations::BaseController
   def mark_group_read
     authorize @notification, :mark_group_read?
 
-    # Mark all notifications in the same group as read
+    # Mark all notifications in the same group as read. A row that is listed in a
+    # place of its own here is no row of the list of the notifications and stays
+    # as it is, in a group and alone.
     if @notification.grouped?
       # Find all notifications with the same group_key for this user
-      grouped_notifications = policy_scope(current_user.notifications)
-                              .for_current_tenant_user(current_user)
-                              .channel_in_app
-                              .where(group_key: @notification.group_key)
-                              .unread
+      grouped_notifications = listed_here(
+        policy_scope(current_user.notifications)
+          .for_current_tenant_user(current_user)
+          .channel_in_app
+          .where(group_key: @notification.group_key)
+      ).unread
 
       grouped_notifications.bulk_transition!(
         state: 'read',
         read_at: Time.current
       )
 
-      render json: {
-        success: true,
-        marked_count: grouped_notifications.count,
-        message: "Marked #{grouped_notifications.count} notifications as read"
-      }
+      render json: group_read_answer(grouped_notifications.count)
+    elsif Inbox::ListedElsewhere.row?(@notification)
+      render json: group_read_answer(0)
     else
       # Just mark this single notification as read
       @notification.mark_as_read!
@@ -649,16 +671,20 @@ class Organisations::NotificationsController < Organisations::BaseController
     notification.notifiable_type == 'Conversation'
   end
 
-  # Where a row about a conversation leads: to the conversation, while
-  # conversations are switched on in this organisation. The row is its recipient's only while they
-  # read the conversation (NotificationPolicy, Notification.readable), and the
-  # page there asks the read rule again. Nothing is read on the way: the
-  # conversation's page says what it showed. Switched off, the row leads where
-  # it led before, and names no conversation.
+  # Where a row about a conversation leads. Where conversations have a list of
+  # their own in this organisation (Inbox::ListedElsewhere, the one owner of that
+  # question), to that list with the conversation in its lane: the address a link
+  # in a mail and an old bookmark of the row end at. The row is its recipient's
+  # only while they read the conversation (NotificationPolicy, Notification.readable),
+  # and the page there asks the read rule again. Nothing is read on the way: the
+  # conversation's page says what it showed. The address is the one every door
+  # of an inbox to that list answers (InboxLane#messages_door_to): of the address
+  # the row was opened with only the viewport travels. Where conversations are
+  # off, the row leads where it led before, and names no conversation.
   def conversation_redirect_target(notification)
-    return notification_redirect_target_with_params(notification) unless Conversations.enabled_in?(current_organisation)
+    return notification_redirect_target_with_params(notification) unless Inbox::ListedElsewhere.row?(notification)
 
-    append_notification_redirect_params(organisation_conversation_path(current_organisation, notification.notifiable_id))
+    messages_door_to(conversation: notification.notifiable_id)
   end
 
   def set_notification_for_open
@@ -839,6 +865,28 @@ class Organisations::NotificationsController < Organisations::BaseController
     params[:selection].present? && selected_ids.empty?
   end
 
+  # The answer of mark_group_read for a group, with the number it names.
+  def group_read_answer(count)
+    { success: true, marked_count: count, message: "Marked #{count} notifications as read" }
+  end
+
+  # The number at "Ungelesen" of the list head: the unread rows the list of the
+  # notifications shows. Where a message has a place of its own in this
+  # organisation, that is the notifications number of the navigation
+  # (Notifications::UnreadSplit, which asks Inbox::ListedElsewhere); where it has
+  # none, everything unread, as before. An action asks after its own write.
+  def list_unread_count
+    sidebar_unread.notifications_count
+  end
+
+  # The rows of `scope` that the list of the notifications of this organisation
+  # shows: without the rows that are listed in a place of their own here
+  # (Inbox::ListedElsewhere; InboxLane#listed_elsewhere_here names the organisation).
+  # For what acts on or counts "everything" outside the seam of the list.
+  def listed_here(scope)
+    Inbox::ListedElsewhere.without(scope, organisation_ids: listed_elsewhere_here)
+  end
+
   def refuse_empty_selection
     message = t('flash.notifications.nothing_selected')
     respond_to do |format|
@@ -871,17 +919,15 @@ class Organisations::NotificationsController < Organisations::BaseController
     # project again after the first stream.
     base_scope = Inbox::MasterListPresenter.narrow(
       policy_scope(current_user.notifications).for_current_tenant_user(current_user).channel_in_app,
-      merged, time_zone: current_user.time_zone
+      merged, time_zone: current_user.time_zone, listed_elsewhere_in: listed_elsewhere_here
     )
-    # What the list says of its conversation rows is read when the list draws its first
-    # row: a lane or a badge that builds this presenter draws no list and reads nothing.
     Inbox::MasterListPresenter.new(
       page: params[:page],
       scope: base_scope,
       params: merged,
       through_page: (params[:through_page] if action_name == 'row'),
       time_zone: current_user.time_zone
-    ).conversation_facts_for(current_user)
+    )
   end
   helper_method :build_master_list_presenter
 

@@ -59,9 +59,19 @@ module Inbox
       filters
     end
 
-    # The rows of `scope` the cleaned filters leave: project, type, search, period.
-    def self.narrow(scope, filters, time_zone:)
-      scope.apply_filters(filters).active_in_period(filters['period'], time_zone: time_zone)
+    # The rows of `scope` a list of the notifications shows under the cleaned
+    # filters: project, type, search, period. The seam of both inbox lists and of
+    # the lane's question about its open row, so the rows, the period headings,
+    # the counts of a subject, the bundles and the search all leave out the same
+    # rows.
+    #
+    # listed_elsewhere_in: the ids of the organisations in which a row about a
+    # conversation has a place of its own (Inbox::ListedElsewhere.organisation_ids,
+    # asked once per request). Required, so no list can forget the question; []
+    # where no organisation has such a place.
+    def self.narrow(scope, filters, time_zone:, listed_elsewhere_in:)
+      Inbox::ListedElsewhere.without(scope, organisation_ids: listed_elsewhere_in)
+                            .apply_filters(filters).active_in_period(filters['period'], time_zone: time_zone)
     end
 
     # How many notifications the list bundles into the row of this notification's
@@ -138,32 +148,6 @@ module Inbox
     def load!
       @notifications.load
       Notifications::InboxQuery.preload_titles(@notifications)
-      self
-    end
-
-    # What the conversation rows of this page say about their conversation
-    # (Conversations::RowFacts, by conversation id), and nothing for a row of an organisation
-    # where conversations are switched off. Read once for the page, in one of two ways:
-    # - load_conversation_facts!(user): now, by the caller, inside the tenant-free read above
-    #   the organisations (RowFacts sets each organisation's tenant);
-    # - conversation_facts_for(user): when a row first asks, so a request that builds the
-    #   presenter and draws no list (the lane, the badge) reads nothing for it.
-    # Without either, {}.
-    def conversation_facts
-      return @conversation_facts if @conversation_facts
-      return {} unless @facts_reader
-
-      @conversation_facts = Conversations::RowFacts.call(user: @facts_reader, notifications: notifications)
-    end
-
-    def load_conversation_facts!(user)
-      @conversation_facts = Conversations::RowFacts.call(user: user, notifications: notifications)
-      self
-    end
-
-    def conversation_facts_for(user)
-      @facts_reader = user
-      @conversation_facts = nil
       self
     end
 

@@ -172,6 +172,65 @@ RSpec.describe 'The unread counts of a live broadcast', :ci_guard do
     end
   end
 
+  # "Neue Mitteilungen" above the list of an organisation's inbox says that the
+  # list has a row it does not show yet. A row about a conversation is no row
+  # of that list where conversations have a place of their own, so it raises
+  # no banner there. The two numbers are sent all the same.
+  describe 'the banner above the list of the notifications' do
+    def banners(wire, org)
+      wire[:sent].select { |stream, _content| stream == Notifications::Streams.notifications(reader, org) }
+                 .map(&:last).grep(/#{Notifications::BroadcastService::BANNER_ID}/o)
+    end
+
+    it 'is not sent for a row about a conversation where conversations are on, and both numbers are' do
+      mix = mix_in(on)
+      row, = mix[:conversations].last
+
+      wire = announce(row, on)
+
+      aggregate_failures do
+        expect(banners(wire, on)).to be_empty
+        expect(wire[:sent].map(&:first)).to eq([Notifications::Streams.badge(reader, on)])
+        expect(count_job(wire).last[:locals]).to eq(unread_count: 4, messages_count: 2)
+        expect(sent_counts(wire, on)).to eq(bell: %w[4 4], chat: %w[2 2], data: %w[4 2])
+      end
+    end
+
+    it 'is sent for a row about a ticket where conversations are on' do
+      mix = mix_in(on)
+
+      wire = announce(mix[:tickets].first, on)
+
+      aggregate_failures do
+        expect(banners(wire, on).size).to eq(1)
+        expect(banners(wire, on).sole).to include(I18n.t('views.organisations.notifications.new_banner.text'))
+        expect(count_job(wire).last[:locals]).to eq(unread_count: 4, messages_count: 2)
+      end
+    end
+
+    it 'is sent for a row about a conversation where conversations are off' do
+      mix = mix_in(off)
+      row, = mix[:conversations].last
+
+      wire = announce(row, off)
+
+      aggregate_failures do
+        expect(banners(wire, off).size).to eq(1)
+        expect(count_job(wire).last[:locals]).to eq(unread_count: 6, messages_count: 0)
+      end
+    end
+
+    # Which rows those are is one owner's answer (the guard of the conversations
+    # holds that this file names none of their models).
+    it 'asks the one owner of the rows listed elsewhere' do
+      mix = mix_in(on)
+      row, = mix[:conversations].last
+      expect(Inbox::ListedElsewhere).to receive(:row?).with(row).and_call_original
+
+      announce(row, on)
+    end
+  end
+
   # The delivery of an event counts once per recipient and hands the numbers on.
   describe 'the numbers the fanout counts ahead (Notifications::FanoutService#batch_broadcast)' do
     it 'are the two numbers of each recipient' do

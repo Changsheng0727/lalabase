@@ -255,10 +255,13 @@ RSpec.describe InboxHelper, type: :helper do
   end
 
   describe '#inbox_organisation_option' do
-    it 'names the unread count while there is one, the name alone at zero' do
-      expect(helper.inbox_organisation_option(name: 'Nordwind GmbH', unread: 3)).to eq('Nordwind GmbH (3)')
-      expect(helper.inbox_organisation_option(name: 'Nordwind GmbH', unread: 1)).to eq('Nordwind GmbH (1)')
-      expect(helper.inbox_organisation_option(name: 'Nordwind GmbH', unread: 0)).to eq('Nordwind GmbH')
+    # The select narrows the list, so it names what the list will show: the unread
+    # rows that are listed there (unread_listed), not everything unread (unread,
+    # the number of the sidebar's level row, which counts the messages too).
+    it 'names the unread rows the list shows while there is one, the name alone at zero' do
+      expect(helper.inbox_organisation_option(name: 'Nordwind GmbH', unread: 5, unread_listed: 3)).to eq('Nordwind GmbH (3)')
+      expect(helper.inbox_organisation_option(name: 'Nordwind GmbH', unread: 1, unread_listed: 1)).to eq('Nordwind GmbH (1)')
+      expect(helper.inbox_organisation_option(name: 'Nordwind GmbH', unread: 2, unread_listed: 0)).to eq('Nordwind GmbH')
     end
   end
 

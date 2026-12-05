@@ -745,7 +745,6 @@
 4.0 spec/services/conversations/live_signal_spec.rb
 0.8 spec/services/conversations/locate_spec.rb
 1.5 spec/services/conversations/recipients_spec.rb
-2.5 spec/services/conversations/row_facts_spec.rb
 5.3 spec/services/conversations/timeline_spec.rb
 1.5 spec/services/conversations_spec.rb
 2.9 spec/services/dashboard/cross_org_action_summary_spec.rb
