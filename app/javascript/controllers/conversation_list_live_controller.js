@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote } from "conversation_list_live"
+import { asking, current, due, heard, lookedAt, settled, verdict, watch, written, wrote } from "conversation_list_live"
 
 // Keeps the open list of the conversations current without a conversation
 // ever travelling on a stream. The count at "Nachrichten" follows a new
@@ -10,9 +10,10 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote }
 // where the server asks the read rule: the list's own address with live=1
 // (the `url` value, written by the server), answered with the list alone.
 //
-// It sits on the element around the rows (organisations/conversations/index);
-// the `list` target is the one element the answer replaces
-// (organisations/conversations/_list). The head with the "+", the lane beside
+// It sits on the element around the rows (organisations/conversations/index,
+// and all_conversations/index above the organisations); the `list` target is
+// the one element the answer replaces (the `_list` partial of each). The head
+// with the "+", the lane beside
 // the list, a draft typed in it, its caret and its scroll position are no part
 // of the answer and stay as they are. The open row is marked again by its own
 // opener, from the address of the page, when it connects (list-row).
@@ -22,13 +23,18 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote }
 //   another one than the list knows (the window event
 //   notifications:count-updated, `detail.messages`; `messages` is the number
 //   the rows were drawn with), and when the tab is looked at again. It hears
-//   the event, not an element a stream swaps. Never by the clock.
+//   the event, not an element a stream swaps. Never by the clock. Above the
+//   organisations no such number stands on the page and the mount names none
+//   (`messages` absent): there the list asks for the other reasons alone.
 // * It asks once after a reply the reader sent from the lane beside the
 //   list: their own message changes no count, and its row now leads the
 //   list with another last line. The answer of a reply that was written
-//   names its post (X-Conversation-Sent); no other form of the page asks.
-//   It goes through the gate of every signal (one request at a time, none
-//   during a pause, none on a page that is over).
+//   names its post (X-Conversation-Sent). So does the form that starts a
+//   conversation where it stays in the lane (data-conversation-start, the
+//   list above the organisations): the new conversation is a row the list
+//   has not got. No other form of the page asks. It goes through the gate of
+//   every signal (one request at a time, none during a pause, none on a page
+//   that is over).
 // * A hidden tab asks nothing. What it missed it asks once when it is shown.
 // * One request at a time. A signal that arrives while one is under way asks
 //   once more after it. On disconnect (a Turbo visit) the request is aborted.
@@ -55,6 +61,9 @@ const SUBMIT_END = "turbo:submit-end"
 // The header by which the answer to a reply names the post it wrote
 // (Organisations::ConversationPostsController::SENT_HEADER).
 const SENT = "X-Conversation-Sent"
+// The form that starts a conversation and stays in the lane
+// (organisations/conversations/_compose, lane `above`).
+const START = "form[data-conversation-start]"
 const LIST = '[data-conversation-list-live-target~="list"]'
 const ROW = "[data-conversation-row]"
 
@@ -104,9 +113,16 @@ export default class extends Controller {
     this.next()
   }
 
-  // A form of the page ended. Only a reply the server wrote is news to the list.
+  // A form of the page ended. Only what the server wrote is news to the list: a
+  // reply, or a conversation started from the lane (lib: written).
   submitEnded(event) {
-    if (!event.detail?.success || !event.detail.fetchResponse?.header?.(SENT)) return
+    const detail = event.detail
+    const news = written({
+      success: Boolean(detail?.success),
+      sent: Boolean(detail?.fetchResponse?.header?.(SENT)),
+      start: Boolean(event.target?.closest?.(START))
+    })
+    if (!news) return
 
     this.state = wrote(this.state)
     this.next()

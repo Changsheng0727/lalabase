@@ -4,9 +4,9 @@
 //
 // No stream may carry a conversation, so the list hears only that something
 // changed: the number of unread conversations in the navigation
-// (notifications:count-updated), the tab being looked at again, or the
-// reader's own reply in the lane beside it. Then it asks over HTTP, where the
-// server asks the read rule.
+// (notifications:count-updated), the tab being looked at again, or what the
+// reader wrote in the lane beside it (a reply, a conversation they started).
+// Then it asks over HTTP, where the server asks the read rule.
 //
 // The state is a plain object, and every rule returns a new one:
 //   known    the number of unread conversations the list last heard (the one
@@ -59,6 +59,18 @@ export function lookedAt(state) {
 // asks a second time.
 export function wrote(state) {
   return { ...state, behind: true, refused: false }
+}
+
+// Whether a form of the page that ended is news to the list: the server took
+// what the reader wrote. `sent`: the answer names the post a reply wrote
+// (X-Conversation-Sent). `start`: the form is the one that starts a
+// conversation and stays in the lane (data-conversation-start: the list above
+// the organisations, where the form posts to an organisation's route and
+// cannot leave the frame for a page that controller does not draw); its new
+// conversation is a row the list has not got. A form the server refused, and
+// every other form of the page, asks nothing.
+export function written({ success, sent, start } = {}) {
+  return Boolean(success && (sent || start))
 }
 
 // Whether to ask now. One request at a time, none during a pause after a

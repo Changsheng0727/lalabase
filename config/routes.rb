@@ -228,6 +228,12 @@ Rails.application.routes.draw do
   # organisation of the person, outside the org scope like the cockpit. The inbox
   # of one organisation stays at /org/:organisation_id/inbox.
   get 'inbox', to: 'all_inboxes#index', as: :all_inboxes
+  # The conversations above the organisations ("Alle Nachrichten"): one list over
+  # the conversations of every organisation of the person in which conversations
+  # are on, a conversation or the form that starts one in its lane. Nothing is
+  # written here: a reply, a start and a read go to the organisation's own routes.
+  # The conversations of one organisation stay at /org/:organisation_id/conversations.
+  get 'conversations', to: 'all_conversations#index', as: :all_conversations
   # The people above the organisations: one list over the people of every
   # organisation of the person, read only, beside the inbox above them. The
   # people directory of one organisation stays at /org/:organisation_id/people.

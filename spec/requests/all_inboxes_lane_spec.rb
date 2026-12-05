@@ -975,13 +975,14 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
     end
   end
 
-  # Switched on, a row about a conversation is listed among the conversations of its
-  # organisation and not here. A page of this inbox whose address names the row or the
-  # conversation is led there (Conversations::Locate finds the organisation of a
-  # conversation through the read rule), and the frame of the lane answers the one missing
-  # body. The session stays in the organisation it was in. A tab of this page that was
-  # open before may still hold a conversation in its lane: what it sends is answered as
-  # it was.
+  # Switched on, a row about a conversation is listed among the conversations and not
+  # here. A page of this inbox whose address names the row or the conversation is led to
+  # the list of the conversations above the organisations (GET /conversations: the person
+  # asked above the organisations and stays there; Conversations::Locate finds the
+  # conversation through the read rule first), and the frame of the lane answers the one
+  # missing body. The session stays in the organisation it was in. A tab of this page that
+  # was open before may still hold a conversation in its lane: what it sends is answered
+  # as it was.
   describe 'a conversation of another organisation, switched on', :conversations_on do
     let(:colleague) { create(:user, first_name: 'Kai', last_name: 'Kollege') }
     let(:conversation_row_and_record) do
@@ -996,21 +997,21 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       response.body
     end
 
-    def expect_led_to_messages_of(organisation, conversation)
+    def expect_led_to_all_messages(conversation)
       expect(response).to have_http_status(:see_other)
-      expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: conversation.id))
+      expect(response.location).to eq("http://www.example.com#{all_conversations_path(conversation: conversation.id)}")
     end
 
-    it 'leads a page that names the row or the conversation to the list of the conversations of its organisation, ' \
+    it 'leads a page that names the row or the conversation to the list of the conversations above the organisations, ' \
        'answers the frame of the lane with the one missing body, and the session stays' do
       expected = missing_body
       expect(expected).to include('id="ticket_pane"')
 
       get all_inboxes_path(**list_state, notification: conversation_row.id)
-      expect_led_to_messages_of(south, conversation)
+      expect_led_to_all_messages(conversation)
       expect(session[:current_organisation_id]).to eq(north.id)
       get all_inboxes_path(**list_state, conversation: conversation.id)
-      expect_led_to_messages_of(south, conversation)
+      expect_led_to_all_messages(conversation)
       expect(session[:current_organisation_id]).to eq(north.id)
 
       expect(lane(conversation_row.id)).to eq(expected)
@@ -1031,7 +1032,7 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
 
     it 'answers a deactivated member like a row and a conversation that do not exist, on a page and in a frame' do
       get all_inboxes_path(**list_state, notification: conversation_row.id)
-      expect_led_to_messages_of(south, conversation)
+      expect_led_to_all_messages(conversation)
       expected = missing_body
 
       Membership.find_by(user: user, organisation: south).update!(active: false)
@@ -1082,7 +1083,7 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
 
       get all_inboxes_path(**list_state, notification: conversation_row.id, conversation: other.id)
 
-      expect_led_to_messages_of(south, conversation)
+      expect_led_to_all_messages(conversation)
       expect(response.location).not_to include(other.id)
     end
 
@@ -1107,9 +1108,9 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
 
       reads.clear
       get all_inboxes_path(**list_state, conversation: conversation.id)
-      expect_led_to_messages_of(south, conversation)
+      expect_led_to_all_messages(conversation)
       get all_inboxes_path(**list_state, notification: conversation_row.id)
-      expect_led_to_messages_of(south, conversation)
+      expect_led_to_all_messages(conversation)
 
       of_conversations = reads.select { |table, _| table.start_with?('conversation') }
       expect(of_conversations.map(&:first)).to include('conversations')
@@ -1170,10 +1171,10 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
   end
 
   # This page draws the form that starts a conversation no longer: a page that names it is
-  # led to the list of the conversations, and the frame of the lane answers the missing
-  # body. A tab that was open before may still hold the form: its recipients come from the
-  # chosen organisation's own route, and so does the write, which leaves the session where
-  # it was.
+  # led to the list of the conversations above the organisations, where the form has its
+  # "In", and the frame of the lane answers the missing body. A tab that was open before
+  # may still hold the form: its recipients come from the chosen organisation's own route,
+  # and so does the write, which leaves the session where it was.
   describe 'the form that starts a conversation, switched on', :conversations_on do
     it 'answers the recipients of the chosen organisation in their frame, and the session stays' do
       colleague = Prosopite.pause do
@@ -1189,8 +1190,9 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
     end
 
     # This page draws the form no longer, but a tab that was open before still holds it:
-    # it posts to the chosen organisation's own route with the lane value of this page, and
-    # the frame of its lane follows the answer.
+    # it posts to the chosen organisation's own route with the lane value of a page above
+    # the organisations, and the frame of its lane follows the answer: to the list of the
+    # conversations above the organisations, whose lane has a frame of the same id.
     it "writes through the chosen organisation's own route with the lane value of this page, the frame that follows draws the new conversation, and the session stays" do
       colleague = Prosopite.pause do
         create(:user, first_name: 'Kai', last_name: 'Kollege').tap { |person| make_token_owner_a_member(person, south, projects: [south_project]) }
@@ -1203,7 +1205,7 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
       started = ActsAsTenant.with_tenant(south) { Conversation.visible_to(user).order(:created_at).last }
       expect(started.organisation_id).to eq(south.id)
       expect(response).to have_http_status(:see_other)
-      expect(response.location).to end_with(organisation_conversations_path(south, conversation: started.id))
+      expect(response.location).to eq("http://www.example.com#{all_conversations_path(conversation: started.id)}")
       expect(session[:current_organisation_id]).to eq(north.id)
 
       get response.location, headers: { 'Turbo-Frame' => 'ticket_pane', 'Referer' => "http://www.example.com#{all_inboxes_path}" }
@@ -1215,11 +1217,11 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
     end
 
     it 'ignores ?new=conversation while conversations are switched off, like any parameter it does not know' do
-      # Switched on the page knows the word: it is led on, and the address it is led to
-      # names the form no longer.
+      # Switched on the page knows the word: it is led to the list of the conversations
+      # above the organisations, with the form in the lane there.
       get all_inboxes_path(**list_state, new: 'conversation')
       expect(response).to have_http_status(:see_other)
-      expect(response.location).not_to include('new=conversation')
+      expect(response.location).to eq("http://www.example.com#{all_conversations_path(new: 'conversation')}")
 
       switch_conversations(on: false)
       get all_inboxes_path(**list_state, new: 'conversation')

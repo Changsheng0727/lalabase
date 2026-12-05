@@ -254,6 +254,9 @@ RSpec.describe Conversations, :ci_guard do
   # their counts and Notifications::UnreadSplit ask that owner, not the switch) and the
   # bottom bar of a phone, for the dot on "Mehr". Neither decides who reads a row; that
   # stays the rule of the data (Notification.readable).
+  # Since the conversations have a page above the organisations, the two pages there that
+  # hold a lane (the inbox and that page) ask the person and the organisation of a
+  # conversation in ONE place, LaneAboveOrganisations; neither controller asks by itself.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -274,7 +277,7 @@ RSpec.describe Conversations, :ci_guard do
         app/controllers/concerns/inbox_lane.rb
         app/components/neo_inbox_master_item_component.rb
         app/helpers/inbox_helper.rb
-        app/controllers/all_inboxes_controller.rb
+        app/controllers/concerns/lane_above_organisations.rb
         app/views/admin/organisations/index.html.erb
         app/services/inbox/listed_elsewhere.rb
         app/components/neo_mobile_nav_component.rb

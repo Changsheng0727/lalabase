@@ -25,6 +25,12 @@
     instead: a new conversation is a new row of that list, and an answer in the lane alone
     would leave the list beside it without it. Its answer is the page, the list with the
     new conversation open, or with the refused form in the lane.
+    In the lane of the list above the organisations (InboxLane::ABOVE_LANE) the form stays
+    in the frame: it posts to the route of the organisation chosen in "In", and a
+    controller of an organisation cannot draw the page above them. Its answer leads the
+    lane to the new conversation on that page, or draws the refused form again in the
+    lane; the list beside it asks for its rows again once the form was taken
+    (data-conversation-start, conversation-list-live).
 
     The translate button (Neo::Translate::*, the form's second controller) stands under
     the message. Whose AI translates belongs to the organisation, so that part stands in
@@ -36,7 +42,8 @@
               html: { id: 'new_conversation_form' },
               data: { controller: 'conversation-compose neo-translate', action: 'submit->neo-translate#holdSubmit',
                       turbo_action: ('advance' if lane),
-                      turbo_frame: ('_top' if lane == InboxLane::MESSAGES_LANE) } do |form| %>
+                      turbo_frame: ('_top' if lane == InboxLane::MESSAGES_LANE),
+                      conversation_start: (true if lane == InboxLane::ABOVE_LANE) } do |form| %>
   <% if lane %>
     <%= hidden_field_tag :lane, lane, id: nil %>
     <%= render 'organisations/conversations/compose_list', list: list %>

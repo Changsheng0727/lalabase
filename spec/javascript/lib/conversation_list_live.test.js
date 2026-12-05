@@ -10,7 +10,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  FIRST_RETRY_MS, LAST_RETRY_MS, asking, current, due, heard, lookedAt, settled, verdict, watch, wrote
+  FIRST_RETRY_MS, LAST_RETRY_MS, asking, current, due, heard, lookedAt, settled, verdict, watch, written, wrote
 } from "../../../app/javascript/lib/conversation_list_live.js"
 
 const quiet = { visible: true, busy: false, waiting: false }
@@ -86,6 +86,22 @@ test("the reader's own reply asks once, though no number changed", () => {
   assert.equal(state.known, 2, "the number the list knows is still the one it heard")
   assert.equal(due(asking(state), quiet), false, "once")
   assert.equal(due(state, { ...quiet, visible: false }), false, "and not from a tab nobody looks at")
+})
+
+// Which form of the page is news to the list once it ended. A reply names its
+// post in the answer. The form that starts a conversation in the lane of the
+// list above the organisations stays in that lane, so the list beside it
+// learns of the new conversation only by asking; the form says what it is.
+test("a form the server took is news when it wrote a reply or started a conversation", () => {
+  assert.equal(written({ success: true, sent: true, start: false }), true, "a reply")
+  assert.equal(written({ success: true, sent: false, start: true }), true, "a start in the lane")
+})
+
+test("a refused form and any other form of the page are no news", () => {
+  assert.equal(written({ success: false, sent: true, start: false }), false)
+  assert.equal(written({ success: false, sent: false, start: true }), false, "the refused form is drawn again in the lane")
+  assert.equal(written({ success: true, sent: false, start: false }), false, "another form of the page")
+  assert.equal(written({}), false)
 })
 
 test("a reply the server took asks again after a refusal: the session is alive", () => {

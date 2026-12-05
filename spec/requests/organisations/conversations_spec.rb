@@ -956,6 +956,9 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   # inbox: a started conversation leads to the list of the conversations with the new one
   # in its lane, and the frame of the old tab's lane, which has the same id, draws it. A
   # refused form is drawn again in the lane it came from, with its text and why.
+  # The lane value `above` is the list above the organisations (GET /conversations,
+  # spec/requests/all_conversations_spec.rb): a start leads there, never into the list of
+  # the organisation it was written in.
   describe 'starting a conversation from a lane', :conversations_on do
     def start(lane:, recipient_ids: [ada.id], body: 'Aus der Spalte')
       post organisation_conversations_path(organisation),
@@ -965,25 +968,45 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
     def started = in_org { Conversation.where(creator_id: ben.id).order(:created_at).last }
 
+    def expect_lane_with_started
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('<html')
+      frame = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane turbo-frame#ticket_display_frame')
+      expect(frame['src'])
+        .to eq(organisation_conversation_path(organisation, started, frame: 'content', frame_id: 'ticket_display_frame'))
+    end
+
     it 'leads a form sent from the lane of an inbox to the list of the conversations, and the frame that follows draws the new conversation' do
       sign_in ben
 
-      %w[organisation above].each do |lane|
-        start(lane: lane)
-        expect(response).to have_http_status(:see_other)
-        expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: started.id))
+      start(lane: 'organisation')
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to end_with(organisation_conversations_path(organisation, conversation: started.id))
 
-        # The frame of the lane follows the answer, as the tab that sent the form does.
-        get response.location, headers: { 'Turbo-Frame' => 'ticket_pane' }
-        expect(response).to have_http_status(:ok)
-        expect(response.body).not_to include('<html')
-        frame = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane turbo-frame#ticket_display_frame')
-        expect(frame['src'])
-          .to eq(organisation_conversation_path(organisation, started, frame: 'content', frame_id: 'ticket_display_frame'))
-      end
+      # The frame of the lane follows the answer, as the tab that sent the form does.
+      get response.location, headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect_lane_with_started
     end
 
-    it 'names the conversation alone in the address it leads to, whatever list state the form of an inbox carried' do
+    # Ben has one organisation: nothing stands above it for him, so the list above the
+    # organisations leads the frame on into the list of his organisation, which draws the
+    # new conversation. With several organisations that page draws the lane itself.
+    it 'leads a form sent with the lane value of a page above the organisations to the list above them, ' \
+       'and the frame that follows still draws the new conversation' do
+      sign_in ben
+
+      start(lane: 'above')
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to eq("http://www.example.com#{all_conversations_path(conversation: started.id)}")
+
+      get response.location, headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect(response).to redirect_to(organisation_conversations_path(organisation, conversation: started.id))
+      get response.location, headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect_lane_with_started
+    end
+
+    it 'names the conversation alone in the address it leads to, whatever list state the form of an inbox carried, ' \
+       'and above the organisations the organisation its list was narrowed to beside it' do
       sign_in ben
       post organisation_conversations_path(organisation),
            params: { lane: 'organisation', list: { state_filters: %w[unread], view_mode: 'chronological', org: SecureRandom.uuid },
@@ -998,8 +1021,9 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
                      conversation: { body: 'Von oben', recipient_ids: [ada.id] } },
            headers: { 'Turbo-Frame' => 'ticket_pane' }
       expect(response).to have_http_status(:see_other)
-      expect(URI(response.location).path).to eq(organisation_conversations_path(organisation))
-      expect(Rack::Utils.parse_nested_query(URI(response.location).query)).to eq('conversation' => started.id)
+      expect(URI(response.location).path).to eq(all_conversations_path)
+      expect(Rack::Utils.parse_nested_query(URI(response.location).query))
+        .to eq('conversation' => started.id, 'org' => organisation.id)
     end
 
     it 'carries the list state again in a refused form of a lane' do
@@ -1046,6 +1070,38 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       select = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane select#conversation_in')
       expect(select.css('option').map(&:text)).to include('Nord GmbH', 'Süd GmbH')
       expect(select.at_css('option[selected]')['value']).to eq(organisation.id)
+    end
+
+    # The form above the organisations stays in the frame of its lane: its refusal is
+    # drawn there again, as the form it was. It keeps the narrowing of the list it came
+    # from and nothing else of what was sent as a list state.
+    it 'draws a refused form of the lane above the organisations as the form of that lane, with the narrowing of its list' do
+      sign_in ben
+      post organisation_conversations_path(organisation),
+           params: { lane: 'above', list: { org: organisation.id.upcase, search: 'x', evil: 'y' },
+                     conversation: { body: 'Ohne Empfänger', recipient_ids: [] } },
+           headers: { 'Turbo-Frame' => 'ticket_pane' }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      form = Nokogiri::HTML(response.body).at_css('turbo-frame#ticket_pane #new_conversation_form')
+      expect(form.at_css('input[name="lane"]')['value']).to eq('above')
+      expect(form.css('input[name^="list["]').map { |field| [field['name'], field['value']] }).to eq([['list[org]', organisation.id]])
+      expect(form['data-conversation-start']).not_to be_nil
+      expect(form['data-turbo-frame']).to be_nil
+      # One organisation to write in: "In" is no choice.
+      expect(form.at_css('select#conversation_in')).to be_nil
+      expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
+    end
+
+    it 'marks no other form of a lane as the one that stays in its frame' do
+      sign_in ben
+      start(lane: 'organisation', recipient_ids: [])
+      expect(Nokogiri::HTML(response.body).at_css('#new_conversation_form')['data-conversation-start']).to be_nil
+
+      get organisation_conversations_path(organisation, new: 'conversation'), headers: { 'Turbo-Frame' => 'ticket_pane' }
+      form = Nokogiri::HTML(response.body).at_css('#new_conversation_form')
+      expect(form['data-conversation-start']).to be_nil
+      expect(form['data-turbo-frame']).to eq('_top')
     end
   end
 
@@ -2241,7 +2297,9 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       as(ben).get organisation_mobile_more_path(other_organisation)
       expect(response).to have_http_status(:ok)
       expect(page.at_css(sued_link)).to be_nil
-      expect(response.body).not_to include('/conversations')
+      # The one way to conversations there is the person's own, above the organisations
+      # (they have conversations in the other one); nothing of this organisation.
+      expect(page.css('a[href*="/conversations"]').map { |link| link['href'] }).to eq([all_conversations_path])
     end
   end
 end

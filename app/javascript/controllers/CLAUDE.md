@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-12-04)
+# Map: app/javascript/controllers (as of 2026-12-05)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -335,13 +335,18 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   `evaluate_script`, not element by element.
 
 * `conversation_list_live_controller` (since 2026-12-04) keeps the open LIST of the conversations
-  ("Nachrichten", `organisations/conversations/index`) current. No stream carries a conversation, so
+  ("Nachrichten", `organisations/conversations/index`; since 2026-12-05 also "Alle Nachrichten"
+  above the organisations, `all_conversations/index`) current. No stream carries a conversation, so
   the list hears only that something changed and asks for its rows again over HTTP: the window event
   `notifications:count-updated` with another `detail.messages` than it knows (the `messages` value,
   the number the rows were drawn with; a changed `count` alone asks nothing), the tab being
   looked at again, or a reply the reader sent from the lane beside the list (`turbo:submit-end` on
   the document, only when the answer names the post it wrote in `X-Conversation-Sent`: their own
-  message changes no number, and no other form of the page asks). Never by the clock, and a hidden
+  message changes no number, and no other form of the page asks). Above the organisations the
+  mount names no `messages` (no such number stands on that page), so the list asks for the other
+  reasons alone, and for one more: the form that starts a conversation stays in the lane there
+  (`form[data-conversation-start]`), and a start the server took is a row the list has not got.
+  Which form that ended is news is one rule, `written` in the lib. Never by the clock, and a hidden
   tab asks nothing. It fetches the `url` value,
   the list's own address with `live=1`, written by the server (`conversation_list_live_data`), and
   puts the answer's `list` target (`organisations/conversations/_list`) in the place of the one on

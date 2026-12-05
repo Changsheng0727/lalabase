@@ -45,12 +45,20 @@ module InboxLane
   NEW_CONVERSATION = 'conversation'
   # The lane of the list of the conversations themselves, the third place of the form.
   MESSAGES_LANE = 'messages'
+  # The lane of a page above the organisations: the list of the conversations there
+  # (AllConversationsController), where the form has "In". Until 2026-12-04 the inbox above the
+  # organisations drew the form under the same word.
+  ABOVE_LANE = 'above'
   # Where the form that starts a conversation stands in a lane (the hidden `lane` of the
-  # form): the inbox of the organisation, the inbox above the organisations, or the list
+  # form): the inbox of the organisation, a page above the organisations, or the list
   # of the organisation's conversations. The place decides where a refused form is drawn
-  # again; a started conversation is shown in the list of the conversations from every
-  # one of them (ConversationsController#after_start_path).
-  COMPOSE_LANES = ['organisation', 'above', MESSAGES_LANE].freeze
+  # again and which list a started conversation is shown in: the list above the
+  # organisations for ABOVE_LANE, the organisation's own for the other two
+  # (ConversationsController#after_start_path).
+  COMPOSE_LANES = ['organisation', ABOVE_LANE, MESSAGES_LANE].freeze
+  # What #messages_door_to takes in the place of an organisation for the list of the
+  # conversations above them.
+  ABOVE_ORGANISATIONS = :above_organisations
 
   # What the form in a lane draws (organisations/notifications/_pane_compose):
   #   organisation   the organisation it writes in, or nil while "In" is not chosen
@@ -185,8 +193,14 @@ module InboxLane
   # the switch of that page reloads the address that still stands in the bar, without end
   # (Organisations::NotificationsController#append_notification_redirect_params tells
   # that story). No list state: that list has other filters.
+  #
+  # ABOVE_ORGANISATIONS in the place of the organisation names the list above them
+  # (GET /conversations), where the door of the inbox above the organisations leads a
+  # person that page exists for.
   def messages_door_to(organisation = current_organisation, **lane)
     lane[:viewport] = params[:viewport] if ViewportSwitchable::VIEWPORT_MODES.include?(params[:viewport])
+    return all_conversations_path(**lane) if organisation == ABOVE_ORGANISATIONS
+
     organisation_conversations_path(organisation, **lane)
   end
 

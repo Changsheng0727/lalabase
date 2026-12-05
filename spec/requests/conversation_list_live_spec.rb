@@ -480,6 +480,20 @@ RSpec.describe 'The refetch of the open list of conversations', :ci_guard, :conv
       end
     end
 
+    # The list above the organisations (GET /conversations) asks the same way, for its
+    # own address. Left out, its refetch kept a session alive and counted by address.
+    it 'knows the refetch of the list above the organisations as well' do
+      aggregate_failures do
+        ['/conversations?live=1', '/conversations?org=2b0e2c8e-7c0f-4c43-9f5a-2f1c3c1c9b10&page=2&live=1',
+         '/conversations.html?live=1', '//conversations/?live=1'].each do |address|
+          request = request_to(address)
+          expect(Rack::Attack.conversation_list_live?(request)).to be(true), address
+          expect(bucket('conversation_live/user', request)).to eq('user-1'), address
+          expect(bucket('requests/ip', request)).to be_nil, address
+        end
+      end
+    end
+
     it 'takes nothing else for it' do
       aggregate_failures do
         { 'the page itself' => request_to(list),
@@ -492,7 +506,13 @@ RSpec.describe 'The refetch of the open list of conversations', :ci_guard, :conv
           'the recipients of the form' => request_to("#{list}/recipients?live=1"),
           'one conversation' => request_to("#{list}/2b0e2c8e-7c0f-4c43-9f5a-2f1c3c1c9b10?live=1"),
           'another list' => request_to('/org/nord/inbox?live=1'),
-          'a list above the organisations' => request_to('/conversations?live=1') }.each do |what, request|
+          'the list above the organisations itself' => request_to('/conversations'),
+          'that list with a lane' => request_to('/conversations?conversation=2b0e2c8e-7c0f-4c43-9f5a-2f1c3c1c9b10'),
+          'a write to that list' => request_to('/conversations?live=1', method: 'POST'),
+          'something below that list' => request_to('/conversations/2b0e2c8e-7c0f-4c43-9f5a-2f1c3c1c9b10?live=1'),
+          'another list above the organisations' => request_to('/inbox?live=1'),
+          'a path that ends like it' => request_to('/org/nord/projects/conversations?live=1'),
+          'a path that starts like it' => request_to('/conversations_archive?live=1') }.each do |what, request|
           expect(Rack::Attack.conversation_list_live?(request)).to be(false), what
           expect(Rack::Attack.conversation_live_request?(request)).to be(false), what
           expect(bucket('conversation_live/user', request)).to be_nil, what

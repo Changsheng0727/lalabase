@@ -328,20 +328,31 @@ module Organisations
       lane if InboxLane::COMPOSE_LANES.include?(lane)
     end
 
-    # Where a started conversation is shown: its page, or, for the form in a lane, the
-    # list of the conversations with the new conversation in its lane. The list's own
-    # form leaves the frame (organisations/conversations/_compose), so its answer is the
-    # page: the list with the new conversation as a row, and it open in the lane. An
-    # inbox draws the form no longer, but a tab that was open before still sends the
-    # lane value of its inbox from inside the frame of its lane. That frame follows
-    # this answer, and the list's lane has a frame of the same id: the old tab's lane
-    # draws the new conversation. Led back to the inbox, it drew the missing lane for a
-    # conversation that was written.
+    # Where a started conversation is shown: its page, or, for the form in a lane, a
+    # list of the conversations with the new conversation in its lane.
+    #   the list's own form   (MESSAGES_LANE) leaves the frame
+    #                         (organisations/conversations/_compose), so its answer is
+    #                         the page: the list with the new conversation as a row, and
+    #                         it open in the lane.
+    #   above the organisations (ABOVE_LANE) the list there, GET /conversations, as it
+    #                         was narrowed (#above_list_state). The form stays in the
+    #                         frame of its lane, which follows this answer and draws the
+    #                         new conversation; the session keeps its organisation.
+    #   an inbox              draws the form no longer, but a tab that was open before
+    #                         still sends the lane value of its inbox from inside the
+    #                         frame of its lane. That frame follows this answer, and the
+    #                         lists' lanes have a frame of the same id: the old tab's
+    #                         lane draws the new conversation. Led back to the inbox, it
+    #                         drew the missing lane for a conversation that was written.
+    # The address is built here and not by the page-aware helper of the lists: where the
+    # answer leads is decided by the place the form names, never by the page it was sent
+    # from.
     def after_start_path(conversation)
-      if compose_lane
-        helpers.conversation_in_list_path(conversation)
-      else
-        organisation_conversation_path(current_organisation, conversation)
+      lane = { ConversationsHelper::LIST_LANE_PARAM => conversation.id }
+      case compose_lane
+      when nil then organisation_conversation_path(current_organisation, conversation)
+      when InboxLane::ABOVE_LANE then all_conversations_path(lane.merge(above_list_state))
+      else organisation_conversations_path(current_organisation, lane)
       end
     end
 
@@ -349,6 +360,16 @@ module Organisations
     # refused form that is drawn again in that lane.
     def lane_list
       @lane_list ||= InboxLane.list_state(params[:list]).symbolize_keys
+    end
+
+    # The list state the form above the organisations carries: the organisation its
+    # list was narrowed to (`list[org]`) and nothing else, an id or nothing. Which
+    # organisation that page lists is asked there again
+    # (Conversations::AcrossOrganisations).
+    def above_list_state
+      raw = params[:list].respond_to?(:permit) ? params[:list].permit(:org)[:org] : nil
+      chosen = Lalabase::Uuid.dashed(raw)
+      chosen ? { 'org' => chosen } : {}
     end
 
     # A refused form of the list of the conversations: the page again, with the form in
@@ -364,12 +385,17 @@ module Organisations
       render :index, status: :unprocessable_content
     end
 
-    # A refused form in a lane of an inbox: drawn again in the lane, with its text and why.
+    # A refused form in a lane that keeps the form in its frame (the list above the
+    # organisations, an inbox of a tab that was open before): drawn again in the lane,
+    # with its text and why. Above the organisations "In" stays a choice while there is
+    # one, with this organisation chosen, and the form keeps the narrowing of its list.
     def render_compose_lane
+      above = compose_lane == InboxLane::ABOVE_LANE
+      choice = above ? Conversations.organisations_for(current_user).to_a : []
       @compose = InboxLane.compose_state(
         organisation: current_organisation, lane: compose_lane, recipients: @recipients, projects: @projects,
-        form: @form, error: @form_error, list: lane_list,
-        organisations: (Conversations.organisations_for(current_user).to_a if compose_lane == 'above')
+        form: @form, error: @form_error, list: above ? above_list_state : lane_list,
+        organisations: (choice if choice.size > 1)
       )
       render partial: 'organisations/notifications/pane_compose', layout: false, status: :unprocessable_content
     end

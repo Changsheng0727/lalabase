@@ -284,7 +284,8 @@ guard stood before the first reader did.
 | the people of a conversation, for a list or a head | `policy_scope(Conversation).with_people`, then `conversation.people` |
 | whom somebody may write to | `Conversations::Recipients.for(user:, organisation:)` |
 | the list of the conversations, naming its last message | `Conversations::LastMessages`: `ConversationPost.visible_to(user).newest_messages(ids)` (one row of the index per conversation, never its history) |
-| an old inbox address that names one | `InboxLane#messages_door` (`policy_scope(Conversation)` under the organisation; above the organisations `Conversations::Locate.call(user:, id:)` first), which leads a page to the list of the conversations |
+| the conversations of a person above the organisations, as one list | `Conversations::AcrossOrganisations.call(user:, per_page:, org:, page:)`: every organisation in which conversations are on, each read under its own tenant through `Conversation.visible_to`; plain values leave it, no model |
+| an old inbox address that names one | `InboxLane#messages_door` (`policy_scope(Conversation)` under the organisation; above the organisations `Conversations::Locate.call(user:, id:)` first), which leads a page to the list of the conversations (of the organisation, or the one above them for a person with several) |
 
 * **No project term and no admin term.** The project on a conversation is a label: a member with
   every right on it who does not take part reads nothing. An account admin who does not take
@@ -375,12 +376,16 @@ guard stood before the first reader did.
     of an organisation they cannot open (the sign-in, the picker), the same way and with the same
     statements whether it is on or off, so no answer tells a stranger the switch.
   * `Conversations.enabled_for?(user)`, a person above the organisations: the lane
-    parameters and the draft guard of `/inbox` (`AllInboxesController#lane_conversations_on?`,
-    `InboxHelper#inbox_conversations_on?`), and the kind icon of every row in both inboxes, which
-    follows the person who looks (`InboxHelper#inbox_conversations_for_viewer?`, handed to the row
-    as `kind_icons:`). Asked once per page; no statement while the variable is set.
+    parameters of both pages there that hold a lane (`LaneAboveOrganisations#lane_conversations_on?`:
+    `/inbox` and `/conversations`), whether `/conversations` exists at all
+    (`AllConversationsController#require_conversations`, 404 without), the draft guard of `/inbox`
+    (`InboxHelper#inbox_conversations_on?`), and through `InboxHelper#inbox_conversations_for_viewer?`
+    the row "Alle Nachrichten" (the sidebar above the organisations, the phone's "Mehr" page) and
+    the kind icon of every row in both inboxes, which follows the person who looks (handed to the
+    row as `kind_icons:`). Asked once per page; no statement while the variable is set.
   * `Conversations.organisations_for(user)`: the organisations a person may write in above them,
-    only those that are on ("In" of the form, `from`). `Conversations::Locate` keeps every active
+    only those that are on ("In" of the form, `from`), and the organisations the list above them
+    reads (`Conversations::AcrossOrganisations`). `Conversations::Locate` keeps every active
     organisation; the lane above asks `enabled_in?` of the one it found.
 
   An organisation that is off is drawn as before conversations: its rows in the inbox, by their
@@ -551,6 +556,53 @@ guard stood before the first reader did.
     a feature of its own with the read rule in front of it. The button is always shown; where the
     AI cannot translate, a click says why and sends nothing. Guards:
     `spec/system/conversation_translate_spec.rb`, `spec/requests/organisations/translations_spec.rb`.
+* **The list above the organisations** (since 2026-12-05): `AllConversationsController`,
+  `GET /conversations`, "Alle Nachrichten". The list of one organisation with a wider reach: one
+  list over every organisation of a person in which conversations are on, the newest post first,
+  each row naming its organisation, drawn by the row and the lane of the first screen. Guards:
+  `spec/requests/all_conversations_spec.rb` and
+  `spec/services/conversations/across_organisations_spec.rb` (both `:ci_guard`),
+  `spec/system/all_conversations_spec.rb`.
+  * **Whom it exists for:** two or more active organisations, conversations on in at least one
+    (`Conversations.enabled_for?`). On nowhere: 404, for the page, its lane and its refetch alike.
+    One organisation: the list of that organisation, with the lane the address named. The row
+    "Alle Nachrichten" (sidebar above the organisations, "Mehr" on a phone) stands on the same
+    condition.
+  * **No tenant and no session.** The page never sets the session's organisation, and `org`
+    (the select that narrows the list) is never called `organisation_id`. Everything that names
+    no organisation of the list (off, left, foreign, missing, malformed) is ONE 404. An
+    organisation that is off contributes no row and is not named, not in the select either.
+  * ⚠️ **Plain values leave the read** (`Conversations::AcrossOrganisations::Row`: id, title,
+    time, people as accounts, the organisation, the unread count, the last message). The views
+    run without a tenant, and there even a PRELOADED list of a tenanted model cannot be read from
+    its record: Rails builds the reader of a `has_many` through the default scope of its class,
+    which asks for the tenant. The row partial therefore asks its conversation only for what
+    both a `Conversation` and a `Row` answer.
+  * **The lane is the one place with an organisation.** Its frame asks the page's own address;
+    the answer is drawn inside the organisation the person reads the conversation in
+    (`LaneAboveOrganisations#in_lane_organisation`; found by `Conversations::Locate`, asked
+    `enabled_in?`, then through the rule again under that tenant). Everything else is ONE answer,
+    the missing lane with status 200: never a 403, a title or the name of an organisation.
+  * **The form stays in the frame of the lane** (lane value `above`, `InboxLane::ABOVE_LANE`),
+    unlike the form of an organisation's list, which leaves it. It posts to the route of the
+    organisation chosen in "In", and a controller of an organisation cannot draw the page above
+    them: the answer leads the frame to `/conversations?conversation=<id>` (plus `org` where the
+    list was narrowed, nothing else the form sent as a list state), and the list beside it asks
+    for its rows once (`data-conversation-start`, `conversation-list-live`). "In" is chosen only
+    where the page says so (one organisation that is on, or the list narrowed to one), never
+    guessed.
+  * **The open list asks again without a stream**, like the list of an organisation
+    (`?live=1`, the list alone, the page's request and not the person's;
+    `Rack::Attack::CONVERSATION_LIST_PATH` knows both addresses): when the tab is looked at again
+    and after what the reader wrote in the lane. No number of the navigation says when, above
+    the organisations: there is no count at "Alle Nachrichten", and the numbers the sidebar there
+    shows per organisation are right at the next page.
+  * **The answer of a read draws the row of the page it was asked from**
+    (`ConversationsHelper#conversation_list_above?`, the referrer rule of
+    `page_above_organisations?`): above the organisations with its organisation and this page's
+    address, never a link into the list of the organisation.
+  * **A phone has no lane.** A row leads to the page of the conversation in its organisation,
+    and the "+" exists only where the organisation to write in is clear.
 * **The writers** are called by those two controllers and by nothing else: no mail, no token door.
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
@@ -622,7 +674,11 @@ guard stood before the first reader did.
   * **An old inbox address of a conversation leads to the list of the conversations**: the
     address of a row (`open`, `show`) and the lane addresses `?notification=<row of one>`,
     `?conversation=<id>` and `?new=conversation` on both inboxes (`InboxLane#messages_door`,
-    `#messages_door_to`), for a full page only. A frame is never redirected: it gets the missing
+    `#messages_door_to`), for a full page only. From `/inbox` the door leads to the list above the
+    organisations (`/conversations`, since 2026-12-05) for a person with several active
+    organisations, with the lane the address named and nothing of the inbox's list state; with one
+    organisation, to the list of that organisation as before
+    (`AllInboxesController#messages_door_in`, `#compose_door`). A frame is never redirected: it gets the missing
     lane. An id the person does not read is answered like one that names nothing. Neither inbox
     head has "+ Nachricht" any more; the list of the conversations has that action. Where
     conversations are off, the inbox lists the row by its event, as before. Nothing names an inbox

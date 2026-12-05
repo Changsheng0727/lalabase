@@ -343,63 +343,84 @@ RSpec.describe 'The doors of an inbox to the conversations', :ci_guard, :real_tr
     end
   end
 
+  # A reader with several organisations asked above them and stays there: the door leads
+  # to the list of the conversations above the organisations (GET /conversations), where
+  # the session and the host do not move and the form has its "In". Since that page
+  # exists; until then the door led into the organisation of the conversation.
   describe 'an old lane address of the inbox above the organisations' do
     before { join(on) && join(off) }
 
-    it 'leads a page that names a row about a conversation to the list of the conversations of its organisation' do
+    def messages_above(**) = all_conversations_path(**)
+
+    it 'leads a page that names a row about a conversation to the list of the conversations above the organisations, ' \
+       'which opens it in its lane' do
       row, conversation = own_conversation_in(on)
 
       get inbox_above(notification: row.id)
 
-      led_to(messages_of(on, conversation: conversation.id))
+      led_to(messages_above(conversation: conversation.id))
+      expect(state_of(row)).to eq('queued')
+
+      get response.location
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('turbo-frame#ticket_pane')['src']).to eq(messages_above(conversation: conversation.id))
       expect(state_of(row)).to eq('queued')
     end
 
-    it 'leads a page that names a conversation to the organisation the reader reads it in' do
+    it 'leads a page that names a conversation there once the read rule found it, with no list state of the inbox' do
       _row, conversation = own_conversation_in(on)
       allow(Conversations::Locate).to receive(:call).and_call_original
 
       get inbox_above(conversation: conversation.id, search: 'Budget', org: on.id)
 
-      led_to(messages_of(on, conversation: conversation.id))
+      led_to(messages_above(conversation: conversation.id))
       expect(Conversations::Locate).to have_received(:call).with(user: reader, id: conversation.id)
     end
 
-    it 'leads the form to the one organisation the reader may write in' do
+    it 'leads the form there, where "In" names the one organisation the reader may write in' do
       expect(Conversations.organisations_for(reader).to_a).to eq([on])
 
       get inbox_above(new: 'conversation')
+      led_to(messages_above(new: 'conversation'))
 
-      led_to(messages_of(on, new: 'conversation'))
+      get response.location, headers: lane_frame
+      form = html.at_css('turbo-frame#ticket_pane #new_conversation_form')
+      expect(form['action']).to eq(organisation_conversations_path(on))
+      expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
     end
 
-    it 'leads the form back to this inbox, without the parameter, while the reader may write in several' do
+    # Until the page above existed there was no place to choose "In", and the form of a
+    # reader who may write in several was led back to the inbox without the parameter.
+    it 'leads the form there as well while the reader may write in several, where "In" is a choice' do
       second = create(:organisation, :conversations_enabled, name: 'West GmbH')
       join(second)
       expect(Conversations.organisations_for(reader).to_a).to contain_exactly(on, second)
 
       get all_inboxes_path(state_filters: %w[unread], search: 'Budget', new: 'conversation')
+      led_to(messages_above(new: 'conversation'))
 
-      led_to(all_inboxes_path(search: 'Budget', state_filters: %w[unread]))
+      get response.location, headers: lane_frame
+      offered = html.css('#new_conversation_form select#conversation_in option').map { |option| option['value'] }.compact_blank
+      expect(offered).to contain_exactly(on.id, second.id)
     end
 
     it 'keeps the viewport a page names, and no other word of its address' do
       row, conversation = own_conversation_in(on)
 
       get inbox_above(notification: row.id, viewport: 'mobile', search: 'Budget')
-      led_to(messages_of(on, conversation: conversation.id, viewport: 'mobile'))
+      led_to(messages_above(conversation: conversation.id, viewport: 'mobile'))
 
       get inbox_above(conversation: conversation.id, viewport: 'mobile', org: on.id)
-      led_to(messages_of(on, conversation: conversation.id, viewport: 'mobile'))
+      led_to(messages_above(conversation: conversation.id, viewport: 'mobile'))
 
       get inbox_above(new: 'conversation', viewport: 'mobile')
-      led_to(messages_of(on, new: 'conversation', viewport: 'mobile'))
+      led_to(messages_above(new: 'conversation', viewport: 'mobile'))
     end
 
     # With one organisation there is no page above the organisations: its address leads
     # into the inbox of that organisation and keeps no word of what it named. So the door
-    # answers first.
-    it 'leads a reader with one organisation there as well, and into the inbox of that organisation for the rest' do
+    # answers first, and it leads into the list of that organisation's conversations.
+    it 'leads a reader with one organisation into the list of that organisation, and into its inbox for the rest' do
       row, conversation = own_conversation_in(on)
       in_org(off) { Membership.find_by(user: reader, organisation: off).update!(active: false) }
       expect(reader.reload.active_organisations.to_a).to eq([on])

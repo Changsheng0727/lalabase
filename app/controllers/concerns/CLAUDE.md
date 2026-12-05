@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-04)
+# Map: app/controllers/concerns (as of 2026-12-05)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -166,8 +166,18 @@ list rows as well as table rows.
   hang on the switch, never a right: who reads is `Conversation.visible_to` (root `CLAUDE.md`,
   conversation section, "The switch").
 * `InboxLane#lane_conversations_on?`: the lane of an organisation's inbox asks that organisation
-  (`Conversations.enabled_in?`); `AllInboxesController` overrides it with the person
-  (`Conversations.enabled_for?`). The lane parameters are read before the question.
+  (`Conversations.enabled_in?`); `LaneAboveOrganisations` answers it with the person
+  (`Conversations.enabled_for?`) for both pages above the organisations that hold a lane. The lane
+  parameters are read before the question.
+* `LaneAboveOrganisations` (`lane_above_organisations.rb`, since 2026-12-05): what the inbox and the
+  conversations above the organisations share (`AllInboxesController`, `AllConversationsController`).
+  It includes `InboxLane` and holds the three things that are different without an organisation:
+  that question, `conversation_lane_organisation` (the organisation the person reads
+  `?conversation=` in: `Conversations::Locate`, then `Conversations.enabled_in?`) and
+  `in_lane_organisation` (the tenant, `@current_organisation`, the membership and
+  `Current.organisation` for as long as the lane is drawn, put back afterwards; the session keeps
+  its organisation). The only file of the two pages that asks the switch
+  (`spec/services/conversations_spec.rb`, "is asked by the doors").
 
 ## What counts as a page: `full_page_request?` (since 14 November 2026)
 
@@ -206,6 +216,13 @@ the controller serves pages (`serves_pages?`, true by default). Three consumers:
   assistant. A new page above the organisations also needs an entry in
   `NavigationHelper::LEVEL_PAGES` (guard: `spec/architecture/sidebar_mode_guard_spec.rb`)
   and must never call an organisation parameter in its URL `organisation_id` (here: `org`).
+  Since 2026-12-05 a third page: the conversations above the organisations
+  (`AllConversationsController`, `GET /conversations`). Its lane holds fragments of the
+  conversation controllers (a reply, a timeline page, the read that draws its row again, the form
+  that starts one), and the referrer rule knows three paths: `/inbox`, `/conversations`, `/people`.
+  `ConversationsHelper#conversation_list_above?` asks this same question to decide which list a
+  row, the "+" and the refetch address belong to. Guard: `spec/requests/all_conversations_spec.rb`
+  ("the answer of a read, drawn into this page").
 
 `InboxLane` (`inbox_lane.rb`, both inbox controllers): since S4a
 (14 November 2026), the lane loader asks `Inbox::LaneKind` what the row opens instead of “is it a ticket”. States:
@@ -221,16 +238,19 @@ shows no conversation. Where a conversation has a kind (switched on) its row is 
 the three lane addresses of the conversations (`?notification=<row of one>`, `?conversation=<id>`,
 `?new=conversation`, read in that order, `inbox_lane_requested?`) are doors to the list of the
 conversations. `messages_door` answers the address there for a PAGE (`full_page_request?`): the
-inbox of an organisation in `InboxLane`, above the organisations in `AllInboxesController` (the
-row's organisation, `Conversations::Locate`, the one organisation of `Conversations.organisations_for`;
-there the door stands before the way of a person with one organisation into its inbox, which keeps
-no word of the address). `messages_door_to` is the one builder of that address, also for the
+inbox of an organisation in `InboxLane`, above the organisations in `AllInboxesController`. There
+it leads a person with several active organisations to the list above them (`/conversations`, since
+2026-12-05; `messages_door_to(ABOVE_ORGANISATIONS, ...)`), and a person with one to the list of
+that organisation (the row's organisation, `Conversations::Locate`, the one organisation of
+`Conversations.organisations_for`); the door stands before the way of a person with one
+organisation into its inbox, which keeps no word of the address. `messages_door_to` is the one
+builder of that address, also for the
 address of a row (`open`, `show`): the lane and the `viewport`, nothing else of the request.
 The row comes through the policy scope and the conversation through the read rule: an id the
 person does not read yields no address and gets the answer of an id that names nothing. A frame is
 never redirected (the whole target page would be drawn into the lane): `load_inbox_pane_context`
 answers `:missing` for the three. Where conversations are off they name nothing, as before.
-`load_conversation_lane`, `AllInboxesController#render_compose_lane` and the conversation parts of
+`load_conversation_lane` and the conversation parts of
 `_pane` are reached by no address and stay until the kinds of the lane are tidied up.
 `lane_kind_for_head` resolves the
 conversation of a row whose head an action redraws; it lives here because a controller that names
@@ -241,11 +261,18 @@ list with a lane as well and includes `InboxLane` for its two loaders without a 
 `load_conversation_lane_by_id` (`?conversation=<id>`; not found, not read, another organisation's
 and a malformed id are the one missing lane, status 200) and `load_compose_lane(lane:, list:)`
 (`?new=conversation`). `COMPOSE_LANES` names the three places the form can come from:
-`organisation`, `above`, `messages` (`MESSAGES_LANE`). Only the list draws it now; the other two
-are what a tab of an inbox that was open before still sends. A start leads to the list with the
-new conversation open for all three (`Organisations::ConversationsController#after_start_path`):
-a form of `messages` leaves the lane's frame, and the frame of an old tab's lane follows the answer
-into the frame of the same id the list has. A refusal draws the form again where it was sent from.
+`organisation`, `above` (`ABOVE_LANE`), `messages` (`MESSAGES_LANE`). The two lists draw it:
+`messages` the list of an organisation, `above` the list above the organisations
+(`AllConversationsController#render_compose_lane`, with "In"); `organisation` is what a tab of an
+inbox that was open before still sends. A start leads to a list with the new conversation open
+(`Organisations::ConversationsController#after_start_path`): the list above the organisations for
+`above` (with `org` where that list was narrowed), the organisation's own for the other two.
+A form of `messages` leaves the lane's frame. A form of `above` stays in it, because a controller of
+an organisation cannot draw the page above them: the frame follows the answer to
+`/conversations?conversation=<id>`, and the list beside it asks for its rows once
+(`data-conversation-start`). The frame of an old tab's lane follows the answer into the frame of
+the same id the list has; for a person with one organisation the list above them leads that frame
+on into the list of the organisation. A refusal draws the form again where it was sent from.
 The lane of a conversation without a row is ONE partial for the inbox and the
 list (`organisations/conversations/_lane`); `_pane` renders it. On a phone the list has no lane.
 

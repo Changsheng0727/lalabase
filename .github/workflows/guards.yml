@@ -455,6 +455,7 @@ jobs:
           spec/services/notifications/inbox_query_listed_elsewhere_spec.rb
           spec/components/notification_surfaces_without_conversation_rows_spec.rb
           spec/requests/inbox_conversation_doors_spec.rb
+          spec/requests/all_conversations_spec.rb
           spec/services/conversations/across_organisations_spec.rb
           spec/requests/notifications_and_messages_wording_spec.rb
           spec/presenters/notification_presenter_fallback_spec.rb
@@ -876,6 +877,7 @@ jobs:
           spec/system/conversation_list_live_spec.rb
           spec/system/inbox_conversations_spec.rb
           spec/system/messages_end_to_end_spec.rb
+          spec/system/all_conversations_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb

@@ -1,5 +1,12 @@
 de:
   views:
+    all_conversations:
+      title: Alle Nachrichten
+      empty_title: Noch keine Nachrichten
+      empty_text: Schreib jemandem aus einer deiner Organisationen.
+      filter:
+        organisation_label: Organisation
+        all_organisations: Alle Organisationen
     organisations:
       conversations:
         shared:

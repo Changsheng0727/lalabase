@@ -5,11 +5,17 @@
     <div><strong><%= viewer_display_name(current_user) %></strong><p><%= current_organisation.name %></p></div>
     <%= link_to t('mobile.switch'), select_organisation_path, class: 'mobile-text-action' %>
   </div>
-  <%# The inbox above the organisations, beside "Wechseln": the phone's way to it. %>
+  <%# The inbox above the organisations, beside "Wechseln": the phone's way to it. Under
+      it the conversations above the organisations, for a person that page exists for
+      (conversations on in one of their organisations, AllConversationsController). %>
   <% if switcher_organisations(current_user).many? %>
     <ul class="mobile-menu-list">
       <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-bell', aria: { hidden: true }), content_tag(:span, t('navigation.all_inboxes'))]), all_inboxes_path,
                      data: { all_inboxes_entry: 'mobile' } %></li>
+      <% if inbox_conversations_for_viewer? %>
+        <li><%= link_to safe_join([content_tag(:i, '', class: 'bi bi-chat', aria: { hidden: true }), content_tag(:span, t('navigation.all_conversations'))]), all_conversations_path,
+                       data: { all_conversations_entry: 'mobile' } %></li>
+      <% end %>
     </ul>
   <% end %>
   <% show_meetings = AccessCheck::ProjectAccessService.accessible_project_ids(current_user, current_organisation, action: :read, area: :meetings).any? %>

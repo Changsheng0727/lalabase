@@ -1400,6 +1400,7 @@ en:
     overview: Overview
     all_organisations: All organisations
     all_inboxes: All notifications
+    all_conversations: All messages
     across_organisations:
       inbox: Notifications of all organisations
       people: People of all organisations
