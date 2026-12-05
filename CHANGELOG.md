@@ -18,6 +18,32 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+### Added
+
+- The token inbox narrows its list. `GET /api/v1/notifications` takes `organisation_ids[]`
+  (some of the organisations the token reaches), `kinds[]` (`mention`, `assignment`,
+  `comment`, `status`, `meeting`) and `q`, a search over the ticket title, the ticket number
+  and the organisation name. A number matches whole, with or without `#`: `#12` finds ticket
+  12, not 120. Only tickets are searched by title; a notification about a document, a note or
+  a meeting is found by its organisation name only. The counts of the answer (`total`,
+  `unread_total`, `meta.by_organisation`) follow the same choice. Malformed filters, unknown
+  kinds and conflicting organisation selectors return 400 `invalid_input`, with a message in
+  the token owner's language. A missing or unreachable organisation returns 404. Capability
+  `notifications.filters`.
+- `POST /api/v1/notifications/:id/mark_as_unread` makes a read notification unread again. An
+  unread or archived notification stays as it is, and the answer names its state. Unlike the
+  web inbox, it never brings an archived notification back. Capability
+  `notifications.mark_as_unread`, API version 1.17.0.
+
+### Fixed
+
+- A notification archived at the moment it was marked read could come back as read. Marking
+  read, marking unread and archiving through the API, the MCP tool `mark_notification_read`
+  and marking one notification read in the web inbox now decide on the row as it is under a
+  row lock.
+- Archiving an archived notification through the API again changed its archive time. It now
+  leaves the notification as it is.
+
 ## [2026.12.1] - 2026-11-30
 
 <!-- drafted from d7b4800c30907b7036a43d14c45602f7e6cbffd0 -->

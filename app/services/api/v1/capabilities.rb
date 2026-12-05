@@ -34,7 +34,11 @@ module Api
       # notifications.list, when a row's latest event reached the inbox (later than
       # its last_event_at when the delivery ran late), and the cursor
       # arrived_since, which cuts and orders on it; last_event_at and since keep
-      # their meaning.
+      # their meaning; 1.17.0 adds notifications.mark_as_unread (a read row back to
+      # unread, an archived one stays archived; unlike the web's row menu it never
+      # brings an archived row back) and notifications.filters:
+      # organisation_ids[], kinds[] and q on notifications.list narrow the rows and
+      # every counter after the rights; without them every answer is as before.
       # A patch narrows who is answered and changes no name, field or meaning:
       # 1.16.1 opens tickets.list, tickets.create and
       # projects.ticket_attribute_definitions through the project gate of the other
@@ -43,7 +47,7 @@ module Api
       # fields and meta.available_statuses only to a reader of the project's tickets
       # (empty otherwise), and answers meetings.create for a named project its owner
       # cannot open as 404, whatever state the project is in.
-      API_VERSION = '1.16.1'
+      API_VERSION = '1.17.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -75,6 +79,7 @@ module Api
         'notifications.list' => ['GET', '/api/v1/notifications'],
         'notifications.mark_as_read' => ['POST', '/api/v1/notifications/:id/mark_as_read'],
         'notifications.archive' => ['POST', '/api/v1/notifications/:id/archive'],
+        'notifications.mark_as_unread' => ['POST', '/api/v1/notifications/:id/mark_as_unread'],
         'notifications.mark_all_as_read' => ['POST', '/api/v1/notifications/mark_all_as_read']
       }.freeze
 
@@ -92,9 +97,12 @@ module Api
       # whose expiry moves with their use; no /api/v1 endpoint of its own), and
       # `notifications.arrival` (notifications.list names arrived_at on every row
       # and takes the cursor arrived_since, the one to poll by: a row the fanout
-      # writes late keeps the old time of its event in last_event_at).
+      # writes late keeps the old time of its event in last_event_at), and
+      # `notifications.filters` (notifications.list takes organisation_ids[], kinds[]
+      # and q, Notifications::InboxQuery and Notifications::Kinds).
       FEATURES = %w[idempotency error_codes tickets.paging time_sessions.book posts.plain
-                    meetings.glossary_replacements app_sessions notifications.arrival].freeze
+                    meetings.glossary_replacements app_sessions notifications.arrival
+                    notifications.filters].freeze
 
       def self.names
         (ENDPOINTS.keys + FEATURES).sort

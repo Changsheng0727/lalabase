@@ -164,6 +164,20 @@ en:
     # glossary, and over /api/v1 the people directory and the knowledge and meetings lists.
     list_paging:
       invalid_number: "invalid %{name}%{shown} (expected a whole number from 1 to %{max})"
+    # The refusals of the filters of the token inbox (API 1.17), in the token
+    # owner's language: Notifications::InboxQuery#refusal. Keys: spec/locales/inbox_query_refusal_keys_spec.rb.
+    notifications:
+      inbox_query:
+        organisation_entry: "invalid organisation_ids[] entry %{shown} (expected a UUID)"
+        organisation_conflict: "organisation_id and organisation_ids[] cannot be combined"
+        unknown_kind: "invalid kinds[] %{shown} (expected any of %{names})"
+        not_a_list: "invalid %{name} (expected a list, %{name}[])"
+        entry_not_text: "invalid %{name}[] entry (expected a text)"
+        too_many: "too many %{name}[] (at most %{max})"
+        search_not_text: "invalid q (expected a text)"
+        search_not_utf8: "invalid q (expected UTF-8)"
+        search_nul: "invalid q (contains a NUL character)"
+        search_too_long: "invalid q (at most %{max} characters)"
     meetings:
       intake:
         meeting_inbox_missing: Without a project the organisation needs an inbox project, and none is set.

@@ -11,11 +11,11 @@ module Api
       # token reach (PersonalAccessToken#reach) + ownership (recipient = current
       # user), both applied inside InboxQuery on every query; a Pundit layer would
       # sit on top without additional guarantee. New actions in this controller
-      # MUST read through InboxQuery (.call, .relation or load_user_notification).
+      # MUST read through InboxQuery (.call, .relation, or Actors::ChangeNotificationRowState).
       skip_after_action :verify_authorized
       skip_after_action :verify_policy_scoped
 
-      idempotent :mark_as_read, :archive, :mark_all_as_read
+      idempotent :mark_as_read, :archive, :mark_all_as_read, :mark_as_unread
 
       rescue_from Notifications::InboxQuery::InvalidArgument, with: :bad_request
       # Declared after InvalidArgument (its parent) so it wins: a project or an
@@ -32,11 +32,14 @@ module Api
       # replacing the rows it holds by id (InboxQuery#relation says why).
       # In the query string a `+` in the offset of a time must be sent as %2B
       # (an unencoded + arrives as a space and is refused); `Z` needs no encoding.
+      # API 1.17 (notifications.filters): organisation_ids[]=<uuid>&kinds[]=<kind>&q=<text>
+      # narrow the rows and every counter after the rights; InboxQuery owns their rules.
       def index
         page = Notifications::InboxQuery.call(
           user: current_user, reach: current_token.reach,
           status: params[:status], since: params[:since], arrived_since: params[:arrived_since],
           project_id: params[:project_id], organisation_id: params[:organisation_id],
+          organisation_ids: params[:organisation_ids], kinds: params[:kinds], search: params[:q],
           page: params[:page], per_page: params[:per_page]
         )
 
@@ -48,18 +51,26 @@ module Api
         }
       end
 
+      # The three single actions write through Actors::ChangeNotificationRowState,
+      # which locks the row and decides on it as it is then: none of them can undo
+      # another one that landed after the lookup (an archived row stays archived).
+
       # POST /api/v1/notifications/:id/mark_as_read
       def mark_as_read
-        notification = load_user_notification(params[:id])
-        notification.mark_as_read!
-        render json: { data: { id: notification.id, state: notification.state, read_at: notification.read_at&.iso8601 } }
+        change_row(:read) { |row| { id: row.id, state: row.state, read_at: row.read_at&.iso8601 } }
       end
 
-      # POST /api/v1/notifications/:id/archive
+      # POST /api/v1/notifications/:id/archive: an archived row stays as it was archived.
       def archive
-        notification = load_user_notification(params[:id])
-        notification.archive!
-        render json: { data: { id: notification.id, state: notification.state } }
+        change_row(:archive) { |row| { id: row.id, state: row.state } }
+      end
+
+      # POST /api/v1/notifications/:id/mark_as_unread (API 1.17): a read row becomes
+      # unread; an unread row and an archived row stay as they are, the answer says which.
+      # Unlike the web's row menu it never brings an archived row back: the token
+      # inbox lists no archive (Actors::ChangeNotificationRowState says why).
+      def mark_as_unread
+        change_row(:unread) { |row| { id: row.id, state: row.state, read_at: row.read_at&.iso8601 } }
       end
 
       # POST /api/v1/notifications/mark_all_as_read
@@ -81,12 +92,17 @@ module Api
 
       private
 
-      # A row outside the token's reach is a 404, exactly like a missing one.
-      def load_user_notification(id)
-        ActsAsTenant.without_tenant do
-          Notifications::InboxQuery.relation(user: current_user, reach: current_token.reach,
-                                             status: 'all', include_archived: true).find(id)
-        end
+      # Renders the row the block describes, or the refusal: a row out of reach or
+      # missing is a 404, as before the write.
+      def change_row(change)
+        result = Actors::ChangeNotificationRowState.call(
+          id: params[:id], reach: current_token.reach, change: change, current_user: current_user
+        )
+        return render(json: { data: yield(result.resource) }) if result.success?
+        return not_found if result.code == :not_found
+        return render_error(error: 'internal_error', status: :internal_server_error) if result.code == :internal_error
+
+        render_error(error: result.code, errors: result.errors, status: :unprocessable_content)
       end
     end
   end

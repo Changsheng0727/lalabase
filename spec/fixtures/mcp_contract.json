@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "a8f2a96e567e23b3d1e22092a3970b11842f6ba8",
+    "core_commit": "216a07fb2578baafc362785dd8a4680aa051a886",
     "core_dirty": false,
-    "contract_sha256": "450cdff5879ec83d353b7f155d694bea8cc86ef4952337a4de91a2bfe4621709"
+    "contract_sha256": "ad042699aa571deb215f82b58280738b7b18716cdecc71323166e35276bc53e6"
   },
   "contract": {
     "mcp": {
@@ -5427,7 +5427,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.16.1",
+                "api_version": "1.17.0",
                 "capabilities": [
                   "app_session.revoke",
                   "app_sessions",
@@ -5441,9 +5441,11 @@
                   "meetings.show",
                   "notifications.archive",
                   "notifications.arrival",
+                  "notifications.filters",
                   "notifications.list",
                   "notifications.mark_all_as_read",
                   "notifications.mark_as_read",
+                  "notifications.mark_as_unread",
                   "organisations.list",
                   "people.list",
                   "people.show",
@@ -5503,7 +5505,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.16.1",
+                "api_version": "1.17.0",
                 "capabilities": [
                   "app_session.revoke",
                   "app_sessions",
@@ -5517,9 +5519,11 @@
                   "meetings.show",
                   "notifications.archive",
                   "notifications.arrival",
+                  "notifications.filters",
                   "notifications.list",
                   "notifications.mark_all_as_read",
                   "notifications.mark_as_read",
+                  "notifications.mark_as_unread",
                   "organisations.list",
                   "people.list",
                   "people.show",
