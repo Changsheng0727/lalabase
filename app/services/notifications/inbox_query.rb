@@ -18,11 +18,19 @@
 # without_tenant block.
 #
 # The argument contract lives here too, for both surfaces: an unusable value
-# (status, since, arrived_since, organisation_id, project_id, page, per_page) raises
-# InvalidArgument instead of silently taking a default, and a project_id or
-# organisation_id outside what the token and the person reach raises a
-# NotReachable with one wording per kind (the project's is the seam's own), so
-# a missing one and one the token may not see read alike (no existence leak).
+# (status, since, arrived_since, organisation_id, organisation_ids, kinds, q,
+# project_id, page, per_page) raises InvalidArgument instead of silently taking a
+# default, and a project_id or an organisation outside what the token and the
+# person reach raises a NotReachable with one wording per kind (the project's is
+# the seam's own), so a missing one and one the token may not see read alike (no
+# existence leak).
+#
+# The client's narrowing (API 1.17, notifications.filters): organisation_ids,
+# kinds (Notifications::Kinds) and q. Only the token list's path takes them
+# (.call, #page; the API's q is `search` here); the web's readers (.reading, .stamp, #unread_per_organisation)
+# and .relation never do. They narrow what the rights let through, never the
+# other way round (#base), and every counter of the page counts the same narrowed
+# rows, so a count tells nothing the rows would not show.
 #
 # Entry point: call
 module Notifications
@@ -31,6 +39,11 @@ module Notifications
     DEFAULT_STATUS = 'unread'
     MAX_PER_PAGE = 100
     DEFAULT_PER_PAGE = 25
+    # Entries of one list parameter (organisation_ids[], kinds[]) after dropping
+    # blanks and repeats. A bound, so a request cannot grow the statement at will.
+    MAX_CHOICES = 100
+    # Characters of the search text q after trimming.
+    MAX_QUERY_LENGTH = 200
     # Far beyond any real inbox (100_000 pages of MAX_PER_PAGE rows), close
     # enough to keep (page - 1) * per_page inside PostgreSQL's OFFSET range: an
     # unbounded page number overflowed bigint and answered a 500.
@@ -62,9 +75,10 @@ module Notifications
 
     # @return [Page] rows newest first (#relation says by which time), with actor/organisation/project/notifiable preloaded
     def self.call(user:, reach:, status: nil, since: nil, arrived_since: nil, project_id: nil, organisation_id: nil,
-                  page: nil, per_page: nil)
+                  organisation_ids: nil, kinds: nil, search: nil, page: nil, per_page: nil)
       new(user: user, reach: reach, status: status, since: since, arrived_since: arrived_since, project_id: project_id,
-          organisation_id: organisation_id).page(page: page, per_page: per_page)
+          organisation_id: organisation_id, organisation_ids: organisation_ids, kinds: kinds, search: search)
+        .page(page: page, per_page: per_page)
     end
 
     # The unpaginated rows for a bulk write or a member lookup. Lazy: the caller
@@ -147,14 +161,17 @@ module Notifications
     end
 
     def initialize(user:, reach:, status: nil, since: nil, arrived_since: nil, project_id: nil, organisation_id: nil,
-                   include_archived: false)
+                   organisation_ids: nil, kinds: nil, search: nil, include_archived: false)
       @user = user
       @reach = reach
       @status = parse_status(status)
       @since = parse_since(since, name: 'since')
       @arrived_since = parse_since(arrived_since, name: 'arrived_since')
       @organisation_id = parse_organisation_id(organisation_id)
+      @organisation_ids = parse_organisation_ids(organisation_ids)
       @project_id = parse_project_id(project_id)
+      @kinds = parse_kinds(kinds)
+      @search = parse_search(search)
       @include_archived = include_archived
     end
 
@@ -260,8 +277,33 @@ module Notifications
       rel = Notification.where(recipient_id: @user.id, channel: :in_app)
       rel = rel.inbox unless @include_archived
       rel = rel.where(organisation_id: @organisation_id) if @organisation_id
+      rel = rel.where(organisation_id: @organisation_ids) if @organisation_ids
       rel = rel.where(project_id: @project_id) if @project_id
-      within_reach(rel)
+      narrowed(within_reach(rel))
+    end
+
+    # The client's kinds and search, on what the rights let through (#within_reach
+    # first): a search that ran beside the rights would count what no row shows.
+    def narrowed(rel)
+      rel = rel.where(Notifications::Kinds.condition(@kinds)) if @kinds
+      rel = rel.where(search_condition) if @search
+      rel
+    end
+
+    # What the answer shows for a row (Notifications::Serializer): the name of its
+    # organisation, and for a row about a ticket the ticket's title and its number
+    # as "#<number>". A row about a conversation has no ticket and no title; the
+    # message, the payload, the project and the actor are not searched. ILIKE: any
+    # case, part of a word, with % _ and backslash taken as they are.
+    def search_condition
+      pattern = "%#{ActiveRecord::Base.sanitize_sql_like(@search)}%"
+      table = Notification.arel_table
+      tickets = Ticket.arel_table
+      number = Arel::Nodes::NamedFunction.new('CONCAT', [Arel::Nodes.build_quoted('#'), tickets[:number]])
+      titled = Ticket.where(tickets[:title].matches(pattern)).or(Ticket.where(number.matches(pattern))).select(:id)
+      named = Organisation.where(Organisation.arel_table[:name].matches(pattern)).select(:id)
+      table[:organisation_id].in(named.arel)
+                             .or(table[:notifiable_type].eq('Ticket').and(table[:notifiable_id].in(titled.arel)))
     end
 
     # One OR branch per organisation in reach: all of its rows, or (restricted
@@ -370,6 +412,7 @@ module Notifications
       organisations = reach_organisations.values.reject { |org| currently_accessible_projects(org.id).nil? }
       organisations = organisations.select { |org| org.id == @project_organisation_id } if @project_id
       organisations = organisations.select { |org| org.id == @organisation_id } if @organisation_id
+      organisations = organisations.select { |org| @organisation_ids.include?(org.id) } if @organisation_ids
       organisations
     end
 
@@ -422,8 +465,9 @@ module Notifications
       raise ProjectNotReachable, PROJECT_NOT_REACHABLE unless @reach.project?(project)
       raise ProjectNotReachable, PROJECT_NOT_REACHABLE unless currently_reachable_project?(project)
       # With organisation_id as well, the project must lie in it: a project of
-      # another organisation is no row of this inbox.
+      # another organisation is no row of this inbox. The same for organisation_ids.
       raise ProjectNotReachable, PROJECT_NOT_REACHABLE if @organisation_id && project.organisation_id != @organisation_id
+      raise ProjectNotReachable, PROJECT_NOT_REACHABLE if @organisation_ids&.exclude?(project.organisation_id)
 
       @project_organisation_id = project.organisation_id
       raw
@@ -445,6 +489,71 @@ module Notifications
       raise OrganisationNotReachable, ORGANISATION_NOT_REACHABLE if currently_accessible_projects(id).nil?
 
       id
+    end
+
+    # Several organisations, each read like organisation_id: a malformed entry is
+    # refused, a well-formed one brought to the canonical spelling and checked
+    # against the reach and the person's membership, one out of reach (or missing)
+    # raises the same OrganisationNotReachable. An empty choice is no choice. With
+    # organisation_id as well the request contradicts itself.
+    def parse_organisation_ids(value)
+      entries = parse_list(value, name: 'organisation_ids')
+      return nil unless entries
+      raise InvalidArgument, 'organisation_id and organisation_ids[] cannot be combined' if @organisation_id
+
+      ids = entries.map do |raw|
+        Lalabase::Uuid.dashed(raw) || raise(InvalidArgument, "invalid organisation_ids[] entry #{raw.inspect} (expected a UUID)")
+      end.uniq
+      ids.each do |id|
+        raise OrganisationNotReachable, ORGANISATION_NOT_REACHABLE if currently_accessible_projects(id).nil?
+      end
+      ids
+    end
+
+    # Names of Notifications::Kinds, read like status (trimmed, any case). An
+    # unknown one is refused, a kind for conversations too: there is none.
+    def parse_kinds(value)
+      kinds = parse_list(value, name: 'kinds')&.map(&:downcase)&.uniq
+      return nil unless kinds
+
+      unknown = kinds - Notifications::Kinds::NAMES
+      return kinds if unknown.empty?
+
+      raise InvalidArgument,
+            "invalid kinds[] #{unknown.first.inspect} (expected any of #{Notifications::Kinds::NAMES.join(', ')})"
+    end
+
+    # The search text (the API's q): trimmed, blank is no search. A list or a hash is
+    # refused, so is a NUL (PostgreSQL cannot hold one in a text) and a text above
+    # MAX_QUERY_LENGTH characters.
+    def parse_search(value)
+      return nil if value.nil?
+      raise InvalidArgument, 'invalid q (expected a text)' unless value.is_a?(String)
+      raise InvalidArgument, 'invalid q (expected UTF-8)' unless value.valid_encoding?
+      raise InvalidArgument, 'invalid q (contains a NUL character)' if value.include?("\x00")
+
+      text = value.strip
+      return nil if text.empty?
+      raise InvalidArgument, "invalid q (at most #{MAX_QUERY_LENGTH} characters)" if text.length > MAX_QUERY_LENGTH
+
+      text
+    end
+
+    # A list parameter (name[] in a query string, an Array in JSON): nil when absent,
+    # blank or without a non-blank entry; its trimmed entries, repeats dropped,
+    # otherwise. A plain value or a hash is refused, so is an entry that is no text.
+    def parse_list(value, name:)
+      return nil if value.nil? || (value.is_a?(String) && value.strip.empty?)
+      raise InvalidArgument, "invalid #{name} (expected a list, #{name}[])" unless value.is_a?(Array)
+
+      entries = value.map do |entry|
+        raise InvalidArgument, "invalid #{name}[] entry (expected a text)" unless entry.is_a?(String)
+
+        entry.strip
+      end.reject(&:empty?).uniq
+      raise InvalidArgument, "too many #{name}[] (at most #{MAX_CHOICES})" if entries.size > MAX_CHOICES
+
+      entries.presence
     end
 
     # Absent means the first page; below 1 is read as 1 (the old clamp); a value

@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-04)
+# Map: app/services/notifications (as of 2026-12-05)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -101,7 +101,20 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (since 2 October 2026) breaks down `unread_total` by organisation, including zeros, ordered by name;
   with a token for all organisations, these are the cockpit tiles. `organisation_id`
   (since 7 October 2026) and `project_id` narrow both the list and all counts; an inaccessible
-  target raises `NotReachable` with the same response as a nonexistent one.
+  target raises `NotReachable` with the same response as a nonexistent one. Since API 1.17 a
+  client also narrows by `organisation_ids[]`, `kinds[]` and `q` (the keyword `search:` here),
+  on `.call` and `#page` only, never on `.reading`, `.stamp` or `.row` of the web. The narrowing
+  comes after the rights (`within_reach`), so a search never finds a row the person may not
+  see, and the counts follow it: `unread_total` and `by_organisation` ignore `status` and the
+  cursors, as before. A wrong value raises `InvalidArgument` (400 `invalid_input`).
+* `kinds.rb` (`Notifications::Kinds`): the ONE owner of "which rows are of kind X" for
+  `kinds[]` (mention, assignment with unassign, comment, status, meeting). The meeting rule
+  reads `Inbox::RowKind::PROJECT_OBJECTS` (a project event naming a meeting first), as SQL over
+  the row's columns. No kind for a conversation.
+* `row_state.rb` (`Notifications::RowState`): the single row actions of the token inbox
+  (read, unread, archive) write only here, under the row lock and on the row as it is then:
+  unread changes only a read row, an archived row stays archived. Guard:
+  `spec/services/notifications/row_state_concurrency_spec.rb`.
 * **Order and date range of the web app's notification lists** (since 24 November 2026): Every list orders
   through `Notification.recent` (`last_event_at DESC, id DESC`) and narrows the date range through
   `Notification.active_in_period` (the day of the latest arrival in the reader's time zone). The

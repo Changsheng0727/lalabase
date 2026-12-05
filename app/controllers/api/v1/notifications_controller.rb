@@ -15,7 +15,7 @@ module Api
       skip_after_action :verify_authorized
       skip_after_action :verify_policy_scoped
 
-      idempotent :mark_as_read, :archive, :mark_all_as_read
+      idempotent :mark_as_read, :archive, :mark_all_as_read, :mark_as_unread
 
       rescue_from Notifications::InboxQuery::InvalidArgument, with: :bad_request
       # Declared after InvalidArgument (its parent) so it wins: a project or an
@@ -32,11 +32,14 @@ module Api
       # replacing the rows it holds by id (InboxQuery#relation says why).
       # In the query string a `+` in the offset of a time must be sent as %2B
       # (an unencoded + arrives as a space and is refused); `Z` needs no encoding.
+      # API 1.17 (notifications.filters): organisation_ids[]=<uuid>&kinds[]=<kind>&q=<text>
+      # narrow the rows and every counter after the rights; InboxQuery owns their rules.
       def index
         page = Notifications::InboxQuery.call(
           user: current_user, reach: current_token.reach,
           status: params[:status], since: params[:since], arrived_since: params[:arrived_since],
           project_id: params[:project_id], organisation_id: params[:organisation_id],
+          organisation_ids: params[:organisation_ids], kinds: params[:kinds], search: params[:q],
           page: params[:page], per_page: params[:per_page]
         )
 
@@ -48,18 +51,27 @@ module Api
         }
       end
 
+      # The three single actions write through Notifications::RowState, which locks
+      # the row and decides on it as it is then: none of them can undo another one
+      # that landed after the lookup (an archived row stays archived).
+
       # POST /api/v1/notifications/:id/mark_as_read
       def mark_as_read
-        notification = load_user_notification(params[:id])
-        notification.mark_as_read!
+        notification = Notifications::RowState.change(load_user_notification(params[:id]), to: :read)
         render json: { data: { id: notification.id, state: notification.state, read_at: notification.read_at&.iso8601 } }
       end
 
       # POST /api/v1/notifications/:id/archive
       def archive
-        notification = load_user_notification(params[:id])
-        notification.archive!
+        notification = Notifications::RowState.change(load_user_notification(params[:id]), to: :archive)
         render json: { data: { id: notification.id, state: notification.state } }
+      end
+
+      # POST /api/v1/notifications/:id/mark_as_unread (API 1.17): a read row becomes
+      # unread; an unread row and an archived row stay as they are, the answer says which.
+      def mark_as_unread
+        notification = Notifications::RowState.change(load_user_notification(params[:id]), to: :unread)
+        render json: { data: { id: notification.id, state: notification.state, read_at: notification.read_at&.iso8601 } }
       end
 
       # POST /api/v1/notifications/mark_all_as_read

@@ -18,6 +18,24 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+### Added
+
+- The token inbox narrows its list. `GET /api/v1/notifications` takes `organisation_ids[]`
+  (some of the organisations the token reaches), `kinds[]` (`mention`, `assignment`,
+  `comment`, `status`, `meeting`) and `q`, a search over the ticket title, the ticket number
+  (with or without `#`) and the organisation name. The counts of the answer (`total`,
+  `unread_total`, `meta.by_organisation`) follow the same choice. A value the API does not
+  know is refused with 400 `invalid_input`. Capability `notifications.filters`.
+- `POST /api/v1/notifications/:id/mark_as_unread` makes a read notification unread again. An
+  unread or archived notification stays as it is, and the answer names its state. Capability
+  `notifications.mark_as_unread`, API version 1.17.0.
+
+### Fixed
+
+- A notification archived at the moment a client marked it read through the API could come
+  back as read. Marking read, marking unread and archiving through the API now decide on the
+  row as it is under a row lock.
+
 ## [2026.12.1] - 2026-11-30
 
 <!-- drafted from d7b4800c30907b7036a43d14c45602f7e6cbffd0 -->

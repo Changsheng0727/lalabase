@@ -1064,6 +1064,7 @@ Rails.application.routes.draw do
         member do
           post :mark_as_read
           post :archive
+          post :mark_as_unread
         end
         collection do
           post :mark_all_as_read
