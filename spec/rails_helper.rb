@@ -50,7 +50,7 @@ RSpec.configure do |config|
 end
 
 RSpec.configure do |config|
-  config.fixture_paths = ["#{Rails.root.join('spec/fixtures')}"]
+  config.fixture_paths = [Rails.root.join('spec/fixtures').to_s]
   config.use_transactional_fixtures = true
 
   # Live-LLM measurement harnesses (e.g. participant_detection_live_spec) hit a

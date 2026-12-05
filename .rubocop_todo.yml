@@ -594,14 +594,6 @@ Style/RaiseArgs:
     - 'spec/models/view_state_spec.rb'
     - 'spec/services/embedding_processing_service_spec.rb'
 
-# Offense count: 3
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Style/RedundantInterpolation:
-  Exclude:
-    - 'app/models/smart_folder_rule_group.rb'
-    - 'config/application.rb'
-    - 'spec/rails_helper.rb'
-
 # Offense count: 18
 # This cop supports unsafe autocorrection (--autocorrect-all).
 Style/SingleArgumentDig:
