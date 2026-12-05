@@ -897,6 +897,7 @@ de:
       mode_tabs: Reiter (Pillen)
       group_empty: Keine
       group_all_open: Alle offenen
+      group_all_open_rest: Weitere offene
       group_overdue: Überfällig
       group_due_today: Heute fällig
       group_due_this_week: Diese Woche fällig

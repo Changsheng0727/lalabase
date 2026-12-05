@@ -75,21 +75,172 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t('overview.cards.active_projects'))        # org_stats_cards
+      expect(response.body).to include(I18n.t('overview.cards.overdue_tickets'))        # org_stats_cards
       expect(response.body).to include(I18n.t('overview.widgets.billing_overview'))     # billing_overview
-      expect(response.body).to include(I18n.t('overview.widgets.recent_notifications')) # recent_notifications (route-bearing list)
       expect(response.body).to include('Mein offenes Ticket')                           # my_open_tickets row (ticket route resolves)
       expect(response.body).to include('In Arbeit')                                     # my_open_tickets sub-line: status value
       expect(response.body).to include('Hoch')                                          # my_open_tickets sub-line: priority value
       expect(response.body).to include(member.display_name)                             # my_mentions row (target path resolves)
     end
 
-    it 'gates the time-tracking billing widget for a member without time access, but keeps org_stats_cards' do
+    it 'gates the time-tracking billing widget for a member without time access, and the rest of the page stays' do
       sign_in member
       get organisation_root_path(organisation)
 
-      expect(response.body).to include(I18n.t('overview.cards.active_projects')) # always renders (self-scoped to zero)
+      expect(response).to have_http_status(:ok)
+      # Carry no permission, so they stand: the proof that the page was drawn at all.
+      expect(response.body).to include(I18n.t('overview.widgets.my_mentions'))
+      expect(response.body).to include(I18n.t('dashboard.briefing.sections.projects.title'))
       expect(response.body).not_to include(I18n.t('overview.widgets.billing_overview')) # time-gated -> hidden
+      expect(response.body).not_to include(I18n.t('dashboard.briefing.week.unbilled_label')) # my hours, time-gated
+    end
+
+    # The default layout (Overview::WidgetRegistry::SYSTEM_DEFAULT_LAYOUT). The ticket rows need routes,
+    # so what the list of my open tickets draws of its buckets is pinned here, on the page.
+    describe 'the default layout' do
+      # Paused: an example that builds seven tickets repeats the per-record queries of their callbacks,
+      # and the detector is here for the page, not for the setup.
+      def assigned_ticket(title, due_date: nil)
+        Prosopite.pause do
+          ticket = create(:ticket, project: project, organisation: organisation, creator: admin, title: title)
+          ticket.assignees << admin
+          attributes = ticket.custom_attributes.merge('due_date' => due_date&.iso8601).compact
+          ticket.update_columns(custom_attributes: attributes)
+          ticket
+        end
+      end
+
+      def widget_text(title_key)
+        heading = Nokogiri::HTML(response.body).css('h2').find { |node| node.text.strip == I18n.t(title_key) }
+        raise "no widget headed #{I18n.t(title_key).inspect} on the page" unless heading
+
+        # A widget is one <div>: its heading line and its content.
+        heading.parent.parent.text.squish
+      end
+
+      it 'draws my open tickets by urgency: what is overdue first, then the rest, and no empty bucket' do
+        ActsAsTenant.with_tenant(organisation) do
+          assigned_ticket('Seit gestern faellig', due_date: Date.current - 1)
+          assigned_ticket('Ohne Termin')
+        end
+
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        text = widget_text('overview.widgets.my_open_tickets')
+        overdue = "#{I18n.t('overview.my_open_tickets.group_overdue')} (1)"
+        rest = "#{I18n.t('overview.my_open_tickets.group_all_open_rest')} (1)"
+        expect(text).to include(overdue, rest)
+        expect(text.index(overdue)).to be < text.index(rest)
+        # Each ticket once: the overdue one stands under its heading and not again under the rest.
+        expect(text.scan('Seit gestern faellig').size).to eq(1)
+        expect(text.index('Seit gestern faellig')).to be < text.index(rest)
+        expect(text.index('Ohne Termin')).to be > text.index(rest)
+        # Nothing is due today or later this week: those buckets are not drawn, not even as "none".
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_due_today'))
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_due_this_week'))
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_all_open'))
+      end
+
+      it 'draws one plain list while nothing is due' do
+        ActsAsTenant.with_tenant(organisation) { assigned_ticket('Ohne Termin') }
+
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        text = widget_text('overview.widgets.my_open_tickets')
+        expect(text).to include('Ohne Termin')
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_all_open_rest'))
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_all_open'))
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_overdue'))
+      end
+
+      it 'says once that nothing is open, without a heading per empty bucket' do
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        expect(widget_text('overview.widgets.my_open_tickets')).to eq(
+          "#{I18n.t('overview.widgets.my_open_tickets')} #{I18n.t('overview.tickets.empty')}"
+        )
+      end
+
+      it 'counts the open and the overdue tickets of the organisation, not its projects or activities' do
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        text = widget_text('overview.widgets.org_stats_cards')
+        expect(text).to include(I18n.t('overview.cards.open_tickets'), I18n.t('overview.cards.overdue_tickets'))
+        expect(text).not_to include(I18n.t('overview.cards.active_projects'))
+        expect(text).not_to include(I18n.t('overview.cards.new_activities'))
+        expect(text).not_to include(I18n.t('overview.cards.unbilled_hours'))
+      end
+
+      it 'does not repeat the inbox or draw the hours a second time' do
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        headings = Nokogiri::HTML(response.body).css('turbo-frame#overview h2').map { |node| node.text.strip }
+        expect(headings).to include(I18n.t('overview.widgets.my_mentions'))
+        expect(headings).not_to include(I18n.t('overview.widgets.recent_notifications'))
+        expect(response.body).not_to include('id="overview_widget_my_week_chart"')
+        expect(response.body).to include('id="overview_widget_my_week_stats"')
+      end
+
+      # The list of a bucket is cut at the limit (five rows unless set). Until 2026-12-04 the number
+      # beside a bucket counted the rows: "Overdue (5)" above five of six.
+      it 'counts the tickets of a bucket beside its name, not the rows the limit left' do
+        ActsAsTenant.with_tenant(organisation) do
+          6.times { |i| assigned_ticket("Ueberfaellig #{i}", due_date: Date.current - 1 - i) }
+          assigned_ticket('Ohne Termin')
+        end
+
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        text = widget_text('overview.widgets.my_open_tickets')
+        expect(text).to include("#{I18n.t('overview.my_open_tickets.group_overdue')} (6)")
+        expect(text.scan(/Ueberfaellig \d/).size).to eq(Dashboards::LayoutEngine::DEFAULT_ITEM_LIMIT)
+        # Longest overdue first.
+        expect(text).to include('Ueberfaellig 5')
+        expect(text).not_to include('Ueberfaellig 0')
+      end
+
+      it 'counts them on the pills of the tabs view as well' do
+        ActsAsTenant.with_tenant(organisation) do
+          create(:overview_configuration, user: admin, organisation: organisation,
+                                          layout: [{ 'widgets' => [{ 'key' => 'my_open_tickets', 'display_mode' => 'tabs',
+                                                                     'group_keys' => %w[overdue all_open] }] }])
+          6.times { |i| assigned_ticket("Ueberfaellig #{i}", due_date: Date.current - 1 - i) }
+          assigned_ticket('Ohne Termin')
+        end
+
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        pills = Nokogiri::HTML(response.body).css('[data-tabs-target="tab"]').to_h do |pill|
+          [pill['data-tab-id'], pill.at_css('span').text.strip]
+        end
+        # Each pill is a filter of its own: the catch-all counts the overdue tickets too.
+        expect(pills).to eq('overdue' => '6', 'all_open' => '7')
+      end
+
+      it 'leaves a stored layout alone: who arranged the page keeps it' do
+        ActsAsTenant.with_tenant(organisation) do
+          create(:overview_configuration, user: admin, organisation: organisation,
+                                          layout: [{ 'widgets' => %w[recent_notifications my_open_tickets] }])
+          assigned_ticket('Seit gestern faellig', due_date: Date.current - 1)
+        end
+
+        sign_in admin
+        get organisation_root_path(organisation)
+
+        headings = Nokogiri::HTML(response.body).css('turbo-frame#overview h2').map { |node| node.text.strip }
+        expect(headings).to eq([I18n.t('overview.widgets.recent_notifications'), I18n.t('overview.widgets.my_open_tickets')])
+        # The widget without settings is the one plain list it was: no buckets.
+        text = widget_text('overview.widgets.my_open_tickets')
+        expect(text).to include('Seit gestern faellig')
+        expect(text).not_to include(I18n.t('overview.my_open_tickets.group_overdue'))
+      end
     end
 
     # Regression: the per-project portfolio table sums billing hours over ALL time (no occurred_on
