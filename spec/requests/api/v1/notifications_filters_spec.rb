@@ -191,6 +191,9 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
       # The additional spelling is the same choice. The valid-size list reaches the scope check.
       list(organisation_ids: ids + [ids.first.delete('-').upcase])
       not_found!
+
+      list(organisation_ids: [alpha.id] * 100)
+      expect(response).to have_http_status(:ok)
     end
 
     it 'answers 404 for a project outside the chosen organisations; inside them it answers 200' do

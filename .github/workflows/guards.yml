@@ -842,6 +842,7 @@ jobs:
           spec/services/notifications/inbox_query_spec.rb
           spec/services/notifications/inbox_query_stamp_spec.rb
           spec/services/notifications/inbox_query_index_spec.rb
+          spec/services/notifications/inbox_query_search_index_spec.rb
           spec/services/notifications/serializer_spec.rb
           spec/services/notifications/unread_count_parity_spec.rb
           spec/services/notifications/unread_split_spec.rb
