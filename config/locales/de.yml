@@ -1507,6 +1507,7 @@ de:
     all_inboxes: Alle Mitteilungen
     all_conversations: Alle Nachrichten
     across_organisations:
+      conversations: Nachrichten aller Organisationen
       inbox: Mitteilungen aller Organisationen
       people: Personen aller Organisationen
     organisations: Organisationen

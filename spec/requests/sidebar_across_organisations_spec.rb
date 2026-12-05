@@ -2,8 +2,9 @@
 
 require 'rails_helper'
 
-# What: the globe at the end of the sidebar's "Mitteilungen" and "Personen" rows, a link to
-#       the same page above the organisations (GET /inbox, GET /people).
+# What: the globe at the end of the sidebar's "Mitteilungen", "Nachrichten" and "Personen"
+#       rows, a link to the same page above the organisations (GET /inbox,
+#       GET /conversations, GET /people).
 # Why:  a person with two or more organisations reaches those pages from inside an
 #       organisation without the switcher. The globe follows the rule of the other
 #       ways there (level_home_path, the phone's "Mehr" page): two or more active
@@ -99,6 +100,57 @@ RSpec.describe 'Globe to the pages above the organisations in the sidebar', :rea
 
       get sidebar.at_css("a[data-sidebar-across][href='#{all_people_path}']")['href']
       expect(response).to have_http_status(:ok)
+    end
+  end
+
+  # The messages row stands only where conversations are on in this organisation, so
+  # the list above the organisations exists for the person whenever the row does.
+  context 'with two organisations and conversations on in this one' do
+    let(:north) { create(:organisation, :conversations_enabled, name: 'Nordwind GmbH') }
+
+    before { join(south) }
+
+    it 'puts a globe to /conversations beside the messages row, outside its link' do
+      sidebar = sidebar_of(inbox_page)
+
+      messages = row_item(sidebar, organisation_conversations_path(north))
+      expect(messages['class'].split).to include('sidebar-item--across')
+      expect(messages.at_css('a.sidebar-row a')).to be_nil
+
+      globe = messages.at_css('a[data-sidebar-across]')
+      expect(globe['href']).to eq(all_conversations_path)
+      expect(globe['aria-label']).to eq(I18n.t('navigation.across_organisations.conversations'))
+      expect(globe.at_css('i.bi.bi-globe2[aria-hidden="true"]')).to be_present
+
+      expect(sidebar.css('a[data-sidebar-across]').map { |link| link['href'] })
+        .to contain_exactly(all_inboxes_path, all_conversations_path, all_people_path)
+    end
+
+    it 'names the globe in English on an English page' do
+      user.update!(language_preference: 'en')
+      sidebar = sidebar_of(inbox_page)
+
+      globe = row_item(sidebar, organisation_conversations_path(north)).at_css('a[data-sidebar-across]')
+      expect(globe['aria-label']).to eq('Messages of all organisations')
+    end
+
+    it 'leads to the messages above the organisations' do
+      sidebar = sidebar_of(organisation_conversations_path(north))
+
+      get sidebar.at_css("a[data-sidebar-across][href='#{all_conversations_path}']")['href']
+      expect(response).to have_http_status(:ok)
+      expect(Nokogiri::HTML5(response.body).at_css('[data-all-conversations]')).to be_present
+    end
+  end
+
+  context 'with one organisation and conversations on in it' do
+    let(:north) { create(:organisation, :conversations_enabled, name: 'Nordwind GmbH') }
+
+    it 'shows the messages row without a globe' do
+      sidebar = sidebar_of(inbox_page)
+
+      expect(row_item(sidebar, organisation_conversations_path(north))).to be_present
+      expect(sidebar.css('a[data-sidebar-across]')).to be_empty
     end
   end
 
