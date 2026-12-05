@@ -143,16 +143,39 @@ module Overview
       }
     }.freeze
 
-    # Default overview layout: at-a-glance org numbers up top, then the viewer's own work, then the
-    # portfolio table + mentions, then the personal week. Each row's widget minimums sum to <= ROW_UNITS
-    # (6) so the row can actually hold them. The user can reconfigure everything in the editor; this is
-    # only the starting point. Permission-gated widgets (my_open_tickets / billing_overview / week*)
-    # simply don't render for a viewer without the right access — the row reflows around them.
-    SYSTEM_DEFAULT_LAYOUT = [
-      { 'widgets' => %w[org_stats_cards billing_overview] }, # 3 + 3
-      { 'widgets' => %w[my_open_tickets org_activity_feed] }, # 3 + 3
-      { 'widgets' => %w[projects_table my_mentions] },        # 4 + 2
-      { 'widgets' => %w[my_week_stats my_week_chart recent_notifications] } # 2 + 2 + 2
-    ].freeze
+    # Default overview layout, the page of nearly everybody: the editor is rarely opened. It reads from
+    # the viewer's own work to the organisation: what is due and who asked for me, then the projects and
+    # my hours, then the figures of the organisation, then what happened.
+    #
+    # * "My open tickets" opens with the due buckets, each ticket once. That is a setting of this ENTRY,
+    #   not the default of the component: a stored layout that names the widget without settings keeps
+    #   its one plain list.
+    # * The key figures are the open and the overdue tickets. The hours stand beside them by stage
+    #   (billing_overview); the number of projects and of activities is nothing anybody acts on.
+    # * Not in it: the newest notifications (the inbox, one click away, and "mentions" names the part
+    #   somebody waits on) and the hours as a chart (the same hours a second time).
+    #
+    # An entry with settings is written in the shape the editor stores (keys in canonical order, a
+    # width only above the widget's minimum), so saving the editor without a change changes nothing.
+    # Each row's units sum to <= ROW_UNITS (6). A permission-gated widget simply doesn't render for a
+    # viewer without the right, and the row reflows around it.
+    #
+    # Deep-frozen: a new configuration is handed this very object as its layout
+    # (OverviewConfiguration.for_user_organisation).
+    SYSTEM_DEFAULT_LAYOUT = Ractor.make_shareable(
+      [
+        { 'widgets' => [
+          { 'key' => 'my_open_tickets', 'units' => 4,
+            'group_keys' => %w[overdue due_today due_this_week all_open], 'deduplicate' => true },
+          'my_mentions'
+        ] }, # 4 + 2
+        { 'widgets' => %w[projects_table my_week_stats] }, # 4 + 2
+        { 'widgets' => [
+          { 'key' => 'org_stats_cards', 'card_keys' => %w[open_tickets overdue_tickets] },
+          'billing_overview'
+        ] }, # 3 + 3
+        { 'widgets' => %w[org_activity_feed] } # alone in its row, so it takes all six units
+      ]
+    )
   end
 end

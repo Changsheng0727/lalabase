@@ -90,9 +90,10 @@ RSpec.describe Overview::WidgetRegistry do
   end
 
   it 'stores my_open_tickets group_keys whitelisted and in canonical order (alongside the limit)' do
-    # bogus dropped; the stored order follows GROUP_KEYS, not the submitted order.
-    expect(build(key: 'my_open_tickets', limit: '15', group_keys: %w[overdue all_open bogus])).to eq(
-      'key' => 'my_open_tickets', 'limit' => 15, 'group_keys' => %w[all_open overdue]
+    # bogus dropped; the stored order follows GROUP_KEYS (the due buckets, then the rest), not the
+    # submitted order.
+    expect(build(key: 'my_open_tickets', limit: '15', group_keys: %w[all_open overdue bogus])).to eq(
+      'key' => 'my_open_tickets', 'limit' => 15, 'group_keys' => %w[overdue all_open]
     )
   end
 
@@ -111,7 +112,7 @@ RSpec.describe Overview::WidgetRegistry do
 
   it 'stores the my_open_tickets deduplicate flag only when explicitly enabled (opt-in)' do
     expect(build(key: 'my_open_tickets', group_keys: %w[all_open overdue], deduplicate: '1')).to eq(
-      'key' => 'my_open_tickets', 'group_keys' => %w[all_open overdue], 'deduplicate' => true
+      'key' => 'my_open_tickets', 'group_keys' => %w[overdue all_open], 'deduplicate' => true
     )
     # Unchecked ("0") and absent both mean off — nothing stored (matches "persist only the opt-in").
     expect(build(key: 'my_open_tickets', group_keys: %w[all_open], deduplicate: '0')).to eq(
@@ -183,5 +184,79 @@ RSpec.describe Overview::WidgetRegistry do
     # projects_table minimum is 4 units; 6 is above it -> stored, 4 is the default -> not stored.
     expect(build(key: 'projects_table', units: '6')).to eq('key' => 'projects_table', 'units' => 6)
     expect(build(key: 'projects_table', units: '4')).to eq('key' => 'projects_table')
+  end
+
+  # The page a person sees before anybody arranged anything, which is nearly everybody: the editor is
+  # rarely opened. Until 2026-12-04 the default opened with four figures of the organisation, kept the
+  # due buckets of "my open tickets" switched off and repeated the inbox in two widgets.
+  describe 'SYSTEM_DEFAULT_LAYOUT' do
+    let(:layout) { described_class::SYSTEM_DEFAULT_LAYOUT }
+    let(:entries) { layout.flat_map { |row| row['widgets'] } }
+
+    def key_of(entry)
+      Dashboards::LayoutEngine.base_widget_key(entry)
+    end
+
+    def entry_for(key)
+      entries.find { |entry| key_of(entry) == key }
+    end
+
+    it 'reads from my own work to the organisation' do
+      expect(layout.map { |row| row['widgets'].map { |entry| key_of(entry) } }).to eq(
+        [%w[my_open_tickets my_mentions],
+         %w[projects_table my_week_stats],
+         %w[org_stats_cards billing_overview],
+         %w[org_activity_feed]]
+      )
+    end
+
+    it 'names registered widgets only, each of them once' do
+      keys = entries.map { |entry| key_of(entry) }
+
+      expect(keys - described_class::WIDGETS.keys).to be_empty
+      expect(keys.uniq).to eq(keys)
+    end
+
+    it 'fits every row into the units of a row' do
+      layout.each do |row|
+        units = row['widgets'].sum do |entry|
+          Dashboards::LayoutEngine.widget_units(entry, registry: described_class::WIDGETS)
+        end
+
+        expect(units).to be <= Dashboards::LayoutEngine::ROW_UNITS
+      end
+    end
+
+    it 'opens my open tickets by urgency, each ticket once' do
+      entry = entry_for('my_open_tickets')
+
+      expect(entry['group_keys']).to eq(%w[overdue due_today due_this_week all_open])
+      expect(entry['deduplicate']).to be(true)
+    end
+
+    it 'counts the open and the overdue tickets of the organisation' do
+      # Not the hours (the billing widget beside it shows them by stage) and not the two figures
+      # nobody acts on, the number of projects and of activities.
+      expect(entry_for('org_stats_cards')['card_keys']).to eq(%w[open_tickets overdue_tickets])
+    end
+
+    it 'holds every entry in the shape the editor stores' do
+      # Otherwise opening the editor and saving without a change would change the page.
+      entries.each do |entry|
+        stored = entry.is_a?(String) ? { 'key' => entry } : entry
+
+        expect(build(stored)).to eq(stored)
+      end
+    end
+
+    it 'is frozen down to the settings of a widget' do
+      # A new configuration is handed this very object as its layout
+      # (OverviewConfiguration.for_user_organisation), and an entry is a hash now.
+      expect(layout).to be_frozen
+      expect(layout).to all(be_frozen)
+      expect(layout.map { |row| row['widgets'] }).to all(be_frozen)
+      expect(entries).to all(be_frozen)
+      expect(entry_for('my_open_tickets')['group_keys']).to be_frozen
+    end
   end
 end

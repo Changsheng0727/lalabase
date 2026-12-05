@@ -841,6 +841,7 @@ en:
       mode_tabs: Tabs (pills)
       group_empty: None
       group_all_open: All open
+      group_all_open_rest: Other open
       group_overdue: Overdue
       group_due_today: Due today
       group_due_this_week: Due this week

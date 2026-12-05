@@ -460,6 +460,10 @@ jobs:
           spec/components/neo_notification_dropdown_component_spec.rb
           spec/components/dashboard/notifications_component_spec.rb
           spec/components/overview/my_mentions_component_spec.rb
+          spec/components/overview/my_open_tickets_component_spec.rb
+          spec/components/widget_empty_component_spec.rb
+          spec/models/overview/widget_registry_spec.rb
+          spec/requests/organisations/briefings_spec.rb
           spec/services/dashboard/cross_org_action_summary_spec.rb
           spec/helpers/inbox_helper_spec.rb
           spec/system/inbox_spec.rb
