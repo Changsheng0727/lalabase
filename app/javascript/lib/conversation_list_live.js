@@ -4,9 +4,10 @@
 //
 // No stream may carry a conversation, so the list hears only that something
 // changed: the number of unread conversations in the navigation
-// (notifications:count-updated), the tab being looked at again, or the
-// reader's own reply in the lane beside it. Then it asks over HTTP, where the
-// server asks the read rule.
+// (notifications:count-updated), the tab being looked at again, the
+// reader's own reply in the lane beside it, or a read booked from that lane
+// where no number says it. Then it asks over HTTP, where the server asks the
+// read rule.
 //
 // The state is a plain object, and every rule returns a new one:
 //   known    the number of unread conversations the list last heard (the one
@@ -61,6 +62,19 @@ export function wrote(state) {
   return { ...state, behind: true, refused: false }
 }
 
+// A read was booked from the lane beside the list (conversation-read:read).
+// Its answer draws the row of that conversation as it stands after the read.
+// Where the navigation says a number (the list of an organisation), the read
+// changes that number and `heard` asks. Above the organisations nobody says
+// one: the read itself asks, once, so whatever crossed it on the way (a list
+// asked for before the read was booked, a row drawn from an older answer) is
+// drawn over. A read the server booked also says the session is alive.
+// A request under way when the read is booked is marked stale by the
+// controller, here and in the list of an organisation alike (`current`).
+export function readBooked(state) {
+  return state.known === null ? { ...state, behind: true, refused: false } : state
+}
+
 // Whether to ask now. One request at a time, none during a pause after a
 // failure, none from a tab nobody looks at.
 export function due(state, { visible, busy, waiting }) {
@@ -76,7 +90,8 @@ export function asking(state) {
 // What an answer is, before anything of it is read:
 //   "leave"    a redirect, not followed: the server shows something else here
 //              (a member who was deactivated is sent to the picker)
-//   "gone"     404: conversations were switched off meanwhile
+//   "gone"     404: the list is gone (conversations were switched off, the
+//              organisation it was narrowed to left the person's reach)
 //   "again"    a timeout, a throttle, a server error: worth asking later
 //   "refused"  anything else that is not the list (401: the session ended)
 //   "draw"     markup
@@ -91,9 +106,20 @@ export function verdict({ type, status, contentType }) {
 
 // Whether an answer is still this page's to draw: of the request under way,
 // on a page that still listens, for the list element the request was sent
-// for. Anything else is an answer for a list that was swapped meanwhile.
+// for, and not asked for before a read that was booked meanwhile
+// (`request.stale`: its rows would call unread what was just read). Anything
+// else is dropped, and asked for again.
 export function current(request, { underWay, listening, list }) {
-  return Boolean(listening && request && underWay === request && list && list === request.list)
+  return Boolean(listening && request && !request.stale && underWay === request && list && list === request.list)
+}
+
+// Whether the page leaves after a request that ended this way: the server
+// shows something else at this address (a redirect), or the list is gone (a
+// 404: conversations were switched off, or the organisation the list was
+// narrowed to left the person's reach). Its rows must not stay on screen: they
+// name what the person may no longer read. The visit shows what is there now.
+export function leaves(outcome) {
+  return outcome === "leave" || outcome === "gone"
 }
 
 // The state after a request ended:
@@ -103,7 +129,7 @@ export function current(request, { underWay, listening, list }) {
 //              (read from the state BEFORE this call), which grows
 //   "refused"  no answer: stop until the next signal, and drop the one that
 //              came while the request was under way (it would meet the same)
-//   "gone", "leave"  over
+//   "gone", "leave"  over: the page leaves (`leaves`)
 //   "broken"   an error of the page's own code: not asked again, it would
 //              fail the same way; the next signal asks
 export function settled(state, outcome) {

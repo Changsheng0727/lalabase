@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import {
-  afterEdit, afterTranslation, emptyDraft, hasOriginal, readAnswer, sourceText, startLanguage
+  afterEdit, afterTranslation, emptyDraft, hasOriginal, readAnswer, sourceFor, sourceText, startLanguage
 } from "translate_draft"
 
 // The translate button of a field somebody writes to others in (a message; the
@@ -13,11 +13,19 @@ import {
 // says what happened and gives the original back with one click. What is sent
 // and what "restore" gives back are the rules of lib/translate_draft.js.
 //
-// * The SOURCE says whose AI translates: the door's address, whether the AI of
-//   that organisation can translate, the line that names the provider and, if
-//   it cannot, the notice that says why. It is a target, not a value: in the
-//   form that starts a conversation above the organisations it stands in the
-//   frame that is loaded again when the organisation is chosen.
+// * The SOURCE says whose AI translates: its organisation, the door's address,
+//   whether the AI of that organisation can translate, the line that names the
+//   provider and, if it cannot, the notice that says why. It is a target, not
+//   a value: in the form that starts a conversation above the organisations it
+//   stands in the frame that is loaded again when the organisation is chosen.
+// * Where the form has a CHOICE of the organisation (the `choice` target, "In"
+//   of that form), a click asks the source of the organisation chosen and no
+//   other (lib: sourceFor). The organisation's part of the form arrives a
+//   moment after the choice, and until then the form still holds the part of
+//   the organisation chosen before: for that long the button is off and the
+//   line names nobody. Until 2026-12-05 a click in that moment sent a draft
+//   written for one organisation to the provider of the other. A draft goes
+//   to a provider only after the line named it.
 // * Where the AI cannot translate, the button is there all the same (owner,
 //   2026-12-04): a click opens the notice instead of sending anything.
 // * While the answer is on its way the field is read-only and the form does not
@@ -31,7 +39,7 @@ const LANGUAGE_KEY = "lalabase.translate.language"
 
 export default class extends Controller {
   static targets = ["field", "button", "icon", "trigger", "language", "option",
-                    "line", "recipient", "status", "statusText", "message", "notice", "source"]
+                    "line", "recipient", "status", "statusText", "message", "notice", "source", "choice"]
 
   initialize() {
     this.draft = emptyDraft()
@@ -42,30 +50,44 @@ export default class extends Controller {
   connect() {
     const offered = this.optionTargets.map((option) => option.dataset.code)
     this.markLanguage(startLanguage(this.rememberedLanguage(), offered, this.currentLanguage()))
-    this.showRest()
+    this.showSource()
   }
 
   disconnect() {
     this.request?.abort()
   }
 
-  // The organisation's part of the form arrived or left: the line and the
-  // notice are that organisation's.
+  // The organisation's part of the form arrived or left, or another
+  // organisation was chosen: the line, the notice and whether the button can
+  // be pressed are that organisation's.
   sourceTargetConnected() {
-    this.closeNotice()
-    if (!this.busy) this.showRest()
+    this.showSource()
   }
 
   sourceTargetDisconnected() {
+    this.showSource()
+  }
+
+  choiceChanged() {
+    this.showSource()
+  }
+
+  showSource() {
     this.closeNotice()
-    if (!this.busy) this.showRest()
+    if (this.busy) return
+
+    this.showRest()
+    this.showButton()
   }
 
   async translate() {
     if (this.busy) return
 
     this.closeMenu()
-    const source = await this.currentSource()
+    const { kind, source } = await this.currentSource()
+    // The part of the organisation chosen is on its way: nothing is sent and
+    // nothing is said, the button is off until the line names the provider.
+    if (kind === "waiting") return
     if (!source) return this.showMessage(this.text("missingSource"))
     if (source.dataset.available !== "true") return this.toggleNotice(source)
 
@@ -151,16 +173,29 @@ export default class extends Controller {
     return readAnswer(response.status, body)
   }
 
-  // The source of the form. A frame that is still loading brings it: wait for
-  // that instead of saying that no organisation is chosen.
+  // Whose AI a click asks now (lib: sourceFor), with the source itself when
+  // there is one. The organisation chosen is read from the choice at every
+  // use: nothing remembers it beside the form.
+  sourceState() {
+    const chosen = this.hasChoiceTarget ? this.choiceTarget.value : undefined
+    const sources = this.sourceTargets
+    const state = sourceFor(chosen, sources.map((source) => source.dataset.organisation || ""))
+    return { kind: state.kind, source: state.kind === "ready" ? sources[state.index] : null }
+  }
+
+  // The source of the form. In a form of one organisation a frame that is
+  // still loading brings it: wait for that instead of saying that no
+  // organisation is chosen.
   async currentSource() {
-    if (!this.hasSourceTarget) {
-      const frame = this.element.querySelector("turbo-frame[busy]")
-      if (frame) {
-        try { await frame.loaded } catch { /* the frame says so itself */ }
-      }
+    let state = this.sourceState()
+    if (state.kind !== "missing") return state
+
+    const frame = this.element.querySelector("turbo-frame[busy]")
+    if (frame) {
+      try { await frame.loaded } catch { /* the frame says so itself */ }
+      state = this.sourceState()
     }
-    return this.hasSourceTarget ? this.sourceTarget : null
+    return state
   }
 
   refusal(answer) {
@@ -186,8 +221,14 @@ export default class extends Controller {
 
     this.fieldTarget.readOnly = false
     this.fieldTarget.removeAttribute("aria-busy")
-    this.buttonTarget.disabled = false
+    this.showButton()
     this.spin(false)
+  }
+
+  // Off while an answer is on its way, and while the part of the organisation
+  // chosen is: there is nobody to ask yet.
+  showButton() {
+    if (this.hasButtonTarget) this.buttonTarget.disabled = this.busy || this.sourceState().kind === "waiting"
   }
 
   write(text) {
@@ -262,7 +303,7 @@ export default class extends Controller {
       this.statusTextTarget.textContent = this.fill(this.lineTarget.dataset.translatedTemplate, this.labelOf(this.draft.language))
       this.showOnly(this.statusTarget)
     } else {
-      this.recipientTarget.textContent = (this.hasSourceTarget && this.sourceTarget.dataset.recipient) || ""
+      this.recipientTarget.textContent = this.sourceState().source?.dataset.recipient || ""
       this.showOnly(this.recipientTarget)
     }
   }

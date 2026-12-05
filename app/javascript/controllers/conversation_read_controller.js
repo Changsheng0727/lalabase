@@ -13,7 +13,18 @@ import { arrivedByItself, retryable } from "conversation_live"
 // last one. When posts are added (a reply, "load new", older ones on top) the
 // watch starts again for the post that is the newest then. `read` holds the id
 // that was said last, so the same post is never said twice. A booked read is
-// announced as `conversation-read:read` (detail: id, position).
+// announced as `conversation-read:read` (detail: id, position), on the document
+// when the conversation left the page meanwhile: the list beside the lane
+// still has to hear it (conversation-list-live).
+//
+// The answer of a read draws the row of the conversation in the list beside
+// the lane. The read says which list that is: the token the page wrote on the
+// list it draws (data-conversation-list-scope, `list_scope`), read when the
+// read is sent. The answer draws into the list with that token and into no
+// other. Until 2026-12-05 it named the row by its id alone, and an answer that
+// came after the reader had gone on to the other list of the conversations
+// drew its row there, in the shape of the list it was asked from. A page
+// without a list (the conversation's own page) names none and gets no row.
 //
 // The read of a post that arrived by itself (a live answer drew it,
 // conversation_live_controller marks it) is the page's request, and says so
@@ -34,6 +45,9 @@ import { arrivedByItself, retryable } from "conversation_live"
 // that ended (401), a redirect and every other refusal are not asked again
 // that way: they would get the same answer.
 const STREAM = "text/vnd.turbo-stream.html"
+// The list of the conversations on the page, which names itself
+// (ConversationsHelper#conversation_list_scope).
+const LIST = "[data-conversation-list-scope]"
 const FIRST_RETRY_MS = 1000
 const LAST_RETRY_MS = 30_000
 
@@ -118,6 +132,9 @@ export default class extends Controller {
     if (post !== this.newest() || !this.shown() || id === this.readValue || this.saying === id) return
 
     const token = document.querySelector('meta[name="csrf-token"]')?.content
+    const said = { up_to: id }
+    const list = document.querySelector(LIST)?.dataset.conversationListScope
+    if (list) said.list_scope = list
     let response
     this.saying = id
     try {
@@ -126,7 +143,7 @@ export default class extends Controller {
         credentials: "same-origin",
         redirect: "manual",
         headers: { "X-CSRF-Token": token || "", Accept: STREAM, "X-Requested-With": "XMLHttpRequest" },
-        body: new URLSearchParams({ up_to: id })
+        body: new URLSearchParams(said)
       })
     } catch {
       return this.again(post)
@@ -142,7 +159,10 @@ export default class extends Controller {
     this.readValue = id
     // The read is booked up to this post: what the page announced as new up to
     // here has been seen (conversation-live hides its line).
-    this.dispatch("read", { detail: { id, position: Number(post.dataset.position) } })
+    this.dispatch("read", {
+      target: this.element.isConnected ? this.element : document,
+      detail: { id, position: Number(post.dataset.position) }
+    })
     const stream = await response.text()
     if (stream && window.Turbo) window.Turbo.renderStreamMessage(stream)
   }

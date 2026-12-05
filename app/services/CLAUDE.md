@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-04)
+# Map: app/services (as of 2026-12-05)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -156,8 +156,13 @@ Directory overview (selection):
   one row of the index per conversation, never its history; the list of the conversations is its
   reader, and no inbox names a row by its conversation any more) and `locate.rb` (the organisation of a
   conversation above the organisations, per organisation under its tenant, every active one: the door
-  asks the switch); `Conversations.organisations_for` is the one list of organisations a person may
-  write in above them, only those where conversations are on. The questions of the switch live in
+  asks the switch) and `across_organisations.rb` (since 2026-12-05: the conversations of a person
+  as ONE list for `GET /conversations`, across the organisations in which conversations are on.
+  Keys first: per organisation one count and the keys up to the end of the page, merged and cut
+  in memory, then only the rows of the page are loaded, again under each tenant. It hands out
+  plain values and accounts, never a `Conversation`, because the page draws them without a
+  tenant; `org` that names no organisation of the list raises `UnknownOrganisation`); `Conversations.organisations_for` is the one list of organisations a person may
+  write in above them, only those where conversations are on, and the list that read walks. The questions of the switch live in
   `conversations.rb`: `enabled?` (the instance), `enabled_in?` (an organisation), `enabled_for_id?`
   (an address), `enabled_for?` (a person); root `CLAUDE.md`, "The switch";
   `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content).

@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote } from "conversation_list_live"
+import { asking, current, due, heard, leaves, lookedAt, readBooked, settled, verdict, watch, wrote } from "conversation_list_live"
 
 // Keeps the open list of the conversations current without a conversation
 // ever travelling on a stream. The count at "Nachrichten" follows a new
@@ -10,9 +10,10 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote }
 // where the server asks the read rule: the list's own address with live=1
 // (the `url` value, written by the server), answered with the list alone.
 //
-// It sits on the element around the rows (organisations/conversations/index);
-// the `list` target is the one element the answer replaces
-// (organisations/conversations/_list). The head with the "+", the lane beside
+// It sits on the element around the rows (organisations/conversations/index,
+// and all_conversations/index above the organisations); the `list` target is
+// the one element the answer replaces (the `_list` partial of each). The head
+// with the "+", the lane beside
 // the list, a draft typed in it, its caret and its scroll position are no part
 // of the answer and stay as they are. The open row is marked again by its own
 // opener, from the address of the page, when it connects (list-row).
@@ -22,13 +23,20 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote }
 //   another one than the list knows (the window event
 //   notifications:count-updated, `detail.messages`; `messages` is the number
 //   the rows were drawn with), and when the tab is looked at again. It hears
-//   the event, not an element a stream swaps. Never by the clock.
+//   the event, not an element a stream swaps. Never by the clock. Above the
+//   organisations no such number stands on the page and the mount names none
+//   (`messages` absent): there the list asks for the other reasons alone.
 // * It asks once after a reply the reader sent from the lane beside the
 //   list: their own message changes no count, and its row now leads the
 //   list with another last line. The answer of a reply that was written
 //   names its post (X-Conversation-Sent); no other form of the page asks.
 //   It goes through the gate of every signal (one request at a time, none
 //   during a pause, none on a page that is over).
+// * A read booked from the lane (conversation-read:read) draws its row by its
+//   own answer. An answer of this list that was under way then is older than
+//   the read: it is dropped and asked for again, or it would call unread what
+//   was just read. Above the organisations the read also asks once, because
+//   no number follows it there (lib: readBooked).
 // * A hidden tab asks nothing. What it missed it asks once when it is shown.
 // * One request at a time. A signal that arrives while one is under way asks
 //   once more after it. On disconnect (a Turbo visit) the request is aborted.
@@ -38,7 +46,9 @@ import { asking, current, due, heard, lookedAt, settled, verdict, watch, wrote }
 //   the server takes a reply of the reader (the session is alive then). A
 //   redirect means the server shows something else here (a member who was
 //   deactivated is sent to the organisation picker): the page leaves, as a
-//   visit does. A 404 (conversations were switched off) ends the asking.
+//   visit does. So does a 404 (conversations were switched off, the
+//   organisation the list was narrowed to left the person's reach): rows that
+//   stayed would name what the person may no longer read.
 // * An answer is drawn only on the page that asked, into the list element the
 //   request was sent for. An answer for a list that was swapped meanwhile is
 //   dropped and asked for again.
@@ -55,6 +65,8 @@ const SUBMIT_END = "turbo:submit-end"
 // The header by which the answer to a reply names the post it wrote
 // (Organisations::ConversationPostsController::SENT_HEADER).
 const SENT = "X-Conversation-Sent"
+// A read was booked from the lane beside the list (conversation_read_controller).
+const READ = "conversation-read:read"
 const LIST = '[data-conversation-list-live-target~="list"]'
 const ROW = "[data-conversation-row]"
 
@@ -84,10 +96,12 @@ export default class extends Controller {
     this.onCount = (event) => this.countChanged(event)
     this.onVisibility = () => this.visibilityChanged()
     this.onSubmitEnd = (event) => this.submitEnded(event)
+    this.onRead = () => this.readBooked()
     window.addEventListener(COUNT_EVENT, this.onCount)
     document.addEventListener("visibilitychange", this.onVisibility)
     // On the document: the lane with the reply form stands beside this element.
     document.addEventListener(SUBMIT_END, this.onSubmitEnd)
+    document.addEventListener(READ, this.onRead)
   }
 
   disconnect() {
@@ -96,6 +110,7 @@ export default class extends Controller {
     window.removeEventListener(COUNT_EVENT, this.onCount)
     document.removeEventListener("visibilitychange", this.onVisibility)
     document.removeEventListener(SUBMIT_END, this.onSubmitEnd)
+    document.removeEventListener(READ, this.onRead)
   }
 
   // The navigation said its two numbers (notification-count-data).
@@ -109,6 +124,14 @@ export default class extends Controller {
     if (!event.detail?.success || !event.detail.fetchResponse?.header?.(SENT)) return
 
     this.state = wrote(this.state)
+    this.next()
+  }
+
+  // A read was booked from the lane. An answer under way was asked for before
+  // it: dropped when it arrives, and asked for again (lib: current).
+  readBooked() {
+    if (this.request) this.request.stale = true
+    this.state = readBooked(this.state)
     this.next()
   }
 
@@ -171,7 +194,7 @@ export default class extends Controller {
 
     const pause = this.state.pause
     this.state = settled(this.state, outcome)
-    if (outcome === "leave") return this.leave()
+    if (leaves(outcome)) return this.leave()
     if (outcome === "again") return this.wait(pause)
     this.next()
   }
@@ -215,8 +238,8 @@ export default class extends Controller {
     return this.hasListTarget ? this.listTarget : null
   }
 
-  // The server shows something else at this address now: the page leaves, and
-  // the visit takes the redirect as a page does.
+  // The server shows something else at this address now, or nothing any more:
+  // the page leaves, and the visit takes the redirect or the 404 as a page does.
   leave() {
     this.listening = false
     this.cancel()

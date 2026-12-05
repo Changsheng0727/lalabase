@@ -10,7 +10,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  FIRST_RETRY_MS, LAST_RETRY_MS, asking, current, due, heard, lookedAt, settled, verdict, watch, wrote
+  FIRST_RETRY_MS, LAST_RETRY_MS, asking, current, due, heard, leaves, lookedAt, readBooked, settled, verdict, watch, wrote
 } from "../../../app/javascript/lib/conversation_list_live.js"
 
 const quiet = { visible: true, busy: false, waiting: false }
@@ -159,6 +159,38 @@ test("a stale answer is dropped: another list, another request, a page that left
   assert.equal(current(request, { ...page, listening: false }), false)
 })
 
+// A read booked from the lane draws its row as it stands after the read. A list
+// that was asked for before the read was booked still calls that row unread:
+// arriving after it, it put the unread mark back (until 2026-12-05).
+test("an answer that was under way when a read was booked is dropped, and asked for again", () => {
+  const list = { name: "list" }
+  const request = { list, stale: true }
+
+  assert.equal(current(request, { underWay: request, listening: true, list }), false)
+  assert.equal(due(settled(asking(heard(watch(0), 1)), "dropped"), quiet), true)
+})
+
+// Where the navigation says a number (the list of an organisation), a read
+// changes it and that asks. Above the organisations nobody says a number, so
+// the read itself asks, once: whatever crossed it on the way is drawn over.
+test("a read asks once where no number says it, and nothing where one does", () => {
+  const above = readBooked(watch(null))
+  const inOrganisation = readBooked(watch(2))
+
+  assert.equal(due(above, quiet), true)
+  assert.equal(due(asking(above), quiet), false)
+  assert.equal(due(inOrganisation, quiet), false)
+  assert.equal(due(heard(inOrganisation, 1), quiet), true, "the number that follows the read asks")
+})
+
+test("a read the server booked ends a refusal, and asks nothing on a page that is over", () => {
+  const refused = settled(asking(lookedAt(watch(null))), "refused")
+  const over = settled(asking(lookedAt(watch(null))), "gone")
+
+  assert.equal(due(readBooked(refused), quiet), true)
+  assert.equal(due(readBooked(over), quiet), false)
+})
+
 test("a dropped answer is asked for again from the list the page holds now", () => {
   const state = settled(asking(heard(watch(0), 1)), "dropped")
 
@@ -195,6 +227,16 @@ test("after a 404 or a redirect it is over: nothing asks again", () => {
 
     assert.equal(due(state, quiet), false, outcome)
   }
+})
+
+// A list that is gone (conversations switched off, the organisation the list
+// was narrowed to left the person's reach) kept its rows on screen until
+// 2026-12-05: titles and last lines of what the person no longer reads. The
+// page leaves instead, and the visit shows what the server shows there now.
+test("the page leaves when its list is gone, as it does for a redirect", () => {
+  assert.equal(leaves("gone"), true)
+  assert.equal(leaves("leave"), true)
+  for (const outcome of ["drawn", "dropped", "again", "refused", "broken"]) assert.equal(leaves(outcome), false, outcome)
 })
 
 test("a failure is asked again, after a pause that grows and ends at its ceiling", () => {

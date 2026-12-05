@@ -5,6 +5,10 @@ module Neo
     # Whose AI translates: the part of the translate button that belongs to the
     # ORGANISATION. Invisible; neo_translate_controller.js reads it.
     #
+    # * which organisation it is (the button asks the source of the organisation
+    #   the form writes in and no other: in the form that starts a conversation
+    #   above the organisations the part of the organisation chosen before still
+    #   stands in the form while the new one loads);
     # * the address of the organisation's translation door;
     # * whether its AI can translate (the registry row the door asks as well);
     # * if it can: the line that names the provider the text is sent to. A draft
@@ -38,7 +42,8 @@ module Neo
       delegate :available?, to: :availability
 
       def source_data
-        { neo_translate_target: 'source', url: helpers.organisation_translations_path(organisation),
+        { neo_translate_target: 'source', organisation: organisation.id,
+          url: helpers.organisation_translations_path(organisation),
           available: available?.to_s, recipient: recipient }
       end
 

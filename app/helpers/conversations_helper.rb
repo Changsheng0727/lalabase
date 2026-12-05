@@ -12,20 +12,75 @@ module ConversationsHelper
   LIST_LANE_FRAME_ID = 'ticket_pane'
   # The parameter of the list's address that names the conversation open in the lane.
   LIST_LANE_PARAM = 'conversation'
+  # The token by which a page names the list it draws (#conversation_list_scope), as a
+  # read says it back (Organisations::ConversationsController#read).
+  LIST_SCOPE_FORMAT = /\A[0-9a-f]{32}\z/
 
   def conversation_read_after_ms
     READ_AFTER_MS
   end
 
-  # The address of the list with a conversation open in its lane: what a row links to,
-  # what the lane's frame asks for, and where a start in the lane leads.
-  def conversation_in_list_path(conversation)
-    organisation_conversations_path(current_organisation, LIST_LANE_PARAM => conversation.id)
+  # Whether the list this answer belongs to is the one above the organisations
+  # (GET /conversations, AllConversationsController) and not the list of one
+  # organisation. The page says so itself; an answer drawn into it by a controller of an
+  # organisation (the row after a read, a refused form in its lane) says so through the
+  # page it was asked from (ApplicationController#page_above_organisations?). Not "no
+  # organisation is set": the lane above renders inside the organisation of its
+  # conversation.
+  def conversation_list_above?
+    page_above_organisations?
   end
 
-  # The address of the list with the form that starts a conversation in its lane.
+  # The address of the list a page of the conversations shows: the one owner of "which
+  # list", so a row, the "+", the lane and the refetch all lead back to the page they
+  # stand on.
+  def conversation_list_path(**query)
+    return all_conversations_path(**query) if conversation_list_above?
+
+    organisation_conversations_path(current_organisation, **query)
+  end
+
+  # The address of the list with a conversation open in its lane: what a row links to
+  # and what the lane's frame asks for.
+  def conversation_in_list_path(conversation)
+    conversation_list_path(LIST_LANE_PARAM.to_sym => conversation.id)
+  end
+
+  # The address of the list with the form that starts a conversation in its lane. Above
+  # the organisations it keeps the organisation the list is narrowed to: the form reads
+  # there where to write ("In"), and without it the writer would choose a second time.
   def conversation_compose_in_list_path
-    organisation_conversations_path(current_organisation, new: InboxLane::NEW_CONVERSATION)
+    conversation_list_path(**conversation_list_narrowing, new: InboxLane::NEW_CONVERSATION)
+  end
+
+  # The organisation the list above the organisations is narrowed to, as a parameter of
+  # its address: an id or nothing. The page is drawn only for an id that names an
+  # organisation of the list (AllConversationsController).
+  def conversation_list_narrowing
+    return {} unless conversation_list_above?
+
+    named = request.query_parameters['org']
+    chosen = Lalabase::Uuid.dashed(named) if named.is_a?(String)
+    chosen ? { org: chosen } : {}
+  end
+
+  # The token of the list this page draws: another one for every page, written on the
+  # mount of the list (#conversation_list_live_data) and said back by the read a
+  # conversation in the lane books (conversation-read, `list_scope`). The answer of that
+  # read draws the row of its conversation into the list with this token and into no
+  # other (#conversation_list_row_target). Both lists draw a row with one id, and an
+  # answer arrives when it arrives: until 2026-12-05 one that came after the reader had
+  # gone on to the other list drew its row there, with the link and without the
+  # organisation of the list it was asked from. Presentation identity only, like
+  # #conversation_view_token: who reads is asked of the rule again.
+  def conversation_list_scope
+    @conversation_list_scope ||= SecureRandom.hex(16)
+  end
+
+  # Where the answer of a read draws the row of `conversation`: inside the list a page
+  # named by `scope`, a token in LIST_SCOPE_FORMAT.
+  def conversation_list_row_target(conversation, scope)
+    "[data-conversation-list-scope='#{scope}'] #conversation_row_#{conversation.id}"
   end
 
   # The data of the page wrapper. On a desk: the lane (layout-toggle, index-page, as on
@@ -44,7 +99,7 @@ module ConversationsHelper
       layout_toggle_content_selector_value: '.inbox-lane-content',
       layout_toggle_selected_row_selector_value: '.selected-row[data-conversation-open]',
       layout_toggle_selection_params_value: [LIST_LANE_PARAM].to_json,
-      layout_toggle_storage_key_value: 'layoutState:conversations',
+      layout_toggle_storage_key_value: conversation_list_above? ? 'layoutState:all_conversations' : 'layoutState:conversations',
       index_page_param_name_value: LIST_LANE_PARAM,
       index_page_frame_id_value: LIST_LANE_FRAME_ID,
       index_page_content_selector_value: '.inbox-lane-content',
@@ -52,7 +107,7 @@ module ConversationsHelper
       index_page_placeholder_title_value: t('views.organisations.conversations.lane.empty_title'),
       index_page_selected_row_selector_value: '.selected-row[data-conversation-open]',
       index_page_skip_if_content_visible_value: 'true',
-      index_url: organisation_conversations_path(current_organisation),
+      index_url: conversation_list_path,
       lane_params: lane_params_json(selection: [LIST_LANE_PARAM], form: %w[new])
     )
   end
@@ -62,12 +117,18 @@ module ConversationsHelper
   # number of unread conversations the rows were drawn with. The script hears the
   # count of the navigation change (notifications:count-updated) and asks when its
   # number of messages is another one than this.
+  #
+  # Above the organisations no such number stands on the page (the level's sidebar
+  # counts per organisation and announces nothing), so the mount names none: the list
+  # asks when the tab is looked at again, after a reply the reader sent from its lane and
+  # after a read booked there. The mount also names the list (#conversation_list_scope).
   def conversation_list_live_data
     {
       controller: 'conversation-list-live',
+      conversation_list_scope: conversation_list_scope,
       conversation_list_live_url_value: conversation_list_live_path,
-      conversation_list_live_messages_value: sidebar_unread.messages_count
-    }
+      conversation_list_live_messages_value: (sidebar_unread.messages_count unless conversation_list_above?)
+    }.compact
   end
 
   # The address the open list asks for its rows again: this page's own, as it was
@@ -78,7 +139,7 @@ module ConversationsHelper
   # names the next page.
   def conversation_list_live_path
     query = request.query_parameters.merge('live' => '1')
-    "#{organisation_conversations_path(current_organisation)}?#{query.to_query}"
+    "#{conversation_list_path}?#{query.to_query}"
   end
 
   # What makes a row of the list the opener of its conversation (list-row, the one
@@ -108,7 +169,7 @@ module ConversationsHelper
       turbo_frame: LIST_LANE_FRAME_ID,
       controller: 'lane-link',
       action: 'click->lane-link#click',
-      lane_link_url_value: organisation_conversations_path(current_organisation),
+      lane_link_url_value: conversation_list_path,
       lane_link_frame_value: LIST_LANE_FRAME_ID,
       lane_link_set_value: { new: InboxLane::NEW_CONVERSATION }.to_json,
       lane_link_remove_value: [LIST_LANE_PARAM].to_json,

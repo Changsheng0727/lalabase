@@ -277,9 +277,11 @@ class ApplicationController < ActionController::Base
     return false if full_page_request?
 
     # The pages above the organisations that host fragments of an organisation's
-    # controller: the inbox (its lane) and the people (the takeover dialog of a card).
+    # controller: the inbox (its lane), the conversations (their lane, and the row a
+    # read draws again) and the people (the takeover dialog of a card).
     source = URI.parse(request.referer.to_s)
-    source.host == request.host && source.port == request.port && [all_inboxes_path, all_people_path].include?(source.path)
+    source.host == request.host && source.port == request.port &&
+      [all_inboxes_path, all_conversations_path, all_people_path].include?(source.path)
   rescue URI::InvalidURIError
     false
   end

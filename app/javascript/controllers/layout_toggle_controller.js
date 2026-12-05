@@ -136,6 +136,8 @@ export default class extends Controller {
     // Listen for Turbo Frame loads to maintain layout state
     this.boundHandleFrameLoad = this.handleFrameLoad.bind(this)
     document.addEventListener('turbo:frame-load', this.boundHandleFrameLoad, true)
+    this.boundNoteLaneRequest = this.noteLaneRequest.bind(this)
+    document.addEventListener('turbo:before-fetch-request', this.boundNoteLaneRequest, true)
     this.boundHandleListStream = this.handleListStream.bind(this)
     document.addEventListener('turbo:before-stream-render', this.boundHandleListStream)
     this.boundSyncFilterContext = () => this.syncFilterContext(new URL(window.location.href))
@@ -163,6 +165,7 @@ export default class extends Controller {
   disconnect() {
     // Clean up event listeners
     document.removeEventListener('turbo:frame-load', this.boundHandleFrameLoad, true)
+    document.removeEventListener('turbo:before-fetch-request', this.boundNoteLaneRequest, true)
     document.removeEventListener('turbo:before-stream-render', this.boundHandleListStream)
     this.element.removeEventListener('click', this.boundSyncFilterContext, true)
     this.element.removeEventListener('submit', this.boundSyncFilterContext, true)
@@ -199,10 +202,23 @@ export default class extends Controller {
     return escapeOwned(this.application?.controllers || [], document)
   }
 
+  // The detail frame asks for something new: whatever was on its way when the lane
+  // was shut is no longer awaited (Turbo cancels it), and this answer opens the lane.
+  noteLaneRequest(event) {
+    if (this.detailFrameIdValue && event.target?.id === this.detailFrameIdValue) this.shutWhileLoading = false
+  }
+
   handleFrameLoad(event) {
     // Detail frame loaded (e.g. "New note/file" link loads a form):
     // show the content column.
     if (this.detailFrameIdValue && event.target.id === this.detailFrameIdValue) {
+      // Not the answer the lane was shut on (closeContent says why): it arrives in
+      // a lane that stays shut, like anything the lane held when it was shut.
+      if (this.shutWhileLoading) {
+        this.shutWhileLoading = false
+        if (this.clearDetailOnCloseValue) this.clearDetailFrame()
+        return
+      }
       this.showContent()
       return
     }
@@ -386,6 +402,7 @@ export default class extends Controller {
 
   // Called when an item is selected (row controllers, detail frame load)
   showContent() {
+    this.shutWhileLoading = false
     this.layoutState.content = true
     this.updateLayout()
   }
@@ -537,6 +554,13 @@ export default class extends Controller {
     }
 
     this.layoutState.content = false
+    // What the lane was to show may still be on its way (a deep link, a row on a
+    // slow line). Its answer loads into the frame after this, and a loaded detail
+    // frame shows the lane (handleFrameLoad): until 2026-12-05 the lane opened
+    // again by itself, beside an address that named nothing any more. That one
+    // answer is let pass; the next thing asked for opens the lane as before
+    // (showContent, noteLaneRequest).
+    this.shutWhileLoading = this.detailFrameBusy()
     // The meeting beside the ticket belongs to the ticket (F3).
     this.closePanel()
 
@@ -564,6 +588,14 @@ export default class extends Controller {
 
     this.updateLayout()
     if (this.clearDetailOnCloseValue) this.clearDetailFrame()
+  }
+
+  // Whether the detail frame waits for an answer (Turbo marks it `busy` from the
+  // request to the end of its load).
+  detailFrameBusy() {
+    if (!this.detailFrameIdValue) return false
+
+    return Boolean(document.getElementById?.(this.detailFrameIdValue)?.hasAttribute('busy'))
   }
 
   // The lane names of this page: from the wrapper's groups (this element

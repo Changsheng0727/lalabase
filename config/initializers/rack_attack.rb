@@ -72,9 +72,11 @@ class Rack::Attack
   # conversations: the rows it asks for again when the count of unread
   # conversations changes, the tab is looked at again or the reader sent a
   # reply beside it (conversation_list_live_controller: GET conversations?live=1).
+  # The list above the organisations (GET /conversations, AllConversationsController)
+  # asks the same way, for its own address.
   CONVERSATION_LIVE_PATH = %r{\A/org/[^/]+/conversations/[^/]+/timeline#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIVE_READ_PATH = %r{\A/org/[^/]+/conversations/[^/]+/read#{FORMAT_SUFFIX}\z}
-  CONVERSATION_LIST_PATH = %r{\A/org/[^/]+/conversations#{FORMAT_SUFFIX}\z}
+  CONVERSATION_LIST_PATH = %r{\A(?:/org/[^/]+)?/conversations#{FORMAT_SUFFIX}\z}
   CONVERSATION_LIVE_QUERY = /(?:\A|&)live=1(?:&|\z)/
   # Per person, not per address: every post makes each open page of the
   # conversation ask once and book one read, and each open list ask once, and
@@ -509,7 +511,8 @@ class Rack::Attack
   # No stream may carry a conversation, so the list asks over HTTP, and the
   # page says that it asked by itself, as it does for the live load. The
   # controller asks this for what it answers (the list alone,
-  # Organisations::ConversationsController#list_live?). The same address
+  # Organisations::ConversationsController#list_live?, and
+  # AllConversationsController above the organisations). The same address
   # without `live` is the page a person opened, and theirs.
   def self.conversation_list_live?(req)
     get_or_head_to?(req, CONVERSATION_LIST_PATH) && req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)

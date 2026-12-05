@@ -8,7 +8,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  afterEdit, afterTranslation, emptyDraft, hasOriginal, readAnswer, sourceText, startLanguage
+  afterEdit, afterTranslation, emptyDraft, hasOriginal, readAnswer, sourceFor, sourceText, startLanguage
 } from "../../../app/javascript/lib/translate_draft.js"
 
 const german = "Die Lieferung kommt am Dienstag."
@@ -80,4 +80,28 @@ test("starts with the language chosen last, if it is still offered", () => {
   assert.equal(startLanguage("fr", ["en", "de", "fr"], "en"), "fr")
   assert.equal(startLanguage("tlh", ["en", "de", "fr"], "en"), "en")
   assert.equal(startLanguage(null, ["en", "de", "fr"], "de"), "de")
+})
+
+// Whose AI a click asks. In the form that starts a conversation above the
+// organisations "In" is a choice, and the organisation's part of the form (with
+// the source) arrives a moment after the choice. Until 2026-12-05 the button
+// took whatever source stood in the form: after a change from one organisation
+// to another, the draft went to the provider of the one chosen BEFORE, for as
+// long as the new part was on its way.
+test("asks the source of the organisation that is chosen, never another one", () => {
+  assert.deepEqual(sourceFor("south", ["south"]), { kind: "ready", index: 0 })
+  assert.deepEqual(sourceFor("south", ["north", "south"]), { kind: "ready", index: 1 })
+  assert.deepEqual(sourceFor("south", ["north"]), { kind: "waiting" }, "the part of the organisation chosen before")
+  assert.deepEqual(sourceFor("south", []), { kind: "waiting" }, "its part has not arrived")
+})
+
+test("asks nobody while no organisation is chosen, whatever source still stands in the form", () => {
+  assert.deepEqual(sourceFor("", ["north"]), { kind: "unchosen" })
+  assert.deepEqual(sourceFor("", []), { kind: "unchosen" })
+})
+
+test("takes the one source of a form that has no choice", () => {
+  assert.deepEqual(sourceFor(undefined, ["north"]), { kind: "ready", index: 0 })
+  assert.deepEqual(sourceFor(null, ["north"]), { kind: "ready", index: 0 })
+  assert.deepEqual(sourceFor(undefined, []), { kind: "missing" })
 })

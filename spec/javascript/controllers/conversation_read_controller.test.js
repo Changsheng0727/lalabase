@@ -50,13 +50,20 @@ const REDIRECT = { status: 0, type: null, responseType: "opaqueredirect" }
 
 // `answer` is what every request gets, or a list handed out in order (the
 // last one for every request after it).
-function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
+// `list` is the token of the list of the conversations the page draws (none: a
+// page without a list), `onPage` whether the conversation still stands on it.
+function fixture({ posts = [post(1)], read = "", answer = respond(), list = null, onPage = true } = {}) {
   const answers = [answer].flat()
-  const requests = [], timers = [], said = [], rendered = []
+  const requests = [], timers = [], said = [], heardOn = [], rendered = []
+  const element = { isConnected: onPage }
   const document = {
     visibilityState: "visible",
     documentElement: { hasAttribute: () => false },
-    querySelector: () => ({ content: "csrf-1" }),
+    querySelector(selector) {
+      if (selector === 'meta[name="csrf-token"]') return { content: "csrf-1" }
+      if (selector === "[data-conversation-list-scope]" && list) return { dataset: { conversationListScope: list } }
+      return null
+    },
     addEventListener() {},
     removeEventListener() {}
   }
@@ -90,10 +97,14 @@ function fixture({ posts = [post(1)], read = "", answer = respond() } = {}) {
   controller.urlValue = "/org/o/conversations/c/read"
   controller.delayValue = 5000
   controller.readValue = read
-  controller.dispatch = (name, options) => said.push({ name, ...options })
+  controller.element = element
+  controller.dispatch = (name, { target, ...options }) => {
+    said.push({ name, ...options })
+    heardOn.push(target === document ? "document" : target === element ? "element" : target)
+  }
   controller.connect()
   return {
-    controller, requests, timers, said, rendered, posts,
+    controller, requests, timers, said, heardOn, rendered, posts, element,
     // The newest post stands on screen, and the wait has passed.
     async shown() {
       controller.observed(ON_SCREEN)
@@ -126,6 +137,43 @@ test("says the newest post of a page somebody opened as their own read", async (
   assert.equal(f.controller.readValue, "post-2")
   assert.deepEqual(plain(f.said), [{ name: "read", detail: { id: "post-2", position: 2 } }])
   assert.equal(f.rendered.length, 1)
+})
+
+// Finding: both lists of the conversations draw a row under one id. The answer
+// of a read drew its row into whichever list stood on the page when it came,
+// in the shape of the list the read was sent from.
+test("says which list the page draws, so the answer draws its row there and nowhere else", async () => {
+  const f = fixture({ list: "0123456789abcdef0123456789abcdef" })
+
+  await f.shown()
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].options.body.get("list_scope"), "0123456789abcdef0123456789abcdef")
+  assert.equal(f.requests[0].options.body.get("up_to"), "post-1")
+})
+
+test("names no list on a page that draws none", async () => {
+  const f = fixture()
+
+  await f.shown()
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].options.body.has("list_scope"), false)
+})
+
+// The list beside the lane hears a booked read (conversation-list-live). When
+// the conversation left the page while its read was on the way, an event on its
+// element reaches nobody.
+test("announces a booked read on its element, and on the document once the conversation left the page", async () => {
+  const f = fixture()
+  await f.shown()
+  assert.deepEqual(f.heardOn, ["element"])
+
+  const gone = fixture()
+  gone.element.isConnected = false
+  await gone.shown()
+  assert.deepEqual(plain(gone.said), [{ name: "read", detail: { id: "post-1", position: 1 } }])
+  assert.deepEqual(gone.heardOn, ["document"])
 })
 
 // Finding: this read was an ordinary request, and kept the session of a page

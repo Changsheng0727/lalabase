@@ -47,6 +47,14 @@ RSpec.describe Neo::Translate::SourceComponent, type: :component do
     expect(source[:hidden]).to be_present
   end
 
+  # The button asks the source of the organisation the form writes in and no other.
+  it 'names its organisation' do
+    answer_gate(nil)
+    render_source
+
+    expect(source['data-organisation']).to eq(organisation.id)
+  end
+
   context 'where the AI can translate' do
     before { answer_gate(nil) }
 
