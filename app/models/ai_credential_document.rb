@@ -18,7 +18,11 @@ class AiCredentialDocument < ApplicationRecord
   # in the admin's own origin and session. Guarding here rather than in a
   # controller because the operator types this field on two write paths (record
   # and correct), and a rule enforced per path is a rule enforced once too often.
-  ALLOWED_URL_SCHEMES = %r{\Ahttps?://}i
+  #
+  # Anchored at both ends: behind the scheme stands one run without whitespace,
+  # up to the end of the string (`\z`, not the end of a line). A pasted value
+  # with a space or a line break in it is refused, never tidied up.
+  ALLOWED_URL_SCHEMES = %r{\Ahttps?://\S+\z}i
 
   belongs_to :ai_credential
   has_many :contract_documents, class_name: 'AiCredentialContractDocument',
