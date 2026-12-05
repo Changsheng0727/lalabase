@@ -130,12 +130,14 @@ RSpec.describe 'API V1 notifications mark_as_unread', :ci_guard, type: :request 
 
       post "/api/v1/notifications/#{foreign.id}/mark_as_unread", headers: headers
       expect(response).to have_http_status(:not_found)
-      foreign_body = response.parsed_body
+      expect(response.media_type).to eq('application/json')
+      foreign_body = response.body
       expect(foreign.reload.state).to eq('read')
 
       post "/api/v1/notifications/#{SecureRandom.uuid}/mark_as_unread", headers: headers
       expect(response).to have_http_status(:not_found)
-      expect(response.parsed_body).to eq(foreign_body).and eq('error' => 'not_found', 'code' => 'not_found')
+      expect(response.body).to eq(foreign_body)
+      expect(response.parsed_body).to eq('error' => 'not_found', 'code' => 'not_found')
 
       own = row(state: 'read', read_at: 1.hour.ago)
       unread!(own)
