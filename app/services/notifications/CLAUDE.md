@@ -120,7 +120,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `spec/services/actors/change_notification_row_state_concurrency_spec.rb`,
   `spec/requests/notification_read_under_lock_spec.rb`.
 * The search of the token inbox (`q`) matches the organisation name and a ticket's title as a
-  part of a word, a ticket number only whole (`NUMBER_SEARCH`), and no other title.
+  part of a word, a ticket number only whole (`NUMBER_SEARCH`), and no other title. Its 400
+  texts and those of `organisation_ids[]` and `kinds[]` come from
+  `services.notifications.inbox_query.*` in the token owner's language; the older refusals of
+  the class stay English.
 * **Order and date range of the web app's notification lists** (since 24 November 2026): Every list orders
   through `Notification.recent` (`last_event_at DESC, id DESC`) and narrows the date range through
   `Notification.active_in_period` (the day of the latest arrival in the reader's time zone). The

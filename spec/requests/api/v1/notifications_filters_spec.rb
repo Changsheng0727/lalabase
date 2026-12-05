@@ -129,10 +129,10 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
 
     it 'answers 400 together with organisation_id; each of the two alone answers 200' do
       list(organisation_id: alpha.id, organisation_ids: [beta.id])
-      expect(bad_request_message).to eq('organisation_id and organisation_ids[] cannot be combined')
+      expect(bad_request_message).to eq('organisation_id und organisation_ids[] lassen sich nicht kombinieren')
 
       list(organisation_id: foreign.id, organisation_ids: [beta.id])
-      expect(bad_request_message).to eq('organisation_id and organisation_ids[] cannot be combined')
+      expect(bad_request_message).to eq('organisation_id und organisation_ids[] lassen sich nicht kombinieren')
 
       list(organisation_id: alpha.id)
       expect(response).to have_http_status(:ok)
@@ -167,7 +167,7 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
 
     it 'answers 400 for an entry that is no UUID; a UUID answers 200' do
       list(organisation_ids: [alpha.id, 'not-a-uuid'])
-      expect(bad_request_message).to eq('invalid organisation_ids[] entry "not-a-uuid" (expected a UUID)')
+      expect(bad_request_message).to eq('ungültiger Eintrag in organisation_ids[]: "not-a-uuid" (erwartet ist eine UUID)')
 
       list(organisation_ids: [alpha.id])
       expect(response).to have_http_status(:ok)
@@ -175,9 +175,9 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
 
     it 'answers 400 for a plain value or a hash instead of a list; the list answers 200' do
       list_raw("organisation_ids=#{alpha.id}")
-      expect(bad_request_message).to eq('invalid organisation_ids (expected a list, organisation_ids[])')
+      expect(bad_request_message).to eq('ungültiger Wert für organisation_ids (erwartet ist eine Liste, organisation_ids[])')
       list_raw("organisation_ids[x]=#{alpha.id}")
-      expect(bad_request_message).to eq('invalid organisation_ids (expected a list, organisation_ids[])')
+      expect(bad_request_message).to eq('ungültiger Wert für organisation_ids (erwartet ist eine Liste, organisation_ids[])')
 
       list_raw("organisation_ids[]=#{alpha.id}")
       expect(response).to have_http_status(:ok)
@@ -186,7 +186,7 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
     it 'answers 400 for more than 100 entries; 100 entries are read' do
       ids = Array.new(100) { SecureRandom.uuid }
       list(organisation_ids: ids + [alpha.id])
-      expect(bad_request_message).to eq('too many organisation_ids[] (at most 100)')
+      expect(bad_request_message).to eq('zu viele Einträge in organisation_ids[] (höchstens 100)')
 
       # The additional spelling is the same choice. The valid-size list reaches the scope check.
       list(organisation_ids: ids + [ids.first.delete('-').upcase])
@@ -262,9 +262,9 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
     it 'answers 400 for an unknown kind and for a kind for conversations; a known kind answers 200' do
       list(kinds: %w[mention conversation])
       expect(bad_request_message)
-        .to eq('invalid kinds[] "conversation" (expected any of mention, assignment, comment, status, meeting)')
+        .to eq('ungültige Art in kinds[]: "conversation" (erwartet ist eine von mention, assignment, comment, status, meeting)')
       list(kinds: ['messages'])
-      expect(bad_request_message).to include('invalid kinds[] "messages"')
+      expect(bad_request_message).to include('ungültige Art in kinds[]: "messages"')
 
       list(kinds: ['mention'])
       expect(response).to have_http_status(:ok)
@@ -272,7 +272,7 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
 
     it 'answers 400 for a plain value instead of a list; the list answers 200' do
       list_raw('kinds=mention')
-      expect(bad_request_message).to eq('invalid kinds (expected a list, kinds[])')
+      expect(bad_request_message).to eq('ungültiger Wert für kinds (erwartet ist eine Liste, kinds[])')
 
       list_raw('kinds[]=mention')
       expect(response).to have_http_status(:ok)
@@ -361,7 +361,7 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
 
     it 'answers 400 above 200 characters; 200 characters are a search' do
       list(q: 'a' * 201)
-      expect(bad_request_message).to eq('invalid q (at most 200 characters)')
+      expect(bad_request_message).to eq('ungültiger Wert für q (höchstens 200 Zeichen)')
 
       list(q: 'a' * 200)
       expect(response).to have_http_status(:ok)
@@ -369,17 +369,31 @@ RSpec.describe 'API V1 notifications filters', :ci_guard, type: :request do
 
     it 'answers 400 for a list or a hash instead of a text; the text answers 200' do
       list_raw('q[]=Ventil')
-      expect(bad_request_message).to eq('invalid q (expected a text)')
+      expect(bad_request_message).to eq('ungültiger Wert für q (erwartet ist ein Text)')
       list_raw('q[a]=Ventil')
-      expect(bad_request_message).to eq('invalid q (expected a text)')
+      expect(bad_request_message).to eq('ungültiger Wert für q (erwartet ist ein Text)')
 
       list_raw('q=Ventil')
       expect(ids).to eq([valve_row.id])
     end
 
+    # The refusals of the filters speak the token owner's language: German for the
+    # owner of the examples above (the profile default), English here.
+    it 'answers a refusal in English for a token owner who reads English' do
+      user.update!(language_preference: 'en')
+
+      list(q: 'a' * 201)
+      expect(bad_request_message).to eq('invalid q (at most 200 characters)')
+      list(organisation_ids: Array.new(101) { SecureRandom.uuid })
+      expect(bad_request_message).to eq('too many organisation_ids[] (at most 100)')
+      list(kinds: ['conversation'])
+      expect(bad_request_message)
+        .to eq('invalid kinds[] "conversation" (expected any of mention, assignment, comment, status, meeting)')
+    end
+
     it 'answers 400 for a NUL character; the same text without it answers 200' do
       list_raw('q=Ven%00til')
-      expect(bad_request_message).to eq('invalid q (contains a NUL character)')
+      expect(bad_request_message).to eq('ungültiger Wert für q (enthält ein NUL-Zeichen)')
 
       list_raw('q=Ventil')
       expect(response).to have_http_status(:ok)

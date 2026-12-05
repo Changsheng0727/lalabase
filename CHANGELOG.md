@@ -27,8 +27,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   12, not 120. Only tickets are searched by title; a notification about a document, a note or
   a meeting is found by its organisation name only. The counts of the answer (`total`,
   `unread_total`, `meta.by_organisation`) follow the same choice. Malformed filters, unknown
-  kinds and conflicting organisation selectors return 400 `invalid_input`. A missing or
-  unreachable organisation returns 404. Capability `notifications.filters`.
+  kinds and conflicting organisation selectors return 400 `invalid_input`, with a message in
+  the token owner's language. A missing or unreachable organisation returns 404. Capability
+  `notifications.filters`.
 - `POST /api/v1/notifications/:id/mark_as_unread` makes a read notification unread again. An
   unread or archived notification stays as it is, and the answer names its state. Unlike the
   web inbox, it never brings an archived notification back. Capability

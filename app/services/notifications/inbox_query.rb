@@ -503,10 +503,10 @@ module Notifications
     # organisation_id as well the request contradicts itself.
     def parse_organisation_ids(value, singular:)
       ids = parse_list(value, name: 'organisation_ids') do |raw|
-        Lalabase::Uuid.dashed(raw) || raise(InvalidArgument, "invalid organisation_ids[] entry #{raw.inspect} (expected a UUID)")
+        Lalabase::Uuid.dashed(raw) || raise(InvalidArgument, refusal(:organisation_entry, shown: raw.inspect))
       end
       return unless ids
-      raise InvalidArgument, 'organisation_id and organisation_ids[] cannot be combined' unless singular.to_s.strip.empty?
+      raise InvalidArgument, refusal(:organisation_conflict) unless singular.to_s.strip.empty?
 
       ids.each do |id|
         raise OrganisationNotReachable, ORGANISATION_NOT_REACHABLE if currently_accessible_projects(id).nil?
@@ -524,7 +524,7 @@ module Notifications
       return kinds if unknown.empty?
 
       raise InvalidArgument,
-            "invalid kinds[] #{unknown.first.inspect} (expected any of #{Notifications::Kinds::NAMES.join(', ')})"
+            refusal(:unknown_kind, shown: unknown.first.inspect, names: Notifications::Kinds::NAMES.join(', '))
     end
 
     # The search text (the API's q): trimmed, blank is no search. A list or a hash is
@@ -532,13 +532,13 @@ module Notifications
     # MAX_QUERY_LENGTH characters.
     def parse_search(value)
       return nil if value.nil?
-      raise InvalidArgument, 'invalid q (expected a text)' unless value.is_a?(String)
-      raise InvalidArgument, 'invalid q (expected UTF-8)' unless value.valid_encoding?
-      raise InvalidArgument, 'invalid q (contains a NUL character)' if value.include?("\x00")
+      raise InvalidArgument, refusal(:search_not_text) unless value.is_a?(String)
+      raise InvalidArgument, refusal(:search_not_utf8) unless value.valid_encoding?
+      raise InvalidArgument, refusal(:search_nul) if value.include?("\x00")
 
       text = value.strip
       return nil if text.empty?
-      raise InvalidArgument, "invalid q (at most #{MAX_QUERY_LENGTH} characters)" if text.length > MAX_QUERY_LENGTH
+      raise InvalidArgument, refusal(:search_too_long, max: MAX_QUERY_LENGTH) if text.length > MAX_QUERY_LENGTH
 
       text
     end
@@ -548,17 +548,25 @@ module Notifications
     # distinct values against the limit.
     def parse_list(value, name:)
       return nil if value.nil? || (value.is_a?(String) && value.strip.empty?)
-      raise InvalidArgument, "invalid #{name} (expected a list, #{name}[])" unless value.is_a?(Array)
+      raise InvalidArgument, refusal(:not_a_list, name: name) unless value.is_a?(Array)
 
       entries = value.filter_map do |entry|
-        raise InvalidArgument, "invalid #{name}[] entry (expected a text)" unless entry.is_a?(String)
+        raise InvalidArgument, refusal(:entry_not_text, name: name) unless entry.is_a?(String)
 
         text = entry.strip
         yield(text) unless text.empty?
       end.uniq
-      raise InvalidArgument, "too many #{name}[] (at most #{MAX_CHOICES})" if entries.size > MAX_CHOICES
+      raise InvalidArgument, refusal(:too_many, name: name, max: MAX_CHOICES) if entries.size > MAX_CHOICES
 
       entries.presence
+    end
+
+    # The refusals of the filters of API 1.17 (organisation_ids[], kinds[], q), in
+    # the token owner's language (Api::TokenAuthenticatable wraps the request),
+    # like ListPaging's. The older refusals of this class (status, the cursors,
+    # page, project_id, organisation_id) keep their English text as on 1.16.
+    def refusal(key, **values)
+      I18n.t("services.notifications.inbox_query.#{key}", **values)
     end
 
     # Absent means the first page; below 1 is read as 1 (the old clamp); a value

@@ -164,6 +164,20 @@ de:
     # glossary, and over /api/v1 the people directory and the knowledge and meetings lists.
     list_paging:
       invalid_number: "ungültiger Wert für %{name}%{shown} (erwartet ist eine ganze Zahl von 1 bis %{max})"
+    # The refusals of the filters of the token inbox (API 1.17), in the token
+    # owner's language: Notifications::InboxQuery#refusal. Keys: spec/locales/inbox_query_refusal_keys_spec.rb.
+    notifications:
+      inbox_query:
+        organisation_entry: "ungültiger Eintrag in organisation_ids[]: %{shown} (erwartet ist eine UUID)"
+        organisation_conflict: "organisation_id und organisation_ids[] lassen sich nicht kombinieren"
+        unknown_kind: "ungültige Art in kinds[]: %{shown} (erwartet ist eine von %{names})"
+        not_a_list: "ungültiger Wert für %{name} (erwartet ist eine Liste, %{name}[])"
+        entry_not_text: "ungültiger Eintrag in %{name}[] (erwartet ist ein Text)"
+        too_many: "zu viele Einträge in %{name}[] (höchstens %{max})"
+        search_not_text: "ungültiger Wert für q (erwartet ist ein Text)"
+        search_not_utf8: "ungültiger Wert für q (erwartet ist UTF-8)"
+        search_nul: "ungültiger Wert für q (enthält ein NUL-Zeichen)"
+        search_too_long: "ungültiger Wert für q (höchstens %{max} Zeichen)"
     meetings:
       intake:
         meeting_inbox_missing: Ohne Projekt braucht die Organisation ein Eingangsprojekt. Dort ist keines gesetzt.
