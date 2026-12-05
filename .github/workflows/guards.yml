@@ -443,7 +443,7 @@ jobs:
           spec/requests/all_inboxes_bulk_actions_spec.rb
           spec/services/actors/change_notification_states_spec.rb
           spec/services/actors/change_notification_states_concurrency_spec.rb
-          spec/services/notifications/row_state_concurrency_spec.rb
+          spec/services/actors/change_notification_row_state_concurrency_spec.rb
           spec/services/notifications/selection_spec.rb
           spec/services/notifications/subject_bundle_spec.rb
           spec/requests/all_inboxes_live_spec.rb

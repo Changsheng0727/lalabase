@@ -35,7 +35,8 @@ module Api
       # its last_event_at when the delivery ran late), and the cursor
       # arrived_since, which cuts and orders on it; last_event_at and since keep
       # their meaning; 1.17.0 adds notifications.mark_as_unread (a read row back to
-      # unread, an archived one stays archived) and notifications.filters:
+      # unread, an archived one stays archived; unlike the web's row menu it never
+      # brings an archived row back) and notifications.filters:
       # organisation_ids[], kinds[] and q on notifications.list narrow the rows and
       # every counter after the rights; without them every answer is as before.
       # A patch narrows who is answered and changes no name, field or meaning:

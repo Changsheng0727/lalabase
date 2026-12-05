@@ -231,7 +231,7 @@ RSpec.describe 'API V1 notifications mark_as_unread', :ci_guard, type: :request 
 
   describe 'a change that commits before the write takes the row lock' do
     def before_change(&block)
-      allow(Notifications::RowState).to receive(:change).and_wrap_original do |original, **args|
+      allow(Actors::ChangeNotificationRowState).to receive(:call).and_wrap_original do |original, **args|
         in_org(&block)
         original.call(**args)
       end

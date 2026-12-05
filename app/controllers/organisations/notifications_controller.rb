@@ -98,8 +98,9 @@ class Organisations::NotificationsController < Organisations::BaseController
     door = conversation_redirect_target(@notification) if Inbox::ListedElsewhere.row?(@notification)
     return redirect_to(door, allow_other_host: false, status: :see_other) if door
 
-    # Mark as read when viewed
-    @notification.mark_as_read! if @notification.unread? && !conversation_row?(@notification)
+    # Mark as read when viewed, decided under the row lock (with_lock reloads the
+    # row): an archive that committed after the lookup stays archived.
+    @notification.with_lock { @notification.mark_as_read! } if @notification.unread? && !conversation_row?(@notification)
 
     # Redirect to the actual content if applicable
     if @notification.action_url.present?
@@ -577,8 +578,8 @@ class Organisations::NotificationsController < Organisations::BaseController
     elsif Inbox::ListedElsewhere.row?(@notification)
       render json: group_read_answer(0)
     else
-      # Just mark this single notification as read
-      @notification.mark_as_read!
+      # Just mark this single notification as read, under its lock as in #show.
+      @notification.with_lock { @notification.mark_as_read! }
 
       render json: {
         success: true,

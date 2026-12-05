@@ -28,14 +28,18 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   kinds and conflicting organisation selectors return 400 `invalid_input`. A missing or
   unreachable organisation returns 404. Capability `notifications.filters`.
 - `POST /api/v1/notifications/:id/mark_as_unread` makes a read notification unread again. An
-  unread or archived notification stays as it is, and the answer names its state. Capability
+  unread or archived notification stays as it is, and the answer names its state. Unlike the
+  web inbox, it never brings an archived notification back. Capability
   `notifications.mark_as_unread`, API version 1.17.0.
 
 ### Fixed
 
-- A notification archived at the moment a client marked it read through the API could come
-  back as read. Marking read, marking unread and archiving through the API now decide on the
-  row as it is under a row lock.
+- A notification archived at the moment it was marked read could come back as read. Marking
+  read, marking unread and archiving through the API, the MCP tool `mark_notification_read`
+  and marking one notification read in the web inbox now decide on the row as it is under a
+  row lock.
+- Archiving an archived notification through the API again changed its archive time. It now
+  leaves the notification as it is.
 
 ## [2026.12.1] - 2026-11-30
 
