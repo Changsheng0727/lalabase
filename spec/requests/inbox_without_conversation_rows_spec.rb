@@ -17,6 +17,8 @@ require 'rails_helper'
 #        organisation's own switch, the variable of the instance unset). Every
 #        claim that a row is gone stands beside a row that is there.
 RSpec.describe 'The inbox lists without the rows of conversations', :ci_guard, :real_transactions, type: :request do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:on) { create(:organisation, :conversations_enabled, name: 'Nord GmbH') }
   let(:off) { create(:organisation, name: 'Sued GmbH') }
   let(:reader) { create(:user) }
@@ -25,6 +27,12 @@ RSpec.describe 'The inbox lists without the rows of conversations', :ci_guard, :
   let(:json_headers) { { 'Accept' => 'application/json' } }
   let(:event_title) { I18n.t('views.organisations.notifications.event_short.conversation_posted') }
   let(:every_state) { Inbox::MasterListPresenter::STATUS_VIEWS.fetch('all') }
+
+  # The period headings are the reader's days (Berlin), and the factory writes a row
+  # an hour ago: in the first hour after a Berlin midnight that row is yesterday's,
+  # and the headings here read "yesterday" where they expect "today" (the guards job
+  # was red that way on 2026-12-07 at 00:05). Noon in Berlin, a Wednesday.
+  around { |example| travel_to(Time.utc(2026, 12, 9, 11)) { example.run } }
 
   before do
     switch_conversations(on: false)
