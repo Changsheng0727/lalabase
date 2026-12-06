@@ -30,7 +30,7 @@ module Meetings
       return Choice.new(kind: :new_person, id: nil) if value == NEW_PERSON
 
       match = PICK.match(value.to_s)
-      Choice.new(kind: match[:kind].to_sym, id: match[:id]) if match
+      Choice.new(kind: match[:kind].to_sym, id: match[:id].downcase) if match
     end
   end
 end

@@ -516,6 +516,15 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
   end
 
   describe 'the card and its identifier' do
+    it 'opens member and contact cards when the entry UUID is uppercase' do
+      { member: mara.id, person: nora.id }.each do |kind, id|
+        answer = card(address(alpha, "#{kind}:#{id.upcase}"))
+
+        expect(answer).to have_http_status(:ok)
+        expect(answer.parsed_body.dig('data', 'id')).to eq(address(alpha, "#{kind}:#{id}"))
+      end
+    end
+
     it 'opens the same card from the address of every source, named by the address of the first source' do
       rows = list.parsed_body['data']
       [[alpha, beta, "member:#{mara.id}", "member:#{mara.id}"],
