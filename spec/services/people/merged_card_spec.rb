@@ -305,7 +305,9 @@ RSpec.describe People::MergedCard, :ci_guard do
 
     # The people page names a detail without a label by the name of its kind, in the
     # reader's language; the card did by the stored word ("phone"), and kept it apart from
-    # the same detail another organisation labelled "Telefon".
+    # the same detail another organisation labelled "Telefon". The name of a kind in any
+    # language joins that kind: in English the card kept "Phone" and "Telefon" apart until
+    # 2026-12-06, and the key, the count and the lead followed the reader's language.
     it 'names a detail without a label as the people page does, and joins it with the same label elsewhere' do
       ActsAsTenant.with_tenant(north) do
         north_kai.update!(additional_details: [{ 'kind' => 'phone', 'label' => '', 'value' => '+49 30 5550199' }])
@@ -316,9 +318,10 @@ RSpec.describe People::MergedCard, :ci_guard do
 
       german = I18n.with_locale(:de) { card_at(address_of(north, person: north_kai)) }
       expect(german.fields.filter_map(&:label)).to eq(['Telefon'])
-      expect(values(german, 'detail:telefon')).to eq([['+49 30 5550199', ['Nord GmbH', 'Sued AG']]])
+      expect(values(german, 'detail:phone')).to eq([['+49 30 5550199', ['Nord GmbH', 'Sued AG']]])
       english = I18n.with_locale(:en) { card_at(address_of(north, person: north_kai)) }
-      expect(english.fields.filter_map(&:label)).to eq(%w[Phone Telefon])
+      expect(english.fields.filter_map(&:label)).to eq(['Phone'])
+      expect(values(english, 'detail:phone')).to eq([['+49 30 5550199', ['Nord GmbH', 'Sued AG']]])
       # The stored word is the kind of a value (Value#kind), never what the card writes.
       expect(german.fields.flat_map { |one| [one.label, *one.values.map(&:text)] }).not_to include('phone')
     end

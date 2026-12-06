@@ -31,6 +31,10 @@ module People
   #   (AllPeopleHelper#all_people_edit_path). Nothing to edit without the right, and
   #   nothing at the name and the email of a member: those belong to the account
   #   (Actors::SavePerson::ACCOUNT_FIELDS).
+  # * include_actions: false (the token card, Api::V1::AllPeopleController) asks none of
+  #   the web's action questions: no right to write, no takeover, no detachable. Every
+  #   edit and takeover is then nil and every detachable false, whatever the viewer may do;
+  #   a caller that offers an action reads them from a card built with include_actions.
   # * Plain values leave: strings, ids, flags. No Person, so the view, which runs without
   #   a tenant, has nothing to load more from. The one record is Card#avatar_user, a
   #   member's account for the picture: User carries no tenant.
@@ -55,10 +59,12 @@ module People
     # id of the lead source. holdings: what each source holds (Holding), the lead's first.
     Card = Data.define(:address, :name, :kind, :avatar_user, :fields, :sources, :last_contact, :merge_id, :lead, :holdings)
 
-    # key: one of FIXED_FIELDS, or "detail:<label>" for an additional detail. label: nil
-    # for a fixed field (the page names it), the label of a detail as the lead wrote it, or
-    # the first source after it that has one. differs: a value not all sources share: two
-    # values, or a value some sources lack.
+    # key: one of FIXED_FIELDS, or "detail:<key>" for an additional detail, the key its
+    # label joins by (FieldComparison.label_key: the label without spaces in lower case,
+    # the kind itself for the name of a kind in any language, so the same for every
+    # reader). label: nil for a fixed field (the page names it), the label of a detail as
+    # the lead wrote it, or the first source after it that has one. differs: a value not
+    # all sources share: two values, or a value some sources lack.
     Field = Data.define(:key, :label, :values, :differs)
 
     # text: the value as the lead wrote it, or the first source after it that holds it.
@@ -73,7 +79,8 @@ module People
 
     # edit: what the form of that organisation would edit, as the source's lane names it
     # ({ person_id: } for a row, { member_id: } for a member without one, whose form adds
-    # the row), nil when the viewer may not write there or the field belongs to the account.
+    # the row), nil when the viewer may not write there, the field belongs to the account,
+    # or the card was built without include_actions.
     ValueSource = Data.define(:organisation_id, :edit)
 
     # address: the entry's ("person:<uuid>", "member:<uuid>"). lane: what opens the entry
@@ -82,7 +89,8 @@ module People
     # and the viewer has somewhere to take it. detachable: Actors::SplitPerson can take
     # this source out alone and keep the rest as shown
     # (People::AcrossOrganisations#shown_at; with fewer than three parts, taking one out
-    # is dissolving the merge).
+    # is dissolving the merge). Without include_actions edit and takeover are nil and
+    # detachable is false: not asked, not refused.
     Source = Data.define(:organisation_id, :organisation_name, :address, :kind, :name, :lane,
                          :edit, :notes, :takeover, :detachable)
 
@@ -113,7 +121,8 @@ module People
     end
 
     # across: the read of the list of the same request, so the page and its card share the
-    # one directory per organisation. Token reads omit the web action checks.
+    # one directory per organisation. include_actions: false for a card that offers no
+    # action (the token door): edit, takeover and detachable are then never asked.
     def initialize(viewer:, address:, across: nil, include_actions: true)
       @viewer = viewer
       @address = address

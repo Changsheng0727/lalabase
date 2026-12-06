@@ -1973,14 +1973,20 @@ them is always empty there (nil, `detachable` false). The card route takes the w
 `:id` (`format: false`): `<address>.json` names nobody and answers the 404. The door reads the
 address in lower case, so ids in capitals open the same card; the shared parser of an entry
 (`Meetings::ParticipantLinkChoice`) keeps a capitalised id unknown for every other door. `q` is
-filtered from the request logs in the whole application, in the request line also behind a raw
-`;` (`config/initializers/filter_parameter_logging.rb`); not covered: the `Redirected to` line
-behind a raw `;` (for every filtered key) and the MCP argument `query` of `find_people`.
-Everything else is left out silently: no row,
+filtered from the request logs in the whole application, in the request line and in the
+`Redirected to` line also behind a raw `;` (`config/initializers/filter_parameter_logging.rb`,
+guard `spec/config/filter_parameter_logging_spec.rb`); not covered: the MCP argument `query`
+of `find_people`. Everything else is left out silently: no row,
 no source, no count, no name. Read only; no 403: an `organisation_id` that does not contribute
 and an id that names nobody shown answer the one 404, a parameter outside its form 400 (`per_page`
-at most 100, never cut). The id is the address of the first source, and the address of every
-source opens the same card. ⚠️ **The serializer copies named keys only**
+at most 100, never cut). A page beyond the end answers no rows with the number asked for and
+the total, as the door of one organisation does (`hold_last_page: false`; the web page and the
+conversations above the organisations hold it at the last page). The id of a row is the address
+of its first source as listed: narrowed by `organisation_id`, that organisation's source. The
+card is always the whole person and names the first source of all; the address of every source
+opens it, so a client keeps the card's id. A detail field is keyed `detail:<key>` by
+`People::FieldComparison.label_key`, the same for every language of the token's owner (the name
+of a kind in any language is the kind: `detail:phone`). ⚠️ **The serializer copies named keys only**
 (`Api::V1::AllPeopleSerializer`): no merge id, no holdings, lanes, edits, takeover or picture, and
 a row has no contact details and no notes. ⚠️ **Who opens that reader stands in a closed list**
 (part 3 of `spec/architecture/people_above_organisations_guard_spec.rb`): a call from the

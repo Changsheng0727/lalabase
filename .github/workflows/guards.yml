@@ -231,6 +231,7 @@ jobs:
           spec/config/puma_bind_guard_spec.rb
           spec/config/operator_console_spec.rb
           spec/config/instance_settings_spec.rb
+          spec/config/filter_parameter_logging_spec.rb
           spec/config/recurring_schedule_spec.rb
           spec/models/legal_identity_spec.rb
           spec/models/system_setting_founder_signup_console_url_spec.rb

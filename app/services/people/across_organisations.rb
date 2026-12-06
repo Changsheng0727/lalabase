@@ -42,6 +42,8 @@ module People
   #   nowhere else, so the rows, the sources, the merges, the filter, every number and the
   #   card of the same read follow from it. Without a reach (the web page, the writes of a
   #   merge) nothing is narrowed. per_page: the size of a page, PER_PAGE unless asked.
+  #   hold_last_page: false for the token door, where a page beyond the end is empty (as at
+  #   the door of one organisation), so a client that pages until no rows come back stops.
   # * The lead source of a person (.lead_of, D11) is decided by ONE rule for the row and
   #   for the card: the most distinct values (People::Lookup.value_count, using the field
   #   rules of the visible sources), then the newest last contact, then list order. It is a
@@ -115,8 +117,9 @@ module People
       sources.select(&:last_contact_at).max_by(&:last_contact_at)
     end
 
-    def self.call(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
-      new(viewer: viewer, query: query, org: org, page: page, reach: reach, per_page: per_page).call
+    def self.call(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE, hold_last_page: true)
+      new(viewer: viewer, query: query, org: org, page: page, reach: reach, per_page: per_page,
+          hold_last_page: hold_last_page).call
     end
 
     # Membership release uses the same visible row/account aliases as the reader. No
@@ -126,14 +129,16 @@ module People
     end
 
     # reach: a PersonalAccessToken::Reach that narrows the organisations (nil: none).
-    # per_page: the rows of a page.
-    def initialize(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
+    # per_page: the rows of a page. hold_last_page: a page beyond the end is the last one
+    # (the web page); false answers it with no rows and its own number (the token door).
+    def initialize(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE, hold_last_page: true)
       @viewer = viewer
       @query = query.is_a?(String) ? query.strip.presence : nil
       @org = org
       @page = page
       @reach = reach
       @per_page = per_page
+      @hold_last_page = hold_last_page
     end
 
     def call
@@ -141,7 +146,7 @@ module People
       people = merged_people(narrowed(open))
       page, pages = paging(people.size)
 
-      Result.new(rows: rows_of(people.slice((page - 1) * @per_page, @per_page)), total: people.size,
+      Result.new(rows: rows_of(people.slice((page - 1) * @per_page, @per_page) || []), total: people.size,
                  page: page, pages: pages, per_page: @per_page, organisations: named(open))
     end
 
@@ -194,7 +199,8 @@ module People
     # of the person's merges that name this source (what Actors::SplitPerson deletes) the
     # source stands alone and every other person of the list stays as shown. A source the
     # account joins to another one, and one whose leaving would let a competing merge pull
-    # in someone else, is not.
+    # in someone else, is not. include_actions: false (the token card, which offers no
+    # action) skips that question: every source is handed over as not detachable.
     def shown_at(organisation_id, id, include_actions: true)
       part = part(organisation_id, id)
       return unless part
@@ -462,12 +468,13 @@ module People
       entry.member? ? [:member, entry.user.id] : [:contact, organisation.id, entry.person.id]
     end
 
-    # The page asked for, held inside what there is, and the number of pages. Anything that
-    # is no whole number is the first page; a number beyond the list, however long, the last.
+    # The page asked for and the number of pages. Anything that is no whole number is the
+    # first page; a number beyond the list, however long, the last (hold_last_page), or
+    # that number with no rows (the token door).
     def paging(total)
       pages = [(total / @per_page.to_f).ceil, 1].max
-      number = @page.to_s.match?(/\A\d+\z/) ? @page.to_s.to_i : 1
-      [number.clamp(1, pages), pages]
+      number = [@page.to_s.match?(/\A\d+\z/) ? @page.to_s.to_i : 1, 1].max
+      [@hold_last_page ? [number, pages].min : number, pages]
     end
 
     def rows_of(people)
