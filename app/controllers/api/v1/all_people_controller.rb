@@ -29,6 +29,8 @@ module Api
       # A list parameter outside its form (q).
       class InvalidParameter < StandardError; end
 
+      before_action :reject_unreadable_query, if: -> { @unreadable_query }
+
       rescue_from InvalidParameter, with: :bad_request
       rescue_from People::AcrossOrganisations::UnknownOrganisation, with: :not_found
 
@@ -57,6 +59,23 @@ module Api
       end
 
       private
+
+      # Rails reads the query for its log payload before callbacks and rescue_from.
+      # Successful parses are cached. Discard an unreadable query so instrumentation
+      # can run, then report it after token authentication in the owner's language.
+      def process_action(...)
+        begin
+          request.query_parameters
+        rescue ActionController::BadRequest
+          request.set_header('QUERY_STRING', '')
+          @unreadable_query = true
+        end
+        super
+      end
+
+      def reject_unreadable_query
+        render_error(error: 'bad_request', status: :bad_request, message: I18n.t('services.all_people_api.invalid_query'))
+      end
 
       # A new reader per request, narrowed by the token's reach. The card gets this one
       # (across:): without it the card would build a reader without the reach.
