@@ -586,10 +586,12 @@
   /* "+N": the count of the other organisations, in the mono style of a count. */
   .all-people-more { @apply shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-muted; }
   .all-people-paging { @apply flex items-center gap-4 pb-6 text-[13px] text-muted; }
-  /* An organisation as a chip (shared/_organisation_chip): its name in a pill,
-     no colour square. Flat: a chip is no main action, also where it carries the
-     pencil. */
+  /* An organisation as a chip (shared/_organisation_chip): the building of the
+     sidebar's organisation rows and the name in a pill. The building sits
+     closer to the name than the pencil does, so the two read as one. Flat: a
+     chip is no main action, also where it carries the pencil. */
   .organisation-chip { @apply inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border border-cream-300 bg-surface-raised px-2 py-0.5 text-xs text-heading; }
+  .organisation-chip__icon { @apply -me-0.5 shrink-0 text-[11px] leading-none text-muted; }
   .organisation-chip__name { @apply truncate; }
   /* A chip that carries the pencil of its organisation behind the name (the
      card above the organisations): a link of its own inside the chip. */

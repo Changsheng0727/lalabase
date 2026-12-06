@@ -120,8 +120,8 @@ RSpec.describe 'People above the organisations', :ci_guard, type: :request do
       expect(row.at_css('.all-people-row__last').text.strip).to eq(I18n.t('views.organisations.people.age.days', count: 3))
     end
 
-    # The chip names its organisation and nothing else: no colour square, also where the
-    # person set a recognition colour for it.
+    # The chip names its organisation with the building and the name, nothing else: no
+    # colour square, also where the person set a recognition colour for it.
     it 'draws the chips without a colour square, whatever colour the person set' do
       user.org_colors.set(north, '#d1fae5')
       user.save!
@@ -129,7 +129,8 @@ RSpec.describe 'People above the organisations', :ci_guard, type: :request do
       chips = ['Vera Viewer', 'Sina Sued'].flat_map { |name| chips(row_of(page, name)) }
 
       expect(chips.map { |chip| chip.at_css('.organisation-chip__name').text.strip }).to eq(['Nord GmbH', 'Sued AG'])
-      expect(chips.map { |chip| chip.element_children.map(&:name) }).to eq([['span'], ['span']])
+      expect(chips.map { |chip| chip.element_children.map { |node| [node.name, node['class']] } })
+        .to eq([[['i', 'bi bi-building organisation-chip__icon'], ['span', 'organisation-chip__name']]] * 2)
       expect(chips.to_s).not_to include('swatch', 'background-color', '#d1fae5')
     end
 
