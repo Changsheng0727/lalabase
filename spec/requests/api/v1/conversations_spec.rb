@@ -1,0 +1,494 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# What:  the conversations of a token's owner over /api/v1 (API 1.18): the list
+#        above the organisations, one conversation, and the read of what a
+#        client showed.
+# Why:   a conversation is correspondence between the people in it. Over a
+#        token it is read by the same rule as in the web (Conversation.visible_to),
+#        behind the switch of its organisation, and only by a token that reaches
+#        that organisation with every project. Everything else is one 404: an
+#        answer that told a foreign conversation from a missing one, or a number
+#        that counted one, would be the leak.
+RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
+  include_context 'with conversations over a token'
+
+  describe 'GET /api/v1/conversations' do
+    def list(pat = token_for, **params)
+      get '/api/v1/conversations', params: params, headers: bearer(pat)
+    end
+
+    let!(:offer) { start_conversation(north, title: 'Angebot Musterprojekt', body: 'Guten Morgen.') }
+    let!(:plan) { start_conversation(south, title: nil, body: 'Wann passt es?', to: [reader, third]) }
+
+    it 'lists what the owner reads in every organisation with conversations on, the newest post first' do
+      write(offer, body: 'Zweite Nachricht.')
+
+      list
+
+      expect(response).to have_http_status(:ok)
+      expect(data.pluck('id')).to eq([offer.id, plan.id])
+      expect(data.first.except('people')).to eq(
+        'id' => offer.id, 'title' => 'Angebot Musterprojekt',
+        'organisation' => { 'id' => north.id, 'name' => 'Nordwerk Beispiel' },
+        'last_post_at' => in_org(north) { Conversation.find(offer.id).last_post_at.iso8601 },
+        'last_message' => { 'text' => 'Zweite Nachricht.', 'author' => { 'id' => author.id, 'name' => 'Ada Autorin' }, 'own' => false },
+        'unread' => 2
+      )
+      expect(data.first['people']).to contain_exactly({ 'id' => author.id, 'name' => 'Ada Autorin' },
+                                                      { 'id' => reader.id, 'name' => 'Lea Leserin' })
+      expect(data.second).to include('title' => nil, 'unread' => 1)
+      expect(data.second['people'].pluck('name')).to contain_exactly('Ada Autorin', 'Lea Leserin', 'Ben Dritter')
+    end
+
+    it 'counts conversations with something unread, per organisation and in all, and names every organisation it reads' do
+      write(offer, body: 'Zweite Nachricht.')
+      start_conversation(north, title: 'Eigene', from: reader, to: [author], body: 'Von mir.')
+
+      list
+
+      expect(meta).to eq(
+        'page' => 1, 'per_page' => 25, 'total' => 3, 'unread_conversations' => 2,
+        'by_organisation' => [{ 'id' => north.id, 'name' => 'Nordwerk Beispiel', 'unread_conversations' => 1 },
+                              { 'id' => south.id, 'name' => 'Suedhof Muster', 'unread_conversations' => 1 }]
+      )
+    end
+
+    it 'marks the last message the owner wrote as their own' do
+      write(offer, from: reader, body: 'Meine Antwort.')
+
+      list
+
+      expect(data.first['last_message']).to eq('text' => 'Meine Antwort.', 'own' => true,
+                                               'author' => { 'id' => reader.id, 'name' => 'Lea Leserin' })
+    end
+
+    describe 'who is listed' do
+      let!(:foreign) { start_conversation(north, title: 'Ohne die Leserin', to: [third], body: 'Vertraulich-Okapi.') }
+
+      it 'leaves out a conversation the owner does not take part in, from the rows and from every number' do
+        list
+
+        expect(response.body).not_to include(foreign.id, 'Ohne die Leserin', 'Okapi')
+        expect(meta['total']).to eq(2)
+        # The counterpart: the participant of that conversation gets it.
+        list(token_for(third))
+        expect(data.pluck('id')).to include(foreign.id)
+      end
+
+      it 'leaves out a conversation whose participation ended, and counts it no longer' do
+        list
+        expect(data.pluck('id')).to include(offer.id)
+        expect(meta['unread_conversations']).to eq(2)
+
+        leave!(offer)
+        list
+
+        expect(data.pluck('id')).to eq([plan.id])
+        expect(meta).to include('total' => 1, 'unread_conversations' => 1)
+      end
+
+      it 'leaves out an organisation in which the owner is no active member any more' do
+        deactivate!(north)
+
+        list
+
+        expect(data.pluck('id')).to eq([plan.id])
+        expect(meta['by_organisation'].pluck('id')).to eq([south.id])
+      end
+
+      it 'leaves out an organisation in which conversations are off, and does not name it' do
+        hidden = start_conversation(quiet, title: 'Im stillen Haus')
+
+        list
+
+        expect(response.body).not_to include(hidden.id, 'Im stillen Haus', quiet.id)
+        # The counterpart: switched on, the same conversation is listed.
+        quiet.update!(conversations_enabled: true)
+        list
+        expect(data.pluck('id')).to include(hidden.id)
+      end
+
+      it 'lists only the organisations the token reaches' do
+        list(token_for(organisations: [south]))
+
+        expect(data.pluck('id')).to eq([plan.id])
+        expect(meta).to include('total' => 1, 'unread_conversations' => 1)
+        expect(meta['by_organisation'].pluck('id')).to eq([south.id])
+      end
+
+      it 'gives a token limited to some projects of an organisation none of its conversations' do
+        project = in_org(north) { create(:project, organisation: north, name: 'Kiefernweg') }
+        limited = token_for(organisations: [north, south], project_scopes: { north => [project] })
+
+        list(limited)
+
+        expect(data.pluck('id')).to eq([plan.id])
+        expect(meta['by_organisation'].pluck('id')).to eq([south.id])
+      end
+
+      it 'answers a token that reaches no organisation with every project an empty list, not a 404' do
+        project = in_org(north) { create(:project, organisation: north, name: 'Kiefernweg') }
+
+        list(token_for(organisations: [north], project_scopes: { north => [project] }))
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body).to eq('data' => [], 'meta' => { 'page' => 1, 'per_page' => 25, 'total' => 0,
+                                                                     'unread_conversations' => 0, 'by_organisation' => [] })
+      end
+    end
+
+    describe 'organisation_ids[]' do
+      it 'narrows the rows and every number to the organisations named' do
+        list(organisation_ids: [south.id])
+
+        expect(data.pluck('id')).to eq([plan.id])
+        expect(meta).to eq('page' => 1, 'per_page' => 25, 'total' => 1, 'unread_conversations' => 1,
+                           'by_organisation' => [{ 'id' => south.id, 'name' => 'Suedhof Muster', 'unread_conversations' => 1 }])
+      end
+
+      it 'reads several named organisations as one list in the order of the whole list' do
+        quiet.update!(conversations_enabled: true)
+        late = start_conversation(quiet, title: 'Dritte Organisation')
+
+        list(organisation_ids: [quiet.id, north.id])
+
+        expect(data.pluck('id')).to eq([late.id, offer.id])
+        expect(meta).to include('total' => 2, 'unread_conversations' => 2)
+        expect(meta['by_organisation'].pluck('name')).to eq(['Nordwerk Beispiel', 'Stillbach Probe'])
+      end
+
+      it 'answers an organisation that is unknown, out of the token, switched off or left as one 404' do
+        stranger = create(:organisation, name: 'Fremdland Muster', conversations_enabled: true)
+        project = in_org(south) { create(:project, organisation: south, name: 'Eschenallee') }
+
+        Prosopite.pause do
+          [SecureRandom.uuid, stranger.id, quiet.id].each do |id|
+            list(organisation_ids: [north.id, id])
+            expect_not_found
+          end
+          list(token_for(organisations: [north]), organisation_ids: [south.id])
+          expect_not_found
+          list(token_for(organisations: [north, south], project_scopes: { south => [project] }), organisation_ids: [south.id])
+          expect_not_found
+          deactivate!(south)
+          list(organisation_ids: [south.id])
+          expect_not_found
+          # The counterpart: the same request with an organisation of the list answers.
+          list(organisation_ids: [north.id])
+          expect(response).to have_http_status(:ok)
+        end
+      end
+
+      it 'refuses what is no list of UUIDs with 400' do
+        each_request([{ organisation_ids: north.id }, { organisation_ids: ['kein-uuid'] }, { organisation_ids: [{ id: north.id }] }]) do |params|
+          list(**params)
+          expect(response).to have_http_status(:bad_request)
+          expect(response.parsed_body).to include('error' => 'bad_request', 'code' => 'invalid_input')
+        end
+        # The counterpart: blank entries are no filter.
+        list(organisation_ids: [''])
+        expect(response).to have_http_status(:ok)
+        expect(meta['total']).to eq(2)
+      end
+    end
+
+    describe 'paging' do
+      let!(:more) do
+        (1..3).map { |number| start_conversation(north, title: "Weitere #{number}") }
+      end
+
+      it 'cuts by page and per_page and keeps the total' do
+        list(per_page: 2, page: 2)
+
+        expect(data.pluck('id')).to eq([more.first.id, plan.id])
+        expect(meta).to include('page' => 2, 'per_page' => 2, 'total' => 5)
+      end
+
+      it 'pages a list merged from several named organisations the same way' do
+        quiet.update!(conversations_enabled: true)
+        start_conversation(quiet, title: 'Dritte Organisation')
+
+        list(organisation_ids: [north.id, south.id], per_page: 2, page: 2)
+
+        expect(data.pluck('id')).to eq([more.first.id, plan.id])
+        expect(meta).to include('page' => 2, 'per_page' => 2, 'total' => 5)
+      end
+
+      it 'answers a page past the end with the last page and says which page that is' do
+        list(per_page: 2, page: 9)
+
+        expect(data.pluck('id')).to eq([offer.id])
+        expect(meta).to include('page' => 3, 'total' => 5)
+      end
+
+      it 'refuses a page or a size it cannot read, 101 included, instead of cutting it' do
+        each_request([{ per_page: 101 }, { per_page: 0 }, { per_page: 'viele' }, { page: 0 }, { page: [1] }]) do |params|
+          list(**params)
+          expect(response).to have_http_status(:bad_request)
+          expect(response.parsed_body).to include('error' => 'bad_request', 'code' => 'invalid_input')
+        end
+        # The counterpart: the largest size is answered.
+        list(per_page: 100)
+        expect(response).to have_http_status(:ok)
+        expect(meta['per_page']).to eq(100)
+      end
+    end
+
+    it 'answers 401 without a token' do
+      get '/api/v1/conversations'
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'reads the list with a read-only token' do
+      list(token_for(read_only: true))
+
+      expect(response).to have_http_status(:ok)
+      expect(data.pluck('id')).to eq([plan.id, offer.id])
+    end
+  end
+
+  describe 'GET /api/v1/conversations/:id' do
+    def show(conversation_id, pat = token_for)
+      get "/api/v1/conversations/#{conversation_id}", headers: bearer(pat)
+    end
+
+    let(:project) { in_org(north) { create(:project, organisation: north, name: 'Kiefernweg') } }
+    let!(:offer) { start_conversation(north, title: 'Angebot Musterprojekt', body: 'Guten Morgen.', project: project) }
+
+    it 'answers the head of a conversation the owner reads' do
+      write(offer, body: 'Zweite Nachricht.')
+      in_org(north) { grant_project_access(reader, project, :tickets, 'read_only') }
+
+      show(offer.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(data['people']).to contain_exactly({ 'id' => author.id, 'name' => 'Ada Autorin' },
+                                                { 'id' => reader.id, 'name' => 'Lea Leserin' })
+      expect(data.except('people')).to eq(
+        'id' => offer.id, 'title' => 'Angebot Musterprojekt',
+        'organisation' => { 'id' => north.id, 'name' => 'Nordwerk Beispiel' },
+        'last_post_at' => in_org(north) { Conversation.find(offer.id).last_post_at.iso8601 },
+        'last_message' => { 'text' => 'Zweite Nachricht.', 'author' => { 'id' => author.id, 'name' => 'Ada Autorin' }, 'own' => false },
+        'unread' => 2, 'project' => { 'id' => project.id, 'name' => 'Kiefernweg' },
+        'read_position' => 0, 'last_post_position' => 2, 'state' => 'open'
+      )
+    end
+
+    it 'names the project only to a reader who may see that project' do
+      show(offer.id)
+
+      expect(data['project']).to be_nil
+      expect(response.body).not_to include('Kiefernweg')
+    end
+
+    it 'says frozen for a conversation that is closed, and alone when nobody else reads it' do
+      in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: Time.current) }
+      show(offer.id)
+      expect(data['state']).to eq('frozen')
+
+      in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: nil) }
+      deactivate!(north, author)
+      show(offer.id)
+      expect(data['state']).to eq('alone')
+    end
+
+    describe 'a conversation the token does not open' do
+      # Each example shows the 404 and, in the same block, the answer the same
+      # request gets once the one thing that closed it is put right.
+      it 'is 404 for somebody who does not take part' do
+        show(offer.id, token_for(third))
+        expect_not_found
+
+        show(offer.id)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'is 404 once the participation ended' do
+        leave!(offer)
+        show(offer.id)
+        expect_not_found
+
+        in_org(north) { create(:conversation_participant, conversation: Conversation.find(offer.id), user: reader) }
+        show(offer.id)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'is 404 while the membership is not active' do
+        deactivate!(north)
+        show(offer.id)
+        expect_not_found
+
+        Membership.where(organisation_id: north.id, user_id: reader.id).update_all(active: true)
+        show(offer.id)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'is 404 while conversations are off in its organisation' do
+        north.update!(conversations_enabled: false)
+        show(offer.id)
+        expect_not_found
+
+        north.update!(conversations_enabled: true)
+        show(offer.id)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'is 404 for a token that does not reach its organisation, or only some of its projects' do
+        show(offer.id, token_for(organisations: [south]))
+        expect_not_found
+        show(offer.id, token_for(organisations: [north], project_scopes: { north => [project] }))
+        expect_not_found
+
+        show(offer.id, token_for(organisations: [north]))
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'is the same 404 for an id that names nothing and for one that is no id' do
+        each_request([SecureRandom.uuid, 'kein-uuid']) do |id|
+          show(id)
+          expect_not_found
+        end
+
+        show(offer.id)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'never answers 403: an account admin who does not take part gets the 404 too' do
+        admin = create(:user)
+        in_org(north) do
+          role = Role.find_by!(organisation_id: north.id, title: Role::ACCOUNT_ADMIN_TITLE)
+          create(:membership, user: admin, organisation: north, role: role, active: true)
+        end
+
+        show(offer.id, token_for(admin, organisations: [north]))
+        expect_not_found
+
+        show(offer.id)
+        expect(response).to have_http_status(:ok)
+      end
+    end
+  end
+
+  describe 'POST /api/v1/conversations/:id/read' do
+    def read(conversation_id, up_to, pat = token_for, **headers)
+      post "/api/v1/conversations/#{conversation_id}/read", params: { up_to: up_to }.to_json, headers: json_headers(pat, **headers)
+    end
+
+    let!(:offer) { start_conversation(north, title: 'Angebot Musterprojekt', body: 'Erste.') }
+    let!(:plan) { start_conversation(south, title: 'Planung', body: 'Wann passt es?') }
+    let!(:second) { write(offer, body: 'Zweite.') }
+    let!(:third_post) { write(offer, body: 'Dritte.') }
+    let(:first) { posts_of(offer).first }
+
+    it 'reads up to the post named and answers the mark and both counts as they stand then' do
+      read(offer.id, second.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(data).to eq('id' => offer.id, 'read_position' => 2, 'unread' => 1, 'unread_conversations' => 2)
+      expect(read_mark(offer)).to eq(2)
+    end
+
+    it 'counts the conversation no longer once everything in it is read' do
+      read(offer.id, third_post.id)
+
+      expect(data).to eq('id' => offer.id, 'read_position' => 3, 'unread' => 0, 'unread_conversations' => 1)
+    end
+
+    it 'never moves the mark back: an older post after a newer one changes nothing' do
+      read(offer.id, third_post.id)
+      read(offer.id, first.id)
+
+      expect(response).to have_http_status(:ok)
+      expect(data).to include('read_position' => 3, 'unread' => 0)
+      expect(read_mark(offer)).to eq(3)
+    end
+
+    it 'answers the same when it is sent again, with and without an Idempotency-Key' do
+      Prosopite.pause do
+        read(offer.id, second.id)
+        first_answer = response.parsed_body
+        read(offer.id, second.id)
+        expect(response.parsed_body).to eq(first_answer)
+
+        token = token_for
+        2.times do
+          read(offer.id, third_post.id, token, 'Idempotency-Key' => 'read-key-0001')
+          expect(response).to have_http_status(:ok)
+          expect(data).to include('read_position' => 3)
+        end
+      end
+      expect(read_mark(offer)).to eq(3)
+    end
+
+    it 'refuses a post that is not one of this conversation, and writes nothing' do
+      foreign_post = posts_of(plan).first
+
+      each_request([foreign_post.id, SecureRandom.uuid, 'kein-uuid', nil]) do |up_to|
+        read(offer.id, up_to)
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.parsed_body).to include('error' => 'invalid_post', 'code' => 'refused', 'reason' => 'invalid_post')
+      end
+      expect(read_mark(offer)).to eq(0)
+      # The counterpart: a post of the conversation is read.
+      read(offer.id, first.id)
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(offer)).to eq(1)
+    end
+
+    it 'refuses a read-only token with 403 read_only and writes nothing' do
+      read(offer.id, second.id, token_for(read_only: true))
+
+      expect(response).to have_http_status(:forbidden)
+      expect(response.parsed_body).to eq('error' => 'forbidden', 'code' => 'read_only')
+      expect(read_mark(offer)).to eq(0)
+      # The counterpart: the same request with a writing token reads.
+      read(offer.id, second.id)
+      expect(response).to have_http_status(:ok)
+    end
+
+    it 'answers the read-only refusal for every id alike, so it tells nothing about a conversation' do
+      token = token_for(read_only: true)
+
+      each_request([offer.id, SecureRandom.uuid]) do |id|
+        read(id, second.id, token)
+        expect(response).to have_http_status(:forbidden)
+        expect(response.parsed_body).to eq('error' => 'forbidden', 'code' => 'read_only')
+      end
+    end
+
+    it 'is 404 for a conversation the token does not open, and reads nothing' do
+      read(offer.id, second.id, token_for(third))
+      expect_not_found
+      north.update!(conversations_enabled: false)
+      read(offer.id, second.id)
+      expect_not_found
+      north.update!(conversations_enabled: true)
+      read(offer.id, second.id, token_for(organisations: [south]))
+      expect_not_found
+      expect(read_mark(offer)).to eq(0)
+
+      read(offer.id, second.id)
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe 'the doors of the controllers' do
+    def after_action_filters(controller_class)
+      controller_class._process_action_callbacks.select { |callback| callback.kind == :after }.map(&:filter)
+    end
+
+    it 'keeps the Pundit tripwire of the base controller in both' do
+      [Api::V1::ConversationsController, Api::V1::ConversationPostsController].each do |controller|
+        expect(after_action_filters(controller)).to include(:verify_authorized, :verify_policy_scoped)
+      end
+    end
+
+    it 'names both writes as idempotent' do
+      expect(Api::V1::ConversationsController.idempotent_actions).to include(:read)
+      expect(Api::V1::ConversationPostsController.idempotent_actions).to include(:create)
+    end
+  end
+end

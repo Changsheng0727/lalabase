@@ -676,7 +676,25 @@ RSpec.describe 'API V1 Write Endpoints', :ci_guard, type: :request do
       [verb, route.path.spec.to_s.delete_suffix('(.:format)'), route.defaults[:controller]]
     end
 
+    # A conversation the user reads, in an organisation where conversations are on
+    # (API 1.18: the writes of the conversations). Built only for their routes.
+    let(:conversation) do
+      Prosopite.pause do
+        ActsAsTenant.with_tenant(organisation) do
+          organisation.update!(conversations_enabled: true)
+          role = Role.find_by(organisation_id: organisation.id, title: Role::ACCOUNT_ADMIN_TITLE) ||
+                 create(:admin_role, organisation: organisation)
+          author = create(:user)
+          create(:membership, user: author, organisation: organisation, role: role, active: true)
+          Actors::StartConversation.call(organisation: organisation, current_user: author,
+                                         params: { body: 'Guten Morgen.', recipient_ids: [user.id] }).resource
+        end
+      end
+    end
+
     def request_write(verb, path_spec, controller)
+      return request_conversation_write(verb, path_spec) if controller.start_with?('api/v1/conversation')
+
       record_id = controller == 'api/v1/notifications' ? notification.id : ticket.id
       path = path_spec.gsub(':organisation_id', organisation.id).gsub(':project_id', project.id)
                       .gsub(':ticket_id', ticket.id).gsub(':id', record_id)
@@ -684,6 +702,12 @@ RSpec.describe 'API V1 Write Endpoints', :ci_guard, type: :request do
                  time_session: { occurred_on: '2026-05-20T10:00:00Z', duration_minutes: 30 },
                  meeting: { project_id: project.id, title: 'Written anyway', occurred_at: '2026-05-20T10:00:00Z' } }
       process verb.downcase.to_sym, path, params: params, headers: auth_headers
+    end
+
+    def request_conversation_write(verb, path_spec)
+      first_post = ActsAsTenant.with_tenant(organisation) { ConversationPost.where(conversation_id: conversation.id).pick(:id) }
+      path = path_spec.gsub(':conversation_id', conversation.id).gsub(':id', conversation.id)
+      process verb.downcase.to_sym, path, params: { body: 'Written anyway', up_to: first_post }, headers: auth_headers
     end
 
     it 'finds the write endpoints it is meant to cover' do

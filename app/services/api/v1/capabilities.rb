@@ -47,7 +47,16 @@ module Api
       # fields and meta.available_statuses only to a reader of the project's tickets
       # (empty otherwise), and answers meetings.create for a named project its owner
       # cannot open as 404, whatever state the project is in.
-      API_VERSION = '1.17.0'
+      # 1.18.0 adds the conversations of the token's owner: conversations.list
+      # (above the organisations), conversations.show, conversations.posts,
+      # conversations.read and conversations.post, only where conversations are
+      # switched on and for a token that reaches the organisation with every
+      # project; the field conversations_enabled on organisations.list, a field
+      # and no capability; and notifications.listed_elsewhere: listed_elsewhere=exclude
+      # on notifications.list leaves out the rows about a conversation where
+      # conversations are on, in the rows and in every counter. Without it every
+      # answer is as before.
+      API_VERSION = '1.18.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -80,7 +89,12 @@ module Api
         'notifications.mark_as_read' => ['POST', '/api/v1/notifications/:id/mark_as_read'],
         'notifications.archive' => ['POST', '/api/v1/notifications/:id/archive'],
         'notifications.mark_as_unread' => ['POST', '/api/v1/notifications/:id/mark_as_unread'],
-        'notifications.mark_all_as_read' => ['POST', '/api/v1/notifications/mark_all_as_read']
+        'notifications.mark_all_as_read' => ['POST', '/api/v1/notifications/mark_all_as_read'],
+        'conversations.list' => ['GET', '/api/v1/conversations'],
+        'conversations.show' => ['GET', '/api/v1/conversations/:id'],
+        'conversations.read' => ['POST', '/api/v1/conversations/:id/read'],
+        'conversations.posts' => ['GET', '/api/v1/conversations/:conversation_id/posts'],
+        'conversations.post' => ['POST', '/api/v1/conversations/:conversation_id/posts']
       }.freeze
 
       # Abilities that are not one endpoint: `idempotency` (the Idempotency-Key
@@ -99,10 +113,13 @@ module Api
       # and takes the cursor arrived_since, the one to poll by: a row the fanout
       # writes late keeps the old time of its event in last_event_at), and
       # `notifications.filters` (notifications.list takes organisation_ids[], kinds[]
-      # and q, Notifications::InboxQuery and Notifications::Kinds).
+      # and q, Notifications::InboxQuery and Notifications::Kinds), and
+      # `notifications.listed_elsewhere` (notifications.list takes
+      # listed_elsewhere=exclude, Inbox::ListedElsewhere: a client that shows
+      # conversations in a place of their own lists and counts them there only).
       FEATURES = %w[idempotency error_codes tickets.paging time_sessions.book posts.plain
                     meetings.glossary_replacements app_sessions notifications.arrival
-                    notifications.filters].freeze
+                    notifications.filters notifications.listed_elsewhere].freeze
 
       def self.names
         (ENDPOINTS.keys + FEATURES).sort

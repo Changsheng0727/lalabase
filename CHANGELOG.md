@@ -20,6 +20,22 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- Conversations can be read and answered with an access token. `GET /api/v1/conversations`
+  lists the conversations of the token's owner above the organisations, with the unread
+  counts; `GET /api/v1/conversations/:id` answers one, `GET
+  /api/v1/conversations/:conversation_id/posts` its messages in pages, `POST
+  /api/v1/conversations/:id/read` marks what was shown as read, and `POST
+  /api/v1/conversations/:conversation_id/posts` writes a message. Only where conversations
+  are switched on, only for the people in the conversation, and only with a token that
+  reaches the organisation with all its projects; everything else answers 404. A new
+  conversation is still started in the browser. Capabilities `conversations.list`,
+  `conversations.show`, `conversations.posts`, `conversations.read` and `conversations.post`,
+  API version 1.18.0.
+- `GET /api/v1/organisations` names `conversations_enabled` on every organisation.
+- `GET /api/v1/notifications` takes `listed_elsewhere=exclude`: the notifications about a
+  conversation are left out, in the list and in every count, where conversations are switched
+  on. For a client that shows conversations in a place of their own. Without the parameter
+  nothing changes. Capability `notifications.listed_elsewhere`.
 - The token inbox narrows its list. `GET /api/v1/notifications` takes `organisation_ids[]`
   (some of the organisations the token reaches), `kinds[]` (`mention`, `assignment`,
   `comment`, `status`, `meeting`) and `q`, a search over the ticket title, the ticket number
