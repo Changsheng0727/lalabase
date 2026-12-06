@@ -98,4 +98,35 @@ RSpec.describe 'Meeting participant field (SlimSelect)', type: :system do
     expect(participants['Extern Otto'].user_id).to be_nil
     expect(participants['Karl Krause'].user_id).to be_nil
   end
+
+  # A contact of the people directory is offered with its company and saved
+  # linked (person_id). The transcript parser does not add the same name again
+  # as a free name beside it: two options of one name would be refused on save.
+  it 'links a contact of the people directory picked in the field' do
+    contact = create(:person, organisation: organisation, name: 'Jonas Weber', company: 'Hostwerk GmbH')
+
+    visit organisation_project_meetings_path(organisation, project)
+    click_on I18n.t('views.organisations.meetings.index.new_meeting')
+    fill_in 'Titel', with: 'Hosting-Abstimmung'
+
+    open_participant_select
+    find('.ss-option', text: 'Hostwerk GmbH').click
+    expect(page).to have_selector('.ss-main .ss-value-text', text: 'Jonas Weber')
+
+    page.execute_script(<<~JS)
+      const ta = document.querySelector('[data-meeting-participants-target="transcript"]');
+      ta.value = '**Jonas Weber:** Guten Morgen.\\n**Bert Bauer:** Moin zusammen.';
+      ta.dispatchEvent(new Event('paste'));
+    JS
+    expect(page).to have_selector('.ss-main .ss-value-text', text: 'Bert Bauer')
+    expect(page).to have_selector('.ss-main .ss-value-text', text: 'Jonas Weber', count: 1)
+
+    click_on I18n.t('views.organisations.meetings.form.save')
+    expect(page).to have_css('h2', text: 'Hosting-Abstimmung')
+
+    meeting = ActsAsTenant.with_tenant(organisation) { Meeting.find_by(title: 'Hosting-Abstimmung') }
+    rows = meeting.meeting_participants.to_a
+    expect(rows.map { |row| [row.display_name, row.person_id] })
+      .to contain_exactly(['Jonas Weber', contact.id], ['Bert Bauer', nil])
+  end
 end

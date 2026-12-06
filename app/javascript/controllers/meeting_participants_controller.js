@@ -13,14 +13,16 @@ import { mergeDetections } from "meetings/participant_merge"
 // Submit contract = "Option C" (presentational SlimSelect + mirrored hidden
 // inputs): the <select> carries NO participants name. On every change this
 // controller rebuilds indexed hidden inputs
-//   meeting[participants][i][display_name] + [i][user_id]   (i ≥ 1)
+//   meeting[participants][i][display_name] + [i][user_id] + [i][person_id]   (i ≥ 1)
 // next to a static blank index-0 sentinel (in the ERB) that keeps the key present
-// so "removed everyone" reconciles to zero. The server, Actors::SaveMeeting and
-// meeting_params are therefore untouched. The option VALUE encodes the link:
-// "user:<uuid>" → project/org member (user_id), any other value → external name.
+// so "removed everyone" reconciles to zero. The option VALUE encodes the link:
+// "user:<uuid>" → project/org member (user_id), "person:<uuid>" → contact of the
+// people directory (person_id, resolved by the server through the writer's own
+// directory), any other value → external name.
 //
 // Two feeds add names to the selection (both go through selectNames → match an
-// existing option or create+select an external one):
+// existing member or external option, or create+select an external one; never a
+// contact: a name is no proof of a person, so only a click links one):
 //   - the offline transcript parser (Slice 1b, client-only, paste-triggered);
 //   - the LLM detection leg (Slice 5, button in offline mode / debounced auto-POST
 //     in AI mode). Its merge rule (participant_merge.js, contract-tested) only ever
@@ -153,17 +155,22 @@ export default class extends Controller {
     this.hiddenInputsTarget.innerHTML = ""
     options.forEach((opt, i) => {
       const idx = i + 1 // index 0 is the static blank sentinel in the ERB
-      const { userId, displayName } = this.decodeOption(opt)
+      const { userId, personId, displayName } = this.decodeOption(opt)
       this.hiddenInputsTarget.appendChild(this.hiddenField(`meeting[participants][${idx}][display_name]`, displayName))
       this.hiddenInputsTarget.appendChild(this.hiddenField(`meeting[participants][${idx}][user_id]`, userId))
+      if (personId) {
+        this.hiddenInputsTarget.appendChild(this.hiddenField(`meeting[participants][${idx}][person_id]`, personId))
+      }
     })
   }
 
-  // "user:<uuid>" → linked member (user_id); anything else → external name.
+  // "user:<uuid>" → linked member (user_id); "person:<uuid>" → contact
+  // (person_id); anything else → external name.
   decodeOption(opt) {
     const value = String(opt.value ?? "")
-    if (value.startsWith("user:")) return { userId: value.slice(5), displayName: opt.text }
-    return { userId: "", displayName: opt.text }
+    if (value.startsWith("user:")) return { userId: value.slice(5), personId: "", displayName: opt.text }
+    if (value.startsWith("person:")) return { userId: "", personId: value.slice(7), displayName: opt.text }
+    return { userId: "", personId: "", displayName: opt.text }
   }
 
   hiddenField(name, value) {
@@ -177,17 +184,20 @@ export default class extends Controller {
   // ---- adding names (parser + LLM feed through here) -----------------------
 
   // For each name: select the existing option that matches by normalized name
-  // (member OR external), else create + select a new external option. Returns the
+  // (member OR external), else create + select a new external option. A name
+  // already selected under any option (a picked contact included) is left as it
+  // is: a second option of the same name would be refused on save. Returns the
   // number of names that became newly selected (for the announcer copy).
   selectNames(names) {
     const optionByKey = this.optionValueByKey()
+    const selectedKeys = this.selectedKeys()
     const selected = new Set(this.selectedValues())
     const before = selected.size
 
     names.forEach((raw) => {
       const name = String(raw || "").trim().replace(/\s+/g, " ")
       const key = normalizeName(name)
-      if (!name || !key) return
+      if (!name || !key || selectedKeys.has(key)) return
 
       let value = optionByKey.get(key)
       if (!value) {
@@ -204,10 +214,12 @@ export default class extends Controller {
   }
 
   // normalized name → option value, across all current options (members first, so
-  // a member option wins a name collision with an external suggestion).
+  // a member option wins a name collision with an external suggestion). Contact
+  // options are left out: detection never links a person by name.
   optionValueByKey() {
     const map = new Map()
     this.eachOption((o) => {
+      if (String(o.value ?? "").startsWith("person:")) return
       const key = normalizeName(o.text)
       if (key && !map.has(key)) map.set(key, o.value)
     })

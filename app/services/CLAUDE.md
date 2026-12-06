@@ -373,7 +373,12 @@ Directory overview (selection):
   feed the “Link to person” dialog. Its rules live outside the helper,
   individually testable: `meetings/participant_link_options.rb` (dialog rows),
   `meetings/participant_link_choice.rb` (the `person:`/`member:`/`new` format, defined once),
-  `meetings/account_participants.rb` (whom the dialog leaves alone). The line below a
+  `meetings/account_participants.rb` (whom the dialog leaves alone). The participant field of
+  the meeting form (2026-12-06) is `meetings/form_participants.rb`: members, then the
+  writer's contacts (`person:<id>`, with the company), then free names; a posted pick is
+  resolved through the same directory into `participant_links`, never trusted. Member by
+  `user_id`, contact by link: `meetings/directory_participant.rb`, shared with
+  `Meetings::Intake`. Detection (parser, AI) never links a contact by name. The line below a
   name is `Directory::Entry#detail` (list and dialog). Writes go through
   `Actors::LinkMeetingParticipant`, which resolves every ID through the locked meeting and the
   writer's directory.

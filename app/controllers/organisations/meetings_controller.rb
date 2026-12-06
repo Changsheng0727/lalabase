@@ -124,7 +124,9 @@ module Organisations
     def create
       authorize @project.meetings.build, :create?
 
-      actor = Actors::SaveMeeting.new(project: @project, params: meeting_params, current_user: current_user)
+      attributes = meeting_params
+      actor = Actors::SaveMeeting.new(project: @project, params: attributes, current_user: current_user,
+                                      participant_links: posted_participant_links(attributes))
       result = actor.call
       @meeting = actor.record
 
@@ -160,7 +162,9 @@ module Organisations
     def update
       authorize @meeting, :update?
 
-      actor = Actors::SaveMeeting.new(project: @project, params: meeting_params, id: @meeting.id, current_user: current_user)
+      attributes = meeting_params
+      actor = Actors::SaveMeeting.new(project: @project, params: attributes, id: @meeting.id, current_user: current_user,
+                                      participant_links: posted_participant_links(attributes))
       result = actor.call
       @meeting = actor.record
 
@@ -361,78 +365,25 @@ module Organisations
 
     private
 
-    # Ordered options for the participant <select multiple>. Union of:
-    #   - internal project members  → value "user:<uuid>", selected when linked
-    #   - linked participants whose user is NOT a project member (org_member) so an
-    #     edit save preserves the link instead of silently dropping the option
-    #   - external names (suggestions from readable meetings ∪ this meeting's own
-    #     external participants), deduped by normalized_name so the field never
-    #     offers "Jörg" AND "Joerg" (which would crash the save on the unique index)
-    # Each option: { value:, label:, type: (:member|:external), selected: }.
+    # The participant field of the form: its options and the contacts a save
+    # links (Meetings::FormParticipants, one directory read per request).
     def meeting_participant_options(meeting)
-      participants = meeting.meeting_participants.to_a
-      selected_user_ids = participants.filter_map(&:user_id).to_set
-      selected_ext_names = participants.reject { |p| p.user_id.present? }.map(&:display_name)
-      selected_ext_norms = selected_ext_names.map { |n| MeetingParticipant.normalize_name(n) }.to_set
-
-      options = []
-      seen_user_ids = Set.new
-
-      internal_participant_suggestions.each do |s|
-        seen_user_ids << s[:user_id]
-        options << { value: "user:#{s[:user_id]}", label: s[:display_name], type: :member,
-                     selected: selected_user_ids.include?(s[:user_id]) }
-      end
-
-      participants.each do |p|
-        next if p.user_id.blank? || seen_user_ids.include?(p.user_id)
-
-        seen_user_ids << p.user_id
-        options << { value: "user:#{p.user_id}", label: p.display_name, type: :member, selected: true }
-      end
-
-      seen_ext = Set.new
-      (external_participant_suggestions.map { |s| s[:display_name] } + selected_ext_names).each do |name|
-        norm = MeetingParticipant.normalize_name(name)
-        next if seen_ext.include?(norm)
-
-        seen_ext << norm
-        options << { value: name, label: name, type: :external, selected: selected_ext_norms.include?(norm) }
-      end
-
-      options
+      form_participants.options(meeting)
     end
 
-    # Internal autocomplete source: everyone who may READ this project's meetings
-    # (whether or not already a participant), used to build the member <option>s above.
-    # Canonical source = Project#users_with_access(:read, :meetings) — org admins,
-    # global-role users AND direct ProjectPermissions — filtered to active members,
-    # exactly like the ticket-assignee picker (TicketsHelper#assignable_users_for).
-    # NOT @project.permitted_users: that is ONLY direct ProjectPermission rows, so
-    # members with access via org-admin / a global role (including the org owner)
-    # were never suggested.
-    def internal_participant_suggestions
-      User.where(id: @project.users_with_access(:read, :meetings)
-                             .where(id: @project.organisation.active_users.select(:id))
-                             .ids)
-          .order(:last_name, :first_name)
-          .map { |u| { display_name: u.display_name, user_id: u.id } }
+    def form_participants
+      @form_participants ||= Meetings::FormParticipants.new(viewer: current_user, organisation: @current_organisation,
+                                                            project: @project)
     end
 
-    def external_participant_suggestions
-      project_ids = AccessCheck::ProjectAccessService.accessible_project_ids(
-        current_user, @current_organisation, action: :read, area: :meetings
-      )
-      return [] if project_ids.blank?
+    # The form posts a picked contact as participants[i][person_id]. It never
+    # reaches the actor: FormParticipants takes it out of the rows and resolves
+    # it through the writer's directory into participant_links.
+    def posted_participant_links(attributes)
+      rows = attributes[:participants]
+      return {} if rows.nil?
 
-      # newest spelling first, so the first row seen per normalized_name wins.
-      rows = MeetingParticipant.joins(:meeting)
-                               .where(meetings: { project_id: project_ids }, user_id: nil)
-                               .order(created_at: :desc)
-                               .pluck(:normalized_name, :display_name)
-      latest = {}
-      rows.each { |normalized, display| latest[normalized] ||= display }
-      latest.values.map { |display| { display_name: display } }
+      form_participants.links(rows.respond_to?(:values) ? rows.values : Array(rows))
     end
 
     # The projects a meeting of this project may move to: active, not this one,
@@ -661,12 +612,13 @@ module Organisations
     end
 
     def meeting_params
-      # participants: the chips field posts meeting[participants][i][display_name]
-      # and [user_id]; the actor strips this key out before touching Meeting
+      # participants: the chips field posts meeting[participants][i][display_name],
+      # [user_id] and [person_id] (save_meeting_actor resolves and removes the
+      # last); the actor strips this key out before touching Meeting
       # columns and reconciles meeting_participants (Slice 1b).
       params.require(:meeting).permit(:title, :occurred_at, :duration_minutes, :notes, :transcript,
                                       :create_embeddings,
-                                      participants: %i[display_name user_id])
+                                      participants: %i[display_name user_id person_id])
     end
   end
 end
