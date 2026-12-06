@@ -15,7 +15,7 @@
 #
 # Fail-open is not the same as trust-open. Everything that decides whether
 # libvips gets to look at the bytes AT ALL is checked first, and from the
-# bytes themselves (see #croppable? and UserAvatar::MAX_PIXELS). This runs
+# bytes themselves (see #croppable? and MediaLimits::MAX_PIXELS). This runs
 # synchronously in the request, so an upload that must be refused has to be
 # refused BEFORE the decode, not after it.
 module UserAvatars
@@ -96,7 +96,7 @@ module UserAvatars
     # which the rescue in #call would swallow into a silent no-crop.
     def clamped_rectangle
       image = Vips::Image.new_from_file(upload.tempfile.path).autorot
-      return [nil, nil, nil] if image.width * image.height > UserAvatar::MAX_PIXELS
+      return [nil, nil, nil] if image.width * image.height > MediaLimits::MAX_PIXELS
 
       size = [crop['size'].to_i, image.width, image.height].min
       return [nil, nil, nil] if size < 1

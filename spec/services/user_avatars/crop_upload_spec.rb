@@ -238,14 +238,14 @@ RSpec.describe UserAvatars::CropUpload do
 
     describe 'the pixel ceiling (bytes do not bound the decode)' do
       it 'crops an image exactly at the ceiling' do
-        stub_const('UserAvatar::MAX_PIXELS', 8 * 8)
+        stub_const('MediaLimits::MAX_PIXELS', 8 * 8)
         source = quadrants
 
         expect(call(source, left: 0, top: 0, size: 4)).not_to equal(source)
       end
 
       it 'refuses one pixel over it' do
-        stub_const('UserAvatar::MAX_PIXELS', (8 * 8) - 1)
+        stub_const('MediaLimits::MAX_PIXELS', (8 * 8) - 1)
         source = quadrants
 
         expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
