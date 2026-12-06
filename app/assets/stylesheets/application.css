@@ -14,6 +14,7 @@
  *= require components/view_switch
  *= require components/assistant_panel
  *= require components/hover_reveal
+ *= require components/conversation_posts
  *= require components/post_composer
  *= require components/markdown_preview
  *= require components/filter_bar

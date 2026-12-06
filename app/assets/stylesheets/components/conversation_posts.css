@@ -1,0 +1,30 @@
+/* ==========================================================================
+   The posts of an open conversation (organisations/conversations/_post)
+   --------------------------------------------------------------------------
+   One line stands between two posts, and never two. The rule between posts is
+   the top edge of the later one, so a post can give it up where another line
+   already stands above it:
+
+   * the line of its day (shared/_day_line), shown at the first post of each
+     day. Which post that is changes while the page lives (older posts on top,
+     a reply, a live load): conversation-days switches the line, and this rule
+     follows it, so the two cannot disagree;
+   * the "Neu" line in front of the first unread post.
+
+   The list closes with a rule of its own, below the newest post.
+   ========================================================================== */
+#conversation_posts {
+  border-bottom: 1px solid rgb(var(--cream-200));
+}
+
+#conversation_posts > [data-conversation-post] {
+  border-top: 1px solid rgb(var(--cream-200));
+}
+
+#conversation_posts > [data-conversation-post]:has(> [data-conversation-day-line]:not(.hidden)) {
+  border-top-color: transparent;
+}
+
+#conversation_posts > [data-conversation-new-divider] + [data-conversation-post] {
+  border-top-color: transparent;
+}

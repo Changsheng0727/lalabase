@@ -418,7 +418,10 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       link = link_at(show(ben), post_id)
 
       expect(link).to be_present
-      expect(link.text.strip).to eq(sentence('components.translate.button'))
+      # An icon button: its name says what it does, its content is the sign and no word.
+      expect(link['aria-label']).to eq(sentence('components.translate.button'))
+      expect(link.text.strip).to eq('')
+      expect(link.at_css('i.bi-translate')).to be_present
       expect(link['data-url']).to eq(translation_path)
       expect(link['data-kept']).to be_nil
       expect(link['title']).to include(sentence('components.translate.recipient', provider: AiCredential.provider_display_names.fetch('openai')))
