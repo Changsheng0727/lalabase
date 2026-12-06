@@ -18,11 +18,13 @@ module Users
     def new
       # When a signed-in user tries to access the sign-in page
       if user_signed_in?
-        # Check whether to redirect to the organisation selection
-        if current_user.organisations.count > 1
+        # Check whether to redirect to the organisation selection. Active memberships
+        # only: an organisation the person was deactivated in is not theirs to enter.
+        organisations = first_active_organisations(current_user)
+        if organisations.many?
           redirect_to select_organisation_path
-        elsif current_user.organisations.count == 1
-          redirect_to organisation_root_path(organisation_id: current_user.organisations.first.id)
+        elsif organisations.one?
+          redirect_to organisation_root_path(organisation_id: organisations.first.id)
         else
           flash[:notice] = t('flash.sessions.no_organisations')
           redirect_to root_path
@@ -50,18 +52,23 @@ module Users
             redirect_to handoff and return
           end
 
-          if resource.organisations.count > 1
+          # Only organisations the person is an ACTIVE member of are chosen for them.
+          organisations = first_active_organisations(resource)
+          if organisations.many?
             # If the user has multiple organisations, redirect to the selection
             session[:user_id] = resource.id
             redirect_to select_organisation_path and return
-          elsif resource.organisations.count == 1
+          elsif organisations.one?
             # If the user has only one organisation, set it directly
-            set_current_organisation(resource.organisations.first)
-          else
-            # If the user has no organisation, show an error and sign out
+            set_current_organisation(organisations.first)
+          elsif resource.memberships.none?
+            # If the user has no organisation at all, show an error and sign out
             sign_out resource
             redirect_to new_user_session_path, alert: t('flash.sessions.no_organisation_found') and return
           end
+          # Memberships, but none of them active: no organisation is chosen, and Devise
+          # leads to user_home_path, which is the picker. The account stays reachable
+          # (profile, data export, deletion), as it was before.
         end
       end
     rescue Warden::Strategies::Base::AuthenticationError
@@ -114,6 +121,12 @@ module Users
 
     def redirect_stale_login_form
       redirect_to new_user_session_path, alert: t('flash.sessions.form_expired')
+    end
+
+    # At most two of the organisations the person is an active member of: enough to tell
+    # none, one and several apart without counting them all.
+    def first_active_organisations(user)
+      user.active_organisations.limit(2).to_a
     end
 
     def set_current_organisation(organisation)

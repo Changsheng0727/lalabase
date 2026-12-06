@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_170000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2257,6 +2257,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_110000) do
     t.index ["viewable_type", "viewable_id"], name: "index_view_states_on_viewable"
   end
 
+  create_table "webhook_deliveries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "repository_id", null: false
+    t.string "delivery_id", null: false
+    t.string "event", null: false
+    t.datetime "received_at", null: false
+    t.index ["repository_id", "delivery_id"], name: "index_webhook_deliveries_on_repository_id_and_delivery_id", unique: true
+  end
+
   add_foreign_key "account_discounts", "accounts"
   add_foreign_key "accounts", "users", column: "business_confirmed_by_id", on_delete: :nullify
   add_foreign_key "accounts", "users", column: "owner_id", on_delete: :nullify
@@ -2506,4 +2514,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_110000) do
   add_foreign_key "view_configurations", "users"
   add_foreign_key "view_states", "organisations"
   add_foreign_key "view_states", "users"
+  add_foreign_key "webhook_deliveries", "project_repositories", column: "repository_id", on_delete: :cascade
 end

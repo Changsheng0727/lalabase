@@ -306,8 +306,11 @@ class User < ApplicationRecord
     self.class.where(id: id).update_all('session_version = session_version + 1')
   end
 
+  # Only an organisation the person is still an active member of: one they were
+  # deactivated in leads them nowhere, and without an active one the caller sends them
+  # to the picker.
   def home_organisation
-    organisations.order(Membership.arel_table[:created_at].asc, Membership.arel_table[:id].asc).first
+    active_organisations.order(Membership.arel_table[:created_at].asc, Membership.arel_table[:id].asc).first
   end
 
   # The unread count of ONE organisation's inbox, by the one rule of the inbox

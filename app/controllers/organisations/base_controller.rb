@@ -23,8 +23,9 @@ class Organisations::BaseController < ApplicationController
   attr_reader :current_organisation, :current_membership, :current_project
 
   # Sets the current organisation and the tenant.
-  # `current_user.organisations.find(...)` raises RecordNotFound when the user
-  # is not a member of the organisation (not even with an inactive membership).
+  # `current_user.active_organisations.find(...)` raises RecordNotFound (404) unless the
+  # user is an ACTIVE member of the organisation: a deactivated membership gets the
+  # answer of a stranger, not a redirect of its own that would tell it apart.
   def set_organisation
     # Session expired (current_user nil): cleanly redirect to login instead
     # of crashing on current_user.organisations with nil (500). redirect_to in
@@ -32,15 +33,17 @@ class Organisations::BaseController < ApplicationController
     return redirect_to(new_user_session_path) unless current_user
 
     @current_organisation = if params[:organisation_id]
-                              current_user.organisations.find(params[:organisation_id])
+                              current_user.active_organisations.find(params[:organisation_id])
                             else
-                              current_user.organisations.first
+                              current_user.active_organisations.first
                             end
     ActsAsTenant.current_tenant = @current_organisation
   end
 
   # Sets the user's active membership for the current organisation.
-  # Blocks access if there is no active membership (e.g. deactivated/blocked).
+  # Blocks access if there is no active membership. set_organisation above already
+  # finds active memberships only; this stays as the second line for a controller
+  # that resolves its organisation itself.
   # AcceptInvitationsController DELIBERATELY skips this check (invitation flow).
   #
   # Redirects to the organisation picker, which is TERMINAL (it only renders), NOT

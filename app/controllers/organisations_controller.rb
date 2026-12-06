@@ -51,9 +51,10 @@ class OrganisationsController < ApplicationController
     end
 
     begin
-      # Find the organisation
+      # Find the organisation among those the person is an ACTIVE member of. A deactivated
+      # membership raises here like a stranger's id and gets the same answer below.
       ActsAsTenant.without_tenant do
-        organisation = current_user.organisations.find(params[:organisation_id])
+        organisation = current_user.active_organisations.find(params[:organisation_id])
         flash[:notice] = t('flash.organisations.selected')
         redirect_to_organisation(organisation, section: params[:section])
       end

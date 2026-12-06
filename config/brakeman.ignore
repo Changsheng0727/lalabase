@@ -60,8 +60,8 @@
       "message": "Render path contains parameter value",
       "file": "app/controllers/organisations/overview_widgets_controller.rb",
       "line": 41,
-      "fingerprint": "c260cbfc0d08809b9b671858389ac445dbd2d21cd53d38301072f56b42bcbba3",
-      "note": "Reviewed 26.09.2026: the component class comes from the frozen PERIOD_WIDGETS hash (unknown key -> 404); the organisation is loaded through current_user.organisations, and the action answers 403 unless should_render?."
+      "fingerprint": "2fd92bf8affffcfba0e99253207f835b4ac8725fd534178afef6f2f38e93bce4",
+      "note": "Reviewed 26.09.2026: the component class comes from the frozen PERIOD_WIDGETS hash (unknown key -> 404); the organisation is loaded through current_user.active_organisations, and the action answers 403 unless should_render?. Fingerprint refreshed 05.12.2026: Organisations::BaseController#set_organisation now reads active memberships only, which Brakeman inlines into the hashed code without changing the finding. Same entry, not a new exception."
     },
     {
       "warning_type": "Cross-Site Scripting",
@@ -98,15 +98,6 @@
       "line": 347,
       "fingerprint": "2e1f1330bd32e2271372f15cc56aea96ae1398eb54b9beeb8f3a7a581762e082",
       "note": "Reviewed 26.09.2026: advisory lock id is Zlib.crc32(...), an Integer computed locally; the id string only goes into the hash, never into SQL."
-    },
-    {
-      "warning_type": "Format Validation",
-      "check_name": "ValidationRegex",
-      "message": "Insufficient validation for `url` using `/\\Ahttps?:\\/\\//i`. Use `\\A` and `\\z` as anchors",
-      "file": "app/models/ai_credential_document.rb",
-      "line": 39,
-      "fingerprint": "92b631ed4373251cbee0c12dd193bcd8e5df98dafaa9977e8745a8bd81f8160a",
-      "note": "Reviewed 26.09.2026: ALLOWED_URL_SCHEMES is anchored with \\A; it only has to fix the scheme, and a value starting with https:// cannot be a javascript: or data: URL."
     },
     {
       "warning_type": "SQL Injection",
