@@ -493,6 +493,7 @@ jobs:
           spec/system/browser_storage_reset_spec.rb
           spec/system/click_waits_for_still_layout_spec.rb
           spec/system/browser_first_page_spec.rb
+          spec/system/browser_node_gone_spec.rb
           spec/system/note_edit_delete_spec.rb
           spec/system/saved_view_page_size_select_spec.rb
           spec/requests/account_layer_spec.rb
