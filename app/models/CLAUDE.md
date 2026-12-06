@@ -116,8 +116,12 @@ inferred from the directory layout — this map groups them:
   a member via `user_id` (active or not), or a contact whose row now belongs to an
   active member; the dialog leaves that participant alone. The actor locks the meeting
   (`lock_in_project!`) and resolves the person and member only through the writer's
-  `People::Directory`. The meeting form does not know `person_id`; `SaveMeeting` retains the
-  row and therefore the link. If the form turns a contact row into a member's row,
+  `People::Directory`. The meeting form offers the writer's contacts too
+  (`Meetings::FormParticipants`, since 2026-12-06) and posts a pick as `person_id`, which the
+  controller resolves through the same directory into `participant_links`; `SaveMeeting`
+  takes no `person_id` from a payload and retains the row of a plain name and therefore its
+  link (only the dialog unlinks); a caller's link fills a row without one and never replaces
+  another (only the dialog relinks). If the form turns a contact row into a member's row,
   `person_id` is cleared, and linking (scope `external`) skips contact rows.
   Chip-row order: scope `in_row_order` (page, panel and rerendering).
   Since 28 October 2026, a person may have up to 10 **additional details** (`people.additional_details`,

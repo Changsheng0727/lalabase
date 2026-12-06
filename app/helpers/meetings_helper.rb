@@ -369,15 +369,21 @@ module MeetingsHelper
     SEARCH_STATUS_STYLES.fetch(status.to_sym, SEARCH_STATUS_STYLES[:off])
   end
 
+  PARTICIPANT_OPTION_ICONS = { member: 'person-check', person: 'person-vcard', external: 'person-dash' }.freeze
+
   # data-html content for a participant <option> in the SlimSelect field: a type
-  # icon (project member / external) plus the name. SlimSelect renders this as the
-  # dropdown option's innerHTML (tokens stay plain text — they use option.text), so
-  # the name MUST be html-escaped HERE for that innerHTML context; the attribute-
-  # escaping ERB adds at the render site only protects the attribute context.
+  # icon (project member / contact of the people directory / free name), the
+  # name and, for a contact, the line the people list shows under it. SlimSelect
+  # renders this as the dropdown option's innerHTML (tokens stay plain text — they
+  # use option.text), so name and line MUST be html-escaped HERE for that innerHTML context; the
+  # attribute-escaping ERB adds at the render site only protects the attribute context.
   # Returns a plain (non-safe) String on purpose so ERB still attribute-escapes it.
-  def meeting_participant_option_html(type, label)
-    icon = type.to_sym == :member ? 'person-check' : 'person-dash'
-    %(<i class="bi bi-#{icon}" aria-hidden="true"></i> #{ERB::Util.html_escape(label)})
+  def meeting_participant_option_html(type, label, detail = nil)
+    icon = PARTICIPANT_OPTION_ICONS.fetch(type.to_sym, PARTICIPANT_OPTION_ICONS[:external])
+    html = %(<i class="bi bi-#{icon}" aria-hidden="true"></i> #{ERB::Util.html_escape(label)})
+    return html if detail.blank?
+
+    %(#{html} <span class="text-xs text-muted">#{ERB::Util.html_escape(detail)}</span>)
   end
 
   # Live participant-claim hints for the current user + organisation, memoized per

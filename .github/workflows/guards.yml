@@ -413,6 +413,7 @@ jobs:
           spec/requests/api/v1/comment_files_spec.rb
           spec/requests/api/v1/people_spec.rb
           spec/requests/api/v1/all_people_spec.rb
+          spec/requests/directory_search_logging_spec.rb
           spec/services/api/v1/all_people_serializer_spec.rb
           spec/requests/api/v1/meetings_spec.rb
           spec/requests/api/v1/meetings_read_spec.rb
@@ -959,6 +960,7 @@ jobs:
           spec/services/actors/save_meeting_spec.rb
           spec/services/actors/claim_meeting_participants_spec.rb
           spec/requests/organisations/meeting_participant_person_link_spec.rb
+          spec/requests/organisations/meeting_form_people_spec.rb
           spec/requests/organisations/meetings_overview_columns_spec.rb
           spec/requests/organisations/meetings_overview_lane_spec.rb
           spec/requests/organisations/meetings_overview_lane_access_spec.rb
@@ -1003,6 +1005,7 @@ jobs:
           spec/system/ticket_list_unread_dot_spec.rb
           spec/system/ticket_relations_spec.rb
           spec/system/meeting_participant_link_spec.rb
+          spec/system/meeting_participants_spec.rb
           spec/system/meeting_term_correction_spec.rb
           spec/system/document_glossary_source_spec.rb
           spec/system/people_review_74_spec.rb

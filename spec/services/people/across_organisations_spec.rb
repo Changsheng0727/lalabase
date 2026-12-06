@@ -1008,6 +1008,23 @@ RSpec.describe People::AcrossOrganisations, :ci_guard do
       expect([result.page, names(result)]).to eq([4, ['Nora Nord', 'Vera Viewer']])
     end
 
+    # The token door: a client pages until a page comes back empty, as at the door of one
+    # organisation. Held at the last page, that loop never ended.
+    it 'answers a page beyond the end with no rows and its own number without hold_last_page' do
+      last = list(per_page: 5, page: 4, hold_last_page: false)
+      beyond = list(per_page: 5, page: 5, hold_last_page: false)
+
+      expect([last.page, names(last)]).to eq([4, ['Nora Nord', 'Vera Viewer']])
+      expect([beyond.total, beyond.page, beyond.pages, beyond.rows]).to eq([17, 5, 4, []])
+      expect(list(per_page: 5, page: 99, hold_last_page: false).rows).to eq([])
+    end
+
+    it 'answers the first page of an empty list with no rows without hold_last_page' do
+      result = list(query: 'kein Treffer hier', page: 1, hold_last_page: false)
+
+      expect([result.total, result.page, result.pages, result.rows]).to eq([0, 1, 1, []])
+    end
+
     it 'keeps PER_PAGE without per_page, as before' do
       result = list
 

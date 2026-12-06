@@ -17,7 +17,8 @@ module Api
     #   tenant). Any other organisation is left out of every row, source and number.
     # * Refusals: no 403. An organisation_id that names no contributing organisation and an
     #   id that names nobody the reader shows answer the same 404, whatever the reason.
-    #   A parameter outside its form answers 400.
+    #   A parameter outside its form answers 400. A page beyond the end is no refusal: no
+    #   rows, the number asked for and the total.
     # * Fields: Api::V1::AllPeopleSerializer names every key; a row has no contact details
     #   and no notes, and nothing of the web's actions (the merge, lanes, edits, takeover,
     #   the picture) leaves.
@@ -28,6 +29,8 @@ module Api
 
       # A list parameter outside its form (q).
       class InvalidParameter < StandardError; end
+
+      before_action :reject_unreadable_query, if: -> { @unreadable_query }
 
       rescue_from InvalidParameter, with: :bad_request
       rescue_from People::AcrossOrganisations::UnknownOrganisation, with: :not_found
@@ -40,7 +43,10 @@ module Api
         skip_policy_scope
         page = whole_number(:page, default: 1, max: ListPaging::MAX_PAGE)
         per_page = whole_number(:per_page, default: DEFAULT_PER_PAGE, max: MAX_PER_PAGE)
-        result = reader(query: query, org: params[:organisation_id], page: page, per_page: per_page).call
+        # A page beyond the end is empty, with its own number, as at the door of one
+        # organisation; the web page holds it at the last page instead.
+        result = reader(query: query, org: params[:organisation_id], page: page, per_page: per_page,
+                        hold_last_page: false).call
 
         render json: AllPeopleSerializer.list(result)
       end
@@ -57,6 +63,23 @@ module Api
       end
 
       private
+
+      # Rails reads the query for its log payload before callbacks and rescue_from.
+      # Successful parses are cached. Discard an unreadable query so instrumentation
+      # can run, then report it after token authentication in the owner's language.
+      def process_action(...)
+        begin
+          request.query_parameters
+        rescue ActionController::BadRequest
+          request.set_header('QUERY_STRING', '')
+          @unreadable_query = true
+        end
+        super
+      end
+
+      def reject_unreadable_query
+        render_error(error: 'bad_request', status: :bad_request, message: I18n.t('services.all_people_api.invalid_query'))
+      end
 
       # A new reader per request, narrowed by the token's reach. The card gets this one
       # (across:): without it the card would build a reader without the reach.

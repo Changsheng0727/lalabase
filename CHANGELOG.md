@@ -23,13 +23,15 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 - The people above the organisations can be read with an access token. `GET /api/v1/people`
   lists the people of every organisation of the token's owner as one list, merged the way
   the page `/people` merges them for that person, with a search (`q`), one organisation
-  (`organisation_id`) and pages (`page`, `per_page` up to 100); a row has no contact details.
+  (`organisation_id`) and pages (`page`, `per_page` up to 100; a page beyond the end has no
+  rows); a row has no contact details.
   `GET /api/v1/people/:id` answers the card of one person: every value with the
   organisations that hold it, the notes of each source and the last contact. The id is the
   address of one of the person's sources, and the address of every source opens the same
-  card. Read only, only from organisations the token reaches with all their projects and
-  where its owner may see the people directory; everything else answers 404. Capabilities
-  `all_people.list` and `all_people.show`, API version 1.19.0.
+  card, which names the person by its first source. Read only, only from organisations the
+  token reaches with all their projects and where its owner may see the people directory;
+  everything else answers 404. Capabilities `all_people.list` and `all_people.show`, API
+  version 1.19.0.
 - Conversations can be read and answered with an access token. `GET /api/v1/conversations`
   lists the conversations of the token's owner above the organisations, with the unread
   counts; `GET /api/v1/conversations/:id` answers one, `GET
@@ -79,8 +81,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   beside an email two spellings that differ only in case are one. So the organisation named
   first can change. The last contact of a person, and the organisation named first when two
   hold as many values, now follow the time of the contact, not only its day.
+- On the card of a person on the page `/people`, a detail labelled with the name of its kind
+  in another language (`Telefon` for an English reader, `Phone` for a German one) stood apart
+  from the same detail without a label. The name of a kind in any language now joins that
+  kind, so the card and the organisation named first are the same in every language.
 - A search term (`q`) stood in full in the request log. It is now filtered there like a
-  password, in every part of the application.
+  password, in every part of the application, also in the line of a redirect.
 - A notification archived at the moment it was marked read could come back as read. Marking
   read, marking unread and archiving through the API, the MCP tool `mark_notification_read`
   and marking one notification read in the web inbox now decide on the row as it is under a
