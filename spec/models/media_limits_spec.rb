@@ -61,6 +61,14 @@ RSpec.describe MediaLimits do
       expect(described_class.measure(path)).to have_attributes(width: 12, height: 8)
     end
 
+    it 'refuses HEIF when the native library cannot report the encoded dimensions' do
+      stub_const('MediaLimits::HeifHeader::Native::AVAILABLE', false)
+      path = Rails.root.join('spec/fixtures/files/media_cropped.avif')
+
+      expect { described_class.admit!(path) }.to raise_error(MediaLimits::Refused, 'unreadable')
+      expect(described_class.admit!(eight_by_eight).pixels).to eq(64)
+    end
+
     it 'refuses a file whose header no loader reads' do
       file = Tempfile.new(['picture', '.png'])
       file.write('not a picture at all')

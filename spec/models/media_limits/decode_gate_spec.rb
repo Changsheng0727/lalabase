@@ -21,6 +21,32 @@ RSpec.describe MediaLimits::DecodeGate do
   after { ActsAsTenant.current_tenant = nil }
 
   describe 'at the variation itself' do
+    it 'checks the encoded canvas of a cropped AVIF on both ceilings' do
+      # The ordinary 8x8 source has a 4x4 visible crop.
+      path = Rails.root.join('spec/fixtures/files/media_cropped.avif')
+      expect(Vips::Image.new_from_file(path.to_s).width).to eq(4)
+      stub_const('MediaLimits::MAX_PIXELS', 63)
+      expect(ImageProcessing::Vips).not_to receive(:source)
+      expect { path.open { |file| variation.transform(file) } }
+        .to raise_error(MediaLimits::Refused, /too_many_pixels: 8x8/)
+
+      stub_const('MediaLimits::MAX_PIXELS', 64)
+      stub_const('MediaLimits::MAX_DECODED_BYTES', 191)
+      expect { path.open { |file| variation.transform(file) } }
+        .to raise_error(MediaLimits::Refused, /too_many_bytes: 8x8/)
+    end
+
+    it 'transforms an admitted cropped AVIF at its visible dimensions' do
+      path = Rails.root.join('spec/fixtures/files/media_cropped.avif')
+      stub_const('MediaLimits::MAX_PIXELS', 64)
+      stub_const('MediaLimits::MAX_DECODED_BYTES', 192)
+      path.open do |file|
+        ActiveStorage::Variation.new(format: :png).transform(file) do |output|
+          expect(Vips::Image.new_from_file(output.path)).to have_attributes(width: 4, height: 4)
+        end
+      end
+    end
+
     it 'lets a file at the ceiling through to the image library' do
       stub_const('MediaLimits::MAX_PIXELS', 8 * 8)
 

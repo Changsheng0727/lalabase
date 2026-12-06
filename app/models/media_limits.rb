@@ -110,7 +110,9 @@ module MediaLimits
         # Active Storage transforms page zero. The same loader filters unsupported
         # options (e.g. page for PNG) and selects that page for multi-image HEIF.
         image = ImageProcessing::Vips::Processor.load_image(path.to_s, page: 0, access: :sequential, autorot: false)
-        [webp || measurement_of(image), image]
+        measurement = webp || measurement_of(image)
+        measurement = HeifHeader.measure(path, measurement) if image.get('vips-loader') == 'heifload'
+        [measurement, image]
       rescue ::Vips::Error
         raise Refused.new(reason: UNREADABLE)
       end

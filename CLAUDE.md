@@ -939,7 +939,8 @@ All three are attached to Rails' own classes in `config/initializers/active_stor
 
 * WebP reads its canvas dimensions from the first 30 bytes before libvips opens it.
   The variant, avatar crop and Active Storage metadata analyzer all use this check.
-  For HEIF, variant measurement selects page zero, the page Rails transforms.
+  For HEIF and AVIF, libheif supplies the uncropped dimensions of page zero,
+  the page Rails transforms. Both ceilings apply before the decoder crops it.
 * The rich-text caption or filename links to the original download, including when both
   display and zoom variants are refused.
 * **The note holds what was measured, never a verdict.** Whether it still refuses is asked of
