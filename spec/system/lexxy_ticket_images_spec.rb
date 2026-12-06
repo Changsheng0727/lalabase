@@ -46,6 +46,22 @@ RSpec.describe 'Lexxy on tickets: editing Trix-era images and zooming', type: :s
     login_as(user, scope: :user)
   end
 
+  it 'keeps a visible original download under a refused image' do
+    driven_by :selenium_chrome_headless_full
+    # The suite's URL default is www.example.com. Absolute attachment URLs in
+    # this example must reach the Capybara server so Chrome can follow the redirect.
+    server = Capybara.current_session.server
+    allow(Rails.application.routes).to receive(:default_url_options).and_return(host: server.host, port: server.port)
+    stub_const('MediaLimits::MAX_PIXELS', 0)
+    visit organisation_project_ticket_path(organisation, project, ticket)
+
+    within('.lexxy-content figure.attachment', match: :first) do
+      expect(page).to have_link('ablauf.png', href: %r{/rails/active_storage/blobs/.*disposition=attachment})
+      # The original is one pixel wide. A loaded placeholder has its own canvas.
+      expect(page).to have_css('a.attachment__zoom img') { |image| image.native.property('naturalWidth') > 1 }
+    end
+  end
+
   it 'shows the image with a zoom link, opens the lightbox, and keeps the image through a Lexxy edit' do
     visit organisation_project_ticket_path(organisation, project, ticket)
     expect(page).to have_css('.lexxy-content a.attachment__zoom img', wait: 10)

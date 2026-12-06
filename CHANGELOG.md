@@ -53,14 +53,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Changed
 
-- An image is measured before it is decoded. A picture of more than 64 megapixels (width
-  times height), or one that decodes to more than 256 MB, gets no thumbnail and no inline
-  display: the page shows a placeholder picture in its place, and the file itself opens and
-  downloads as before. The same holds for a file stored as an image that no image loader
-  reads; its thumbnail answered with an error until now. The server log has a line for such
-  a file (`[MediaLimits] image not decoded`, with the reason, the measurements and the id of
-  the blob, never its name): once for a picture over a limit, at each request for a file
-  nothing reads. Nothing to change on an instance.
+- Active Storage thumbnails and inline previews show a placeholder when the source image
+  exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
+  Rich-text image captions and filenames link to the original download. Document-version
+  previews that display the original file directly continue to do so.
+  The server logs `[MediaLimits] image not decoded` with the reason and blob ID once per
+  measured refusal and on each request for an unreadable image.
 
 ### Fixed
 

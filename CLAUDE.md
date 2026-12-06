@@ -940,6 +940,8 @@ All three are attached to Rails' own classes in `config/initializers/active_stor
 * WebP reads its canvas dimensions from the first 30 bytes before libvips opens it.
   The variant, avatar crop and Active Storage metadata analyzer all use this check.
   For HEIF, variant measurement selects page zero, the page Rails transforms.
+* The rich-text caption or filename links to the original download, including when both
+  display and zoom variants are refused.
 * **The note holds what was measured, never a verdict.** Whether it still refuses is asked of
   the ceilings at every read (`RefusalNote.standing`). A raised ceiling serves the picture
   again without anybody clearing a note. A note a client wrote into the metadata of its own

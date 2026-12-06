@@ -104,5 +104,15 @@ RSpec.describe 'Rich text editor forms (Lexxy) and rendered images', type: :requ
     # accessible name twice (the figcaption already prints it a third time).
     expect(zoom['title']).to eq(I18n.t('views.action_text.zoom_open'))
     expect(zoom.at_css('img')['alt']).to eq('shot.png')
+    stub_const('MediaLimits::MAX_PIXELS', 0)
+    get URI(zoom['href']).request_uri
+    expect(response.location).to match(%r{/assets/media/preview_unavailable-})
+    download = wrapper.at_css('figcaption a')
+    expect(download.text).to eq('shot.png')
+    get URI(download['href']).request_uri
+    expect(response).to have_http_status(:redirect)
+    follow_redirect!
+    expect(response.headers.fetch('Content-Disposition')).to start_with('attachment')
+    expect(response.body.b).to eq(png.b)
   end
 end

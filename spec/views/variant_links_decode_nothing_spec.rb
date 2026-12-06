@@ -81,6 +81,15 @@ RSpec.describe 'A page that names a variant decodes nothing', type: :view do
       ActiveStorage::Blob.create_and_upload!(io: picture.open, filename: 'screenshot.png', content_type: 'image/png')
     end
 
+    it 'uses a custom caption as the original download link' do
+      captioned = ActionText::Attachment.from_attachable(blob, caption: 'Original screenshot')
+      render partial: 'active_storage/blobs/blob', locals: { blob: captioned }
+      link = Nokogiri::HTML.fragment(rendered).at_css('figcaption a')
+
+      expect(link.text).to eq('Original screenshot')
+      expect(link['href']).to include('/rails/active_storage/blobs/', 'disposition=attachment')
+    end
+
     it 'links the display variant and the zoom variant' do
       render partial: 'active_storage/blobs/blob', locals: { blob: blob }
       fragment = Nokogiri::HTML.fragment(rendered)
