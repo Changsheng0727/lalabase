@@ -7,12 +7,14 @@ require 'rails_helper'
 #       ticket in notifiable_id, and the join reads that one ticket.
 # Why:  the search joins tickets on notifications.notifiable_id. A join that
 #       cannot use tickets_pkey reads every ticket for each page of a search.
-# How:  EXPLAIN of the real relation, with sequential scans and sorts switched
-#       off for the transaction, as in inbox_query_index_spec.rb: the question is
-#       whether the index CAN serve the join, not which plan the statistics of
-#       the moment favour. The tickets table holds a few hundred rows here: on an
-#       empty table a scan of the whole index costs as much as a lookup, and the
-#       planner took either, depending on the specs that ran before.
+# How:  EXPLAIN of the real relation through QueryPlans (sequential scans and
+#       sorts off, the tables analyzed first): the question is whether the index
+#       CAN serve the join, not which plan the statistics of the moment favour.
+#       The tickets table holds a few hundred rows here: on a table taken for one
+#       row a scan of the whole index costs as much as a lookup, and the planner
+#       took either. Until 2026-12-07 the statistics were the ones the specs before
+#       had left, and CI was red with tickets estimated at one row beside these 300
+#       (spec/support/query_plans.rb).
 RSpec.describe Notifications::InboxQuery, 'index of its search' do
   let(:user) { create(:user) }
   let(:organisation) { create(:organisation) }
@@ -33,14 +35,9 @@ RSpec.describe Notifications::InboxQuery, 'index of its search' do
 
   # The query reads without a tenant, as #page runs it.
   def plan(**filters)
-    connection = ActiveRecord::Base.connection
     ActsAsTenant.without_tenant do
       relation = described_class.new(user: user, reach: token.reach, status: 'all', **filters).relation.limit(50)
-      connection.transaction(requires_new: true) do
-        connection.execute('SET LOCAL enable_seqscan = off')
-        connection.execute('SET LOCAL enable_sort = off')
-        connection.select_values("EXPLAIN #{relation.to_sql}").join("\n")
-      end
+      query_plan(relation, analyze: %w[notifications tickets organisations])
     end
   end
 

@@ -12,8 +12,8 @@ require 'rails_helper'
 #       had no index until 2026-11-27 and sorted every row of the recipient on
 #       each call. A HAPPENED_AT_SQL that changes without its index (or the
 #       other way round) turns this red.
-# How:  EXPLAIN of the real relation, with sequential scans and sorts switched off
-#       for the transaction, so the question is whether an index CAN serve the
+# How:  EXPLAIN of the real relation through QueryPlans (sequential scans and
+#       sorts off, the table analyzed first), so the question is whether an index CAN serve the
 #       cut and the order, not which plan the statistics of the moment favour (a
 #       table of a few rows is read whole, and with statistics another index and
 #       a sort can be cheaper; both made a first version of this spec flaky). The
@@ -33,14 +33,9 @@ RSpec.describe Notifications::InboxQuery, 'indexes of its two orders' do
 
   # The query reads without a tenant, as #page runs it.
   def plan(**cursor)
-    connection = ActiveRecord::Base.connection
     ActsAsTenant.without_tenant do
       relation = described_class.new(user: user, reach: token.reach, status: 'all', **cursor).relation.limit(50)
-      connection.transaction(requires_new: true) do
-        connection.execute('SET LOCAL enable_seqscan = off')
-        connection.execute('SET LOCAL enable_sort = off')
-        connection.select_values("EXPLAIN #{relation.to_sql}").join("\n")
-      end
+      query_plan(relation, analyze: %w[notifications])
     end
   end
 

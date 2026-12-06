@@ -55,11 +55,10 @@ RSpec.describe 'content_embeddings ANN indexes (M5 round-trip guard)' do
   # settings are penalties, not bans: where no alternative exists Postgres still
   # sorts. The partial predicate is the hard constraint — an unmet one makes the
   # index unusable outright, which is what the negative controls below rest on.
-  # SET LOCAL is scoped to the example's transaction (use_transactional_fixtures).
+  # QueryPlans (spec/support/query_plans.rb) closes both hatches inside a savepoint and
+  # analyzes the table first, so the estimate is this example's, not a run before it.
   def explain_plan(sql)
-    conn.execute('SET LOCAL enable_seqscan = off')
-    conn.execute('SET LOCAL enable_sort = off')
-    conn.execute("EXPLAIN (COSTS OFF) #{sql}").map { |row| row['QUERY PLAN'] }.join("\n")
+    query_plan(sql, analyze: %w[content_embeddings], costs: false)
   end
 
   # The cast a lane is indexed with — read from the SAME constant the query object uses,

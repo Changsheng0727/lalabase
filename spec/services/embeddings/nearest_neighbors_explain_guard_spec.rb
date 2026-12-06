@@ -50,13 +50,12 @@ RSpec.describe 'Embeddings::NearestNeighbors — generated SQL keeps the ANN ind
 
   after { ActsAsTenant.current_tenant = nil }
 
-  # SET LOCAL is scoped to the example's transaction (use_transactional_fixtures).
+  # QueryPlans (spec/support/query_plans.rb) closes both hatches inside a savepoint and
+  # analyzes the table first, so the estimate is this example's, not a run before it.
   # Both settings are penalties, not bans — where no alternative path exists
   # Postgres still sorts. The partial predicate is the hard constraint.
   def explain_plan(sql)
-    conn.execute('SET LOCAL enable_seqscan = off')
-    conn.execute('SET LOCAL enable_sort = off')
-    conn.execute("EXPLAIN (COSTS OFF) #{sql}").map { |row| row['QUERY PLAN'] }.join("\n")
+    query_plan(sql, analyze: %w[content_embeddings], costs: false)
   end
 
   def seam_sql(embeddable_type:, scope: nil)

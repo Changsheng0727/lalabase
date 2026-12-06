@@ -1509,6 +1509,29 @@ and announces their removal. The numeric value remains the same in both cases.
 * The guard checks against `Rack::Utils::SYMBOL_TO_STATUS_CODE` instead of a word list: anything
   absent there is deprecated. It catches the next rename without maintenance too.
 
+### Plan specs ask through `QueryPlans`
+
+**Binding** (guard spec: `spec/architecture/query_plans_spec.rb`; runs through the directory
+entry `spec/architecture/` in the CI guard list):
+
+A spec that asks whether an index CAN serve a statement calls `query_plan(statement, analyze:)`
+(or `query_plan_run` for `EXPLAIN (ANALYZE, FORMAT JSON)`) from `spec/support/query_plans.rb`,
+never an `EXPLAIN` or a `SET LOCAL enable_*` of its own. The helper switches sequential scans and
+sorts off and first analyzes the tables named in `analyze:`, inside a savepoint it rolls back.
+
+* ⚠️ **The statistics are part of the answer.** The planner estimates a table from the rows per
+  page recorded at its last ANALYZE. A long run rolls back thousands of inserts, so a table has
+  pages and no live rows, and an ANALYZE then records zero: from there the table counts as one
+  row, whatever the example inserted. On 2026-12-07 `inbox_query_search_index_spec.rb` was red
+  in CI that way (tickets estimated at one row beside 300 inserted; a lookup by key and a read of
+  the whole index cost the same). ANALYZE in the example's transaction counts the rows it
+  inserted itself, so the estimate is the example's.
+* `analyze:` is required: name the tables whose estimate the question depends on. An empty list
+  says on purpose that it depends on none.
+* The guard reproduces the state (insert, delete, ANALYZE, insert again) and refuses a string
+  that starts an EXPLAIN statement or sets `enable_seqscan`/`enable_sort` anywhere else under
+  `spec/`. Not seen: a statement put together from parts.
+
 ### Browser specs: the window goes back after every example
 
 One Chrome per driver lives for the whole run, so a resized window outlives its example.

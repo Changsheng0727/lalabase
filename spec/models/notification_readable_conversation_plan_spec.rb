@@ -10,8 +10,8 @@ require 'rails_helper'
 #        the switcher). Its new term is an IN (subquery) inside an OR the rule
 #        already had; a participant table read whole on each of those would be
 #        paid by every reader, also by the many who take part in nothing.
-# How:   EXPLAIN of the real count, with sequential scans and sorts switched off
-#        for the transaction: the question is whether an index CAN serve the
+# How:   EXPLAIN of the real count through QueryPlans (sequential scans and
+#        sorts off, the tables analyzed first): the question is whether an index CAN serve the
 #        subquery, not which plan the statistics of a table of a few rows
 #        favour. The index must carry the person in its Index Cond.
 #        ⚠️ Not a measurement: nothing here says what the term costs on
@@ -37,15 +37,10 @@ RSpec.describe Notification, 'the plan of the conversation term of .readable' do
   end
 
   def plan
-    connection = ActiveRecord::Base.connection
     ActsAsTenant.with_tenant(organisation) do
       relation = described_class.inbox_unread(user, organisation)
       expect(relation.count).to eq(1)
-      connection.transaction(requires_new: true) do
-        connection.execute('SET LOCAL enable_seqscan = off')
-        connection.execute('SET LOCAL enable_sort = off')
-        connection.select_values("EXPLAIN #{relation.to_sql}").join("\n")
-      end
+      query_plan(relation, analyze: %w[notifications conversation_participants])
     end
   end
 
@@ -65,13 +60,8 @@ RSpec.describe Notification, 'the plan of the conversation term of .readable' do
   # The same matcher against a subquery that does not name the person: it must
   # not pass, or the example above would be green for any plan.
   it 'is not satisfied by a read of the participations that names no person' do
-    connection = ActiveRecord::Base.connection
     explained = ActsAsTenant.with_tenant(organisation) do
-      connection.transaction(requires_new: true) do
-        connection.execute('SET LOCAL enable_seqscan = off')
-        connection.execute('SET LOCAL enable_sort = off')
-        connection.select_values("EXPLAIN #{ConversationParticipant.where.not(archived_at: nil).to_sql}").join("\n")
-      end
+      query_plan(ConversationParticipant.where.not(archived_at: nil), analyze: %w[conversation_participants])
     end
 
     expect(explained).not_to match(by_person)
