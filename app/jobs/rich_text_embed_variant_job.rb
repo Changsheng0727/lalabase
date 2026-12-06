@@ -17,7 +17,10 @@ class RichTextEmbedVariantJob < ApplicationJob
     return unless blob.representable? && RichTextEmbeds::IMAGE_CONTENT_TYPES.include?(blob.content_type)
 
     blob.representation(resize_to_limit: RichTextEmbeds::DISPLAY_LIMIT).processed
-  rescue ActiveStorage::FileNotFoundError, ActiveStorage::InvariableError, MediaLimits::Refused => e
+  rescue MediaLimits::Refused
+    # RefusalNote already reports each new refusal.
+    nil
+  rescue ActiveStorage::FileNotFoundError, ActiveStorage::InvariableError => e
     Rails.logger.warn("RichTextEmbedVariantJob: blob #{blob_id} skipped (#{e.class})")
   end
 end
