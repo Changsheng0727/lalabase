@@ -1402,6 +1402,7 @@ en:
     all_inboxes: All notifications
     all_conversations: All messages
     across_organisations:
+      conversations: Messages of all organisations
       inbox: Notifications of all organisations
       people: People of all organisations
     organisations: Organisations

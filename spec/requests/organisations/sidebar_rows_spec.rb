@@ -228,7 +228,8 @@ RSpec.describe 'The rows of the sidebar inside an organisation', type: :request 
       expect(trigger['class'].split).not_to include('sidebar-row--active')
       expect(trigger.at_css('i.bi-stars')).to be_present
       expect(block.at_css(%(a.sidebar-row[href="#{notifications_href}"] turbo-frame#nav_notifications_count))).to be_present
-      expect(block.css('a.sidebar-row__across').map { |link| link['href'] }).to contain_exactly(all_inboxes_path, all_people_path)
+      expect(block.css('a.sidebar-row__across').map { |link| link['href'] })
+        .to contain_exactly(all_inboxes_path, all_conversations_path, all_people_path)
     end
 
     it 'draws the assistant row open while the panel is open' do
