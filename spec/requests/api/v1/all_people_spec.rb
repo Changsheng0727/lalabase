@@ -216,6 +216,113 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
     end
   end
 
+  # The answers above are right also for a read that loads every organisation of the
+  # owner and drops most of them afterwards. This pins the read itself: the organisations
+  # are narrowed to the reach of the token where they are found
+  # (Organisation.reached_with_every_project), so nothing of another one is loaded or read.
+  describe 'a token that reaches A with every project, B with one project and C not at all' do
+    let!(:pat) { token(organisations: [alpha, beta], project_scopes: { beta => [beta_project] }) }
+
+    # The owner holds the people right in all three: gamma becomes C, an organisation
+    # the owner could read and the token does not name.
+    before do
+      ActsAsTenant.with_tenant(gamma) do
+        role = create(:role, organisation: gamma, title: Role::ACCOUNT_ADMIN_TITLE)
+        Membership.find_by!(user: viewer, organisation: gamma).update!(role: role)
+      end
+    end
+
+    # The Organisation records a request loaded and the organisations whose people
+    # directory it built.
+    def observed(&request)
+      loaded = nil
+      built = organisation_ids_of_directories_built { loaded = organisation_ids_loaded(&request) }
+      [loaded.uniq, built.uniq]
+    end
+
+    it 'lists the people of A alone, and loads and reads only that organisation' do
+      loaded, built = observed { list(with: pat) }
+
+      expect(response).to have_http_status(:ok)
+      expect(named_organisations(response)).to eq(['Alpha Beispiel GmbH'])
+      expect(names(response)).to eq(['Kai Kontakt', 'Mara Mitglied', 'Nora Nord', 'Otto Other', 'Vera Viewer'])
+      expect(response.parsed_body['data'].flat_map { |row| organisations_of(row) }.uniq).to eq(['Alpha Beispiel GmbH'])
+      ['Beta Muster AG', beta.id, 'Bert Beta', 'Gamma Probe KG', gamma.id, 'Gerd Gamma'].each do |word|
+        expect(response.body).not_to include(word), word
+      end
+      expect([loaded, built]).to eq([[alpha.id], [alpha.id]])
+    end
+
+    it 'reads all three for a token of the whole account (the counterpart)' do
+      loaded, built = observed { list }
+
+      expect(named_organisations(response)).to eq(['Alpha Beispiel GmbH', 'Beta Muster AG', 'Gamma Probe KG'])
+      expect([loaded, built]).to eq([[alpha.id, beta.id, gamma.id], [alpha.id, beta.id, gamma.id]])
+    end
+
+    it 'narrows to an organisation inside the reach: B and C are the 404, and nothing of them is loaded or read' do
+      Prosopite.pause do
+        [beta.id, gamma.id].each do |id|
+          loaded, built = observed { list(with: pat, organisation_id: id) }
+
+          expect(response).to have_http_status(:not_found)
+          expect(response.parsed_body).to eq(not_found)
+          expect([loaded, built]).to eq([[alpha.id], [alpha.id]]), id
+        end
+      end
+      expect(named_organisations(list(with: pat, organisation_id: alpha.id))).to eq(['Alpha Beispiel GmbH'])
+    end
+
+    it 'opens a card in A, and answers 404 for an address in B or C without reading their directory' do
+      loaded, built = observed { card(address(alpha, "person:#{nora.id}"), with: pat) }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.dig('data', 'name')).to eq('Nora Nord')
+      expect([loaded, built]).to eq([[alpha.id], [alpha.id]])
+
+      Prosopite.pause do
+        [address(beta, "person:#{bert.id}"), address(gamma, "person:#{gerd.id}")].each do |id|
+          loaded, built = observed { card(id, with: pat) }
+
+          expect(response).to have_http_status(:not_found)
+          expect(response.parsed_body).to eq(not_found)
+          expect([loaded, built]).to eq([[alpha.id], [alpha.id]]), id
+        end
+        # The counterpart: a token of the whole account opens both.
+        expect(card(address(beta, "person:#{bert.id}")).parsed_body.dig('data', 'name')).to eq('Bert Beta')
+        expect(card(address(gamma, "person:#{gerd.id}")).parsed_body.dig('data', 'name')).to eq('Gerd Gamma')
+      end
+    end
+
+    it 'shows the merged person with the one source A, and reads no directory of B for it' do
+      loaded, built = observed { card(address(alpha, "person:#{kai_alpha.id}"), with: pat) }
+
+      expect(response.parsed_body.dig('data', 'sources').map { |source| source.dig('organisation', 'name') })
+        .to eq(['Alpha Beispiel GmbH'])
+      expect([loaded, built]).to eq([[alpha.id], [alpha.id]])
+    end
+
+    it 'loads and reads nothing for a token that reaches no organisation with every project' do
+      limited = token(organisations: [beta], project_scopes: { beta => [beta_project] })
+
+      loaded, built = observed { list(with: limited) }
+      expect(response.parsed_body).to eq('data' => [], 'meta' => { 'page' => 1, 'per_page' => 50, 'total' => 0, 'organisations' => [] })
+      expect([loaded, built]).to eq([[], []])
+
+      loaded, built = observed { card(address(beta, "person:#{bert.id}"), with: limited) }
+      expect(response).to have_http_status(:not_found)
+      expect([loaded, built]).to eq([[], []])
+    end
+
+    it 'leaves out A once the membership there is deactivated, and then loads and reads nothing' do
+      Membership.find_by!(user: viewer, organisation: alpha).update!(active: false)
+
+      loaded, built = observed { list(with: pat) }
+
+      expect(response.parsed_body.dig('meta', 'organisations')).to eq([])
+      expect([loaded, built]).to eq([[], []])
+    end
+  end
+
   describe 'merges' do
     it "shows the owner's merge over A and B as one row with two sources, and as one card" do
       kai = list.parsed_body['data'].select { |row| row['name'] == 'Kai Kontakt' }

@@ -32,6 +32,10 @@
 #   it.
 # * The unread count is the person's own inbox row about the conversation
 #   (Notification.inbox_unread), as in the list of one organisation.
+# * A token client reads the same list (Api::V1::ConversationsController) with the reach
+#   of its token (reach:): only the organisations the token reaches with every project
+#   are found (Conversations.organisations_for, reach:), so no other one is loaded,
+#   counted, named or accepted as `org`. Without a reach (the page) nothing is narrowed.
 module Conversations
   class AcrossOrganisations
     # `org` names no organisation the list can show: a malformed id, a missing or foreign
@@ -58,19 +62,21 @@ module Conversations
     Key = Struct.new(:organisation, :id, :at)
     private_constant :Key
 
-    def self.call(user:, per_page:, org: nil, page: nil)
-      new(user: user, per_page: per_page, org: org, page: page).call
+    def self.call(user:, per_page:, org: nil, page: nil, reach: nil)
+      new(user: user, per_page: per_page, org: org, page: page, reach: reach).call
     end
 
-    def initialize(user:, per_page:, org: nil, page: nil)
+    # reach: a PersonalAccessToken::Reach that narrows the organisations (nil: none).
+    def initialize(user:, per_page:, org: nil, page: nil, reach: nil)
       @user = user
       @per_page = per_page
       @org = org
       @page = page
+      @reach = reach
     end
 
     def call
-      on = Conversations.organisations_for(@user).to_a
+      on = Conversations.organisations_for(@user, reach: @reach).to_a
       chosen = narrowed(on)
       counts = chosen.index_with { |organisation| in_listed_organisation(organisation) { readable.count } }
       page = Pagination::Page.new(count: counts.values.sum, page: @page, limit: @per_page, past_end: :last)
@@ -101,12 +107,12 @@ module Conversations
     # The keys of the page: of every organisation that has a conversation its newest up to
     # the end of the page, merged, newest first, and cut.
     def keys_of_page(counts, page)
-      reach = page.offset + page.limit
+      depth = page.offset + page.limit
       keys = counts.flat_map do |organisation, count|
         next [] if count.zero?
 
         in_listed_organisation(organisation) do
-          readable.order(last_post_at: :desc, id: :desc).limit(reach).pluck(:id, :last_post_at)
+          readable.order(last_post_at: :desc, id: :desc).limit(depth).pluck(:id, :last_post_at)
                   .map { |id, at| Key.new(organisation, id, at) }
         end
       end

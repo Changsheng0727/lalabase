@@ -188,12 +188,51 @@ RSpec.describe Conversations, :ci_guard do
     end
 
     it 'lists every active organisation while the variable is set, by name, as before' do
-      expect(described_class.organisations_for(user, flag => '1').to_a).to eq([on, off, also_on])
+      expect(described_class.organisations_for(user, { flag => '1' }).to_a).to eq([on, off, also_on])
     end
 
     it 'lists none for nobody' do
       expect(described_class.organisations_for(nil, {}).to_a).to eq([])
-      expect(described_class.organisations_for(nil, flag => '1').to_a).to eq([])
+      expect(described_class.organisations_for(nil, { flag => '1' }).to_a).to eq([])
+    end
+
+    # The doors of a token hand in its reach (Api::V1::ConversationsController::Door,
+    # Conversations::AcrossOrganisations): among the organisations above only those the
+    # token reaches with every project, as a condition of the same statement.
+    describe 'with the reach of a token (reach:)' do
+      let(:project) { ActsAsTenant.with_tenant(also_on) { create(:project, organisation: also_on) } }
+
+      def reach_of(by_organisation)
+        PersonalAccessToken::Reach.new(project_ids_by_organisation: by_organisation)
+      end
+
+      it 'lists the organisations held with every project, not one held with one project, and loads no other' do
+        reach = reach_of(on.id => nil, also_on.id => [project.id])
+        found = nil
+
+        loaded = organisation_ids_loaded { found = described_class.organisations_for(user, {}, reach: reach).to_a }
+
+        expect(found).to eq([on])
+        expect(loaded).to eq([on.id])
+      end
+
+      it 'still asks the switch and the active membership inside the reach' do
+        reach = reach_of(on.id => nil, off.id => nil, also_on.id => nil, left_on.id => nil)
+
+        expect(described_class.organisations_for(user, {}, reach: reach).to_a).to eq([on, also_on])
+        expect(described_class.organisations_for(user, { flag => '1' }, reach: reach).to_a).to eq([on, off, also_on])
+      end
+
+      it 'lists none for a reach that holds no organisation with every project' do
+        [reach_of({}), reach_of(also_on.id => [project.id]), reach_of(also_on.id => [])].each do |reach|
+          expect(described_class.organisations_for(user, { flag => '1' }, reach: reach).to_a).to eq([])
+          expect(described_class.organisations_for(nil, { flag => '1' }, reach: reach).to_a).to eq([])
+        end
+      end
+
+      it 'narrows nothing without a reach, as before' do
+        expect(described_class.organisations_for(user, { flag => '1' }, reach: nil).to_a).to eq([on, off, also_on])
+      end
     end
   end
 
@@ -332,7 +371,10 @@ RSpec.describe Conversations, :ci_guard do
 
     door = Rails.root.join('app/controllers/api/v1/conversations_controller.rb').read[/^      module Door$.*?^      end$/m]
     expect(door).to include('raise ActiveRecord::RecordNotFound unless Conversations.enabled_in?(organisation)')
-    expect(door).to match(/@conversation_organisations \|\|= conversations_on\.select/)
-    expect(door).to include('@conversations_on ||= Conversations.organisations_for(current_user).to_a')
+    # Both ways to an organisation take the reach of the token, where the organisations
+    # are found: neither loads the owner's organisations and drops some afterwards.
+    expect(door).to include('@conversation_organisations ||= Conversations.organisations_for(current_user, reach: current_token.reach).to_a')
+    expect(door).to include('Conversations::Locate.call(user: current_user, id: id, reach: current_token.reach)')
+    expect(door).not_to match(/\.(?:select|reject|filter|filter_map)\b/)
   end
 end

@@ -350,6 +350,36 @@ RSpec.describe 'API V1 people', :ci_guard, type: :request do
     it 'takes the organisation id in capitals as well' do
       expect(list(organisation_id: organisation.id.upcase)).to have_http_status(:ok)
     end
+
+    # The 404s above are right also for a door that loads the organisation first and
+    # refuses it afterwards. The reach answers before anything is looked up
+    # (PersonalAccessToken::Reach#every_project?): of an organisation the token reaches
+    # with one project or not at all, no record is loaded and no directory is built.
+    it 'loads and reads nothing of an organisation the token reaches with one project or not at all' do
+      outside = create(:organisation)
+      member_of(outside, user, role: role_in(outside, 'view_people'))
+      other_project = ActsAsTenant.with_tenant(other_organisation) { create(:project, organisation: other_organisation) }
+      mixed = token(organisations: [organisation, other_organisation], project_scopes: { other_organisation => [other_project] })
+      observed = lambda do |&request|
+        loaded = nil
+        built = organisation_ids_of_directories_built { loaded = organisation_ids_loaded(&request) }
+        [loaded.uniq, built.uniq]
+      end
+
+      Prosopite.pause do
+        [other_organisation.id, outside.id].each do |id|
+          expect(observed.call { list(with: mixed, organisation_id: id) }).to eq([[], []]), id
+          expect_not_found
+          expect(observed.call { show("person:#{foreign_contact.id}", with: mixed, organisation_id: id) }).to eq([[], []]), id
+          expect_not_found
+        end
+        # The counterpart: the organisation the same token reaches with every project.
+        expect(observed.call { list(with: mixed) }).to eq([[organisation.id], [organisation.id]])
+        expect(response).to have_http_status(:ok)
+        expect(observed.call { show("person:#{contact.id}", with: mixed) }).to eq([[organisation.id], [organisation.id]])
+        expect(response).to have_http_status(:ok)
+      end
+    end
   end
 
   describe 'rights' do

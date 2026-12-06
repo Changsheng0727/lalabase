@@ -132,6 +132,17 @@ class Organisation < ApplicationRecord
   # use it, so the terminal shows the order of the app. Spec: organisation_by_name_spec.rb.
   scope :by_name, -> { reorder(Arel.sql('LOWER(organisations.name) ASC'), :id) }
 
+  # The organisations a token reaches with every project
+  # (PersonalAccessToken::Reach#organisation_ids_with_every_project), as a condition of the
+  # statement: for the reads that cover a whole organisation and belong to no project (the
+  # people directory, the conversations). Chained to the relation the caller already has
+  # (`user.active_organisations.reached_with_every_project(reach).by_name`), it keeps that
+  # relation's conditions and loads no organisation outside the reach; a reach that holds none
+  # with every project gives an empty relation. There is no form without a reach: a caller
+  # that reads for a person without a token does not chain it.
+  # Spec: organisation_reached_with_every_project_spec.rb.
+  scope :reached_with_every_project, ->(reach) { where(id: reach.organisation_ids_with_every_project) }
+
   # Per-org chat personas (PromptPersona, v2 feature). This association matches
   # only rows with organisation_id = this org, so the GLOBAL pool (organisation_id
   # NULL, shared by all orgs) is never touched — it survives an org deletion.

@@ -95,6 +95,55 @@ RSpec.describe PersonalAccessToken::Reach, :ci_guard do
     expect(token.reach).to be(reach)
   end
 
+  # The question of every read that covers a whole organisation (the people directory,
+  # the conversations): asked of one organisation, and as the list of all of them.
+  describe 'an organisation held with every project' do
+    it 'is one the token names without a choice of projects, and no other' do
+      expect([org_a, org_b, org_c].map { |org| reach.every_project?(org.id) }).to eq([false, true, false])
+      expect([nil, '', SecureRandom.uuid].map { |id| reach.every_project?(id) }).to all(be false)
+    end
+
+    it 'is listed among the ids held with every project, from the same reach' do
+      expect(reach.organisation_ids_with_every_project).to eq([org_b.id])
+      expect(reach.organisation_ids_with_every_project).to be_frozen
+    end
+
+    it 'answers the list and the single question alike for every organisation of the reach' do
+      whole = reach.organisation_ids.select { |id| reach.every_project?(id) }
+
+      expect(reach.organisation_ids_with_every_project).to eq(whole)
+    end
+
+    it 'is not one whose list of chosen projects is empty' do
+      empty_choice = described_class.new(project_ids_by_organisation: { org_a.id => [] })
+
+      expect(empty_choice.every_project?(org_a.id)).to be false
+      expect(empty_choice.organisation_ids_with_every_project).to eq([])
+    end
+
+    it 'is none for a reach that holds no organisation' do
+      nothing = described_class.new(project_ids_by_organisation: {})
+
+      expect(nothing.every_project?(org_b.id)).to be false
+      expect(nothing.organisation_ids_with_every_project).to eq([])
+    end
+
+    it "is gone once the owner's membership there is inactive, like the organisation itself" do
+      memberships[org_b].update!(active: false)
+
+      expect(reach.every_project?(org_b.id)).to be false
+      expect(reach.organisation_ids_with_every_project).to eq([])
+    end
+
+    it 'is every active organisation of the owner for a token of the whole account' do
+      memberships[org_c].update!(active: false)
+      whole_account = create(:personal_access_token, :all_organisations, user: user).reach
+
+      expect(whole_account.organisation_ids_with_every_project).to contain_exactly(org_a.id, org_b.id)
+      expect(whole_account.every_project?(org_c.id)).to be false
+    end
+  end
+
   # The reach of a signed-in person, for the inbox above the organisations.
   describe '.for_person' do
     it 'names every organisation the person is an active member of, each with all projects' do

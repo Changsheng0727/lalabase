@@ -820,17 +820,24 @@ guard stood before the first reader did.
   * **Conversations over a token** (API 1.18.0, 2026-12-06): `Api::V1::ConversationsController`
     (list above the organisations, one conversation, `read`) and
     `Api::V1::ConversationPostsController` (a page of posts, a new message). Both open a
-    conversation through `ConversationsController::Door#with_conversation`: `Conversations::Locate`,
-    the reach of the token, the switch of that organisation, then
+    conversation through `ConversationsController::Door#with_conversation`: `Conversations::Locate`
+    within the reach of the token, the switch of that organisation, then
     `policy_scope(Conversation)` under its tenant. ⚠️ The reach is the organisation **with
-    every project** (`project_ids_for(id).nil?`): a conversation belongs to no project, the
-    rule of `Notification.readable` for its rows. Every refusal is the one 404; neither
+    every project** (`PersonalAccessToken::Reach#every_project?`): a conversation belongs to no
+    project, the rule of `Notification.readable` for its rows. ⚠️ **The reach narrows where the
+    organisations are found, never afterwards**: the door hands it on as `reach:`
+    (`Conversations.organisations_for`, `Conversations::AcrossOrganisations`,
+    `Conversations::Locate`), and there it is a condition of the statement
+    (`Organisation.reached_with_every_project`). Until 2026-12-06 the door loaded every
+    organisation of the owner in which conversations are on and dropped the others in Ruby, and
+    the lookup went through every active one: the answers were right, the reads were not the
+    token's. The pages hand in no reach and read as before. Every refusal is the one 404; neither
     controller answers 403 `forbidden` (an actor's `forbidden` is the 404 too), only
     BaseController's `read_only`, before any lookup. Reads go through the readers of the web
     (`Conversations::AcrossOrganisations`, `LastMessages`, `Timeline`), writes through its
     actors with `origin: 'token'`; the JSON is `Api::V1::ConversationsSerializer`, which reads
-    no table. ⚠️ `AcrossOrganisations` reads one organisation or all: any other choice (a
-    token that reaches some, several named) is read per organisation and merged in the
+    no table. ⚠️ `AcrossOrganisations` reads one organisation or all of the reach: a choice of
+    several among them (several named) is read per organisation and merged in the
     controller (`merged_listing`), and a read without `org` is the answer only when it read
     exactly the chosen organisations; an organisation that left in between is a 404 only
     for a request that named it, a request that named none chooses again. ⚠️ A message twice
@@ -842,8 +849,10 @@ guard stood before the first reader did.
     is a part of the outer one: an answer that is no success rolls back there. A replayed
     `read` carries the counts of its first answer. No
     conversation is started over a token, and MCP has no tool for conversations. Guards:
-    `spec/requests/api/v1/conversations_spec.rb`, `conversation_posts_spec.rb`,
-    `conversation_posts_concurrency_spec.rb`.
+    `spec/requests/api/v1/conversations_spec.rb` (also which organisations a request loaded
+    and searched, `spec/support/organisation_loads.rb`), `conversation_posts_spec.rb`,
+    `conversation_posts_concurrency_spec.rb`, "the reach of a token" in
+    `spec/services/conversations/across_organisations_spec.rb` and `locate_spec.rb`.
 
 ### A meeting write locks through `Meeting#lock_in_project!`
 
@@ -2028,8 +2037,9 @@ by 50, at most 100; a value outside is a 400, never cut. Guards:
 over the organisations of the token's owner and the card of one person, merged as that page
 merges them for its owner (the account rule and the owner's own merges). One read,
 `Api::V1::AllPeopleController` opens `People::AcrossOrganisations` with `reach:` (an organisation
-contributes only when the token reaches it with every project, `People::Lookup.reaches_every_project?`,
-the question of the door above as well) and hands that reader to `People::MergedCard` (`across:`);
+contributes only when the token reaches it with every project: `Organisation.reached_with_every_project`,
+a condition of the statement that finds the organisations, by the rule of the door above,
+`PersonalAccessToken::Reach#every_project?`) and hands that reader to `People::MergedCard` (`across:`);
 a card without it would read without the reach. ⚠️ The token card skips the web's action checks
 (`include_actions: false`): it computes no edit, takeover or detachable, so a field taken from
 them is always empty there (nil, `detachable` false). The card route takes the whole address as

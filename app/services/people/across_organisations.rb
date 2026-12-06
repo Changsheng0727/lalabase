@@ -38,10 +38,12 @@ module People
   #   list shows as that person, each handed to the caller's block under its own tenant.
   # * A token client reads the same list (Api::V1::AllPeopleController) with the reach of
   #   its token (reach:): an organisation contributes only when the token reaches it with
-  #   every project (People::Lookup.reaches_every_project?). Asked in #open_listings and
-  #   nowhere else, so the rows, the sources, the merges, the filter, every number and the
-  #   card of the same read follow from it. Without a reach (the web page, the writes of a
-  #   merge) nothing is narrowed. per_page: the size of a page, PER_PAGE unless asked.
+  #   every project (Organisation.reached_with_every_project, the rule of
+  #   PersonalAccessToken::Reach). Asked in #open_listings and nowhere else, as a condition
+  #   of the statement that finds the organisations, so no other one is loaded; the rows, the
+  #   sources, the merges, the filter, every number and the card of the same read follow
+  #   from it. Without a reach (the web page, the writes of a merge) nothing is narrowed.
+  #   per_page: the size of a page, PER_PAGE unless asked.
   #   hold_last_page: false for the token door, where a page beyond the end is empty (as at
   #   the door of one organisation), so a client that pages until no rows come back stops.
   # * The lead source of a person (.lead_of, D11) is decided by ONE rule for the row and
@@ -262,11 +264,9 @@ module People
     end
 
     def reachable_organisations
-      organisations = @viewer.active_organisations.by_name
-      return organisations unless @reach
-
-      ids = @reach.organisation_ids.select { |id| People::Lookup.reaches_every_project?(@reach, id) }
-      organisations.where(id: ids)
+      organisations = @viewer.active_organisations
+      organisations = organisations.reached_with_every_project(@reach) if @reach
+      organisations.by_name
     end
 
     # For the writes: every entry of every organisation once, and the person each is shown in.

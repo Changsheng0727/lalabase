@@ -896,6 +896,35 @@ RSpec.describe People::AcrossOrganisations, :ci_guard do
       expect(loaded).to eq(1)
     end
 
+    # The same read with the reach of a real token: the owner an active member of three
+    # organisations, the token naming the first with every project, the second with one
+    # project and the third not at all. Read through the one scope of that question
+    # (Organisation.reached_with_every_project), so only the first is loaded.
+    it 'loads the one organisation a real token reaches with every project' do
+      join_organisation(viewer, west, admin: true)
+      project = ActsAsTenant.with_tenant(south) { create(:project, organisation: south) }
+      token = create(:personal_access_token, user: viewer, organisations: [north, south], project_scopes: { south => [project] })
+      result = nil
+
+      loaded = organisation_ids_loaded { result = list(reach: token.reach) }
+
+      expect(loaded).to eq([north.id])
+      expect(result.organisations).to eq([{ id: north.id, name: 'Nord GmbH' }])
+      expect(result.rows.flat_map { |row| organisations_of(row) }.uniq).to eq(['Nord GmbH'])
+      # The counterpart: the web read of the same person loads all three.
+      expect(organisation_ids_loaded { list }).to eq([north.id, south.id, west.id])
+    end
+
+    it 'loads no organisation at all for a reach that holds none with every project' do
+      project = ActsAsTenant.with_tenant(south) { create(:project, organisation: south) }
+      result = nil
+
+      loaded = organisation_ids_loaded { result = list(reach: reach(south.id => [project.id])) }
+
+      expect(loaded).to eq([])
+      expect([result.rows, result.total, result.organisations]).to eq([[], 0, []])
+    end
+
     # Every directory the read builds, not only the one it should: a read that builds the
     # directory of an organisation outside the reach and drops it afterwards answers the
     # same rows, and only this list shows it.

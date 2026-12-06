@@ -125,8 +125,8 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       describe 'when another organisation is switched on while the list is read' do
         def switch_on_after_the_choice(organisation)
           asked = 0
-          allow(Conversations).to receive(:organisations_for).and_wrap_original do |original, *arguments|
-            found = original.call(*arguments).load
+          allow(Conversations).to receive(:organisations_for).and_wrap_original do |original, *arguments, **options|
+            found = original.call(*arguments, **options).load
             Organisation.where(id: organisation.id).update_all(conversations_enabled: true) if (asked += 1) == 1
             found
           end
@@ -165,8 +165,8 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       describe 'when an organisation is switched off while the list is read' do
         before do
           asked = 0
-          allow(Conversations).to receive(:organisations_for).and_wrap_original do |original, *arguments|
-            found = original.call(*arguments).load
+          allow(Conversations).to receive(:organisations_for).and_wrap_original do |original, *arguments, **options|
+            found = original.call(*arguments, **options).load
             Organisation.where(id: south.id).update_all(conversations_enabled: false) if (asked += 1) == 1
             found
           end
@@ -601,6 +601,139 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
 
       read(offer.id, second.id)
       expect(response).to have_http_status(:ok)
+    end
+  end
+
+  # The answers above are right also for a read that loads every organisation of
+  # the owner and drops most of them afterwards. This pins the read itself: the
+  # organisations are narrowed to the reach of the token where they are found
+  # (Organisation.reached_with_every_project), so nothing of another one is
+  # loaded or searched.
+  describe 'a token that reaches one organisation with every project, one with one project and one not at all' do
+    let(:project) { in_org(south) { create(:project, organisation: south, name: 'Kiefernweg') } }
+    let!(:pat) { token_for(organisations: [north, south], project_scopes: { south => [project] }) }
+    let!(:offer) { start_conversation(north, title: 'Angebot Musterprojekt', body: 'Erste.') }
+    let!(:plan) { start_conversation(south, title: 'Planung', body: 'Wann passt es?') }
+    let!(:hidden) { start_conversation(quiet, title: 'Im dritten Haus', body: 'Bis morgen.') }
+
+    # Conversations are on in all three, and the owner reads one in each.
+    before { quiet.update!(conversations_enabled: true) }
+
+    # The Organisation records a request loaded and the organisations in which
+    # it read a table of the conversations.
+    def observed(&request)
+      loaded = nil
+      searched = organisation_ids_searched_for_conversations { loaded = organisation_ids_loaded(&request) }
+      [loaded.uniq, searched]
+    end
+
+    it 'lists the conversations of the first alone, and loads and searches only that organisation' do
+      loaded, searched = observed { get '/api/v1/conversations', headers: bearer(pat) }
+
+      expect(response).to have_http_status(:ok)
+      expect(data.pluck('id')).to eq([offer.id])
+      expect(meta).to eq('page' => 1, 'per_page' => 25, 'total' => 1, 'unread_conversations' => 1,
+                         'by_organisation' => [{ 'id' => north.id, 'name' => 'Nordwerk Beispiel', 'unread_conversations' => 1 }])
+      expect(response.body).not_to include(plan.id, hidden.id, south.id, quiet.id, 'Planung', 'Im dritten Haus')
+      expect([loaded, searched]).to eq([[north.id], [north.id]])
+    end
+
+    it 'lists all three for a token that reaches all three with every project (the counterpart)' do
+      whole = token_for
+      loaded, searched = observed { get '/api/v1/conversations', headers: bearer(whole) }
+
+      expect(data.pluck('id')).to contain_exactly(offer.id, plan.id, hidden.id)
+      expect(loaded).to contain_exactly(north.id, south.id, quiet.id)
+      expect(searched).to contain_exactly(north.id, south.id, quiet.id)
+    end
+
+    # The other rule, side by side: a grant for one project does reach the organisation
+    # (PersonalAccessTokens::ReachListing, the rows of this door and of the MCP tool
+    # list_organisations). It only opens nothing that covers the whole of it.
+    it 'still names the second organisation among the organisations of the token, as reached with some projects' do
+      get '/api/v1/organisations', headers: bearer(pat)
+
+      expect(data.map { |row| row.slice('id', 'scope', 'conversations_enabled') }).to contain_exactly(
+        { 'id' => north.id, 'scope' => 'all_projects', 'conversations_enabled' => true },
+        { 'id' => south.id, 'scope' => 'selected_projects', 'conversations_enabled' => true }
+      )
+    end
+
+    it 'narrows the named organisations inside the reach: one outside it is the 404, and is neither loaded nor searched' do
+      each_request([south.id, quiet.id]) do |id|
+        loaded, searched = observed { get '/api/v1/conversations', params: { organisation_ids: [id] }, headers: bearer(pat) }
+
+        expect_not_found
+        expect([loaded, searched]).to eq([[north.id], []]), id
+      end
+      get '/api/v1/conversations', params: { organisation_ids: [north.id] }, headers: bearer(pat)
+      expect(data.pluck('id')).to eq([offer.id])
+    end
+
+    it 'opens a conversation of the first on every door' do
+      Prosopite.pause do
+        loaded, searched = observed { get "/api/v1/conversations/#{offer.id}", headers: bearer(pat) }
+        expect(data).to include('id' => offer.id, 'unread' => 1)
+        expect([loaded, searched]).to eq([[north.id], [north.id]])
+
+        get "/api/v1/conversations/#{offer.id}/posts", headers: bearer(pat)
+        expect(data.pluck('text')).to eq(['Erste.'])
+        post "/api/v1/conversations/#{offer.id}/read", params: { up_to: posts_of(offer).first.id }.to_json, headers: json_headers(pat)
+        expect(data).to include('read_position' => 1, 'unread' => 0, 'unread_conversations' => 0)
+        post "/api/v1/conversations/#{offer.id}/posts", params: { body: 'Antwort.' }.to_json, headers: json_headers(pat)
+        expect(response).to have_http_status(:created)
+      end
+    end
+
+    it 'answers 404 on every door for a conversation of the other two, and looks for it in neither' do
+      doors = [
+        ->(id) { get "/api/v1/conversations/#{id}", headers: bearer(pat) },
+        ->(id) { get "/api/v1/conversations/#{id}/posts", headers: bearer(pat) },
+        ->(id) { post "/api/v1/conversations/#{id}/read", params: { up_to: SecureRandom.uuid }.to_json, headers: json_headers(pat) },
+        ->(id) { post "/api/v1/conversations/#{id}/posts", params: { body: 'Darf nicht ankommen.' }.to_json, headers: json_headers(pat) }
+      ]
+
+      each_request([plan, hidden].product(doors)) do |conversation, door|
+        loaded, searched = observed { door.call(conversation.id) }
+
+        expect_not_found
+        expect([loaded, searched]).to eq([[north.id], [north.id]]), conversation.title
+      end
+      # Nothing was written: each still holds the one post it started with.
+      positions = Prosopite.pause { [plan, hidden].flat_map { |conversation| posts_of(conversation).map(&:position) } }
+      expect(positions).to eq([1, 1])
+      # The counterpart: a token that reaches the three with every project opens both.
+      each_request([plan, hidden]) do |conversation|
+        get "/api/v1/conversations/#{conversation.id}", headers: bearer(token_for)
+        expect(data).to include('id' => conversation.id)
+      end
+    end
+
+    it 'searches nothing at all for a token that reaches no organisation with every project' do
+      limited = token_for(organisations: [south], project_scopes: { south => [project] })
+
+      each_request([offer, plan, hidden]) do |conversation|
+        loaded, searched = observed { get "/api/v1/conversations/#{conversation.id}", headers: bearer(limited) }
+
+        expect_not_found
+        expect([loaded, searched]).to eq([[], []]), conversation.title
+      end
+      loaded, searched = observed { get '/api/v1/conversations', headers: bearer(limited) }
+      expect(response.parsed_body).to eq('data' => [], 'meta' => { 'page' => 1, 'per_page' => 25, 'total' => 0,
+                                                                   'unread_conversations' => 0, 'by_organisation' => [] })
+      expect([loaded, searched]).to eq([[], []])
+    end
+
+    it 'leaves out the first once its membership is deactivated, and then loads and searches nothing' do
+      deactivate!(north)
+
+      loaded, searched = observed { get '/api/v1/conversations', headers: bearer(pat) }
+      expect(data).to eq([])
+      expect([loaded, searched]).to eq([[], []])
+
+      loaded, searched = observed { get "/api/v1/conversations/#{offer.id}", headers: bearer(pat) }
+      expect_not_found
+      expect([loaded, searched]).to eq([[], []])
     end
   end
 
