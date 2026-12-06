@@ -19,6 +19,14 @@ export default class extends Controller {
   }
 
   open(event) {
+    // Action Text strips download from the rendered caption. Restore it before
+    // Turbo handles the click so the browser downloads the original in frames too.
+    const original = event.target.closest("figure.attachment figcaption a.attachment__name")
+    if (original) {
+      original.setAttribute("download", "")
+      return
+    }
+
     const link = zoomLinkFor(event.target, this.element, event)
     if (!link) return
 

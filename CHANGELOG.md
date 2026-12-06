@@ -28,9 +28,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   `GET /api/v1/people/:id` answers the card of one person: every value with the
   organisations that hold it, the notes of each source and the last contact. The id is the
   address of one of the person's sources, and the address of every source opens the same
-  card, which names the person by its first source. Read only, only from organisations the token reaches with all their projects and
-  where its owner may see the people directory; everything else answers 404. Capabilities
-  `all_people.list` and `all_people.show`, API version 1.19.0.
+  card, which names the person by its first source. Read only, only from organisations the
+  token reaches with all their projects and where its owner may see the people directory;
+  everything else answers 404. Capabilities `all_people.list` and `all_people.show`, API
+  version 1.19.0.
 - Conversations can be read and answered with an access token. `GET /api/v1/conversations`
   lists the conversations of the token's owner above the organisations, with the unread
   counts; `GET /api/v1/conversations/:id` answers one, `GET
@@ -61,6 +62,15 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   unread or archived notification stays as it is, and the answer names its state. Unlike the
   web inbox, it never brings an archived notification back. Capability
   `notifications.mark_as_unread`, API version 1.17.0.
+
+### Changed
+
+- Active Storage thumbnails and inline previews show a placeholder when the source image
+  exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
+  Rich-text image captions and filenames link to the original download. Document-version
+  previews that display the original file directly continue to do so.
+  The server logs `[MediaLimits] image not decoded` with the reason and blob ID once per
+  measured refusal and on each request for an unreadable image.
 
 ### Fixed
 

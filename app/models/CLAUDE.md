@@ -116,8 +116,12 @@ inferred from the directory layout — this map groups them:
   a member via `user_id` (active or not), or a contact whose row now belongs to an
   active member; the dialog leaves that participant alone. The actor locks the meeting
   (`lock_in_project!`) and resolves the person and member only through the writer's
-  `People::Directory`. The meeting form does not know `person_id`; `SaveMeeting` retains the
-  row and therefore the link. If the form turns a contact row into a member's row,
+  `People::Directory`. The meeting form offers the writer's contacts too
+  (`Meetings::FormParticipants`, since 2026-12-06) and posts a pick as `person_id`, which the
+  controller resolves through the same directory into `participant_links`; `SaveMeeting`
+  takes no `person_id` from a payload and retains the row of a plain name and therefore its
+  link (only the dialog unlinks); a caller's link fills a row without one and never replaces
+  another (only the dialog relinks). If the form turns a contact row into a member's row,
   `person_id` is cleared, and linking (scope `external`) skips contact rows.
   Chip-row order: scope `in_row_order` (page, panel and rerendering).
   Since 28 October 2026, a person may have up to 10 **additional details** (`people.additional_details`,
@@ -378,10 +382,15 @@ inferred from the directory layout — this map groups them:
   panel cookie. Owns the format, width limits and sidebar width in ONE place; the
   Stimulus controller receives MIN/MAX from it instead of maintaining its own numbers. ⚠️ The
   sidebar width is the twin of `w-64`/`lg:ms-64` in the application layout.
-  Likewise `media_limits` — the pixel ceiling for an image handed to libvips
-  (`MAX_PIXELS`, width times height). A rule of the machine, not of one feature, so it stands
-  beside the byte limits of `rich_text_embeds` and `user_avatar` and in neither; read by
-  `UserAvatars::CropUpload`. Guard: `spec/architecture/media_limits_single_owner_spec.rb`.
+  Likewise `media_limits` — the ceilings on what an image may cost to decode (`MAX_PIXELS`,
+  width times height, and `MAX_DECODED_BYTES`) and the one rule that holds a file to them
+  (`measure`, `admit!`, `refusal_reason`). A rule of the machine, not of one feature, so it
+  stands beside the byte limits of `rich_text_embeds` and `user_avatar` and in neither. Below
+  it, `media_limits/`: `measurement` (what a header says), `refused` (the error, an
+  `ActiveStorage::UnrepresentableError`), `decode_gate` and `refusal_note`, both prepended to
+  classes of Active Storage by `config/initializers/active_storage_media_limits.rb`. Who asks,
+  what a note means and the guards: "An image is measured before it is decoded" in the root
+  `CLAUDE.md`.
   Likewise `legal_identity` — the instance's operator and legal pages through four
   `SystemSetting` rows (`legal_*`). Sole reader and writer of these rows, validates
   URLs on save; `LegalIdentity.current` caches the state per request in `Current`.

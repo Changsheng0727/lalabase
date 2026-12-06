@@ -244,10 +244,38 @@ RSpec.describe UserAvatars::CropUpload do
         expect(call(source, left: 0, top: 0, size: 4)).not_to equal(source)
       end
 
+      it 'checks the WebP canvas before libvips opens the avatar' do
+        source = Rack::Test::UploadedFile.new(Rails.root.join('spec/fixtures/files/landscape.webp'), 'image/webp')
+        allow(Vips::Image).to receive(:new_from_file).and_call_original
+        expect(dimensions(call(source, left: 0, top: 0, size: 4))).to eq([4, 4])
+        expect(Vips::Image).to have_received(:new_from_file).with(source.tempfile.path, any_args).once
+
+        stub_const('MediaLimits::MAX_PIXELS', 47)
+        expect(Vips::Image).not_to receive(:new_from_file)
+        expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
+      end
+
       it 'refuses one pixel over it' do
         stub_const('MediaLimits::MAX_PIXELS', (8 * 8) - 1)
         source = quadrants
 
+        expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
+      end
+
+      # The second ceiling of MediaLimits: the fixture decodes to 8 x 8 pixels of three
+      # bytes each.
+      it 'crops an image exactly at the ceiling of the decoded size' do
+        stub_const('MediaLimits::MAX_DECODED_BYTES', 8 * 8 * 3)
+        source = quadrants
+
+        expect(call(source, left: 0, top: 0, size: 4)).not_to equal(source)
+      end
+
+      it 'refuses one byte over it, before any operation on the image' do
+        stub_const('MediaLimits::MAX_DECODED_BYTES', (8 * 8 * 3) - 1)
+        source = quadrants
+
+        expect(ImageProcessing::Vips).not_to receive(:source)
         expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
       end
     end

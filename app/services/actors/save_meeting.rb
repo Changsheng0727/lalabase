@@ -15,8 +15,10 @@ module Actors
   # provided" and leaves existing participants untouched.
   class SaveMeeting < BaseActor
     # participant_links: normalized name => person_id, for a caller that has
-    # resolved people through the directory itself (Meetings::Intake). Separate
-    # from `params` on purpose: a payload never names a person_id.
+    # resolved people through the directory itself (Meetings::Intake, and the
+    # meeting form through Meetings::FormParticipants). Separate from `params`
+    # on purpose: a payload never names a person_id. A link fills a row without
+    # one and never replaces another (reconcile_participants).
     # keep_summary: the AI summary survives this one save of a changed
     # transcript (Meeting#keep_summary_for_next_save!). Only a term correction
     # asks for it (Actors::CorrectMeetingTerm, K4b; guard:
@@ -157,14 +159,16 @@ module Actors
     end
 
     # Rows are matched and updated in place, never rebuilt. That is what keeps
-    # person_id (the link to the people directory): the form does not know it,
-    # and it never comes from the payload (a caller hands it in participant_links). A row survives every save that keeps
+    # person_id (the link to the people directory): it never comes from the
+    # payload (a caller hands it in participant_links), so a row posted as a
+    # plain name keeps its link. A row survives every save that keeps
     # the participant, with its link: the same normalized name in any spelling,
     # or the same member under another name (the form labels a member chip with
     # the member's current profile name, so a change of name in the profile
     # comes back on the next save). A new name without such a member is a new
-    # row without a link: the form has no rename, a chip removed and another
-    # added is another participant, and the link dialog sets the link again.
+    # row, linked only when the caller resolved a contact for it (a contact
+    # picked in the form): the form has no rename, and a chip removed and
+    # another added is another participant.
     def reconcile_participants(desired)
       # Load the rows once (no per-row SELECT / N+1) and upsert against them.
       existing = @meeting.meeting_participants.to_a
@@ -185,8 +189,11 @@ module Actors
         becomes_member = d[:user_id].present? && d[:user_id] != participant.user_id
         participant.person_id = nil if becomes_member
         participant.user_id = d[:user_id]
+        # A caller's link fills an empty one and never replaces another:
+        # relinking is the dialog's (Actors::LinkMeetingParticipant), and the
+        # form shows a row linked to what its writer cannot see as a plain name.
         link = @participant_links[d[:normalized_name]]
-        participant.person_id = link if link
+        participant.person_id = link if link && participant.person_id.nil?
         participant.save!
       end
     end

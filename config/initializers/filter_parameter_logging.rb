@@ -18,30 +18,44 @@ Rails.application.config.filter_parameters << /\A(?:q|%71)(?:\z|\[|%5[bB])/
 # "Redirected to" line (Response#filtered_location). Extend each Rails redaction to the
 # end of the actual value, which ends at the next ampersand (or the fragment of a location).
 module SemicolonParameterRedaction
-  REST_OF_VALUE = /=\[FILTERED\];[^&#]*/
-
-  def self.extend_redactions(text)
-    text.gsub(REST_OF_VALUE, '=[FILTERED]')
+  def self.complete(query)
+    query.gsub(/=\[FILTERED\];[^&]*/, '=[FILTERED]')
   end
 
-  # The request line.
   module Request
     private
 
     def filtered_query_string
-      SemicolonParameterRedaction.extend_redactions(super)
+      SemicolonParameterRedaction.complete(super)
     end
   end
 
-  # The location of a redirect.
-  module Response
+  module Redirect
     private
 
     def parameter_filtered_location
-      SemicolonParameterRedaction.extend_redactions(super)
+      super.sub(/\?[^#]*/) { |query| SemicolonParameterRedaction.complete(query) }
     end
   end
 end
 
 ActiveSupport.on_load(:action_dispatch_request) { prepend SemicolonParameterRedaction::Request }
-ActiveSupport.on_load(:action_dispatch_response) { prepend SemicolonParameterRedaction::Response }
+ActiveSupport.on_load(:action_dispatch_response) { prepend SemicolonParameterRedaction::Redirect }
+
+# Router redirects publish the raw Location header. Give their logger the same
+# filtered location as controller redirects, preserving the response and event.
+require 'action_dispatch/log_subscriber'
+
+module FilterRouteRedirectLog
+  def redirect(event)
+    return super unless event.payload[:location]
+
+    response = ActionDispatch::Response.new(event.payload[:status], { 'Location' => event.payload.fetch(:location) })
+    response.request = event.payload.fetch(:request)
+    logged = event.dup
+    logged.payload = event.payload.merge(location: response.filtered_location)
+    super(logged)
+  end
+end
+
+ActionDispatch::LogSubscriber.prepend(FilterRouteRedirectLog)

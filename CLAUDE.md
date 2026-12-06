@@ -913,6 +913,69 @@ person may see it. Rights stay the membership and policy checks of every request
 * ⚠️ A `host:` key in a route helper is the URL's host, not a query parameter: the target
   host of the hand-off travels as `target`.
 
+### An image is measured before it is decoded
+
+**Binding** (guard specs: `spec/config/active_storage_media_limits_spec.rb` and
+`spec/requests/active_storage/representation_ceiling_spec.rb`, both `:ci_guard` with entries of
+their own in the CI guard list; `image_decode_sites_guard_spec.rb` and
+`media_limits_single_owner_spec.rb` through the directory entry `spec/architecture/`):
+
+The bytes of a file do not bound what its decode costs: a flat PNG of 1.5 MB can declare 400
+megapixels. So the header of an image is read before any pixel, and a file over a ceiling is
+never handed to the image library. `MediaLimits` (`app/models/media_limits.rb`) owns the two
+ceilings, `MAX_PIXELS` (64 MP, width times height) and `MAX_DECODED_BYTES` (four bytes a pixel,
+so a 16-bit RGBA picture ends at half that canvas), and the one rule that holds a file to them:
+`MediaLimits.admit!(path)`, which returns the measurement or raises `MediaLimits::Refused`.
+
+| Where | What it does |
+|---|---|
+| `MediaLimits::DecodeGate`, in front of `ActiveStorage::Variation#transform` | measures every file a variant is made from: for a request, a `TransformJob`, the warm job of the rich texts, the variant of the picture a previewer made |
+| `MediaLimits::RefusalNote`, in front of `#processed` of both variant classes | keeps a measured refusal at the blob (`metadata['lalabase_media']`); the next request reads the note and fetches no file |
+| `MediaRefusalResponse`, in `ActiveStorage::Representations::BaseController` | both representation routes answer a refusal with a redirect to a placeholder picture (`no-store`), never with an error page |
+| `UserAvatars::CropUpload` | the one decode outside Active Storage (the upload is cropped before it is stored): it reuses the image admitted by `MediaLimits.admit!` to apply EXIF orientation before cropping |
+
+All three are attached to Rails' own classes in `config/initializers/active_storage_media_limits.rb`
+(`to_prepare`); the wiring guard reads the classes as they are loaded.
+
+* WebP reads its canvas dimensions from the first 30 bytes before libvips opens it.
+  The variant, avatar crop and Active Storage metadata analyzer all use this check.
+  Variants use the WebP header for admission and open the image during transformation.
+  For HEIF and AVIF, libheif supplies the uncropped dimensions of page zero,
+  the page Rails transforms. Both ceilings apply before the decoder crops it.
+* The rich-text caption or filename links to the original download, including when both
+  display and zoom variants are refused.
+* **The note holds what was measured, never a verdict.** Whether it still refuses is asked of
+  the ceilings at every read (`RefusalNote.standing`). A raised ceiling serves the picture
+  again without anybody clearing a note. A note a client wrote into the metadata of its own
+  upload can refuse that upload and can never admit one: the gate measures the bytes whatever
+  a note says. A lost note (an analysis writes the whole column) costs one more measurement.
+  A change of what a note means raises `RefusalNote::RULE`, and every older note counts as none.
+* **Only a measured refusal is noted.** A file no loader reads is refused as `unreadable`,
+  fetched again at each request and answered with the same placeholder. That includes an SVG:
+  Active Storage switches the loaders libvips calls untrusted off.
+* ⚠️ **The note is written past the callbacks of the blob** (`update_columns`, under a row lock,
+  merged into the metadata as they stand then). An ordinary update of a blob touches every
+  record the file hangs on: a refused picture in a ticket would move the ticket in every list.
+* ⚠️ **A page names a variant and makes none.** The decode belongs to the request of the
+  picture, where a refusal is the answer of one picture. A template or component that makes a
+  variant while the page is built (`.processed`) hands the refusal to the page, and one
+  refused picture turns a ticket into an error page. Guard:
+  `spec/views/variant_links_decode_nothing_spec.rb` (the attachment tile, a picture in a rich
+  text, the profile picture; a new place that draws a variant joins it).
+* **A finished variant is served only while no note stands at its blob**: a variant made
+  before a ceiling was lowered stays until another size of the same picture is refused.
+* **A new decode outside Active Storage** asks `MediaLimits.admit!` first and gets an entry in
+  `DECODE_SITES` of `image_decode_sites_guard_spec.rb`, with the way the ceilings reach it.
+  The list only shrinks; a file that names `Vips`, `ImageProcessing` or `MiniMagick` without an
+  entry is red. A second number is refused by `media_limits_single_owner_spec.rb`.
+* **Every new refusal is announced once**: the event `refusal.media_limits` and one
+  `[MediaLimits]` warning line with the reason, the numbers, the ceilings and the blob's id,
+  key, type and size. Never a file name. A standing note announces nothing.
+* ⚠️ **The gate bounds the decode, not the transfer.** A file is fetched from storage once to be
+  measured, up to the byte limit of its upload. Not behind the gate: the previewers of PDF and
+  video, which call programs of their own (the picture they make passes it like any other),
+  and `script/`, which reads files of the repository.
+
 ---
 
 ## ViewComponent & Design System
@@ -1973,10 +2036,12 @@ them is always empty there (nil, `detachable` false). The card route takes the w
 `:id` (`format: false`): `<address>.json` names nobody and answers the 404. The door reads the
 address in lower case, so ids in capitals open the same card; the shared parser of an entry
 (`Meetings::ParticipantLinkChoice`) keeps a capitalised id unknown for every other door. `q` is
-filtered from the request logs in the whole application, in the request line and in the
-`Redirected to` line also behind a raw `;` (`config/initializers/filter_parameter_logging.rb`,
-guard `spec/config/filter_parameter_logging_spec.rb`); not covered: the MCP argument `query`
-of `find_people`. Everything else is left out silently: no row,
+filtered in Rails request lines and logged redirect destinations, including values containing a raw
+`;` (`config/initializers/filter_parameter_logging.rb`, guard
+`spec/requests/directory_search_logging_spec.rb`). The people API returns a fixed JSON 400
+for unreadable query parameters before Rails can log the parser exception. The separate `query` argument
+of the MCP tool `find_people` is still visible in parameter logs.
+Everything else is left out silently: no row,
 no source, no count, no name. Read only; no 403: an `organisation_id` that does not contribute
 and an id that names nobody shown answer the one 404, a parameter outside its form 400 (`per_page`
 at most 100, never cut). A page beyond the end answers no rows with the number asked for and

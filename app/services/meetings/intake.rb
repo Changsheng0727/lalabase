@@ -193,21 +193,11 @@ module Meetings
           found = directory_entry(entry[:ref])
           return UNKNOWN_PARTICIPANT if found.nil?
 
-          attach(participant, found)
+          DirectoryParticipant.attach(participant, found, @links)
         end
         @participants << participant
       end
       nil
-    end
-
-    # A member is linked by user_id, the path the meeting form uses; a contact by
-    # person_id, which the actor takes from participant_links, never from a payload.
-    def attach(participant, found)
-      if found.member?
-        participant[:user_id] = found.user.id
-      else
-        @links[MeetingParticipant.normalize_name(participant[:display_name])] = found.person.id
-      end
     end
 
     def directory_entry(ref)

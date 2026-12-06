@@ -74,7 +74,11 @@ Reading order for understanding a list page:
 Alongside these are **patches to Rails' own controllers**, attached through a `to_prepare`
 initializer rather than an `include` in an application controller: `direct_uploads_guard.rb` →
 `ActiveStorage::DirectUploadsController` (initializer `config/initializers/direct_uploads_guard.rb`,
-pattern: `active_storage_tenant_patch.rb`). These controllers inherit from `ActionController::Base`,
+pattern: `active_storage_tenant_patch.rb`), and since 2026-12-06 `media_refusal_response.rb` →
+`ActiveStorage::Representations::BaseController` (initializer
+`config/initializers/active_storage_media_limits.rb`): both representation routes answer an image
+that is not decoded (`MediaLimits::Refused`) with a redirect to a placeholder picture; root
+`CLAUDE.md`, "An image is measured before it is decoded". These controllers inherit from `ActionController::Base`,
 not `ApplicationController`; none of the application's `before_action` callbacks apply there, so every rule must
 be added explicitly.
 
