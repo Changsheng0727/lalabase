@@ -388,7 +388,8 @@ Directory overview (selection):
   `kind` checked instead of read as `all`: `InvalidArgument`), the id format and the ONE field
   selection (`.row`, `.card(entry, notes:)`; `notes: true` only on the REST card, S3b E2), and
   `.for_token` (E1: only an organisation whose every project the token reaches,
-  `Reach#project_ids_for(id).nil?`; else nil, so a project-limited token, an organisation
+  `.reaches_every_project?`, the one question the token door above the organisations asks as
+  well; else nil, so a project-limited token, an organisation
   outside the token and a missing one look alike). The caller sets the tenant (the MCP twins
   and the controller do, before `authorize Person, :index?`); paging is the REST
   controller's (50, at most 100, a value outside refused).
@@ -401,7 +402,7 @@ Directory overview (selection):
   instead of both writing). One refusal (`:not_found`) for every case; the target records nothing of
   the source.
   The people above the organisations (16.11.2026, `GET /people`): `across_organisations.rb`
-  (`People::AcrossOrganisations.call(viewer:, query:, org:, page:)`) is the ONE read of a list
+  (`People::AcrossOrganisations.call(viewer:, query:, org:, page:, reach: nil, per_page: 50)`) is the ONE read of a list
   over several organisations. It walks `viewer.active_organisations` and reads each inside
   `ActsAsTenant.with_tenant(organisation)` through `People::Lookup#listing` (new: every
   entry, the matches of a search and the last contacts of a given list from ONE
@@ -450,16 +451,18 @@ Directory overview (selection):
   source (`MergedCard.address_of`, `.parse_address`, also for `Actors::SplitPerson`); what
   names nobody the viewer can see answers nil, whatever the reason. Per field the distinct
   values with their sources and the kind of the first (`Value#kind`): equal by the ONE rule
-  of their field (`#rule_of`: an email's as soon as one source gives the label that kind,
+  of their field (`People::FieldComparison.detail_rules`: an email's as soon as a source gives it that kind,
   else a phone's, else the words; a phone without whitespace, an email also without case,
   anything else with its word breaks: "AB C" is not "A BC"). ⚠️ A rule per entry made the
   same words two values where one organisation typed a label as a phone number and another
-  as text. The rule of a field holds for its text entries too, on purpose (`#rule_of`).
-  The card in two modes (S4, 2026-11-19): the lead source (D11) is decided by ONE rule,
-  `AcrossOrganisations.lead_of(sources)` (most values by `People::Lookup.value_count` over
-  the hash of `Lookup.card`, counted under each source's tenant; then the newest last
-  contact; then the list order), asked for a row (`Row#lead`) and for the card
-  (`Card#lead`): list and card cannot name different leads. ⚠️ Never count from
+  as text. The same field rules apply to the lead count across the visible sources.
+  In both card modes (S4, 2026-11-19), the row (`Row#lead`) and card (`Card#lead`) use
+  `AcrossOrganisations.lead_of(sources)` to choose their lead source (D11).
+  `People::Lookup.value_count` counts the distinct values on each source's card. Each card
+  is read under its own tenant with `Lookup.card(..., kind_names: true)`. The source with
+  the most values leads. Ties go to the source with the most recent contact by timestamp,
+  then follow list order. `AcrossOrganisations.latest_contact_source` also chooses the last
+  contact shown on the row and card. ⚠️ Never count from
   `Lookup.row`: it has no email, phone or details. The lead's values come first in a field,
   as the lead wrote them; `sources`, name, kind and address keep the list order. A value
   some sources lack is no entry of its own any more (`Field#differs` still says the field
@@ -486,6 +489,12 @@ Directory overview (selection):
   directories). The source stands alone and every OTHER person of the list stays as shown.
   Until the review of #197 the card asked whether the source stood alone in its account and
   offered steps the actor always refused, and the actor compared only that one person.
+  The token door (API 1.19, 2026-12-06): `Api::V1::AllPeopleController` reads the same list
+  and card for a program, with `reach:` (an organisation contributes only when
+  `People::Lookup.reaches_every_project?`; without the keyword the web reads as before) and
+  `per_page:`, and hands its reader to the card (`across:`). JSON through
+  `Api::V1::AllPeopleSerializer`, named keys only. Who opens the reader is a closed list in
+  part 3 of the guard of the feature; details in the root `CLAUDE.md`.
 * `notifications/` — recipient fanout, broadcast, scoring (separate map in the directory); plus
   `inbox_query.rb` + `serializer.rb`, the SINGLE owner of the token inbox (reach,
   argument contract, row JSON), shared by `GET /api/v1/notifications` and the

@@ -407,6 +407,8 @@ jobs:
           spec/requests/api/v1/ticket_view_spec.rb
           spec/requests/api/v1/comment_files_spec.rb
           spec/requests/api/v1/people_spec.rb
+          spec/requests/api/v1/all_people_spec.rb
+          spec/services/api/v1/all_people_serializer_spec.rb
           spec/requests/api/v1/meetings_spec.rb
           spec/requests/api/v1/meetings_read_spec.rb
           spec/requests/api/people_parity_spec.rb

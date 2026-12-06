@@ -36,9 +36,15 @@ module People
   #   lines as they are stored, and the rule of who is shown as one person stays here.
   # * The card of one person asks the same (#shown_at, People::MergedCard): the sources the
   #   list shows as that person, each handed to the caller's block under its own tenant.
+  # * A token client reads the same list (Api::V1::AllPeopleController) with the reach of
+  #   its token (reach:): an organisation contributes only when the token reaches it with
+  #   every project (People::Lookup.reaches_every_project?). Asked in #open_listings and
+  #   nowhere else, so the rows, the sources, the merges, the filter, every number and the
+  #   card of the same read follow from it. Without a reach (the web page, the writes of a
+  #   merge) nothing is narrowed. per_page: the size of a page, PER_PAGE unless asked.
   # * The lead source of a person (.lead_of, D11) is decided by ONE rule for the row and
-  #   for the card: the most values (People::Lookup.value_count, counted under the tenant
-  #   of each source), then the newest last contact, then the order of the list. It is a
+  #   for the card: the most distinct values (People::Lookup.value_count, using the field
+  #   rules of the visible sources), then the newest last contact, then list order. It is a
   #   value of its own: the sources keep the order of the list, and the name, the kind and
   #   the address of a row and of a card stay the first source's.
   # * Whether one source can leave a merge alone is asked of the same rule, never of a
@@ -70,8 +76,8 @@ module People
     # entry's address ("person:<uuid>" or "member:<uuid>"). lane: what opens the entry on
     # that organisation's people page ({ person_id: } or { member_id: }). value_count: how
     # many values the card of the entry shows (People::Lookup.value_count), for the lead.
-    Source = Data.define(:organisation_id, :organisation_name, :lane, :fields, :value_count) do
-      # The last contact of the entry, { on:, kind: } or nil: for .lead_of.
+    # last_contact_at retains the instant for comparing sources on the same day.
+    Source = Data.define(:organisation_id, :organisation_name, :lane, :fields, :value_count, :last_contact_at) do
       def last_contact = fields[:last_contact]
     end
 
@@ -98,16 +104,19 @@ module People
     # values on the card, on a tie the one with the newest last contact, then the first in
     # the order given (the order of the list). The one rule for a row (Row#lead) and for
     # the card (People::MergedCard::Card#lead). A source answers organisation_id,
-    # value_count and last_contact ({ on: "YYYY-MM-DD" } or nil). nil for no sources.
+    # value_count and last_contact_at. nil for no sources.
     def self.lead_of(sources)
-      ranked = sources.each_with_index.max_by do |source, index|
-        [source.value_count, source.last_contact&.dig(:on).to_s, -index]
-      end
-      ranked&.first&.organisation_id
+      most_values = sources.map(&:value_count).max
+      richest = sources.select { |source| source.value_count == most_values }
+      (latest_contact_source(richest) || richest.first)&.organisation_id
     end
 
-    def self.call(viewer:, query: nil, org: nil, page: 1)
-      new(viewer: viewer, query: query, org: org, page: page).call
+    def self.latest_contact_source(sources)
+      sources.select(&:last_contact_at).max_by(&:last_contact_at)
+    end
+
+    def self.call(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
+      new(viewer: viewer, query: query, org: org, page: page, reach: reach, per_page: per_page).call
     end
 
     # Membership release uses the same visible row/account aliases as the reader. No
@@ -116,11 +125,15 @@ module People
       new(viewer: viewer).entry_aliases
     end
 
-    def initialize(viewer:, query: nil, org: nil, page: 1)
+    # reach: a PersonalAccessToken::Reach that narrows the organisations (nil: none).
+    # per_page: the rows of a page.
+    def initialize(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
       @viewer = viewer
       @query = query.is_a?(String) ? query.strip.presence : nil
       @org = org
       @page = page
+      @reach = reach
+      @per_page = per_page
     end
 
     def call
@@ -128,8 +141,8 @@ module People
       people = merged_people(narrowed(open))
       page, pages = paging(people.size)
 
-      Result.new(rows: rows_of(people.slice((page - 1) * PER_PAGE, PER_PAGE)), total: people.size,
-                 page: page, pages: pages, per_page: PER_PAGE, organisations: named(open))
+      Result.new(rows: rows_of(people.slice((page - 1) * @per_page, @per_page)), total: people.size,
+                 page: page, pages: pages, per_page: @per_page, organisations: named(open))
     end
 
     def entry_aliases
@@ -182,13 +195,13 @@ module People
     # source stands alone and every other person of the list stays as shown. A source the
     # account joins to another one, and one whose leaving would let a competing merge pull
     # in someone else, is not.
-    def shown_at(organisation_id, id)
+    def shown_at(organisation_id, id, include_actions: true)
       part = part(organisation_id, id)
       return unless part
 
       candidates = shown_people.fetch(@candidate_of.fetch(part))
       merge_id = candidates.first.merge_id
-      several = candidates.map(&:group).uniq.size > 2
+      several = include_actions && candidates.map(&:group).uniq.size > 2
       sources = candidates.map do |candidate|
         detachable = !merge_id.nil? && several && leaves_alone?(candidate)
         in_people_organisation(candidate.organisation) do
@@ -230,14 +243,24 @@ module People
     private
 
     # The organisations that contribute, by name, each with the listing of its ONE
-    # directory. Only the rights question is asked here; a listing reads when it is asked.
+    # directory: the viewer's active organisations, those inside the reach of a token, and
+    # among them those where the viewer holds the people right. Only these questions are
+    # asked here; a listing reads when it is asked.
     def open_listings
-      @open_listings ||= @viewer.active_organisations.by_name.to_a.filter_map do |organisation|
+      @open_listings ||= reachable_organisations.filter_map do |organisation|
         in_people_organisation(organisation) do
           lookup = People::Lookup.new(viewer: @viewer, organisation: organisation)
           [organisation, lookup.listing(query: @query)] if lookup.allowed?
         end
       end
+    end
+
+    def reachable_organisations
+      organisations = @viewer.active_organisations.by_name
+      return organisations unless @reach
+
+      ids = @reach.organisation_ids.select { |id| People::Lookup.reaches_every_project?(@reach, id) }
+      organisations.where(id: ids)
     end
 
     # For the writes: every entry of every organisation once, and the person each is shown in.
@@ -442,52 +465,49 @@ module People
     # The page asked for, held inside what there is, and the number of pages. Anything that
     # is no whole number is the first page; a number beyond the list, however long, the last.
     def paging(total)
-      pages = [(total / PER_PAGE.to_f).ceil, 1].max
+      pages = [(total / @per_page.to_f).ceil, 1].max
       number = @page.to_s.match?(/\A\d+\z/) ? @page.to_s.to_i : 1
       [number.clamp(1, pages), pages]
     end
 
     def rows_of(people)
-      sources = sources_by_candidate(people.flatten)
+      cards = cards_by_candidate(people.flatten)
       people.map do |candidates|
-        row_of(candidates.first.entry.user, sources.values_at(*candidates), candidates.first.merge_id)
+        detail_rules = FieldComparison.detail_rules(cards.values_at(*candidates))
+        sources = candidates.map do |candidate|
+          count = Lookup.value_count(cards.fetch(candidate), detail_rules: detail_rules)
+          in_people_organisation(candidate.organisation) { source_of(candidate.organisation, candidate.entry, count) }
+        end
+        row_of(candidates.first.entry.user, sources, candidates.first.merge_id)
       end
     end
 
-    # The sources of the page are read per organisation, under that tenant.
-    def sources_by_candidate(candidates)
-      candidates.group_by(&:organisation).each_with_object({}.compare_by_identity) do |(organisation, list), found|
+    # Load last contacts in batches. Full card values are used to rank the page's
+    # sources in memory and only the row fields leave the reader.
+    def cards_by_candidate(candidates)
+      candidates.group_by(&:organisation).each_with_object({}.compare_by_identity) do |(organisation, list), cards|
         in_people_organisation(organisation) do
-          list.zip(sources_of(list)) { |candidate, source| found[candidate] = source }
+          lasts = list.first.listing.last_contacts_for(list.map(&:entry))
+          list.zip(lasts) do |candidate, last|
+            candidate.entry.last_contact = last
+            cards[candidate] = Lookup.card(candidate.entry, kind_names: true)
+          end
         end
       end
     end
 
-    # The sources of some entries of ONE organisation, in their order: the last contacts
-    # for these entries only, then the plain values.
-    def sources_of(candidates)
-      entries = candidates.map(&:entry)
-      lasts = candidates.first.listing.last_contacts_for(entries)
-      candidates.each_with_index.map do |candidate, index|
-        entries[index].last_contact = lasts[index]
-        source_of(candidate.organisation, entries[index])
-      end
-    end
-
-    # Under the tenant of the organisation (#sources_by_candidate): the count reads the
-    # card of the entry, in memory, from what the directory loaded.
-    def source_of(organisation, entry)
+    def source_of(organisation, entry, value_count)
       lane = entry.person ? { person_id: entry.person.id } : { member_id: entry.user.id }
       Source.new(organisation_id: organisation.id, organisation_name: organisation.name,
-                 lane: lane, fields: People::Lookup.row(entry).freeze,
-                 value_count: People::Lookup.value_count(People::Lookup.card(entry)))
+                 lane: lane, fields: Lookup.row(entry).freeze,
+                 last_contact_at: entry.last_contact&.at, value_count: value_count)
     end
 
     def row_of(account, sources, merge_id)
       fields = sources.map(&:fields)
       Row.new(name: fields.first[:name], kind: fields.first[:kind], sources: sources.freeze, avatar_user: account,
               merge_id: merge_id, lead: self.class.lead_of(sources),
-              last_contact: fields.filter_map { |row| row[:last_contact] }.max_by { |last| last[:on] },
+              last_contact: self.class.latest_contact_source(sources)&.last_contact,
               **first_values(fields))
     end
 

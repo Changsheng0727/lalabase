@@ -1960,6 +1960,35 @@ by 50, at most 100; a value outside is a 400, never cut. Guards:
 `spec/requests/api/v1/people_spec.rb`, `spec/requests/api/mcp_people_spec.rb`,
 `spec/requests/api/people_parity_spec.rb` (REST and MCP answer the same rows).
 
+`GET /api/v1/people` and `GET /api/v1/people/:id` (API 1.19.0, 2026-12-06, capabilities
+`all_people.list`, `all_people.show`; no MCP tool) are the web's `/people` for a token: one list
+over the organisations of the token's owner and the card of one person, merged as that page
+merges them for its owner (the account rule and the owner's own merges). One read,
+`Api::V1::AllPeopleController` opens `People::AcrossOrganisations` with `reach:` (an organisation
+contributes only when the token reaches it with every project, `People::Lookup.reaches_every_project?`,
+the question of the door above as well) and hands that reader to `People::MergedCard` (`across:`);
+a card without it would read without the reach. ⚠️ The token card skips the web's action checks
+(`include_actions: false`): it computes no edit, takeover or detachable, so a field taken from
+them is always empty there (nil, `detachable` false). The card route takes the whole address as
+`:id` (`format: false`): `<address>.json` names nobody and answers the 404. The door reads the
+address in lower case, so ids in capitals open the same card; the shared parser of an entry
+(`Meetings::ParticipantLinkChoice`) keeps a capitalised id unknown for every other door. `q` is
+filtered from the request logs in the whole application, in the request line also behind a raw
+`;` (`config/initializers/filter_parameter_logging.rb`); not covered: the `Redirected to` line
+behind a raw `;` (for every filtered key) and the MCP argument `query` of `find_people`.
+Everything else is left out silently: no row,
+no source, no count, no name. Read only; no 403: an `organisation_id` that does not contribute
+and an id that names nobody shown answer the one 404, a parameter outside its form 400 (`per_page`
+at most 100, never cut). The id is the address of the first source, and the address of every
+source opens the same card. ⚠️ **The serializer copies named keys only**
+(`Api::V1::AllPeopleSerializer`): no merge id, no holdings, lanes, edits, takeover or picture, and
+a row has no contact details and no notes. ⚠️ **Who opens that reader stands in a closed list**
+(part 3 of `spec/architecture/people_above_organisations_guard_spec.rb`): a call from the
+assistant, MCP or a page of one organisation would hand its owner's merges to whoever reads the
+answer. Guards: `spec/requests/api/v1/all_people_spec.rb`,
+`spec/services/api/v1/all_people_serializer_spec.rb`, "the reach of a token" in
+`spec/services/people/across_organisations_spec.rb`.
+
 `GET /api/v1/organisations/:organisation_id/terms` (K4c, 2026-11-06, API 1.11.0, capability
 `terms.list`) and the MCP tool `get_glossary` (MCP 0.18.0, `:mcp` only) read an organisation's
 glossary through `Glossary::Lookup`, for a device that hands the terms to its speech recognition

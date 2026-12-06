@@ -14,9 +14,9 @@ module People
   #   object at all, so it contributes no value, no note and no name of an organisation.
   #   An address that names nothing the viewer can see answers nil, whatever the reason.
   # * Per field every distinct value with the sources it comes from. Two values are one
-  #   when they are equal by the rule of their field (#compared): a phone number without
+  #   when they are equal by the rule of their field (FieldComparison.value_key): a phone number without
   #   any whitespace, an email also without its case, anything else with its word breaks
-  #   (more spaces, or spaces at the ends, are none). A field has ONE rule (#rule_of),
+  #   (more spaces, or spaces at the ends, are none). A field has ONE rule (FieldComparison.detail_rules),
   #   also where the organisations gave a label different kinds. A value some sources lack
   #   makes the field differ, but it is no value of its own: what a source lacks is said
   #   per source (#holdings, "Was steht wo"), not per field, or seven organisations bury
@@ -43,8 +43,6 @@ module People
     # The fixed fields that are of a kind of PersonDetail: compared and shown by its rule.
     # The others are text.
     FIXED_KINDS = { email: 'email', phone: 'phone' }.freeze
-    # The kinds with a rule of their own for the comparison, the widest first (#rule_of).
-    COMPARED_KINDS = %w[email phone].freeze
     # What the account of a member owns (Actors::SavePerson's list, the fields of it the
     # card shows): no source of kind member offers to edit them.
     ACCOUNT_FIELDS = (Actors::SavePerson::ACCOUNT_FIELDS & FIXED_FIELDS).freeze
@@ -88,12 +86,10 @@ module People
     Source = Data.define(:organisation_id, :organisation_name, :address, :kind, :name, :lane,
                          :edit, :notes, :takeover, :detachable)
 
-    # One source while the card is built: never handed out. value_count and last_contact
+    # One source while the card is built: never handed out. value_count and last_contact_at
     # are what People::AcrossOrganisations.lead_of reads.
     Read = Struct.new(:organisation_id, :organisation_name, :card, :member, :account, :lane, :edit, :takeover, :detachable,
-                      :value_count) do
-      def last_contact = card[:last_contact]
-    end
+                      :value_count, :last_contact_at)
     private_constant :Read
 
     # How a card names one of its sources: "<organisation id>:<entry address>" (the lane
@@ -112,15 +108,16 @@ module People
       [organisation_id, id] if organisation_id && id.present?
     end
 
-    def self.call(viewer:, address:, across: nil)
-      new(viewer: viewer, address: address, across: across).call
+    def self.call(viewer:, address:, across: nil, include_actions: true)
+      new(viewer: viewer, address: address, across: across, include_actions: include_actions).call
     end
 
     # across: the read of the list of the same request, so the page and its card share the
-    # one directory per organisation. Without it the card reads for itself.
-    def initialize(viewer:, address:, across: nil)
+    # one directory per organisation. Token reads omit the web action checks.
+    def initialize(viewer:, address:, across: nil, include_actions: true)
       @viewer = viewer
       @address = address
+      @include_actions = include_actions
       @across = across || People::AcrossOrganisations.new(viewer: viewer)
     end
 
@@ -128,7 +125,9 @@ module People
       organisation_id, id = self.class.parse_address(@address)
       return unless organisation_id
 
-      shown = @across.shown_at(organisation_id, id) { |organisation, entry, detachable| read(organisation, entry, detachable) }
+      shown = @across.shown_at(organisation_id, id, include_actions: @include_actions) do |organisation, entry, detachable|
+        read(organisation, entry, detachable)
+      end
       card_of(shown) if shown
     end
 
@@ -138,12 +137,15 @@ module People
     def read(organisation, entry, detachable)
       person = entry.person
       lane = person ? { person_id: person.id } : { member_id: entry.user.id }
-      writable = person ? PersonPolicy.new(@viewer, person).update? : PersonPolicy.new(@viewer, Person).create?
+      if @include_actions
+        writable = person ? PersonPolicy.new(@viewer, person).update? : PersonPolicy.new(@viewer, Person).create?
+        takeover = takeover_of(organisation, person)
+      end
       card = People::Lookup.card(entry, notes: true, kind_names: true)
       Read.new(organisation_id: organisation.id, organisation_name: organisation.name,
-               card: card, member: entry.member?, value_count: People::Lookup.value_count(card),
+               card: card, member: entry.member?, last_contact_at: entry.last_contact&.at,
                account: (entry.user if entry.member?), lane: lane, edit: (lane if writable),
-               takeover: takeover_of(organisation, person), detachable: detachable)
+               takeover: takeover, detachable: detachable)
     end
 
     # The row a takeover would copy: only a contact whose row carries no account (not a
@@ -161,9 +163,11 @@ module People
     def card_of(shown)
       reads = shown.sources
       first = reads.first
+      detail_rules = FieldComparison.detail_rules(reads.map(&:card))
+      reads.each { |read| read.value_count = Lookup.value_count(read.card, detail_rules: detail_rules) }
       lead = People::AcrossOrganisations.lead_of(reads)
       walk = reads.partition { |read| read.organisation_id == lead }.flatten
-      fields = fields_of(walk, reads.size).freeze
+      fields = fields_of(walk, reads.size, detail_rules).freeze
       Card.new(address: self.class.address_of(first.organisation_id, first.card[:id]), name: first.card[:name],
                kind: first.card[:kind], avatar_user: first.account, merge_id: shown.merge_id,
                fields: fields, last_contact: last_contact_of(reads), lead: lead,
@@ -198,24 +202,27 @@ module People
     end
 
     def last_contact_of(reads)
-      newest = reads.select { |read| read.card[:last_contact] }.max_by { |read| read.card[:last_contact][:on] }
+      newest = People::AcrossOrganisations.latest_contact_source(reads)
       newest && newest.card[:last_contact].merge(organisation_id: newest.organisation_id, organisation_name: newest.organisation_name)
     end
 
     # The fixed fields, then the additional details by label. A field no source has a
     # value for is no line of the card. walk: the sources, the lead first; total: how
     # many there are.
-    def fields_of(walk, total)
-      fixed = FIXED_FIELDS.map { |key| field_of(key, nil, walk, total) { |read| [[read.card[key], FIXED_KINDS[key]]] } }
-      (fixed + detail_fields(walk, total)).compact
+    def fields_of(walk, total, detail_rules)
+      fixed = FIXED_FIELDS.map do |key|
+        kind = FIXED_KINDS[key]
+        field_of(key, nil, walk, total, kind) { |read| [[read.card[key], kind]] }
+      end
+      (fixed + detail_fields(walk, total, detail_rules)).compact
     end
 
-    def detail_fields(walk, total)
+    def detail_fields(walk, total, detail_rules)
       labels = walk.flat_map { |read| read.card[:additional_details] }
-                   .each_with_object({}) { |detail, found| found[label_key(detail[:label])] ||= detail[:label] }
+                   .each_with_object({}) { |detail, found| found[FieldComparison.label_key(detail[:label])] ||= detail[:label] }
       labels.map do |key, label|
-        field_of("detail:#{key}", label, walk, total) do |read|
-          read.card[:additional_details].select { |detail| label_key(detail[:label]) == key }.pluck(:value, :kind)
+        field_of("detail:#{key}", label, walk, total, detail_rules[key]) do |read|
+          read.card[:additional_details].select { |detail| FieldComparison.label_key(detail[:label]) == key }.pluck(:value, :kind)
         end
       end
     end
@@ -223,12 +230,11 @@ module People
     # One field: the values of each source (the block's answer, [text, kind] pairs), the
     # equal ones as one, in the order of the walk (the lead first). It differs when a value
     # is not every source's: a source without any value of the field is no value of it.
-    def field_of(key, label, walk, total)
+    def field_of(key, label, walk, total, rule)
       found = walk.map { |read| [read, yield(read).select { |text, _kind| text.present? }] }
-      rule = rule_of(found.flat_map { |_read, entries| entries.map(&:last) })
       values = {}
       found.each do |read, entries|
-        entries.each { |text, kind| (values[compared(rule, text)] ||= [text, kind, []]).last << read }
+        entries.each { |text, kind| (values[FieldComparison.value_key(rule, text)] ||= [text, kind, []]).last << read }
       end
       return if values.empty?
 
@@ -241,37 +247,6 @@ module People
         owned_by_account = read.member && ACCOUNT_FIELDS.include?(key)
         ValueSource.new(organisation_id: read.organisation_id, edit: (read.edit unless owned_by_account))
       end.freeze
-    end
-
-    # The one rule the values of a field are compared by, whatever kind each source gave
-    # its own: an email's as soon as one of them is an email, else a phone number's as
-    # soon as one is a phone number, else the words. One organisation may keep "Mobil" as
-    # a phone number and another as text; by a rule per entry the same words were two
-    # values there, and which source came first decided the answer. The rule holds for
-    # every entry of the field, the text ones too, on purpose: a rule per field cannot
-    # help reading all sources, so beside an email two texts that differ only in their
-    # case are one value. A stricter choice ("only if every entry is of that kind") would
-    # bring the two values of one number back as soon as a third source wrote a note.
-    def rule_of(kinds)
-      COMPARED_KINDS.find { |kind| kinds.include?(kind) }
-    end
-
-    # What two values are compared by, by the rule of their field: a phone number
-    # without any whitespace ("0171 1" is "01711"), an email also without its case,
-    # anything else with its word breaks ("AB C" is not "A BC"), only more spaces and the
-    # ends gone.
-    def compared(rule, text)
-      case rule
-      when 'phone' then text.to_s.gsub(/[[:space:]]+/, '')
-      when 'email' then text.to_s.gsub(/[[:space:]]+/, '').downcase
-      else text.to_s.gsub(/[[:space:]]+/, ' ').strip
-      end
-    end
-
-    # Two details are the same line of the card when their labels are, whatever their
-    # case and spacing: "Mobil" and "mobil" name one thing.
-    def label_key(label)
-      label.to_s.gsub(/[[:space:]]+/, '').downcase
     end
   end
 end
