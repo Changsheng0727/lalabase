@@ -5,7 +5,8 @@ require 'rails_helper'
 # What:  The pixel ceiling for an image handed to libvips has ONE owner,
 #        MediaLimits (app/models/media_limits.rb). No other file under app/, lib/ or
 #        config/ defines a constant that carries PIXEL in its name, and none spells the
-#        number of the ceiling out.
+#        number of the ceiling out. The number itself is held to its two reasons: it
+#        takes the frame of a 50 MP phone sensor and refuses the canvas of an SVG bomb.
 # Type:  Static guard without an allow list. A tripwire, not a proof.
 # Why:   Until 2026-12-06 the number stood in UserAvatar, beside the rules of the profile
 #        picture, and its one reader was the avatar crop. A ceiling on what a decode may
@@ -22,7 +23,7 @@ require 'rails_helper'
 #
 # Not seen (the person who reads the diff):
 #   * a second ceiling under another name (`MAX_AREA = 40_000_000`) or as another number;
-#   * the number put together (`50 * 1_000_000`, `5e7`) or read from the environment;
+#   * the number put together (`64 * 1_000_000`, `6.4e7`) or read from the environment;
 #   * a limit on one side (`width > 10_000`), which is another rule and may be one;
 #   * a file outside the three directories, and a template or stylesheet in a pixel unit:
 #     `px` is a length on a page, not a canvas.
@@ -100,6 +101,18 @@ RSpec.describe 'The pixel ceiling has one owner' do
       expect(owner_of_bytes.constants.grep(/PIXEL/)).to be_empty, "#{owner_of_bytes} carries a pixel constant"
     end
     expect(MediaLimits::MAX_PIXELS).to be_a(Integer).and(be_positive)
+  end
+
+  # Why the number is what it is (decision 2026-12-06, 50 MP before). A lower ceiling
+  # turns the first example red, a far higher one the second.
+  describe 'the number' do
+    it 'takes the full frame of a 50 MP phone sensor' do
+      expect(8192 * 6144).to be <= MediaLimits::MAX_PIXELS
+    end
+
+    it 'refuses the canvas a few bytes of SVG declare' do
+      expect(24_000 * 24_000).to be > MediaLimits::MAX_PIXELS
+    end
   end
 
   describe 'the patterns' do

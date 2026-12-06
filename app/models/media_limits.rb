@@ -12,8 +12,13 @@ module MediaLimits
   # Pixel ceiling (width times height) for an image this application hands to
   # libvips. Bytes alone do not bound the work: 120 bytes of SVG declare
   # 24000x24000 and cost half a gigabyte of RSS, and a flat-colour PNG
-  # compresses just as hard. Loose enough for a phone photo (a 24 MP sensor is
-  # today's high end), tight enough that a bomb never reaches the decode.
+  # compresses just as hard.
+  #
+  # Decision 2026-12-06: 64 MP, where 50 MP stood before. A phone camera with
+  # a 50 MP sensor writes up to 8192x6144, which is 50.3 million pixels: the
+  # old number stood just below a picture people take, and a panorama lies
+  # above it. 64 MP leaves room over both. As 8-bit RGBA an image at the
+  # ceiling is 256 MB of pixels; the SVG above declares nine times that.
   # Read by UserAvatars::CropUpload before it crops an upload.
-  MAX_PIXELS = 50_000_000
+  MAX_PIXELS = 64_000_000
 end
