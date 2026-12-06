@@ -40,6 +40,9 @@ pin 'inbox_live', to: 'lib/inbox_live.js'
 # What an open conversation does with the posts that reach it (conversation_live_controller):
 # order by position, the line "n new messages", which failures to ask again. Pure, node:test.
 pin 'conversation_live', to: 'lib/conversation_live.js'
+# Which posts of an open conversation show the line of their day (conversation_days_controller).
+# Pure, node:test.
+pin 'conversation_days', to: 'lib/conversation_days.js'
 # What the translate button remembers about its field and what a server answer means
 # (neo_translate_controller). Pure, node:test.
 pin 'translate_draft', to: 'lib/translate_draft.js'
@@ -176,6 +179,7 @@ else
   pin 'controllers/column_picker_controller', to: 'controllers/column_picker_controller.js'
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
+  pin 'controllers/conversation_days_controller', to: 'controllers/conversation_days_controller.js'
   pin 'controllers/conversation_list_live_controller', to: 'controllers/conversation_list_live_controller.js'
   pin 'controllers/conversation_live_controller', to: 'controllers/conversation_live_controller.js'
   pin 'controllers/conversation_read_controller', to: 'controllers/conversation_read_controller.js'

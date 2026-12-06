@@ -270,6 +270,32 @@ module ConversationsHelper
     end
   end
 
+  # The calendar day a post was written on, in the zone its clock is shown in.
+  def conversation_post_day(post)
+    post.created_at.to_date
+  end
+
+  # The posts that open a day among the posts one answer draws, by id: the
+  # first one, and every one written on another day than the post before it.
+  # A post carries the line of its day with it, shown or not, because posts
+  # reach a page in several answers (the page, older ones on top, a reply, a
+  # live load) and the first post of an answer cannot know what stands before
+  # it on the page. So an answer says the line too often, never too rarely,
+  # and the page takes back the one a neighbour already says
+  # (conversation_days_controller.js).
+  def conversation_day_openers(posts)
+    posts.chunk_while { |earlier, later| conversation_post_day(earlier) == conversation_post_day(later) }
+         .to_set { |day_posts| day_posts.first.id }
+  end
+
+  # The time at a post: the clock alone, because the line of its day says the
+  # date (shared/_day_line). The whole moment stays in the title.
+  def conversation_post_clock(post)
+    tag.time(post.created_at.strftime('%H:%M'), class: 'text-xs text-muted', datetime: post.created_at.iso8601,
+                                                title: t('views.organisations.conversations.show.written_at',
+                                                         time: l(post.created_at, format: :stamp)))
+  end
+
   # Whether Enter sends: on a desk it does (Shift+Enter is a new line), on a
   # phone Enter is a new line and the button sends.
   def conversation_enter_sends?(viewport_mode)

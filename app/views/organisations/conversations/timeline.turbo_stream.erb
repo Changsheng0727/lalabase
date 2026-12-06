@@ -9,14 +9,16 @@
     the reader's own, as before. %>
 <% if @older %>
   <%= turbo_stream.prepend_all conversation_stream_target(@conversation, 'conversation_posts') do %>
-    <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
+    <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post,
+               locals: { day_openers: conversation_day_openers(@page.items) } %>
   <% end %>
   <%= turbo_stream.replace_all conversation_stream_target(@conversation, 'conversation_older') do %>
     <%= render 'organisations/conversations/older', conversation: @conversation, page: @page %>
   <% end %>
 <% elsif @page.items.any? %>
   <%= turbo_stream.append_all conversation_stream_target(@conversation, 'conversation_posts') do %>
-    <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post %>
+    <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post,
+               locals: { day_openers: conversation_day_openers(@page.items) } %>
   <% end %>
   <%= turbo_stream.remove_all conversation_stream_target(@conversation, 'conversation_empty') %>
   <% if @live %>

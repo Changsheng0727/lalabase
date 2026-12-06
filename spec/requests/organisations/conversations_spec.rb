@@ -1226,6 +1226,72 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
     end
   end
 
+  # The date stands once per day, on a line above the first post of that day
+  # (shared/_day_line, the line of the ticket timeline), and a post shows the
+  # clock alone. Every post brings the line of its day, shown or hidden: an
+  # answer shows it at its own first post and at every post of another day
+  # than the one drawn before it. It cannot know what stands beside its posts
+  # on the page, so the page takes back a line a neighbour already says
+  # (conversation-days; its browser guard is "keeps the date once per day" in
+  # spec/system/conversations_spec.rb).
+  describe 'the days of the posts', :conversations_on do
+    let(:morning) { Time.zone.local(2026, 3, 4, 9, 5) }
+    let(:first_day) { I18n.l(Date.new(2026, 3, 4), locale: :de) }
+    let(:second_day) { I18n.l(Date.new(2026, 3, 5), locale: :de) }
+
+    before do
+      Prosopite.pause do
+        write(ben, 'Am selben Tag')
+        write(ada, 'Am Tag darauf')
+        write(ben, 'Noch am Tag darauf')
+      end
+      moments = [morning, morning + 3.hours, morning + 1.day, morning + 1.day + 20.minutes]
+      in_org { posts.zip(moments).each { |post, moment| post.update_columns(created_at: moment) } }
+    end
+
+    # Each post drawn: its day, and the words of its line where the line shows.
+    def day_lines(html = response.body)
+      Nokogiri::HTML(html).css('[data-conversation-post]').map do |item|
+        line = item.at_css('[data-conversation-day-line]')
+        [item['data-conversation-day'], (line.text.strip unless line['class'].to_s.split.include?('hidden'))]
+      end
+    end
+
+    it 'names each day once, above its first post, and each post by its clock' do
+      as(ben).get conversation_path
+
+      expect(day_lines).to eq([['2026-03-04', first_day], ['2026-03-04', nil], ['2026-03-05', second_day], ['2026-03-05', nil]])
+      clocks = page.css('[data-conversation-post] time')
+      expect(clocks.map { |clock| clock.text.strip }).to eq(%w[09:05 12:05 09:05 09:25])
+      # The whole moment stays at the clock, for a pointer and for a program.
+      expect(clocks.first['datetime']).to eq(morning.iso8601)
+      expect(clocks.first['title']).to include(I18n.l(morning, format: :stamp, locale: :de))
+      # No post repeats the date beside its clock.
+      expect(page.css('[data-conversation-post] time').map(&:text).join).not_to include('2026')
+    end
+
+    it 'names the day in the language of the page' do
+      ben.update!(language_preference: 'en')
+
+      as(ben).get conversation_path
+
+      expect(day_lines.first).to eq(['2026-03-04', I18n.l(Date.new(2026, 3, 4), locale: :en)])
+    end
+
+    it 'opens a day at the first post of every answer, whatever the page already shows' do
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, after: 1), headers: stream_headers
+      expect(day_lines).to eq([['2026-03-04', first_day], ['2026-03-05', second_day], ['2026-03-05', nil]])
+
+      as(ben).get timeline_organisation_conversation_path(organisation, conversation, before: 3), headers: stream_headers
+      expect(day_lines).to eq([['2026-03-04', first_day], ['2026-03-04', nil]])
+
+      newest = posts.last
+      as(ben).post organisation_conversation_posts_path(organisation, conversation),
+                   params: { post: { body: 'Heute' }, seen_up_to: newest.id, after: newest.position }, headers: stream_headers
+      expect(day_lines).to eq([[Time.zone.today.iso8601, I18n.l(Time.zone.today, locale: :de)]])
+    end
+  end
+
   describe 'starting a conversation', :conversations_on do
     def offered = page.css('input[name="conversation[recipient_ids][]"]').pluck('value')
 

@@ -545,6 +545,22 @@ guard stood before the first reader did.
     (`policy_scope(Project)`).
   * A page that was open when the participation ended can send nothing more: every request it
     makes is looked up through the rule again.
+  * **The date stands once per day** (since 2026-12-06): on a line above the first post of each
+    day (`shared/_day_line`, the line of the ticket timeline, worded by
+    `TimelineHelper#timeline_day_label`), and a post shows the clock alone
+    (`ConversationsHelper#conversation_post_clock`; the whole moment stays in its title).
+    ⚠️ **Every post brings the line of its day, shown or hidden.** Posts reach a page in several
+    answers (the page, older ones on top, a reply, a live load), and no answer knows what stands
+    beside its posts on the page. So an answer shows the line at its own first post and at every
+    post of another day than the one drawn before it (`#conversation_day_openers`), and
+    `conversation-days` draws the lines again over all posts of the page whenever one arrives or
+    leaves (`lib/conversation_days.js`). The days are compared as the server wrote them
+    (`data-conversation-day`), never read as dates in the browser: the zone is the server's to
+    know. The rule between two posts is the top edge of the later one, and a post below the line
+    of its day or the "Neu" line has none (`components/conversation_posts.css`). Guards: "the
+    days of the posts" in `spec/requests/organisations/conversations_spec.rb`, "keeps the date
+    once per day" in `spec/system/conversations_spec.rb`,
+    `spec/javascript/lib/conversation_days.test.js`.
   * **The translate button** (since 2026-12-04) stands under both fields a message is written in
     (`Neo::Translate::*`, `neo_translate_controller.js`). A click sends the writer's own DRAFT to
     the organisation's AI (`POST /org/:id/translations`, `Translations::Draft`, registry row
@@ -563,10 +579,12 @@ guard stood before the first reader did.
     chosen before. Guards:
     `spec/system/conversation_translate_spec.rb`, `spec/requests/organisations/translations_spec.rb`,
     "the translate button of the form" in `spec/system/all_conversations_spec.rb`.
-  * **"Übersetzen" at a message somebody else wrote** (since 2026-12-06): the link in the head of
-    a message (`conversations/_post.html.erb`, `conversation_translate_controller.js`). A click
-    puts the message in the reader's language (`users.language_preference`) in the place of the
-    original; the same link gives the original back.
+  * **"Übersetzen" at a message somebody else wrote** (since 2026-12-06): an icon button at the
+    end of the head row of a message, where a comment of a ticket has its tools
+    (`conversations/_post.html.erb`, `conversation_translate_controller.js`; called "the link"
+    below, as its target is). A click puts the message in the reader's language
+    (`users.language_preference`) in the place of the original; the same button gives the
+    original back.
     * **The door reads the message through the rule**:
       `POST /org/:id/conversations/:conversation_id/posts/:post_id/translation`
       (`Organisations::ConversationPostTranslationsController`) finds the conversation through
@@ -601,6 +619,12 @@ guard stood before the first reader did.
       translation stands in the place of the original, or is on its way, the link stays
       (`data-showing-translation`, `aria-busy`). Each uncached link shows its recipient beside
       the action. The server verifies the displayed recipient against the serving provider.
+    * ⚠️ **The button is an icon, and the script never writes into it.** What it says is its name
+      and its tooltip ("Übersetzen", "Original zeigen", "Wird übersetzt …": `aria-label` and
+      `title`); a word written into its content would take the place of the icon. The markup
+      holds both of its signs and `aria-busy` picks one; drawn pressed while the translation
+      stands there (`data-showing-translation`). Nothing on the button itself is animated (it is
+      the node hover-reveal switches): the turning sign is a child.
       A per-post, per-language advisory lock deduplicates concurrent provider calls. The response
       includes the actual target language and access is checked again after the provider returns.
     Guards: `spec/requests/organisations/conversation_post_translations_spec.rb` (`:ci_guard`),
@@ -1442,6 +1466,18 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   waiting (`all(...).map(&:text)` on a page that is leaving). Guard:
   `spec/system/browser_node_gone_spec.rb` (it hands the driver's HTTP client that answer and
   counts that it was given).
+
+* ⚠️ **A browser keeps the timing of 250 requests per page and drops the rest without a word.**
+  Specs count what a page sent by itself through `performance.getEntriesByType('resource')`
+  (the live loads and reads of an open conversation, the rows a list asks for again), and the
+  application loads every Stimulus controller and library as a module of its own: 236 on
+  2026-12-06. That day two new modules filled the list while the page loaded; the requests an
+  example waited for were never listed, and the guards job was red with "the second answer did
+  not happen" in `spec/system/all_conversations_spec.rb`, in a change that touched neither the
+  list nor that spec. `ResourceTimingRoom` (`spec/support/capybara.rb`) gives every document of a
+  test browser room for 5000 entries, through a script the browser runs before any script of
+  the page. A count of none where requests were sent is this list, not the application. Not
+  seen: a window an example opens. Guard: `spec/system/browser_resource_timing_spec.rb`.
 
 * ⚠️ A width or a position read once is a frame of whatever is still moving. A lane slides
   open in 0.25 s, a ranked column eases to zero in 0.25 s: wait for the cause
