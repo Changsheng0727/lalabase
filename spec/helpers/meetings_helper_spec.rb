@@ -97,6 +97,28 @@ RSpec.describe MeetingsHelper, type: :helper do
     end
   end
 
+  # SlimSelect writes this string into the dropdown as innerHTML, so the helper
+  # escapes name and line itself; ERB escapes it once more for the attribute,
+  # which only works while the string is not html_safe.
+  describe '#meeting_participant_option_html' do
+    it 'escapes the name and the line beside it' do
+      html = helper.meeting_participant_option_html(:person, '<b>Jonas</b>', '<img src=x onerror=alert(1)>')
+
+      expect(html).to include('bi-person-vcard', '&lt;b&gt;Jonas&lt;/b&gt;', '&lt;img src=x onerror=alert(1)&gt;')
+      expect(html).not_to include('<b>', '<img')
+      expect(html).not_to be_html_safe
+    end
+
+    it 'draws the line in the colour the people list gives it' do
+      expect(helper.meeting_participant_option_html(:person, 'Jonas', 'Hostwerk GmbH'))
+        .to include('<span class="text-xs text-muted">Hostwerk GmbH</span>')
+    end
+
+    it 'draws no line without a detail' do
+      expect(helper.meeting_participant_option_html(:external, 'Otto')).not_to include('<span')
+    end
+  end
+
   describe '#meeting_participant_chip_style' do
     it 'maps each type to a distinct NeoTag variant, icon and translated tooltip' do
       project  = helper.meeting_participant_chip_style(:project_member)

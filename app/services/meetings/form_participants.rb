@@ -6,7 +6,8 @@
 #   value "user:<id>";
 # * contact: the contacts of the writer's own people directory
 #   (People::Directory, nothing without the people right), value
-#   "person:<id>", with the company as the line beside the name;
+#   "person:<id>", with the line the people list shows under the name
+#   (People::Directory::Entry#detail);
 # * external: free names of the meetings the writer may read and of this
 #   meeting, value the name itself.
 #
@@ -15,6 +16,11 @@
 # Actors::SaveMeeting as participant_links (an actor takes no person_id from a
 # payload). An id the writer may not see is dropped: the row is saved as the
 # plain name it came with, the rule SaveMeeting applies to a foreign user_id.
+# One save links a contact to one row, as the link dialog does
+# (Actors::LinkMeetingParticipant#link_contact), and only a row without a link:
+# SaveMeeting never replaces one, so a row linked to what the writer cannot see
+# (shown as its plain name) keeps its link when a contact of that name is
+# picked in its place.
 #
 # Entry point: options
 module Meetings
@@ -29,27 +35,37 @@ module Meetings
     # { value:, label:, type: (:member|:person|:external), detail:, selected: }.
     # A participant linked to a contact the writer sees is that contact,
     # selected, under the name the meeting gave it (the posted name finds its
-    # row again). Every other participant without an account is its plain name,
-    # so a writer without the people right saves it as a name and the row keeps
-    # its link (SaveMeeting matches rows by name). A name already in the meeting
-    # is offered once: suggestions of the same name are left out.
+    # row again). A contact has one option, so a second participant linked to
+    # it (Meetings::Intake can write two) stands as its plain name: posted
+    # back, it finds its row by that name and keeps its link. Left out of the
+    # options, it would be deleted by the next save. Every other participant
+    # without an account is its plain name, so a writer without the people
+    # right saves it as a name and the row keeps its link (SaveMeeting matches
+    # rows by name). A name is offered once. A suggestion that bears the name
+    # of a contact option is left out, never a participant of this meeting. A
+    # suggestion that bears the name of a participant is that participant's
+    # option, in the newest spelling of the suggestions (as before contacts were
+    # offered), and a save writes that spelling to the row.
     def options(meeting)
       participants = meeting.meeting_participants.to_a
-      linked = participants.select { |p| p.user_id.nil? && contacts.key?(p.person_id) }
+      linked = participants.select { |p| p.user_id.nil? && contacts.key?(p.person_id) }.uniq(&:person_id)
       named = participants - linked - participants.select(&:user_id)
+      offered_contacts = contact_options(linked)
 
-      member_options(participants) + contact_options(linked) + external_options(named, linked)
+      member_options(participants) + offered_contacts + external_options(named, offered_contacts)
     end
 
     # Takes person_id out of every posted row and returns the links for
     # SaveMeeting (normalized name => person id). A row whose id names a contact
-    # the writer sees is linked; one that names the row of an active member the
-    # writer sees becomes that member; anything else stays the plain name.
+    # the writer sees is linked, the first row of a contact only; one that names
+    # the row of an active member the writer sees becomes that member; anything
+    # else stays the plain name.
     def links(rows)
       result = {}
       rows.each do |row|
         entry = picked_entry(row.delete(:person_id))
         next if entry.nil? || row[:user_id].present?
+        next if !entry.member? && result.value?(entry.person.id)
 
         DirectoryParticipant.attach(row, entry, result)
       end
@@ -93,19 +109,19 @@ module Meetings
       contacts.values.map do |entry|
         id = entry.person.id
         option("person:#{id}", linked_names.fetch(id, entry.person.name), :person,
-               detail: entry.person.company.presence, selected: linked_names.key?(id))
+               detail: entry.detail, selected: linked_names.key?(id))
       end
     end
 
-    def external_options(named, linked)
-      seen = linked.to_set(&:normalized_name)
-      selected = named.to_set(&:normalized_name)
+    def external_options(named, offered_contacts)
+      own = named.to_set(&:normalized_name)
+      seen = offered_contacts.to_set { |o| MeetingParticipant.normalize_name(o[:label]) } - own
       (external_suggestions + named.map(&:display_name)).filter_map do |name|
         norm = MeetingParticipant.normalize_name(name)
         next if seen.include?(norm)
 
         seen << norm
-        option(name, name, :external, selected: selected.include?(norm))
+        option(name, name, :external, selected: own.include?(norm))
       end
     end
 
@@ -141,9 +157,7 @@ module Meetings
                                .where(meetings: { project_id: project_ids }, user_id: nil)
                                .order(created_at: :desc)
                                .pluck(:normalized_name, :display_name)
-      latest = {}
-      rows.each { |normalized, display| latest[normalized] ||= display }
-      latest.values
+      rows.uniq(&:first).map(&:last)
     end
   end
 end

@@ -373,9 +373,9 @@ module MeetingsHelper
 
   # data-html content for a participant <option> in the SlimSelect field: a type
   # icon (project member / contact of the people directory / free name), the
-  # name and, for a contact, its company. SlimSelect renders this as the
-  # dropdown option's innerHTML (tokens stay plain text — they use option.text), so
-  # name and company MUST be html-escaped HERE for that innerHTML context; the
+  # name and, for a contact, the line the people list shows under it. SlimSelect
+  # renders this as the dropdown option's innerHTML (tokens stay plain text — they
+  # use option.text), so name and line MUST be html-escaped HERE for that innerHTML context; the
   # attribute-escaping ERB adds at the render site only protects the attribute context.
   # Returns a plain (non-safe) String on purpose so ERB still attribute-escapes it.
   def meeting_participant_option_html(type, label, detail = nil)
@@ -383,7 +383,7 @@ module MeetingsHelper
     html = %(<i class="bi bi-#{icon}" aria-hidden="true"></i> #{ERB::Util.html_escape(label)})
     return html if detail.blank?
 
-    %(#{html} <span class="text-xs text-cream-500">#{ERB::Util.html_escape(detail)}</span>)
+    %(#{html} <span class="text-xs text-muted">#{ERB::Util.html_escape(detail)}</span>)
   end
 
   # Live participant-claim hints for the current user + organisation, memoized per

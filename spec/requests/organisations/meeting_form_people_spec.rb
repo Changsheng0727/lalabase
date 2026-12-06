@@ -84,6 +84,29 @@ RSpec.describe 'Meeting form: people of the directory as participants', :ci_guar
     project.meetings.find_by!(title: 'Hosting-Abstimmung').meeting_participants.to_a
   end
 
+  # What the field posts for the options a form selected, decoded the way
+  # meeting_participants_controller.js#decodeOption does.
+  def selection_payload(select)
+    rows = select.css('option[selected]').map do |node|
+      value = node['value'].to_s
+      row = { display_name: node.text.strip }
+      row[:user_id] = value.delete_prefix('user:') if value.start_with?('user:')
+      row[:person_id] = value.delete_prefix('person:') if value.start_with?('person:')
+      row
+    end
+    participants_payload(*rows)
+  end
+
+  def update_meeting(meeting, payload)
+    patch organisation_project_meeting_path(organisation, project, meeting),
+          params: { meeting: { title: meeting.title, occurred_at: meeting.occurred_at, participants: payload } }
+    expect(response).to have_http_status(:found)
+  end
+
+  def rows_of(meeting)
+    meeting.meeting_participants.reload.map { |row| [row.id, row.display_name, row.person_id] }
+  end
+
   describe 'the options' do
     it 'offers a contact of the directory, with its company' do
       sign_in writer('view_people')
@@ -92,6 +115,50 @@ RSpec.describe 'Meeting form: people of the directory as participants', :ci_guar
       expect(node).to be_present
       expect(node.text.strip).to eq('Jonas Weber')
       expect(node['data-html']).to include('Hostwerk GmbH')
+    end
+
+    it 'names a contact with the line the people list shows under it' do
+      buyer = create(:person, organisation: organisation, name: 'Mara Kühn', function: 'Einkauf', company: 'Hostwerk GmbH')
+      sign_in writer('view_people')
+
+      node = option(new_form, "person:#{buyer.id}")
+      expect(node).to be_present
+      expect(node['data-html']).to include('Einkauf · Hostwerk GmbH')
+    end
+
+    it 'offers a contact once on a new form after an earlier meeting linked it' do
+      earlier = create(:meeting, organisation: organisation, project: project, title: 'Kickoff')
+      create(:meeting_participant, meeting: earlier, display_name: 'Jonas Weber', person: contact)
+      sign_in writer('view_people')
+
+      select = new_form
+      expect(option(select, "person:#{contact.id}")).to be_present
+      expect(select.css('option').count { |node| node.text.strip == 'Jonas Weber' }).to eq(1)
+    end
+
+    it 'keeps a participant of the meeting under its own name beside a contact of that name' do
+      meeting = create(:meeting, organisation: organisation, project: project, title: 'Retro')
+      create(:meeting_participant, meeting: meeting, display_name: 'Jonas Weber')
+      sign_in writer('view_people')
+
+      select = edit_form(meeting)
+      expect(option(select, 'Jonas Weber')&.[]('selected')).to be_present
+      expect(option(select, "person:#{contact.id}")).to be_present
+      expect(option(select, "person:#{contact.id}")['selected']).to be_nil
+    end
+
+    it 'shows a linked participant under the spelling of the meeting, and a save keeps it' do
+      meeting = create(:meeting, organisation: organisation, project: project, title: 'Retro')
+      linked = create(:meeting_participant, meeting: meeting, display_name: 'J. Weber', person: contact)
+      sign_in writer('view_people')
+
+      select = edit_form(meeting)
+      node = option(select, "person:#{contact.id}")
+      expect(node.text.strip).to eq('J. Weber')
+      expect(node['selected']).to be_present
+
+      update_meeting(meeting, selection_payload(select))
+      expect(rows_of(meeting)).to eq([[linked.id, 'J. Weber', contact.id]])
     end
 
     it 'offers no contact to a writer without the people right' do
@@ -145,6 +212,78 @@ RSpec.describe 'Meeting form: people of the directory as participants', :ci_guar
       rows = create_meeting({ display_name: 'Jonas Weber', person_id: contact.id })
       expect(rows.map { |row| [row.display_name, row.person_id, row.user_id] })
         .to eq([['Jonas Weber', contact.id, nil]])
+    end
+
+    it 'links a contact picked while editing' do
+      meeting = create(:meeting, organisation: organisation, project: project, title: 'Retro')
+      named = create(:meeting_participant, meeting: meeting, display_name: 'Jonas Weber')
+      sign_in writer('view_people')
+
+      update_meeting(meeting, participants_payload({ display_name: 'Jonas Weber', person_id: contact.id }))
+      expect(rows_of(meeting)).to eq([[named.id, 'Jonas Weber', contact.id]])
+    end
+
+    # Two participants of one contact (Meetings::Intake can write them): the
+    # form offers the contact once, so the second stands as its plain name and
+    # keeps its row and its link on a save of what the form selected.
+    it 'keeps two participants linked to one contact when the edit form is saved' do
+      meeting = create(:meeting, organisation: organisation, project: project, title: 'Retro')
+      first = create(:meeting_participant, meeting: meeting, display_name: 'Jonas Weber', person: contact)
+      second = create(:meeting_participant, meeting: meeting, display_name: 'J. Weber', person: contact)
+      sign_in writer('view_people')
+
+      select = edit_form(meeting)
+      expect(select.css('option[selected]').map { |node| node.text.strip })
+        .to contain_exactly('Jonas Weber', 'J. Weber')
+
+      update_meeting(meeting, selection_payload(select))
+      expect(rows_of(meeting)).to contain_exactly([first.id, 'Jonas Weber', contact.id],
+                                                  [second.id, 'J. Weber', contact.id])
+    end
+
+    # The row is linked to the person row of an active member, which the field
+    # shows as its plain name. A contact of the same name (an older twin row)
+    # picked in its place must not replace that link: the dialog refuses it
+    # too (Meetings::AccountParticipants).
+    it 'never replaces the link of a row the field shows as its plain name' do
+      colleague = member_with(role_with, first_name: 'Carla')
+      account_row = create(:person, organisation: organisation, name: 'Carla Beispiel', user: colleague)
+      twin = create(:person, organisation: organisation, name: 'Carla Beispiel')
+      meeting = create(:meeting, organisation: organisation, project: project, title: 'Retro')
+      linked = create(:meeting_participant, meeting: meeting, display_name: 'Carla Beispiel', person: account_row)
+      sign_in writer('view_people')
+
+      select = edit_form(meeting)
+      expect(option(select, 'Carla Beispiel')&.[]('selected')).to be_present
+      expect(option(select, "person:#{twin.id}")).to be_present
+
+      update_meeting(meeting, participants_payload({ display_name: 'Carla Beispiel', person_id: twin.id }))
+      expect(rows_of(meeting)).to eq([[linked.id, 'Carla Beispiel', account_row.id]])
+    end
+
+    it 'neither offers nor links the person row of a member the writer cannot see' do
+      elsewhere = create(:project, organisation: organisation, name: 'Elsewhere')
+      hidden = member_with(role_with, first_name: 'Hanna')
+      create(:project_permission, user: hidden, project: elsewhere, meetings_access: :read_write)
+      row = create(:person, organisation: organisation, name: 'Hanna Beispiel', user: hidden)
+      sign_in writer('view_people')
+
+      select = new_form
+      expect(option(select, "person:#{contact.id}")).to be_present
+      expect(option(select, "person:#{row.id}")).to be_nil
+      expect(option(select, "user:#{hidden.id}")).to be_nil
+
+      rows = create_meeting({ display_name: 'Hanna Beispiel', person_id: row.id })
+      expect(rows.map { |r| [r.display_name, r.user_id, r.person_id] }).to eq([['Hanna Beispiel', nil, nil]])
+    end
+
+    it 'links a contact to one row of a save only' do
+      sign_in writer('view_people')
+
+      rows = create_meeting({ display_name: 'Jonas Weber', person_id: contact.id },
+                            { display_name: 'J. Weber', person_id: contact.id })
+      expect(rows.map { |row| [row.display_name, row.person_id] })
+        .to contain_exactly(['Jonas Weber', contact.id], ['J. Weber', nil])
     end
 
     it 'saves the plain name for a writer without the people right' do

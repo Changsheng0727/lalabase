@@ -375,8 +375,15 @@ Directory overview (selection):
   `meetings/participant_link_choice.rb` (the `person:`/`member:`/`new` format, defined once),
   `meetings/account_participants.rb` (whom the dialog leaves alone). The participant field of
   the meeting form (2026-12-06) is `meetings/form_participants.rb`: members, then the
-  writer's contacts (`person:<id>`, with the company), then free names; a posted pick is
-  resolved through the same directory into `participant_links`, never trusted. Member by
+  writer's contacts (`person:<id>`, with `Directory::Entry#detail`), then free names; a posted
+  pick is resolved through the same directory into `participant_links`, never trusted, and one
+  save links a contact to one row, only a row without a link (`SaveMeeting` never replaces one;
+  relinking is the dialog's). A contact has one option: a second participant linked to it
+  stands as its plain name and keeps its row (left out, the next save deleted it). A pick takes
+  the place of a selected option of the same name (the controller's `savedSelection`): a meeting
+  holds no two participants of one name. Only a pick, and never a free name in the place of a
+  member or contact (the free name goes): two options of one name on the page as drawn (a
+  member renamed in the profile) both stay, also under a pick, and the save refuses them. Member by
   `user_id`, contact by link: `meetings/directory_participant.rb`, shared with
   `Meetings::Intake`. Detection (parser, AI) never links a contact by name. The line below a
   name is `Directory::Entry#detail` (list and dialog). Writes go through

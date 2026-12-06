@@ -378,7 +378,10 @@ module Organisations
 
     # The form posts a picked contact as participants[i][person_id]. It never
     # reaches the actor: FormParticipants takes it out of the rows and resolves
-    # it through the writer's directory into participant_links.
+    # it through the writer's directory into participant_links. It writes into
+    # the rows themselves (the person row of a member becomes that member's
+    # user_id), and Parameters#values hands out those same rows, so the actor
+    # reads the changes through `attributes`: pass no copies here.
     def posted_participant_links(attributes)
       rows = attributes[:participants]
       return {} if rows.nil?
@@ -613,8 +616,9 @@ module Organisations
 
     def meeting_params
       # participants: the chips field posts meeting[participants][i][display_name],
-      # [user_id] and [person_id] (save_meeting_actor resolves and removes the
-      # last); the actor strips this key out before touching Meeting
+      # [user_id] and [person_id] (posted_participant_links resolves the last
+      # through Meetings::FormParticipants and removes it before the actor
+      # runs); the actor strips this key out before touching Meeting
       # columns and reconciles meeting_participants (Slice 1b).
       params.require(:meeting).permit(:title, :occurred_at, :duration_minutes, :notes, :transcript,
                                       :create_embeddings,

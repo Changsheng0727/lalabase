@@ -71,8 +71,12 @@ export default class extends Controller {
 
     // afterChange does not fire for the options pre-selected at init (Edit form), so
     // seed prevKeys and mirror the initial selection into the hidden inputs once.
+    // prevValues marks what the page drew as picked before (savedSelection): none
+    // of it is a fresh pick, so the page as drawn is mirrored whole.
+    const initial = this.selectedOptions()
+    this.prevValues = new Set(initial.map((o) => o.value))
     this.prevKeys = this.selectedKeys()
-    this.mirror(this.selectedOptions())
+    this.mirror(initial)
     this.updateDetectButtonState()
 
     // SlimSelect debounces afterChange by 100ms, so a submit fired right after a
@@ -80,7 +84,7 @@ export default class extends Controller {
     // on submit (before Turbo's document-level handler) as the correctness guarantee.
     this.form = this.element.closest("form")
     if (this.form) {
-      this.boundSyncOnSubmit = () => this.mirror(this.selectedOptions())
+      this.boundSyncOnSubmit = () => this.mirror(this.savedSelection())
       this.form.addEventListener("submit", this.boundSyncOnSubmit)
     }
   }
@@ -139,7 +143,8 @@ export default class extends Controller {
   // ---- selection → hidden inputs (the Option C mirror) ---------------------
 
   onSelectionChange() {
-    const options = this.selectedOptions()
+    const options = this.savedSelection()
+    this.prevValues = new Set(options.map((o) => o.value))
     const newKeys = new Set(options.map((o) => normalizeName(o.text)))
 
     // Anything selected before and gone now was removed by the user → dismiss it so
@@ -164,6 +169,56 @@ export default class extends Controller {
     })
   }
 
+  // The selection as it is saved. A meeting holds no two participants of one
+  // name (the save refuses them), so a fresh pick (not selected as of the last
+  // change) takes the place of the option of its name selected before: a
+  // contact picked beside a free name from the transcript, a second contact of
+  // the same name, a member and a contact of one name. Never a free name in the
+  // place of a member or contact: its chip looks the same, and the save would
+  // drop the link (the free name goes instead). Without a fresh pick nothing
+  // goes: the page as drawn can hold two options of one name (a member's option
+  // bears the member's current name, every other one the name the meeting gave
+  // it), and dropping one would delete a participant nobody touched; the save
+  // refuses them instead, also when a pick of that name comes on top. Deselects
+  // without a second afterChange; the caller mirrors what is returned and keeps
+  // it as prevValues.
+  savedSelection() {
+    const options = this.selectedOptions()
+    const byKey = new Map()
+    options.forEach((o) => {
+      const key = normalizeName(o.text) || o.value
+      byKey.set(key, [...(byKey.get(key) || []), o])
+    })
+    const dropped = new Set()
+    byKey.forEach((same) => {
+      const pick = this.freshPick(same)
+      if (pick) same.forEach((o) => { if (o !== pick) dropped.add(o) })
+    })
+    if (dropped.size === 0) return options
+
+    const kept = options.filter((o) => !dropped.has(o))
+    this.slim.setSelected(kept.map((o) => o.value), false)
+    return kept
+  }
+
+  // Of the selected options of one name, the one that stays when a pick
+  // settles them: a fresh contact or member; else the contact or member
+  // selected before; else the fresh free name. None when nothing is fresh, or
+  // when two were selected before (a clash of the page as drawn).
+  freshPick(same) {
+    const fresh = same.filter((o) => !this.prevValues.has(o.value))
+    const before = same.filter((o) => this.prevValues.has(o.value))
+    if (fresh.length === 0 || before.length > 1) return undefined
+
+    const linked = (options) => options.find((o) => !this.isFreeName(o))
+    return linked(fresh) || linked(before) || fresh[0]
+  }
+
+  isFreeName(opt) {
+    const value = String(opt.value ?? "")
+    return !value.startsWith("user:") && !value.startsWith("person:")
+  }
+
   // "user:<uuid>" → linked member (user_id); "person:<uuid>" → contact
   // (person_id); anything else → external name.
   decodeOption(opt) {
@@ -186,8 +241,9 @@ export default class extends Controller {
   // For each name: select the existing option that matches by normalized name
   // (member OR external), else create + select a new external option. A name
   // already selected under any option (a picked contact included) is left as it
-  // is: a second option of the same name would be refused on save. Returns the
-  // number of names that became newly selected (for the announcer copy).
+  // is: the new option would be a fresh pick and take that option's place
+  // (savedSelection), so a guess would unlink a contact somebody picked. Returns
+  // the number of names that became newly selected (for the announcer copy).
   selectNames(names) {
     const optionByKey = this.optionValueByKey()
     const selectedKeys = this.selectedKeys()

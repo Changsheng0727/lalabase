@@ -106,8 +106,9 @@ module Actors
 
     # A contact is linked by its row, and one row only once per meeting: two
     # participants of one person would count the meeting twice in the person's
-    # lane. No unique index backs this, because only this actor writes
-    # person_id, and it runs under the meeting lock.
+    # lane. No unique index backs this, and Actors::SaveMeeting (the meeting
+    # form and Meetings::Intake, through participant_links) writes person_id
+    # without this check: a meeting can hold two rows of one person.
     def link_contact(person)
       refuse!(:person_already_participant) if other_participants.exists?(person_id: person.id)
 
