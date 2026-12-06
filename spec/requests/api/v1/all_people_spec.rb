@@ -420,6 +420,36 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(named).to include(kai['lead_organisation_id'], kai.dig('last_contact', 'organisation', 'id'))
     end
 
+    it 'uses the later event on the same day for the last contact and to break a lead tie' do
+      day = 2.days.ago.beginning_of_day
+      meeting_in(alpha, at: day + 9.hours, user: other)
+      ActsAsTenant.with_tenant(beta) do
+        ticket = create(:ticket, organisation: beta, project: beta_project)
+        create(:activity, :updated, organisation: beta, trackable: ticket, actor: other, created_at: day + 17.hours)
+      end
+
+      row = list(q: other.full_name).parsed_body.fetch('data').sole
+      detail = card(row.fetch('id')).parsed_body.fetch('data')
+      last = { 'on' => day.to_date.iso8601, 'kind' => 'ticket' }
+      expect(row.fetch('last_contact')).to eq(last)
+      expect(detail.fetch('last_contact')).to eq(last.merge('organisation' => { 'id' => beta.id, 'name' => beta.name }))
+      expect([row, detail].pluck('lead_organisation_id')).to eq([beta.id, beta.id])
+    end
+
+    it 'counts an unlabelled detail and its explicitly labelled duplicate once in both lead rankings' do
+      viewer.update!(language_preference: 'de')
+      person_in(alpha, user: other, name: other.full_name, function: 'Einkauf', company: nil)
+      person_in(beta, user: other, name: other.full_name, function: nil, company: nil, additional_details: [
+                  { 'kind' => 'phone', 'label' => '', 'value' => '12345' },
+                  { 'kind' => 'phone', 'label' => 'Telefon', 'value' => '12345' }
+                ])
+
+      row = list(q: other.full_name).parsed_body.fetch('data').sole
+      detail = card(row.fetch('id')).parsed_body.fetch('data')
+
+      expect([row, detail].pluck('lead_organisation_id')).to eq([alpha.id, alpha.id])
+    end
+
     it 'gives every value of the card with the organisations that hold it, the lead first' do
       kai = card(address(alpha, "person:#{kai_alpha.id}")).parsed_body['data']
 

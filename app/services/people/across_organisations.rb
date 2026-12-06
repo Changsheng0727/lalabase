@@ -76,8 +76,8 @@ module People
     # entry's address ("person:<uuid>" or "member:<uuid>"). lane: what opens the entry on
     # that organisation's people page ({ person_id: } or { member_id: }). value_count: how
     # many values the card of the entry shows (People::Lookup.value_count), for the lead.
-    Source = Data.define(:organisation_id, :organisation_name, :lane, :fields, :value_count) do
-      # The last contact of the entry, { on:, kind: } or nil: for .lead_of.
+    # last_contact_at retains the instant for comparing sources on the same day.
+    Source = Data.define(:organisation_id, :organisation_name, :lane, :fields, :value_count, :last_contact_at) do
       def last_contact = fields[:last_contact]
     end
 
@@ -104,12 +104,15 @@ module People
     # values on the card, on a tie the one with the newest last contact, then the first in
     # the order given (the order of the list). The one rule for a row (Row#lead) and for
     # the card (People::MergedCard::Card#lead). A source answers organisation_id,
-    # value_count and last_contact ({ on: "YYYY-MM-DD" } or nil). nil for no sources.
+    # value_count and last_contact_at. nil for no sources.
     def self.lead_of(sources)
-      ranked = sources.each_with_index.max_by do |source, index|
-        [source.value_count, source.last_contact&.dig(:on).to_s, -index]
-      end
-      ranked&.first&.organisation_id
+      most_values = sources.map(&:value_count).max
+      richest = sources.select { |source| source.value_count == most_values }
+      (latest_contact_source(richest) || richest.first)&.organisation_id
+    end
+
+    def self.latest_contact_source(sources)
+      sources.select(&:last_contact_at).max_by(&:last_contact_at)
     end
 
     def self.call(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
@@ -494,14 +497,15 @@ module People
       lane = entry.person ? { person_id: entry.person.id } : { member_id: entry.user.id }
       Source.new(organisation_id: organisation.id, organisation_name: organisation.name,
                  lane: lane, fields: People::Lookup.row(entry).freeze,
-                 value_count: People::Lookup.value_count(People::Lookup.card(entry)))
+                 last_contact_at: entry.last_contact&.at,
+                 value_count: People::Lookup.value_count(People::Lookup.card(entry, kind_names: true)))
     end
 
     def row_of(account, sources, merge_id)
       fields = sources.map(&:fields)
       Row.new(name: fields.first[:name], kind: fields.first[:kind], sources: sources.freeze, avatar_user: account,
               merge_id: merge_id, lead: self.class.lead_of(sources),
-              last_contact: fields.filter_map { |row| row[:last_contact] }.max_by { |last| last[:on] },
+              last_contact: self.class.latest_contact_source(sources)&.last_contact,
               **first_values(fields))
     end
 

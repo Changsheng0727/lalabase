@@ -88,12 +88,10 @@ module People
     Source = Data.define(:organisation_id, :organisation_name, :address, :kind, :name, :lane,
                          :edit, :notes, :takeover, :detachable)
 
-    # One source while the card is built: never handed out. value_count and last_contact
+    # One source while the card is built: never handed out. value_count and last_contact_at
     # are what People::AcrossOrganisations.lead_of reads.
     Read = Struct.new(:organisation_id, :organisation_name, :card, :member, :account, :lane, :edit, :takeover, :detachable,
-                      :value_count) do
-      def last_contact = card[:last_contact]
-    end
+                      :value_count, :last_contact_at)
     private_constant :Read
 
     # How a card names one of its sources: "<organisation id>:<entry address>" (the lane
@@ -141,7 +139,7 @@ module People
       writable = person ? PersonPolicy.new(@viewer, person).update? : PersonPolicy.new(@viewer, Person).create?
       card = People::Lookup.card(entry, notes: true, kind_names: true)
       Read.new(organisation_id: organisation.id, organisation_name: organisation.name,
-               card: card, member: entry.member?, value_count: People::Lookup.value_count(card),
+               card: card, member: entry.member?, value_count: People::Lookup.value_count(card), last_contact_at: entry.last_contact&.at,
                account: (entry.user if entry.member?), lane: lane, edit: (lane if writable),
                takeover: takeover_of(organisation, person), detachable: detachable)
     end
@@ -198,7 +196,7 @@ module People
     end
 
     def last_contact_of(reads)
-      newest = reads.select { |read| read.card[:last_contact] }.max_by { |read| read.card[:last_contact][:on] }
+      newest = People::AcrossOrganisations.latest_contact_source(reads)
       newest && newest.card[:last_contact].merge(organisation_id: newest.organisation_id, organisation_name: newest.organisation_name)
     end
 

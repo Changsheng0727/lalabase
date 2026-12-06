@@ -17,12 +17,13 @@ RSpec.describe Api::V1::AllPeopleSerializer, :ci_guard do
 
   let(:sources) do
     [People::AcrossOrganisations::Source.new(
-      organisation_id: alpha_id, organisation_name: 'Alpha Beispiel GmbH', lane: { member_id: 'lane-u1' }, value_count: 2,
+      organisation_id: alpha_id, organisation_name: 'Alpha Beispiel GmbH', lane: { member_id: 'lane-u1' }, value_count: 2, last_contact_at: nil,
       fields: { id: 'member:u1', name: 'Jana Beispiel', kind: 'member', function: 'Projektleitung', department: nil,
                 company: nil, last_contact: nil, email: 'jana@example.com', phone: '+49 30 0000 100', notes: 'Notiz' }
     ),
      People::AcrossOrganisations::Source.new(
        organisation_id: beta_id, organisation_name: 'Beta Muster AG', lane: { person_id: 'lane-p3' }, value_count: 4,
+       last_contact_at: Time.zone.local(2026, 11, 27, 17),
        fields: { id: 'person:p3', name: 'Jana Beispiel', kind: 'contact', function: nil, department: 'Einkauf',
                  company: 'Muster Handel', last_contact: { on: '2026-11-27', kind: 'meeting' } }
      )]
