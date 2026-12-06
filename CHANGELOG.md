@@ -51,6 +51,17 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   web inbox, it never brings an archived notification back. Capability
   `notifications.mark_as_unread`, API version 1.17.0.
 
+### Changed
+
+- An image is measured before it is decoded. A picture of more than 64 megapixels (width
+  times height), or one that decodes to more than 256 MB, gets no thumbnail and no inline
+  display: the page shows a placeholder picture in its place, and the file itself opens and
+  downloads as before. The same holds for a file stored as an image that no image loader
+  reads; its thumbnail answered with an error until now. The server log has a line for such
+  a file (`[MediaLimits] image not decoded`, with the reason, the measurements and the id of
+  the blob, never its name): once for a picture over a limit, at each request for a file
+  nothing reads. Nothing to change on an instance.
+
 ### Fixed
 
 - A notification archived at the moment it was marked read could come back as read. Marking

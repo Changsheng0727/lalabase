@@ -224,6 +224,7 @@ jobs:
           spec/components/neo_sidebar_project_item_component_spec.rb
           spec/components/neo_filter_bar_component_spec.rb
           spec/config/active_storage_variable_content_types_spec.rb
+          spec/config/active_storage_media_limits_spec.rb
           spec/config/provisioning_configuration_spec.rb
           spec/config/active_record_encryption_guard_spec.rb
           spec/config/active_record_encryption_keys_spec.rb
@@ -290,6 +291,8 @@ jobs:
           spec/models/billing_interval_default_guard_spec.rb
           spec/models/content_embedding_ann_index_guard_spec.rb
           spec/models/fragment_sidecar_embedding_scope_spec.rb
+          spec/models/media_limits_spec.rb
+          spec/models/media_limits/
           spec/models/meeting_analysis_spec.rb
           spec/models/meeting_ticket_suggestion_spec.rb
           spec/models/meeting_ticket_suggestion_run_migration_spec.rb
@@ -327,6 +330,7 @@ jobs:
           spec/models/smart_folder_spec.rb
           spec/requests/active_storage/direct_uploads_guard_spec.rb
           spec/requests/active_storage/embed_link_expiry_spec.rb
+          spec/requests/active_storage/representation_ceiling_spec.rb
           spec/requests/active_storage/tenant_bypass_in_controller_spec.rb
           spec/requests/organisation_hosts_spec.rb
           spec/requests/session_handoff_spec.rb
@@ -1037,6 +1041,7 @@ jobs:
           spec/views/no_trix_guard_spec.rb
           spec/views/single_ticket_form_guard_spec.rb
           spec/views/shared/ruled_rows_spec.rb
+          spec/views/variant_links_decode_nothing_spec.rb
           spec/policies/
           spec/requests/auth_pages_skeleton_spec.rb
           spec/requests/misshapen_parameters_spec.rb

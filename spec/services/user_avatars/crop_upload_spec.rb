@@ -250,6 +250,23 @@ RSpec.describe UserAvatars::CropUpload do
 
         expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
       end
+
+      # The second ceiling of MediaLimits: the fixture decodes to 8 x 8 pixels of three
+      # bytes each.
+      it 'crops an image exactly at the ceiling of the decoded size' do
+        stub_const('MediaLimits::MAX_DECODED_BYTES', 8 * 8 * 3)
+        source = quadrants
+
+        expect(call(source, left: 0, top: 0, size: 4)).not_to equal(source)
+      end
+
+      it 'refuses one byte over it, before any operation on the image' do
+        stub_const('MediaLimits::MAX_DECODED_BYTES', (8 * 8 * 3) - 1)
+        source = quadrants
+
+        expect(ImageProcessing::Vips).not_to receive(:source)
+        expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
+      end
     end
   end
 
