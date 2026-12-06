@@ -72,26 +72,23 @@ module Api
       # writes again: so one transaction holds both. A message twice in a
       # conversation cannot be taken back.
       #
-      # A session lock, because it has to outlast the commit; taken and
-      # released on one connection. An answer that is no success rolls back:
-      # inside this transaction the actor's own is a part of it and no longer
-      # undoes a refused write by itself. Without a key nothing is locked and
-      # nothing is wrapped.
+      # The lock is the transaction's (pg_advisory_xact_lock, as the other
+      # writers take theirs): it goes when the transaction ends, and the
+      # request that waited then reads the key the first one committed. An
+      # answer that is no success rolls back: inside this transaction the
+      # actor's own is a part of it and no longer undoes a refused write by
+      # itself. Without a key nothing is locked and nothing is wrapped.
       def one_request_per_key
         key = Mcp::IdempotencyStore.client_key(request.headers[Api::V1::Idempotent::HEADER])
         return yield unless key && Mcp::IdempotencyStore.storable_key?(key)
 
         lock = Digest::SHA256.hexdigest("conversation-post:#{current_token.id}:#{key}")[0, 15].to_i(16)
-        ApplicationRecord.connection_pool.with_connection do |connection|
-          connection.select_value(ApplicationRecord.sanitize_sql_array(['SELECT pg_advisory_lock(?)', lock]))
-          begin
-            ApplicationRecord.transaction do
-              yield
-              raise ActiveRecord::Rollback unless response.successful?
-            end
-          ensure
-            connection.select_value(ApplicationRecord.sanitize_sql_array(['SELECT pg_advisory_unlock(?)', lock]))
-          end
+        ApplicationRecord.transaction do
+          ApplicationRecord.connection.select_value(
+            ApplicationRecord.sanitize_sql_array(['SELECT 1 FROM pg_advisory_xact_lock(?)', lock])
+          )
+          yield
+          raise ActiveRecord::Rollback unless response.successful?
         end
       end
     end

@@ -125,7 +125,8 @@ module Api
       idempotent :read
 
       rescue_from InvalidParameter, with: :bad_request
-      # An organisation that left the list between the choice and the read.
+      # An organisation the request named that left the list between the choice
+      # and the read (a request that named none chooses again, #choice_and_listing).
       rescue_from Conversations::AcrossOrganisations::UnknownOrganisation, with: :not_found
 
       # GET /api/v1/conversations?organisation_ids[]=<uuid>&page=&per_page=
@@ -143,8 +144,7 @@ module Api
         skip_policy_scope
         page = whole_number(:page, default: 1, max: ListPaging::MAX_PAGE)
         per_page = whole_number(:per_page, default: DEFAULT_PER_PAGE, max: MAX_PER_PAGE)
-        chosen = chosen_organisations
-        listing = listing_of(chosen, page: page, per_page: per_page)
+        chosen, listing = choice_and_listing(page: page, per_page: per_page)
         unread = unread_conversations_in(chosen)
 
         render json: {
@@ -229,6 +229,24 @@ module Api
         raise ActiveRecord::RecordNotFound unless chosen.size == ids.size
 
         chosen
+      end
+
+      # The organisations of the list and its page. An organisation can leave
+      # between the two (its switch, the membership), and the reader then knows
+      # it no longer. A request that named it gets the 404. A request that
+      # named none never does: it chooses again, once and past the query cache,
+      # and lists what is there now.
+      def choice_and_listing(page:, per_page:)
+        chosen = chosen_organisations
+        [chosen, listing_of(chosen, page: page, per_page: per_page)]
+      rescue Conversations::AcrossOrganisations::UnknownOrganisation
+        raise if organisation_ids
+
+        @conversations_on = @conversation_organisations = nil
+        ApplicationRecord.uncached do
+          chosen = chosen_organisations
+          [chosen, listing_of(chosen, page: page, per_page: per_page)]
+        end
       end
 
       # The list read by Conversations::AcrossOrganisations: the one organisation

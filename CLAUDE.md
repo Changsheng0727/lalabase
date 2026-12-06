@@ -763,12 +763,15 @@ guard stood before the first reader did.
     no table. ⚠️ `AcrossOrganisations` reads one organisation or all: any other choice (a
     token that reaches some, several named) is read per organisation and merged in the
     controller (`merged_listing`), and a read without `org` is the answer only when it read
-    exactly the chosen organisations. ⚠️ A message twice cannot be taken back, and the key
-    store writes before it remembers: `one_request_per_key` holds a session advisory lock
-    around the key lookup, the write and the storing, and one transaction around them, so
-    the message commits with its key or not at all. Declared before `idempotent :create`.
-    Inside it the actor's own transaction is a part of the outer one: an answer that is no
-    success rolls back there. A replayed `read` carries the counts of its first answer. No
+    exactly the chosen organisations; an organisation that left in between is a 404 only
+    for a request that named it, a request that named none chooses again. ⚠️ A message twice
+    cannot be taken back, and the key store writes before it remembers:
+    `one_request_per_key` holds one transaction around the key lookup, the write and the
+    storing, with a transaction advisory lock on token and key as its first statement, so
+    requests of one key run one after the other and the message commits with its key or
+    not at all. Declared before `idempotent :create`. Inside it the actor's own transaction
+    is a part of the outer one: an answer that is no success rolls back there. A replayed
+    `read` carries the counts of its first answer. No
     conversation is started over a token, and MCP has no tool for conversations. Guards:
     `spec/requests/api/v1/conversations_spec.rb`, `conversation_posts_spec.rb`,
     `conversation_posts_concurrency_spec.rb`.

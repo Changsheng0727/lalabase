@@ -159,6 +159,37 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
         end
       end
 
+      # The other direction: an organisation that leaves the list (its switch,
+      # the membership) between the choice and the read. The reader knows it
+      # no longer. Only a request that named it is answered 404.
+      describe 'when an organisation is switched off while the list is read' do
+        before do
+          asked = 0
+          allow(Conversations).to receive(:organisations_for).and_wrap_original do |original, *arguments|
+            found = original.call(*arguments).load
+            Organisation.where(id: south.id).update_all(conversations_enabled: false) if (asked += 1) == 1
+            found
+          end
+        end
+
+        it 'lists what is left for a request that names no organisation, never a 404' do
+          Prosopite.pause { list }
+
+          expect(response).to have_http_status(:ok)
+          expect(data.pluck('id')).to eq([offer.id])
+          expect(meta).to include('total' => 1, 'unread_conversations' => 1)
+          expect(meta['by_organisation'].pluck('id')).to eq([north.id])
+        end
+
+        it 'answers 404 for a request that names it, and lists the other one that is named' do
+          Prosopite.pause { list(organisation_ids: [south.id]) }
+          expect_not_found
+
+          list(organisation_ids: [north.id])
+          expect(data.pluck('id')).to eq([offer.id])
+        end
+      end
+
       it 'gives a token limited to some projects of an organisation none of its conversations' do
         project = in_org(north) { create(:project, organisation: north, name: 'Kiefernweg') }
         limited = token_for(organisations: [north, south], project_scopes: { north => [project] })

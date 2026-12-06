@@ -300,7 +300,7 @@ RSpec.describe Conversations, :ci_guard do
   # Including the door closes nothing by itself, so every action of the two is
   # held to go through it: with_conversation (which asks the switch of the
   # conversation's organisation) or the list's choice among the organisations
-  # in which conversations are on.
+  # in which conversations are on (choice_and_listing, through chosen_organisations).
   it 'closes every controller of the conversations through the concern, and those of a token through their door' do
     controllers = Rails.root.glob('app/controllers/**/conversation*_controller.rb')
     over_a_token, pages = controllers.partition { |path| path.to_s.include?('/app/controllers/api/v1/') }
@@ -316,8 +316,17 @@ RSpec.describe Conversations, :ci_guard do
       source = path.read
       expect(source).to match(/^\s+include (?:ConversationsController::)?Door$/), path.to_s
       actions = source.split(/^      private$/).first.scan(/^      def (\w+)$(.*?)^      end$/m)
-      expect(actions).not_to be_empty, path.to_s
-      actions.each { |name, body| expect(body).to match(/\bwith_conversation\(|\bchosen_organisations$/), "#{path}##{name}" }
+      # Every public method of the class is one the scan saw: an action spelled
+      # another way (an endless method, a comment behind its name) is none it could miss.
+      controller = "Api::V1::#{path.basename('.rb').to_s.camelize}".constantize
+      expect(actions.map(&:first)).to match_array(controller.public_instance_methods(false).map(&:to_s)), path.to_s
+      actions.each do |name, body|
+        code = body.gsub(/^\s*#.*$/, '')
+        expect(code).to match(/\bwith_conversation\(|= choice_and_listing\(/), "#{path}##{name}"
+      end
+      next unless source.include?('def choice_and_listing')
+
+      expect(source[/^      def choice_and_listing.*?^      end$/m].scan('chosen = chosen_organisations').size).to eq(2), path.to_s
     end
 
     door = Rails.root.join('app/controllers/api/v1/conversations_controller.rb').read[/^      module Door$.*?^      end$/m]
