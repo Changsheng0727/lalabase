@@ -61,11 +61,34 @@
   }
 }
 
+/* The sentence that names where a message goes to be translated belongs to
+   its button, not to the row: the row shows the button, the button (pointed
+   at or focused from the keyboard) shows the sentence. It follows the button
+   in the markup (conversations/_post.html.erb), so it is reached as a
+   sibling. Not animated, for the reason at the top of this file. */
+@media (hover: hover) and (pointer: fine) {
+  .hover-reveal-ready
+  [data-hover-reveal-target="row"]
+  [data-conversation-translate-target="link"] ~ [data-conversation-translation="recipient"] {
+    opacity: 0;
+  }
+
+  .hover-reveal-ready
+  [data-hover-reveal-target="row"]
+  [data-conversation-translate-target="link"]:is(:hover, :focus-visible) ~ [data-conversation-translation="recipient"] {
+    opacity: 1;
+  }
+}
+
 /* A touchscreen laptop can report its mouse as primary. Keep the action and
-   the AI recipient visible before the first tap on these devices too. */
+   the AI recipient visible before the first tap on these devices too. The
+   recipient's selector matches the specificity of the rule above, and comes
+   after it. */
 @media (hover: hover) and (pointer: fine) and (any-pointer: coarse) {
   .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translate-target="link"],
-  .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translation="recipient"] {
+  .hover-reveal-ready
+  [data-hover-reveal-target="row"]
+  [data-conversation-translate-target="link"] ~ [data-conversation-translation="recipient"] {
     opacity: 1;
   }
 }

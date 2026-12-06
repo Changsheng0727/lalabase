@@ -19,7 +19,9 @@ require 'rails_helper'
 #   sends no request);
 # * a translation is drawn as text, whatever a model wrote into it;
 # * a refusal stands under the message, and the original stays;
-# * before the click the link names the provider the text goes to;
+# * before the click the link names the provider the text goes to; with a
+#   mouse that sentence shows only while the pointer or the keyboard is on the
+#   link itself;
 # * with a mouse the link shows only at the message the pointer or the keyboard
 #   is on, and stays while a translation stands in the place of the original;
 #   on a touch screen it always shows.
@@ -377,7 +379,6 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
 
       point_at(post_element)
       expect(post_element).to have_button(translate)
-      expect(post_element).to have_css('[data-conversation-translation="recipient"]', text: AiCredential.provider_display_names.fetch('openai'))
       expect(post_of(second_post)).to have_no_button(translate)
       expect(post_of(second_post)).to have_no_css('[data-conversation-translation="recipient"]')
 
@@ -388,6 +389,27 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
       point_away
       expect(page).to have_no_button(translate)
       expect(page).to have_button(translate, visible: :all, count: 2)
+    end
+
+    # The sentence that names the provider is the button's: the message shows
+    # the button, the button shows the sentence.
+    it 'names where the text goes only while the pointer is on the link' do
+      open_conversation
+      recipient = '[data-conversation-translation="recipient"]'
+      provider_name = AiCredential.provider_display_names.fetch('openai')
+
+      point_at(post_element)
+      expect(post_element).to have_button(translate)
+      expect(post_element).to have_no_css(recipient)
+      expect(post_element).to have_css(recipient, visible: :all, text: provider_name)
+
+      post_element.find_button(translate).hover
+      expect(post_element).to have_css(recipient, text: provider_name)
+      expect(post_of(second_post)).to have_no_css(recipient)
+
+      post_element.find('[data-conversation-post-body]').hover
+      expect(post_element).to have_button(translate)
+      expect(post_element).to have_no_css(recipient)
     end
 
     it 'keeps the way back at a translated message wherever the pointer is, and hides the link again with the original' do
