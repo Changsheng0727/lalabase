@@ -529,7 +529,8 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       addresses = [address(alpha, "person:#{SecureRandom.uuid}"), address(foreign, "person:#{fiona.id}"),
                    address(gamma, "person:#{gerd.id}"), address(delta, "person:#{dora.id}"), 'oops', alpha.id,
                    "#{alpha.id}:", address(alpha, "ticket:#{nora.id}"), address(alpha, 'person:oops'), "x:person:#{nora.id}",
-                   address(alpha, "person:#{bert.id}")]
+                   address(alpha, "person:#{bert.id}"), address(alpha, "person:#{nora.id}.junk"),
+                   address(alpha, "person:#{nora.id}.extra.suffix")]
       answers = Prosopite.pause { addresses.map { |id| [card(id).status, card(id).parsed_body] } }
 
       expect(answers).to all(eq([404, not_found]))

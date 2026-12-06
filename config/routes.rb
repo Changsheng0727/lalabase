@@ -1127,7 +1127,8 @@ Rails.application.routes.draw do
       # API 1.19: the people above the organisations of the token's owner (the
       # web's /people), read only. The id of a person is the address of one of its
       # sources, "<organisation id>:<entry address>".
-      resources :people, only: %i[index show], controller: 'all_people'
+      resources :people, only: :index, controller: 'all_people'
+      get 'people/:id', to: 'all_people#show', as: :person, format: false, constraints: { id: %r{[^/]+} }
     end
   end
 
