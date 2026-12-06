@@ -15,7 +15,7 @@
 #
 # Fail-open is not the same as trust-open. Everything that decides whether
 # libvips gets to look at the bytes AT ALL is checked first, and from the
-# bytes themselves (see #croppable? and MediaLimits::MAX_PIXELS). This runs
+# bytes themselves (see #croppable? and MediaLimits.admit!). This runs
 # synchronously in the request, so an upload that must be refused has to be
 # refused BEFORE the decode, not after it.
 module UserAvatars
@@ -36,11 +36,13 @@ module UserAvatars
     def call
       return upload unless croppable?
 
-      x, y, size = clamped_rectangle
+      image = MediaLimits.admit!(upload.tempfile.path, &:autorot)
+      x, y, size = clamped_rectangle(image)
       return upload if size.nil?
 
       processed = ImageProcessing::Vips
-                  .source(upload.tempfile.path)
+                  .source(image)
+                  .loader(autorot: false)
                   .crop(x, y, size, size)
                   .convert(FORMATS.fetch(sniffed_content_type))
                   .call
@@ -50,7 +52,7 @@ module UserAvatars
         filename: upload.original_filename,
         type: sniffed_content_type
       )
-    rescue Vips::Error
+    rescue MediaLimits::Refused, Vips::Error
       upload
     end
 
@@ -94,10 +96,12 @@ module UserAvatars
     # no error anywhere. Do NOT reach for new_from_file(autorotate: true)
     # instead — that option exists only on the jpeg loader and raises for PNG,
     # which the rescue in #call would swallow into a silent no-crop.
-    def clamped_rectangle
-      image = Vips::Image.new_from_file(upload.tempfile.path).autorot
-      return [nil, nil, nil] if image.width * image.height > MediaLimits::MAX_PIXELS
-
+    #
+    # The ceilings are asked of the header as it was read, before any
+    # operation: the same rule every variant passes (MediaLimits), the decoded
+    # size included, so a 16-bit picture ends earlier than an 8-bit one here
+    # as well.
+    def clamped_rectangle(image)
       size = [crop['size'].to_i, image.width, image.height].min
       return [nil, nil, nil] if size < 1
 

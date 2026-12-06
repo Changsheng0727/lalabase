@@ -61,6 +61,15 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   web inbox, it never brings an archived notification back. Capability
   `notifications.mark_as_unread`, API version 1.17.0.
 
+### Changed
+
+- Active Storage thumbnails and inline previews show a placeholder when the source image
+  exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
+  Rich-text image captions and filenames link to the original download. Document-version
+  previews that display the original file directly continue to do so.
+  The server logs `[MediaLimits] image not decoded` with the reason and blob ID once per
+  measured refusal and on each request for an unreadable image.
+
 ### Fixed
 
 - On the page `/people`, a row and the card of the same person could name different

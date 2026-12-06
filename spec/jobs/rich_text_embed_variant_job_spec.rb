@@ -43,6 +43,19 @@ RSpec.describe RichTextEmbedVariantJob, type: :job do
     expect { described_class.perform_now(pdf.id) }.not_to raise_error
   end
 
+  # The one-pixel picture above is over a ceiling of none. The refusal is the answer:
+  # nothing to retry, no variant, and the note the first viewer's request will read.
+  it 'skips an image over the pixel ceiling without raising and leaves the refusal noted' do
+    stub_const('MediaLimits::MAX_PIXELS', 0)
+    expect(Rails.logger).to receive(:warn).with(a_string_starting_with('[MediaLimits]')).once
+    expect(ImageProcessing::Vips).not_to receive(:source)
+
+    expect { described_class.perform_now(blob.id) }.not_to raise_error
+
+    expect(ActiveStorage::VariantRecord.count).to eq(0)
+    expect(blob.reload.metadata).to include(MediaLimits::RefusalNote::KEY => include('reason' => 'too_many_pixels'))
+  end
+
   it 'discards a purged blob' do
     id = blob.id
     blob.purge

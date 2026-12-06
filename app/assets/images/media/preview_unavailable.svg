@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" role="img" aria-hidden="true">
+  <!-- Stands where a preview cannot be made. A drawing of our own: rectangles and straight strokes. -->
+  <rect width="400" height="300" fill="#e7e5e4"/>
+  <rect x="130" y="95" width="140" height="110" fill="none" stroke="#78716c" stroke-width="8"/>
+  <rect x="154" y="119" width="20" height="20" fill="#78716c"/>
+  <polyline points="196,163 214,181 234,161 266,193" fill="none" stroke="#78716c" stroke-width="8" stroke-linejoin="miter"/>
+  <line x1="112" y1="232" x2="288" y2="68" stroke="#e7e5e4" stroke-width="22"/>
+  <line x1="112" y1="232" x2="288" y2="68" stroke="#78716c" stroke-width="8"/>
+</svg>
