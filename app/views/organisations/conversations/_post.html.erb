@@ -27,8 +27,10 @@
 
     With a mouse the button shows only while the pointer or the keyboard is on
     its message (hover-reveal on the conversation: this row, and the button as
-    what appears; components/hover_reveal.css), and with it the sentence that
-    names where the text goes. While a translation stands in the place of the
+    what appears; components/hover_reveal.css). The sentence that names where
+    the text goes is the button's: it shows while the pointer or the keyboard
+    is on the button itself (it follows the button in the markup, so the CSS
+    reaches it as a sibling). While a translation stands in the place of the
     original the button stays, drawn as pressed (data-showing-translation): it
     is the way back, and its name says so ("Original zeigen"). On a touch
     screen nothing is hidden.
@@ -80,7 +82,7 @@
           <span class="hidden group-aria-busy:inline-flex" aria-hidden="true"><i class="bi bi-arrow-repeat inline-block animate-spin"></i></span>
         <% end %>
         <% if recipient %>
-          <span id="<%= notice_id %>" class="order-3 basis-full text-right text-xs text-muted sm:order-2 sm:ml-auto sm:basis-auto" data-conversation-translation="recipient" data-hover-reveal-target="actions"><%= notice %></span>
+          <span id="<%= notice_id %>" class="order-3 basis-full text-right text-xs text-muted sm:order-2 sm:ml-auto sm:basis-auto" data-conversation-translation="recipient"><%= notice %></span>
         <% end %>
       <% end %>
     </div>

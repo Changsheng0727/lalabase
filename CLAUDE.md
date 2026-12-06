@@ -618,7 +618,9 @@ guard stood before the first reader did.
       what appears; `components/hover_reveal.css`). On a touch screen nothing is hidden. While a
       translation stands in the place of the original, or is on its way, the link stays
       (`data-showing-translation`, `aria-busy`). Each uncached link shows its recipient beside
-      the action. The server verifies the displayed recipient against the serving provider.
+      the action; with a mouse only while the pointer or the keyboard is on the button itself,
+      not on the message (a sibling rule in `hover_reveal.css`). The server verifies the
+      displayed recipient against the serving provider.
     * ⚠️ **The button is an icon, and the script never writes into it.** What it says is its name
       and its tooltip ("Übersetzen", "Original zeigen", "Wird übersetzt …": `aria-label` and
       `title`); a word written into its content would take the place of the icon. The markup
