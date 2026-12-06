@@ -884,6 +884,18 @@ RSpec.describe People::AcrossOrganisations, :ci_guard do
       expect(list(reach: reach(north.id => nil, south.id => nil)).organisations.pluck(:name)).to eq(['Nord GmbH', 'Sued AG'])
     end
 
+    it 'loads only organisation records the token reaches with every project' do
+      join_organisation(viewer, west, admin: true)
+      token_reach = reach(north.id => nil, south.id => [SecureRandom.uuid])
+      loaded = 0
+      count = ->(*, payload) { loaded += payload[:record_count] if payload[:class_name] == 'Organisation' }
+
+      result = ActiveSupport::Notifications.subscribed(count, 'instantiation.active_record') { list(reach: token_reach) }
+
+      expect(result.organisations.pluck(:id)).to eq([north.id])
+      expect(loaded).to eq(1)
+    end
+
     # Every directory the read builds, not only the one it should: a read that builds the
     # directory of an organisation outside the reach and drops it afterwards answers the
     # same rows, and only this list shows it.

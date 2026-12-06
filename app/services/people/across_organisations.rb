@@ -247,14 +247,20 @@ module People
     # among them those where the viewer holds the people right. Only these questions are
     # asked here; a listing reads when it is asked.
     def open_listings
-      @open_listings ||= @viewer.active_organisations.by_name.to_a.filter_map do |organisation|
-        next unless @reach.nil? || People::Lookup.reaches_every_project?(@reach, organisation.id)
-
+      @open_listings ||= reachable_organisations.filter_map do |organisation|
         in_people_organisation(organisation) do
           lookup = People::Lookup.new(viewer: @viewer, organisation: organisation)
           [organisation, lookup.listing(query: @query)] if lookup.allowed?
         end
       end
+    end
+
+    def reachable_organisations
+      organisations = @viewer.active_organisations.by_name
+      return organisations unless @reach
+
+      ids = @reach.organisation_ids.select { |id| People::Lookup.reaches_every_project?(@reach, id) }
+      organisations.where(id: ids)
     end
 
     # For the writes: every entry of every organisation once, and the person each is shown in.
