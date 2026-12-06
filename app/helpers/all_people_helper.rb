@@ -201,7 +201,7 @@ module AllPeopleHelper
   def all_people_source_chip(source, editing: false)
     organisation = source.organisation_name
     render 'shared/organisation_chip',
-           name: organisation, color: current_user.org_colors.effective_color(source.organisation_id),
+           name: organisation,
            url: all_people_source_path(source), label: t('views.all_people.card.open_in', organisation: organisation),
            action: (if editing && source.edit
                       { url: all_people_edit_path(source.organisation_id, source.edit),

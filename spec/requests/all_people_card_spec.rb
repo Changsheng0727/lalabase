@@ -326,6 +326,9 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
 
     def more(card) = where(card).at_css('details[data-card-more]')
 
+    # The chips of the other sources: on the line behind the lead's, outside the <details>.
+    def more_chips(card) = where(card).at_css('[data-card-more-chips]')
+
     def shared_text(card, key)
       field(card, key).css('[data-card-value]').map { |value| value.at_css('[data-card-shared]')&.text&.strip }
     end
@@ -373,7 +376,7 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
         expect(shown(card(kai), :phone)).to eq([['+49 40 5550100', []], ['+49 30 5550100', []]])
       end
 
-      it 'names the kind and the lead as a link into its organisation in the line, and "+N" opens to every source' do
+      it 'names the kind and the lead as a link into its organisation in the line, and "+N" opens to the other sources behind it' do
         merged = card(kai)
 
         expect(where(merged).text.squish).to start_with(I18n.t('views.all_people.card.line', kind: 'Kontakt'))
@@ -381,21 +384,26 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
         summary = more(merged).at_css('summary')
         expect(summary.at_css('[aria-hidden="true"]').text.strip).to eq('+1')
         expect(summary['title']).to eq('Sued AG')
-        expect(summary.at_css('.sr-only').text.strip).to eq(I18n.t('views.all_people.more.names', count: 1, names: 'Sued AG'))
+        expect(summary.css('.sr-only').map { |text| text.text.strip })
+          .to eq([I18n.t('views.all_people.more.names', count: 1, names: 'Sued AG'), I18n.t('views.all_people.more.less')])
         expect(more(merged)['open']).to be_nil
-        links = more(merged).css('a[data-organisation-chip]')
+        # The <details> holds its summary alone: the chips stand on the line, the lead's not twice.
+        expect(more(merged).css('[data-organisation-chip]')).to be_empty
+        links = more_chips(merged).css('a[data-organisation-chip]')
         expect(links.map { |link| [link.at_css('.organisation-chip__name').text, link['href'], link['data-turbo-frame']] })
-          .to eq([['Nord GmbH', organisation_people_path(north, person_id: people[:north_kai].id), '_top'],
-                  ['Sued AG', organisation_people_path(south, person_id: people[:south_kai].id), '_top']])
-        expect(links.pluck('aria-label')).to eq(['Nord GmbH', 'Sued AG'].map { |name| I18n.t('views.all_people.card.open_in', organisation: name) })
+          .to eq([['Sued AG', organisation_people_path(south, person_id: people[:south_kai].id), '_top']])
+        expect(links.pluck('aria-label')).to eq([I18n.t('views.all_people.card.open_in', organisation: 'Sued AG')])
+        # On the line: the lead, the others, then the sign that folds them.
+        expect(where(merged).element_children.map { |node| node['data-organisation-chip'] ? 'chip' : node.keys.grep(/\Adata-card-more/).first })
+          .to eq([nil, 'chip', 'data-card-more-chips', 'data-card-more'])
       end
 
-      it 'starts "+N" with the lead, also when the lead is not the first source' do
+      it 'puts the lead first and "+N" behind it, also when the lead is not the first source' do
         ActsAsTenant.with_tenant(south) { people[:south_kai].update_columns(phone: '+49 40 5550100', department: 'Vertrieb') }
         merged = card(kai)
 
         expect(line_links(merged).map(&:first)).to eq(['Sued AG'])
-        expect(more(merged).css('a[data-organisation-chip] .organisation-chip__name').map(&:text)).to eq(['Sued AG', 'Nord GmbH'])
+        expect(more_chips(merged).css('a[data-organisation-chip] .organisation-chip__name').map(&:text)).to eq(['Nord GmbH'])
         expect(more(merged).at_css('summary')['title']).to eq('Nord GmbH')
       end
 
@@ -561,10 +569,10 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
 
         expect(contact.css('[data-card-value]').map { |value| value.at_css('[data-card-text]').text.strip })
           .to eq(['Muster Consulting', 'max@example.com', '+49 170 5550100', I18n.l(Date.new(1980, 3, 3), format: :long)])
-        expect(contact.css('[data-organisation-chip]').reject { |chip| chip.ancestors('details').any? }.size).to eq(1)
+        expect(contact.css('[data-organisation-chip]').reject { |chip| chip.ancestors('[data-card-more-chips]').any? }.size).to eq(1)
         expect(line_links(contact).map(&:first)).to eq(['Nord GmbH'])
         expect(more(contact).at_css('summary [aria-hidden="true"]').text.strip).to eq('+6')
-        expect(more(contact).css('a[data-organisation-chip]').size).to eq(7)
+        expect(more_chips(contact).css('a[data-organisation-chip]').size).to eq(6)
         expect(response.body).not_to include('nicht eingetragen')
       end
 
@@ -593,15 +601,17 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
       expect(single.text).to include('Leitung IT', 'nora@example.com')
     end
 
-    it 'gives every chip the recognition colour the person set for that organisation' do
+    it 'draws the chips without a colour square, whatever colour the person set' do
       user.preference_store.remember_people_card_sources(true)
       user.org_colors.set(north, '#d1fae5')
-      user.org_colors.set(south, OrgColor::OFF)
       user.save!
 
-      swatches = field(card(kai), :function).css('[data-organisation-chip] .organisation-chip__swatch').pluck('style')
+      merged = card(kai)
+      chips = merged.css('[data-organisation-chip]')
 
-      expect(swatches).to eq(['background-color: #d1fae5;', nil])
+      expect(field(merged, :function).css('[data-organisation-chip] .organisation-chip__name').map { |name| name.text.strip }).to eq(['Nord GmbH', 'Sued AG'])
+      expect(chips.size).to be >= 4
+      expect(chips.to_s).not_to include('swatch', 'background-color', '#d1fae5')
     end
 
     it 'keeps the notes out of the list' do
@@ -809,7 +819,7 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
       # Without "Bearbeiten" no chip carries the word: the chips are the ways into the
       # organisations (review of #238).
       plain = Prosopite.pause { card(kai) }
-      expect(plain.css('[data-card-more] a[data-organisation-chip]').size).to eq(2)
+      expect(plain.at_css('[data-card-where]').css('a[data-organisation-chip]').size).to eq(2)
       expect(plain.css('[data-organisation-chip][title="Nur lesen"], [data-organisation-chip] .sr-only')).to be_empty
       user.preference_store.remember_people_card_sources(true)
       origin = Prosopite.pause { card(kai) }
@@ -987,7 +997,7 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
     it 'offers no undo for a person the same account alone joins' do
       member = card(mara)
 
-      expect(member.css('[data-card-more] a[data-organisation-chip]').size).to eq(2)
+      expect(member.at_css('[data-card-where]').css('a[data-organisation-chip]').size).to eq(2)
       expect(member.css('form[data-card-split], form[data-card-detach]')).to be_empty
     end
 
@@ -1116,9 +1126,8 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
     end
 
     it 'renders the plain chip and the chip with a pencil as before' do
-      expect(chip(color: '#d1fae5')).to eq("  <span class=\"organisation-chip\" title=\"Nord GmbH\" data-organisation-chip=\"true\"><span class=\"organisation-chip__swatch\" aria-hidden=\"true\" style=\"background-color: #d1fae5;\"></span><span class=\"organisation-chip__name\">Nord GmbH</span></span>\n")
-      expect(chip).to eq("  <span class=\"organisation-chip\" title=\"Nord GmbH\" data-organisation-chip=\"true\"><span class=\"organisation-chip__swatch\" aria-hidden=\"true\"></span><span class=\"organisation-chip__name\">Nord GmbH</span></span>\n")
-      expect(chip(color: '#d1fae5', action: chip_action)).to eq("  <span class=\"organisation-chip organisation-chip--action\" data-organisation-chip=\"true\">\n    <span class=\"organisation-chip__swatch\" aria-hidden=\"true\" style=\"background-color: #d1fae5;\"></span><span class=\"organisation-chip__name\">Nord GmbH</span>\n    <a class=\"organisation-chip__action\" title=\"In Nord GmbH bearbeiten\" aria-label=\"In Nord GmbH bearbeiten\" data-turbo-frame=\"_top\" data-card-pencil=\"true\" href=\"/org/1/people?edit=2\">\n      <i class=\"bi bi-pencil\" aria-hidden=\"true\"></i>\n</a></span>")
+      expect(chip).to eq("  <span class=\"organisation-chip\" title=\"Nord GmbH\" data-organisation-chip=\"true\"><span class=\"organisation-chip__name\">Nord GmbH</span></span>\n")
+      expect(chip(action: chip_action)).to eq("  <span class=\"organisation-chip organisation-chip--action\" data-organisation-chip=\"true\">\n    <span class=\"organisation-chip__name\">Nord GmbH</span>\n    <a class=\"organisation-chip__action\" title=\"In Nord GmbH bearbeiten\" aria-label=\"In Nord GmbH bearbeiten\" data-turbo-frame=\"_top\" data-card-pencil=\"true\" href=\"/org/1/people?edit=2\">\n      <i class=\"bi bi-pencil\" aria-hidden=\"true\"></i>\n</a></span>")
     end
 
     it 'makes the whole chip one link into its organisation, out of the frame, named by its label' do

@@ -586,12 +586,10 @@
   /* "+N": the count of the other organisations, in the mono style of a count. */
   .all-people-more { @apply shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-muted; }
   .all-people-paging { @apply flex items-center gap-4 pb-6 text-[13px] text-muted; }
-  /* An organisation as a chip (shared/_organisation_chip): a square in the
-     reader's recognition colour for it (an inline background, the sidebar
-     header's way; neutral without one) and its name. Flat: a chip is no main
-     action, also where it carries the pencil. */
+  /* An organisation as a chip (shared/_organisation_chip): its name in a pill,
+     no colour square. Flat: a chip is no main action, also where it carries the
+     pencil. */
   .organisation-chip { @apply inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border border-cream-300 bg-surface-raised px-2 py-0.5 text-xs text-heading; }
-  .organisation-chip__swatch { @apply h-2.5 w-2.5 shrink-0 rounded-sm border border-cream-300 bg-cream-200; }
   .organisation-chip__name { @apply truncate; }
   /* A chip that carries the pencil of its organisation behind the name (the
      card above the organisations): a link of its own inside the chip. */
@@ -610,14 +608,18 @@
   .all-people-card__shared { @apply text-xs text-muted; }
   .all-people-card__chips { @apply inline-flex min-w-0 flex-wrap items-center gap-1.5; }
   .all-people-card__note { @apply mt-2; }
-  /* The line under the name: the kind, the lead's chip and "+N", which opens to
-     the chip of every source on a line of its own (on a phone they wrap). */
+  /* The line under the name: the kind, the lead's chip and "+N". Opened, the
+     other chips stand behind the lead's on the same line (they wrap like it)
+     and the summary moves behind them, a chevron alone that folds them again. */
   .all-people-card__where { @apply flex flex-wrap items-center gap-x-1.5 gap-y-1.5; }
-  .all-people-card__more { @apply inline-flex min-w-0 flex-wrap items-center gap-1.5; }
-  .all-people-card__more[open] { @apply basis-full; }
-  .all-people-card__more-toggle { @apply inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-cream-300 px-1.5 py-0.5 hover:border-cream-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink; }
+  .all-people-card__more-chips { @apply hidden; }
+  .all-people-card__where:has(> .all-people-card__more[open]) > .all-people-card__more-chips { @apply contents; }
+  .all-people-card__more-toggle { @apply inline-flex h-[22px] cursor-pointer list-none items-center gap-1 rounded-full border border-cream-300 px-1.5 hover:border-cream-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink; }
   .all-people-card__more-toggle::-webkit-details-marker { display: none; }
   .all-people-card__more-chevron { @apply text-[9px] transition-transform; }
+  .all-people-card__more:not([open]) .all-people-card__more-less { @apply hidden; }
+  .all-people-card__more[open] .all-people-card__more-count { @apply hidden; }
+  .all-people-card__more[open] .all-people-card__more-toggle { @apply w-[22px] justify-center px-0; }
   .all-people-card__more[open] .all-people-card__more-chevron { @apply rotate-180; }
   /* "Was steht wo" (Herkunft): under a section label, one line per group of
      sources that hold the same fields, the chips first. */
