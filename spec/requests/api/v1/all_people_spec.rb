@@ -273,6 +273,26 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(none.parsed_body.dig('meta', 'total')).to eq(0)
     end
 
+    it 'redacts the search term in both request log representations' do
+      answer = list(q: 'nora@example.com', per_page: 1)
+
+      expect(names(answer)).to eq(['Nora Nord'])
+      expect(request.filtered_parameters).to include('q' => '[FILTERED]', 'per_page' => '1')
+      expect(request.filtered_path).to include('q=[FILTERED]', 'per_page=1')
+      expect(request.filtered_path).not_to include('nora')
+    end
+
+    it 'also redacts the raw request path for encoded and bracketed search parameters' do
+      headers = { 'Authorization' => "Bearer #{everywhere.token}" }
+      { '%71' => :ok, 'q%5B%5D' => :bad_request }.each do |key, status|
+        get "/api/v1/people?#{key}=nora%40example.com", headers: headers
+
+        expect(response).to have_http_status(status)
+        expect(request.filtered_path).to include("#{key}=[FILTERED]")
+        expect(request.filtered_parameters.fetch('q')).to eq('[FILTERED]')
+      end
+    end
+
     it 'narrows to one contributing organisation, and the row then shows only its source' do
       answer = list(organisation_id: beta.id)
 

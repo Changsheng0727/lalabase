@@ -8,3 +8,7 @@
 Rails.application.config.filter_parameters += %i[
   passw email secret token _key crypt salt certificate otp ssn translations
 ]
+
+# Directory searches can contain a person's email or street address.
+# filtered_path sees the raw query keys, including percent-encoded and bracketed forms.
+Rails.application.config.filter_parameters << /\A(?:q|%71)(?:\z|\[|%5[bB])/
