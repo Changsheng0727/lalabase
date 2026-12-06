@@ -369,6 +369,14 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
         show(offer.id)
         expect(response).to have_http_status(:ok)
       end
+
+      it 'answers 404 when the policy says no after the lookup said yes (the access went in between)' do
+        allow_any_instance_of(ConversationPolicy).to receive(:show?).and_return(false)
+
+        show(offer.id)
+
+        expect_not_found
+      end
     end
   end
 

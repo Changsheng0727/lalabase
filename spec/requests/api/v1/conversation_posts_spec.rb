@@ -365,6 +365,15 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
       expect(messages_of(offer)).to eq(['Erste.'])
     end
 
+    it 'answers 404, not 403, when the policy says no after the lookup said yes' do
+      allow_any_instance_of(ConversationPolicy).to receive(:create_post?).and_return(false)
+
+      send_message(offer.id, 'Zu spät.')
+
+      expect_not_found
+      expect(messages_of(offer)).to eq(['Erste.'])
+    end
+
     it 'answers an unexpected failure as production does, without the text of the exception' do
       allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
       allow(Posts::PlainTextBody).to receive(:call).and_raise(StandardError, 'Interner Wortlaut')
