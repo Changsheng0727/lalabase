@@ -359,6 +359,49 @@ end
 
 Capybara::Selenium::Driver.prepend(FirstPageListens)
 
+# A page keeps the timing of every request it sends.
+#
+# Specs count what a page sent by itself through
+# performance.getEntriesByType('resource') (the live loads and reads of an open
+# conversation, the rows a list asks for again). A browser keeps 250 of those
+# entries per document and drops every later one without a word, and the
+# application loads each Stimulus controller and library as a module of its
+# own: 236 of them on 2026-12-06, beside the styles and fonts. That day two new
+# modules filled the list while the page loaded, the requests an example waited
+# for were never listed, and it failed on a count of none ("the second answer
+# did not happen" in spec/system/all_conversations_spec.rb, red in the guards
+# job and nowhere near the change). The list had been two entries from full.
+#
+# So every document of a test browser starts with room for ENTRIES of them: a
+# script the browser runs before any script of the page, registered once per
+# browser, before its first visit. Asked of the browser itself and not kept as
+# a flag on the driver: after `quit` the driver starts another browser, which
+# knows nothing of the script.
+# Not seen: a window an example opens (a target of its own), a browser that is
+# no Chrome, the optional Playwright driver.
+# Guard: spec/system/browser_resource_timing_spec.rb.
+module ResourceTimingRoom
+  ENTRIES = 5000
+  SCRIPT = "performance.setResourceTimingBufferSize(#{ENTRIES})".freeze
+
+  def visit(path)
+    make_room_for_resource_timings
+    super
+  end
+
+  private
+
+  def make_room_for_resource_timings
+    return if @resource_timing_room_in.equal?(browser)
+    return unless browser.respond_to?(:execute_cdp)
+
+    browser.execute_cdp('Page.addScriptToEvaluateOnNewDocument', source: SCRIPT)
+    @resource_timing_room_in = browser
+  end
+end
+
+Capybara::Selenium::Driver.prepend(ResourceTimingRoom)
+
 # On macOS nothing is found here and nothing is set: the universal binary works,
 # and Selenium Manager keeps doing its job.
 Selenium::WebDriver::Chrome::Service.driver_path = LocalChrome.driver_path if LocalChrome.driver_path

@@ -1467,6 +1467,18 @@ run. A spec that needs another size still resizes for itself; it no longer has t
   `spec/system/browser_node_gone_spec.rb` (it hands the driver's HTTP client that answer and
   counts that it was given).
 
+* ⚠️ **A browser keeps the timing of 250 requests per page and drops the rest without a word.**
+  Specs count what a page sent by itself through `performance.getEntriesByType('resource')`
+  (the live loads and reads of an open conversation, the rows a list asks for again), and the
+  application loads every Stimulus controller and library as a module of its own: 236 on
+  2026-12-06. That day two new modules filled the list while the page loaded; the requests an
+  example waited for were never listed, and the guards job was red with "the second answer did
+  not happen" in `spec/system/all_conversations_spec.rb`, in a change that touched neither the
+  list nor that spec. `ResourceTimingRoom` (`spec/support/capybara.rb`) gives every document of a
+  test browser room for 5000 entries, through a script the browser runs before any script of
+  the page. A count of none where requests were sent is this list, not the application. Not
+  seen: a window an example opens. Guard: `spec/system/browser_resource_timing_spec.rb`.
+
 * ⚠️ A width or a position read once is a frame of whatever is still moving. A lane slides
   open in 0.25 s, a ranked column eases to zero in 0.25 s: wait for the cause
   (`wait_until_still` in `spec/support/motion_helpers.rb`, `ranked_columns_at_rest` in
