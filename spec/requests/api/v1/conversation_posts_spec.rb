@@ -454,6 +454,44 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
         end
       end
 
+      # A refusal that comes after the message was built (seen_up_to is read
+      # behind it) takes the message back with a key as it does without one.
+      it 'writes nothing for a request that is refused late, and the corrected retry writes once' do
+        Prosopite.pause do
+          token = token_for
+          send_message(offer.id, 'Antwort.', token, seen_up_to: SecureRandom.uuid, 'Idempotency-Key' => 'post-key-0011')
+          refused_with('invalid_post')
+          expect(messages_of(offer)).to eq(['Erste.'])
+          expect(unread_messages(author)).to eq(0)
+
+          send_message(offer.id, 'Antwort.', token, seen_up_to: posts_of(offer).first.id, 'Idempotency-Key' => 'post-key-0011')
+          expect(response).to have_http_status(:created)
+          expect(messages_of(offer)).to eq(['Erste.', 'Antwort.'])
+        end
+      end
+
+      # The store remembers after the write. Both commit together, so a
+      # process that dies in between leaves no message without its key.
+      it 'keeps no message whose answer it could not remember, so the retry writes it once' do
+        Prosopite.pause do
+          token = token_for
+          failures = [RuntimeError.new('the store is gone')]
+          allow_any_instance_of(Mcp::IdempotencyStore).to receive(:remember).and_wrap_original do |original, *arguments|
+            (failure = failures.shift) ? raise(failure) : original.call(*arguments)
+          end
+
+          expect { send_message(offer.id, 'Nur einmal gemeint.', token, 'Idempotency-Key' => 'post-key-0010') }
+            .to raise_error(RuntimeError, 'the store is gone')
+          expect(messages_of(offer)).to eq(['Erste.'])
+          expect(unread_messages(author)).to eq(0)
+
+          send_message(offer.id, 'Nur einmal gemeint.', token, 'Idempotency-Key' => 'post-key-0010')
+          expect(response).to have_http_status(:created)
+          expect(messages_of(offer)).to eq(['Erste.', 'Nur einmal gemeint.'])
+          expect(unread_messages(author)).to eq(1)
+        end
+      end
+
       it 'keeps a key free after a refusal, so the corrected retry writes' do
         Prosopite.pause do
           token = token_for

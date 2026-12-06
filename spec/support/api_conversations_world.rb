@@ -86,6 +86,15 @@ RSpec.shared_context 'with conversations over a token' do
     end
   end
 
+  # A device token as the sign-in makes it: every organisation of its owner, writing.
+  def device_token(user = reader)
+    build(:personal_access_token, :app_session, user: user).tap do |pat|
+      pat.token_hash = nil
+      pat.token_prefix = nil
+      pat.generate_token!
+    end
+  end
+
   def bearer(pat = token_for)
     { 'Authorization' => "Bearer #{pat.token}" }
   end

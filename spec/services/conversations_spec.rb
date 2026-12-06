@@ -297,6 +297,10 @@ RSpec.describe Conversations, :ci_guard do
   # the concern has nothing to ask there; they close through their one door instead, which
   # finds the organisation of the conversation and asks its switch
   # (spec/requests/api/v1/conversations_spec.rb, conversation_posts_spec.rb).
+  # Including the door closes nothing by itself, so every action of the two is
+  # held to go through it: with_conversation (which asks the switch of the
+  # conversation's organisation) or the list's choice among the organisations
+  # in which conversations are on.
   it 'closes every controller of the conversations through the concern, and those of a token through their door' do
     controllers = Rails.root.glob('app/controllers/**/conversation*_controller.rb')
     over_a_token, pages = controllers.partition { |path| path.to_s.include?('/app/controllers/api/v1/') }
@@ -308,6 +312,17 @@ RSpec.describe Conversations, :ci_guard do
     expect(over_a_token.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(
       'app/controllers/api/v1/conversations_controller.rb', 'app/controllers/api/v1/conversation_posts_controller.rb'
     )
-    over_a_token.each { |path| expect(path.read).to match(/^\s+include (?:ConversationsController::)?Door$/), path.to_s }
+    over_a_token.each do |path|
+      source = path.read
+      expect(source).to match(/^\s+include (?:ConversationsController::)?Door$/), path.to_s
+      actions = source.split(/^      private$/).first.scan(/^      def (\w+)$(.*?)^      end$/m)
+      expect(actions).not_to be_empty, path.to_s
+      actions.each { |name, body| expect(body).to match(/\bwith_conversation\(|\bchosen_organisations$/), "#{path}##{name}" }
+    end
+
+    door = Rails.root.join('app/controllers/api/v1/conversations_controller.rb').read[/^      module Door$.*?^      end$/m]
+    expect(door).to include('raise ActiveRecord::RecordNotFound unless Conversations.enabled_in?(organisation)')
+    expect(door).to match(/@conversation_organisations \|\|= conversations_on\.select/)
+    expect(door).to include('@conversations_on ||= Conversations.organisations_for(current_user).to_a')
   end
 end

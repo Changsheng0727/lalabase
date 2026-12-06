@@ -118,6 +118,47 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
         expect(meta['by_organisation'].pluck('id')).to eq([south.id])
       end
 
+      # Without a named organisation the list reader finds the organisations by
+      # itself, a moment after the token's were chosen. What it read is held
+      # against the choice, so an organisation switched on in between is not
+      # listed for a token that does not reach it.
+      describe 'when another organisation is switched on while the list is read' do
+        def switch_on_after_the_choice(organisation)
+          asked = 0
+          allow(Conversations).to receive(:organisations_for).and_wrap_original do |original, *arguments|
+            found = original.call(*arguments).load
+            Organisation.where(id: organisation.id).update_all(conversations_enabled: true) if (asked += 1) == 1
+            found
+          end
+        end
+
+        it 'lists the one organisation of the token, and the other only for a token that reaches it' do
+          south.update!(conversations_enabled: false)
+          switch_on_after_the_choice(south)
+
+          Prosopite.pause { list(token_for(organisations: [north])) }
+
+          expect(data.pluck('id')).to eq([offer.id])
+          expect(meta['total']).to eq(1)
+          expect(meta['by_organisation'].pluck('id')).to eq([north.id])
+          list
+          expect(data.pluck('id')).to contain_exactly(offer.id, plan.id)
+        end
+
+        it 'lists the two organisations of the token, and the third only for a token that reaches it' do
+          hidden = start_conversation(quiet, title: 'Im stillen Haus')
+          switch_on_after_the_choice(quiet)
+
+          Prosopite.pause { list(token_for(organisations: [north, south])) }
+
+          expect(data.pluck('id')).to contain_exactly(offer.id, plan.id)
+          expect(meta['total']).to eq(2)
+          expect(meta['by_organisation'].pluck('id')).to eq([north.id, south.id])
+          list
+          expect(data.pluck('id')).to contain_exactly(offer.id, plan.id, hidden.id)
+        end
+      end
+
       it 'gives a token limited to some projects of an organisation none of its conversations' do
         project = in_org(north) { create(:project, organisation: north, name: 'Kiefernweg') }
         limited = token_for(organisations: [north, south], project_scopes: { north => [project] })
@@ -467,6 +508,55 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       end
     end
 
+    it 'counts the unread conversations of the organisations the token lists, and no other' do
+      each_request([[token_for(organisations: [north]), 0], [token_for(organisations: [north, south]), 1]]) do |token, counted|
+        read(offer.id, third_post.id, token)
+
+        expect(response).to have_http_status(:ok)
+        expect(data).to include('unread' => 0, 'unread_conversations' => counted)
+      end
+    end
+
+    it 'never answers 403 forbidden: somebody who left between the lookup and the write gets the 404' do
+      allow(Actors::MarkConversationRead).to receive(:call).and_wrap_original do |original, **arguments|
+        leave!(offer)
+        original.call(**arguments)
+      end
+
+      read(offer.id, second.id)
+
+      expect_not_found
+      # The counterpart: a conversation nobody left is read through the same wrapped actor.
+      read(plan.id, posts_of(plan).first.id)
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(plan)).to eq(1)
+    end
+
+    it 'answers 404, not 403, when the policy says no after the lookup said yes' do
+      allow_any_instance_of(ConversationPolicy).to receive(:read?).and_return(false)
+      read(offer.id, second.id)
+
+      expect_not_found
+      expect(read_mark(offer)).to eq(0)
+
+      allow_any_instance_of(ConversationPolicy).to receive(:read?).and_call_original
+      read(offer.id, second.id)
+      expect(response).to have_http_status(:ok)
+      expect(read_mark(offer)).to eq(2)
+    end
+
+    it 'answers an unexpected failure as production does, without the text of the exception' do
+      allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
+      allow(Notifications::RowEvents).to receive(:read_up_to!).and_raise(StandardError, 'Interner Wortlaut')
+
+      read(offer.id, second.id)
+
+      expect(response).to have_http_status(:internal_server_error)
+      expect(response.parsed_body).to eq('error' => 'internal_error', 'code' => 'refused', 'reason' => 'internal_error')
+      expect(response.body).not_to include('Interner Wortlaut')
+      expect(read_mark(offer)).to eq(0)
+    end
+
     it 'is 404 for a conversation the token does not open, and reads nothing' do
       read(offer.id, second.id, token_for(third))
       expect_not_found
@@ -480,6 +570,35 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
 
       read(offer.id, second.id)
       expect(response).to have_http_status(:ok)
+    end
+  end
+
+  # The token a device signs in with reaches every organisation of its owner
+  # without naming one (all_organisations), and it writes.
+  describe 'a token of the whole account' do
+    let!(:offer) { start_conversation(north, title: 'Angebot Musterprojekt', body: 'Erste.') }
+    let!(:hidden) { start_conversation(quiet, title: 'Im stillen Haus') }
+
+    it 'lists, opens, pages, reads and answers where conversations are on, and is refused where they are off' do
+      Prosopite.pause do
+        token = device_token
+
+        get '/api/v1/conversations', headers: bearer(token)
+        expect(data.pluck('id')).to eq([offer.id])
+        expect(meta['by_organisation'].pluck('id')).to eq([north.id, south.id])
+        get "/api/v1/conversations/#{offer.id}", headers: bearer(token)
+        expect(data).to include('id' => offer.id, 'state' => 'open', 'unread' => 1)
+        get "/api/v1/conversations/#{offer.id}/posts", headers: bearer(token)
+        expect(data.pluck('position')).to eq([1])
+        post "/api/v1/conversations/#{offer.id}/read", params: { up_to: posts_of(offer).first.id }.to_json, headers: json_headers(token)
+        expect(data).to include('read_position' => 1, 'unread' => 0, 'unread_conversations' => 0)
+        post "/api/v1/conversations/#{offer.id}/posts", params: { body: 'Vom Gerät.' }.to_json, headers: json_headers(token)
+        expect(response).to have_http_status(:created)
+        expect(data).to include('position' => 2, 'origin' => 'token', 'text' => 'Vom Gerät.')
+
+        get "/api/v1/conversations/#{hidden.id}", headers: bearer(token)
+        expect_not_found
+      end
     end
   end
 

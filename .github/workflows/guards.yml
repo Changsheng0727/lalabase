@@ -391,6 +391,7 @@ jobs:
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
           spec/requests/api/v1/organisations_conversations_enabled_spec.rb
+          spec/services/api/v1/conversations_serializer_spec.rb
           spec/requests/api/v1/pundit_tripwire_spec.rb
           spec/requests/api/v1/read_endpoints_spec.rb
           spec/requests/api/v1/token_organisation_scopes_spec.rb

@@ -60,15 +60,23 @@ module Api
 
       private
 
-      # Requests of one token with one Idempotency-Key run one after the other.
+      # Requests of one token with one Idempotency-Key run one after the other,
+      # and the message commits together with its remembered answer.
       #
       # The store of the keys writes first and remembers then
-      # (Mcp::IdempotencyStore): two requests that arrive together, a retry
+      # (Mcp::IdempotencyStore). Two requests that arrive together, a retry
       # after a timeout while the first one still runs, would both find no
-      # answer and both write. A message twice in a conversation cannot be
-      # taken back, so here the second waits for the first, finds its answer
-      # and replays it. A session lock, because the write commits inside;
-      # taken and released on one connection. Without a key nothing is locked.
+      # answer and both write: so the second waits for the first, finds its
+      # answer and replays it. And a process that ends between the write and
+      # the remembering would leave a message without its key, which the retry
+      # writes again: so one transaction holds both. A message twice in a
+      # conversation cannot be taken back.
+      #
+      # A session lock, because it has to outlast the commit; taken and
+      # released on one connection. An answer that is no success rolls back:
+      # inside this transaction the actor's own is a part of it and no longer
+      # undoes a refused write by itself. Without a key nothing is locked and
+      # nothing is wrapped.
       def one_request_per_key
         key = Mcp::IdempotencyStore.client_key(request.headers[Api::V1::Idempotent::HEADER])
         return yield unless key && Mcp::IdempotencyStore.storable_key?(key)
@@ -77,7 +85,10 @@ module Api
         ApplicationRecord.connection_pool.with_connection do |connection|
           connection.select_value(ApplicationRecord.sanitize_sql_array(['SELECT pg_advisory_lock(?)', lock]))
           begin
-            yield
+            ApplicationRecord.transaction do
+              yield
+              raise ActiveRecord::Rollback unless response.successful?
+            end
           ensure
             connection.select_value(ApplicationRecord.sanitize_sql_array(['SELECT pg_advisory_unlock(?)', lock]))
           end

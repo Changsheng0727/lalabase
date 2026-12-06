@@ -167,6 +167,9 @@ module Api
       # post the client showed. The mark moves forward to that post and never
       # back (Actors::MarkConversationRead); the answer names the mark and both
       # counts as they stand after the write, so a client computes neither.
+      # With an Idempotency-Key a repeated request gets the stored answer, so
+      # its counts are those of the first answer; the mark itself is safe to
+      # send again without a key, and then the counts are of that moment.
       def read
         with_conversation(params[:id]) do |conversation, organisation|
           authorize conversation, :read?
@@ -228,17 +231,28 @@ module Api
         chosen
       end
 
-      # The list read by Conversations::AcrossOrganisations: all the owner's
-      # organisations with conversations (no `org`), or the one that is chosen.
-      # It takes one organisation or all, so any other choice (a token that
-      # reaches some of them, several named) is read once per organisation and
-      # merged in its order.
+      # The list read by Conversations::AcrossOrganisations: the one organisation
+      # that is chosen, or all the owner's organisations with conversations
+      # (no `org`) when the choice is all of them. It takes one organisation or
+      # all, so any other choice (a token that reaches some of them, several
+      # named) is read once per organisation and merged in its order.
+      #
+      # Without `org` the reader finds the organisations by itself, a moment
+      # after the choice here. Its page is the answer only when it read the
+      # chosen ones and no other; an organisation switched on in between is
+      # not listed for a token that does not reach it.
       def listing_of(chosen, page:, per_page:)
         return merged_listing(chosen, page: page, per_page: per_page) unless chosen.one? || chosen.size == conversations_on.size
 
         read = Conversations::AcrossOrganisations.call(user: current_user, page: page, per_page: per_page,
-                                                       org: (chosen.first.id if chosen.size < conversations_on.size))
+                                                       org: (chosen.first.id if chosen.one?))
+        return merged_listing(chosen, page: page, per_page: per_page) unless chosen.one? || read_exactly?(read, chosen)
+
         Listing.new(rows: read.rows, page: read.page.page, total: read.page.count)
+      end
+
+      def read_exactly?(read, chosen)
+        read.organisations.pluck(:id).sort == chosen.map(&:id).sort
       end
 
       # The rows of several organisations as one page: of each its newest rows
