@@ -50,7 +50,7 @@ module Api
         # The card is read through the reader of this request, which asks the people right
         # per organisation under its tenant; there is no record here to authorize.
         skip_authorization
-        card = People::MergedCard.call(viewer: current_user, address: params[:id], across: reader, include_actions: false)
+        card = People::MergedCard.call(viewer: current_user, address: address, across: reader, include_actions: false)
         raise ActiveRecord::RecordNotFound unless card
 
         render json: AllPeopleSerializer.card(card)
@@ -62,6 +62,14 @@ module Api
       # (across:): without it the card would build a reader without the reach.
       def reader(**options)
         People::AcrossOrganisations.new(viewer: current_user, reach: current_token.reach, **options)
+      end
+
+      # The address of the card in lower case: a client may write the ids of an address in
+      # capitals. Here only, at the token door; the shared parser of an entry
+      # (Meetings::ParticipantLinkChoice) keeps a capitalised id unknown, as the people page,
+      # the door of one organisation and the assistant answer it.
+      def address
+        params[:id].to_s.downcase
       end
 
       def query

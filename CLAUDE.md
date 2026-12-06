@@ -1933,10 +1933,13 @@ contributes only when the token reaches it with every project, `People::Lookup.r
 the question of the door above as well) and hands that reader to `People::MergedCard` (`across:`);
 a card without it would read without the reach. ⚠️ The token card skips the web's action checks
 (`include_actions: false`): it computes no edit, takeover or detachable, so a field taken from
-them is always nil there. The card route takes the whole address as `:id` (`format: false`):
-`<address>.json` names nobody and answers the 404. `q` is filtered from the request logs in the
-whole application, also behind a raw `;` (`config/initializers/filter_parameter_logging.rb`);
-not covered: the MCP argument `query` of `find_people`.
+them is always empty there (nil, `detachable` false). The card route takes the whole address as
+`:id` (`format: false`): `<address>.json` names nobody and answers the 404. The door reads the
+address in lower case, so ids in capitals open the same card; the shared parser of an entry
+(`Meetings::ParticipantLinkChoice`) keeps a capitalised id unknown for every other door. `q` is
+filtered from the request logs in the whole application, in the request line also behind a raw
+`;` (`config/initializers/filter_parameter_logging.rb`); not covered: the `Redirected to` line
+behind a raw `;` (for every filtered key) and the MCP argument `query` of `find_people`.
 Everything else is left out silently: no row,
 no source, no count, no name. Read only; no 403: an `organisation_id` that does not contribute
 and an id that names nobody shown answer the one 404, a parameter outside its form 400 (`per_page`
