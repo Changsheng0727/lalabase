@@ -110,15 +110,16 @@ module People
       [organisation_id, id] if organisation_id && id.present?
     end
 
-    def self.call(viewer:, address:, across: nil)
-      new(viewer: viewer, address: address, across: across).call
+    def self.call(viewer:, address:, across: nil, include_actions: true)
+      new(viewer: viewer, address: address, across: across, include_actions: include_actions).call
     end
 
     # across: the read of the list of the same request, so the page and its card share the
-    # one directory per organisation. Without it the card reads for itself.
-    def initialize(viewer:, address:, across: nil)
+    # one directory per organisation. Token reads omit the web action checks.
+    def initialize(viewer:, address:, across: nil, include_actions: true)
       @viewer = viewer
       @address = address
+      @include_actions = include_actions
       @across = across || People::AcrossOrganisations.new(viewer: viewer)
     end
 
@@ -126,7 +127,9 @@ module People
       organisation_id, id = self.class.parse_address(@address)
       return unless organisation_id
 
-      shown = @across.shown_at(organisation_id, id) { |organisation, entry, detachable| read(organisation, entry, detachable) }
+      shown = @across.shown_at(organisation_id, id, include_actions: @include_actions) do |organisation, entry, detachable|
+        read(organisation, entry, detachable)
+      end
       card_of(shown) if shown
     end
 
@@ -136,12 +139,15 @@ module People
     def read(organisation, entry, detachable)
       person = entry.person
       lane = person ? { person_id: person.id } : { member_id: entry.user.id }
-      writable = person ? PersonPolicy.new(@viewer, person).update? : PersonPolicy.new(@viewer, Person).create?
+      if @include_actions
+        writable = person ? PersonPolicy.new(@viewer, person).update? : PersonPolicy.new(@viewer, Person).create?
+        takeover = takeover_of(organisation, person)
+      end
       card = People::Lookup.card(entry, notes: true, kind_names: true)
       Read.new(organisation_id: organisation.id, organisation_name: organisation.name,
                card: card, member: entry.member?, value_count: People::Lookup.value_count(card), last_contact_at: entry.last_contact&.at,
                account: (entry.user if entry.member?), lane: lane, edit: (lane if writable),
-               takeover: takeover_of(organisation, person), detachable: detachable)
+               takeover: takeover, detachable: detachable)
     end
 
     # The row a takeover would copy: only a contact whose row carries no account (not a

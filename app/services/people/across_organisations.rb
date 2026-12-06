@@ -195,13 +195,13 @@ module People
     # source stands alone and every other person of the list stays as shown. A source the
     # account joins to another one, and one whose leaving would let a competing merge pull
     # in someone else, is not.
-    def shown_at(organisation_id, id)
+    def shown_at(organisation_id, id, include_actions: true)
       part = part(organisation_id, id)
       return unless part
 
       candidates = shown_people.fetch(@candidate_of.fetch(part))
       merge_id = candidates.first.merge_id
-      several = candidates.map(&:group).uniq.size > 2
+      several = include_actions && candidates.map(&:group).uniq.size > 2
       sources = candidates.map do |candidate|
         detachable = !merge_id.nil? && several && leaves_alone?(candidate)
         in_people_organisation(candidate.organisation) do

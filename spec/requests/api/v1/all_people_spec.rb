@@ -525,6 +525,14 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(card(address(beta, "person:#{bert.id}"))).to have_http_status(:ok)
     end
 
+    it 'opens a contact with a scoped token without looking up possible takeover targets' do
+      expect(Actors::TakeOverPerson).not_to receive(:target_ids_for)
+
+      answer = card(address(alpha, "person:#{nora.id}"), with: token(organisations: [alpha]))
+      expect(answer).to have_http_status(:ok)
+      expect(answer.parsed_body.dig('data', 'name')).to eq('Nora Nord')
+    end
+
     it 'answers an unknown, foreign, invisible or misshapen address with the 404 of a missing one' do
       addresses = [address(alpha, "person:#{SecureRandom.uuid}"), address(foreign, "person:#{fiona.id}"),
                    address(gamma, "person:#{gerd.id}"), address(delta, "person:#{dora.id}"), 'oops', alpha.id,

@@ -50,7 +50,7 @@ module Api
         # The card is read through the reader of this request, which asks the people right
         # per organisation under its tenant; there is no record here to authorize.
         skip_authorization
-        card = People::MergedCard.call(viewer: current_user, address: params[:id], across: reader)
+        card = People::MergedCard.call(viewer: current_user, address: params[:id], across: reader, include_actions: false)
         raise ActiveRecord::RecordNotFound unless card
 
         render json: AllPeopleSerializer.card(card)
