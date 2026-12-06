@@ -59,14 +59,13 @@
   [data-hover-reveal-target="actions"][aria-busy="true"] {
     opacity: 1;
   }
+}
 
-  /* On touch screens the notice is ordinary text beside the action. Desktop
-     pointers get it in the tooltip and assistive technology via describedby. */
-  .translation-recipient {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+/* A touchscreen laptop can report its mouse as primary. Keep the action and
+   the AI recipient visible before the first tap on these devices too. */
+@media (hover: hover) and (pointer: fine) and (any-pointer: coarse) {
+  .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translate-target="link"],
+  .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translation="recipient"] {
+    opacity: 1;
   }
 }

@@ -46,7 +46,7 @@
                                action: 'click->conversation-translate#toggle',
                                url: translation[:url], kept: translation[:kept], recipient: recipient&.key, label: label } %>
         <% if recipient %>
-          <span id="<%= notice_id %>" class="translation-recipient text-xs text-muted" data-conversation-translation="recipient"><%= notice %></span>
+          <span id="<%= notice_id %>" class="text-xs text-muted" data-conversation-translation="recipient" data-hover-reveal-target="actions"><%= notice %></span>
         <% end %>
       <% end %>
     </div>

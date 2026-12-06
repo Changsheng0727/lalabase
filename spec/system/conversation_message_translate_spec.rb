@@ -334,7 +334,9 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
 
       point_at(post_element)
       expect(post_element).to have_button(translate)
+      expect(post_element).to have_css('[data-conversation-translation="recipient"]', text: AiCredential.provider_display_names.fetch('openai'))
       expect(post_of(second_post)).to have_no_button(translate)
+      expect(post_of(second_post)).to have_no_css('[data-conversation-translation="recipient"]')
 
       point_at(post_of(second_post))
       expect(post_of(second_post)).to have_button(translate)
@@ -377,6 +379,7 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
 
       expect(page.evaluate_script('document.activeElement === arguments[0]', link)).to be(true)
       expect(post_element).to have_button(translate)
+      expect(post_element).to have_css('[data-conversation-translation="recipient"]', text: AiCredential.provider_display_names.fetch('openai'))
       expect(post_of(second_post)).to have_no_button(translate)
 
       page.driver.browser.action.send_keys(:enter).perform

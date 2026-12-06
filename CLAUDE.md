@@ -599,8 +599,8 @@ guard stood before the first reader did.
       `hover-reveal` (the controller on the conversation, the message as its row, the link as
       what appears; `components/hover_reveal.css`). On a touch screen nothing is hidden. While a
       translation stands in the place of the original, or is on its way, the link stays
-      (`data-showing-translation`, `aria-busy`). Each uncached link carries a recipient notice,
-      visible on touch. The server verifies the displayed recipient against the serving provider.
+      (`data-showing-translation`, `aria-busy`). Each uncached link shows its recipient beside
+      the action. The server verifies the displayed recipient against the serving provider.
       A per-post, per-language advisory lock deduplicates concurrent provider calls. The response
       includes the actual target language and access is checked again after the provider returns.
     Guards: `spec/requests/organisations/conversation_post_translations_spec.rb` (`:ci_guard`),
