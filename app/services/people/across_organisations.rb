@@ -43,8 +43,8 @@ module People
   #   card of the same read follow from it. Without a reach (the web page, the writes of a
   #   merge) nothing is narrowed. per_page: the size of a page, PER_PAGE unless asked.
   # * The lead source of a person (.lead_of, D11) is decided by ONE rule for the row and
-  #   for the card: the most values (People::Lookup.value_count, counted under the tenant
-  #   of each source), then the newest last contact, then the order of the list. It is a
+  #   for the card: the most distinct values (People::Lookup.value_count, using the field
+  #   rules of the visible sources), then the newest last contact, then list order. It is a
   #   value of its own: the sources keep the order of the list, and the name, the kind and
   #   the address of a row and of a card stay the first source's.
   # * Whether one source can leave a merge alone is asked of the same rule, never of a
@@ -465,40 +465,36 @@ module People
     end
 
     def rows_of(people)
-      sources = sources_by_candidate(people.flatten)
+      cards = cards_by_candidate(people.flatten)
       people.map do |candidates|
-        row_of(candidates.first.entry.user, sources.values_at(*candidates), candidates.first.merge_id)
+        detail_rules = FieldComparison.detail_rules(cards.values_at(*candidates))
+        sources = candidates.map do |candidate|
+          count = Lookup.value_count(cards.fetch(candidate), detail_rules: detail_rules)
+          in_people_organisation(candidate.organisation) { source_of(candidate.organisation, candidate.entry, count) }
+        end
+        row_of(candidates.first.entry.user, sources, candidates.first.merge_id)
       end
     end
 
-    # The sources of the page are read per organisation, under that tenant.
-    def sources_by_candidate(candidates)
-      candidates.group_by(&:organisation).each_with_object({}.compare_by_identity) do |(organisation, list), found|
+    # Load last contacts in batches. Full card values are used to rank the page's
+    # sources in memory and only the row fields leave the reader.
+    def cards_by_candidate(candidates)
+      candidates.group_by(&:organisation).each_with_object({}.compare_by_identity) do |(organisation, list), cards|
         in_people_organisation(organisation) do
-          list.zip(sources_of(list)) { |candidate, source| found[candidate] = source }
+          lasts = list.first.listing.last_contacts_for(list.map(&:entry))
+          list.zip(lasts) do |candidate, last|
+            candidate.entry.last_contact = last
+            cards[candidate] = Lookup.card(candidate.entry, kind_names: true)
+          end
         end
       end
     end
 
-    # The sources of some entries of ONE organisation, in their order: the last contacts
-    # for these entries only, then the plain values.
-    def sources_of(candidates)
-      entries = candidates.map(&:entry)
-      lasts = candidates.first.listing.last_contacts_for(entries)
-      candidates.each_with_index.map do |candidate, index|
-        entries[index].last_contact = lasts[index]
-        source_of(candidate.organisation, entries[index])
-      end
-    end
-
-    # Under the tenant of the organisation (#sources_by_candidate): the count reads the
-    # card of the entry, in memory, from what the directory loaded.
-    def source_of(organisation, entry)
+    def source_of(organisation, entry, value_count)
       lane = entry.person ? { person_id: entry.person.id } : { member_id: entry.user.id }
       Source.new(organisation_id: organisation.id, organisation_name: organisation.name,
-                 lane: lane, fields: People::Lookup.row(entry).freeze,
-                 last_contact_at: entry.last_contact&.at,
-                 value_count: People::Lookup.value_count(People::Lookup.card(entry, kind_names: true)))
+                 lane: lane, fields: Lookup.row(entry).freeze,
+                 last_contact_at: entry.last_contact&.at, value_count: value_count)
     end
 
     def row_of(account, sources, merge_id)

@@ -470,6 +470,26 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect([row, detail].pluck('lead_organisation_id')).to eq([alpha.id, alpha.id])
     end
 
+    {
+      'phone' => ['01234', '01 234', '012 34'],
+      'email' => ['info@example.com', 'Info@example.com', 'INFO@example.com']
+    }.each do |kind, spellings|
+      it "ranks by the distinct values displayed when another source gives a text field the #{kind} kind" do
+        person_in(alpha, user: other, name: other.full_name, function: 'Einkauf', company: nil, additional_details: [
+                    { 'kind' => kind, 'label' => 'Kontakt', 'value' => spellings.first }
+                  ])
+        person_in(beta, user: other, name: other.full_name, function: nil, company: nil, additional_details:
+                  spellings.map { |value| { 'kind' => 'text', 'label' => 'kontakt', 'value' => value } })
+
+        row = list(q: other.full_name).parsed_body.fetch('data').sole
+        detail = card(row.fetch('id')).parsed_body.fetch('data')
+        field = detail.fetch('fields').find { |entry| entry.fetch('key') == 'detail:kontakt' }
+
+        expect(field.fetch('values').sole.fetch('organisation_ids')).to contain_exactly(alpha.id, beta.id)
+        expect([row, detail].pluck('lead_organisation_id')).to eq([alpha.id, alpha.id])
+      end
+    end
+
     it 'gives every value of the card with the organisations that hold it, the lead first' do
       kai = card(address(alpha, "person:#{kai_alpha.id}")).parsed_body['data']
 

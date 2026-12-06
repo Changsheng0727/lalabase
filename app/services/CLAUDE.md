@@ -451,14 +451,14 @@ Directory overview (selection):
   source (`MergedCard.address_of`, `.parse_address`, also for `Actors::SplitPerson`); what
   names nobody the viewer can see answers nil, whatever the reason. Per field the distinct
   values with their sources and the kind of the first (`Value#kind`): equal by the ONE rule
-  of their field (`#rule_of`: an email's as soon as one source gives the label that kind,
+  of their field (`People::FieldComparison.detail_rules`: an email's as soon as a source gives it that kind,
   else a phone's, else the words; a phone without whitespace, an email also without case,
   anything else with its word breaks: "AB C" is not "A BC"). ⚠️ A rule per entry made the
   same words two values where one organisation typed a label as a phone number and another
-  as text. The rule of a field holds for its text entries too, on purpose (`#rule_of`).
+  as text. The same field rules apply to the lead count across the visible sources.
   The card in two modes (S4, 2026-11-19): the lead source (D11) is decided by ONE rule,
   `AcrossOrganisations.lead_of(sources)` (most values by `People::Lookup.value_count` over
-  the hash of `Lookup.card`, counted under each source's tenant; then the newest last
+  the hashes from `Lookup.card`, read under each source's tenant; then the newest last
   contact; then the list order), asked for a row (`Row#lead`) and for the card
   (`Card#lead`): list and card cannot name different leads. ⚠️ Never count from
   `Lookup.row`: it has no email, phone or details. The lead's values come first in a field,
