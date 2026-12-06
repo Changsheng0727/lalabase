@@ -57,7 +57,7 @@ codebase understanding.
   On `:mcp` the same two names are twins (`McpFindPeople`, `McpGetPerson`, People S3b, MCP
   0.13.0), own classes because their schema requires `organisation_id` (E3). `scope_mode
   :token`; `PeopleTool.with_token_lookup` is their gate: only an organisation whose every
-  project the token reaches (`People::Lookup.for_token`, `Reach#project_ids_for(id).nil?`, E1),
+  project the token reaches (`People::Lookup.for_token`, `Reach#every_project?`, E1),
   else `not_found` with `list_notifications`' wording, for a project-limited token, an
   organisation outside the token and a deactivated member alike (the token no longer reaches
   it); then the call runs under that organisation's tenant, asks the people right (`refused`)

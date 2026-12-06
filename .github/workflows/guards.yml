@@ -299,6 +299,7 @@ jobs:
           spec/models/no_inline_embedding_columns_guard_spec.rb
           spec/models/personal_access_token/all_organisations_spec.rb
           spec/models/personal_access_token/reach_spec.rb
+          spec/models/organisation_reached_with_every_project_spec.rb
           spec/models/personal_access_token/deactivated_member_spec.rb
           spec/models/personal_access_token_spec.rb
           spec/models/prompt_persona_spec.rb

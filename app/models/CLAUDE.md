@@ -395,6 +395,10 @@ inferred from the directory layout — this map groups them:
   the website server. Not a service, hence here rather than under `app/services`.
 * **AI/Billing**: `ai_credential`, `ai_usage`, `system_setting`, `personal_access_token{,_organisation,_project}`
   (`personal_access_token/reach.rb` = token contract as a value object, pinned against `#accessible_project?`;
+  a read that covers a whole organisation and belongs to no project (the people directory, the
+  conversations) asks it `#every_project?(organisation_id)` for one organisation and narrows a
+  relation of organisations with `Organisation.reached_with_every_project(reach)`, in the
+  statement, never by loading the owner's organisations and dropping some in Ruby;
   ONLY `#organisation_scopes` answers which organisations a token reaches, including for
   `all_organisations`, never the linking rows themselves; `#deactivated_member_of?` (K4c) grants no access,
   it only tells an entry point that a named organisation is absent because of deactivated membership, so

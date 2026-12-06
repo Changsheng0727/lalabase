@@ -162,7 +162,12 @@ Directory overview (selection):
   in memory, then only the rows of the page are loaded, again under each tenant. It hands out
   plain values and accounts, never a `Conversation`, because the page draws them without a
   tenant; `org` that names no organisation of the list raises `UnknownOrganisation`); `Conversations.organisations_for` is the one list of organisations a person may
-  write in above them, only those where conversations are on, and the list that read walks. The questions of the switch live in
+  write in above them, only those where conversations are on, and the list that read walks.
+  ⚠️ A door of a token hands its reach to all three (`reach:` on `organisations_for`, `AcrossOrganisations`
+  and `Locate`): they narrow to the organisations the token reaches with every project in the
+  statement (`Organisation.reached_with_every_project`), so none outside it is loaded or
+  searched; never filter the organisations in Ruby afterwards. Without `reach:` (the pages, the
+  live channel) nothing is narrowed. The questions of the switch live in
   `conversations.rb`: `enabled?` (the instance), `enabled_in?` (an organisation), `enabled_for_id?`
   (an address), `enabled_for?` (a person); root `CLAUDE.md`, "The switch";
   `live_signal.rb` is the one sender of a broadcast about a conversation (a stamp, never content).
@@ -388,8 +393,8 @@ Directory overview (selection):
   `kind` checked instead of read as `all`: `InvalidArgument`), the id format and the ONE field
   selection (`.row`, `.card(entry, notes:)`; `notes: true` only on the REST card, S3b E2), and
   `.for_token` (E1: only an organisation whose every project the token reaches,
-  `.reaches_every_project?`, the one question the token door above the organisations asks as
-  well; else nil, so a project-limited token, an organisation
+  `PersonalAccessToken::Reach#every_project?`, asked before anything is looked up; the list
+  above the organisations narrows by the same reach; else nil, so a project-limited token, an organisation
   outside the token and a missing one look alike). The caller sets the tenant (the MCP twins
   and the controller do, before `authorize Person, :index?`); paging is the REST
   controller's (50, at most 100, a value outside refused).
@@ -490,8 +495,9 @@ Directory overview (selection):
   Until the review of #197 the card asked whether the source stood alone in its account and
   offered steps the actor always refused, and the actor compared only that one person.
   The token door (API 1.19, 2026-12-06): `Api::V1::AllPeopleController` reads the same list
-  and card for a program, with `reach:` (an organisation contributes only when
-  `People::Lookup.reaches_every_project?`; without the keyword the web reads as before) and
+  and card for a program, with `reach:` (an organisation contributes only when the token
+  reaches it with every project, `Organisation.reached_with_every_project` in the statement
+  that finds the organisations; without the keyword the web reads as before) and
   `per_page:`, and hands its reader to the card (`across:`). JSON through
   `Api::V1::AllPeopleSerializer`, named keys only. Who opens the reader is a closed list in
   part 3 of the guard of the feature; details in the root `CLAUDE.md`.

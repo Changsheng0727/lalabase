@@ -11,8 +11,8 @@ module Api
     #   and the merges of the token's owner, a merge shown to its owner alone) and which
     #   fields a card has are decided there, not here.
     # * Who is answered: an organisation contributes when the token reaches it with every
-    #   project (reach:, People::Lookup.reaches_every_project?, the rule of the people door
-    #   of one organisation), its owner is an active member there and holds the people
+    #   project (reach:, PersonalAccessToken::Reach#every_project?, the rule of the people
+    #   door of one organisation), its owner is an active member there and holds the people
     #   right (PersonPolicy.view_allowed?, asked by the reader per organisation under its
     #   tenant). Any other organisation is left out of every row, source and number.
     # * Refusals: no 403. An organisation_id that names no contributing organisation and an

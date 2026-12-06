@@ -16,7 +16,10 @@ module Api
     # * the reach of the token: an organisation it reaches with every project.
     #   A conversation belongs to no project, so a token limited to some
     #   projects reads none (the rule of Notification.readable for the rows
-    #   about a conversation, and of the people directory).
+    #   about a conversation, and of the people directory). The reach is handed
+    #   to whatever finds the organisations (reach:), where it is a condition of
+    #   the statement (Organisation.reached_with_every_project): an organisation
+    #   outside it is neither loaded nor searched, here or in a reader.
     #
     # A conversation that fails any of them answers like one that does not
     # exist: 404, one body. Neither controller ever answers 403 `forbidden`;
@@ -45,29 +48,21 @@ module Api
 
         # The organisations whose conversations this token reads, by name: the
         # owner's active organisations in which conversations are on, reached
-        # by the token with every project.
+        # by the token with every project. One statement finds them; no other
+        # organisation of the owner is loaded.
         def conversation_organisations
-          @conversation_organisations ||= conversations_on.select { |organisation| reaches_conversations?(organisation) }
-        end
-
-        # The owner's active organisations in which conversations are on.
-        def conversations_on
-          @conversations_on ||= Conversations.organisations_for(current_user).to_a
-        end
-
-        def reaches_conversations?(organisation)
-          reach = current_token.reach
-          reach.organisation?(organisation.id) && reach.project_ids_for(organisation.id).nil?
+          @conversation_organisations ||= Conversations.organisations_for(current_user, reach: current_token.reach).to_a
         end
 
         # Yields the conversation `id` names and its organisation, under the
         # tenant of that organisation. Raises RecordNotFound (the 404 of every
         # refusal) for an id that is no id, a conversation the owner does not
-        # read, an organisation the token does not reach with every project,
-        # and an organisation in which conversations are off.
+        # read, an organisation the token does not reach with every project
+        # (the lookup does not go there), and an organisation in which
+        # conversations are off.
         def with_conversation(id)
-          organisation = Conversations::Locate.call(user: current_user, id: id)
-          raise ActiveRecord::RecordNotFound unless organisation && reaches_conversations?(organisation)
+          organisation = Conversations::Locate.call(user: current_user, id: id, reach: current_token.reach)
+          raise ActiveRecord::RecordNotFound if organisation.nil?
           raise ActiveRecord::RecordNotFound unless Conversations.enabled_in?(organisation)
 
           ActsAsTenant.with_tenant(organisation) do
@@ -242,28 +237,29 @@ module Api
       rescue Conversations::AcrossOrganisations::UnknownOrganisation
         raise if organisation_ids
 
-        @conversations_on = @conversation_organisations = nil
+        @conversation_organisations = nil
         ApplicationRecord.uncached do
           chosen = chosen_organisations
           [chosen, listing_of(chosen, page: page, per_page: per_page)]
         end
       end
 
-      # The list read by Conversations::AcrossOrganisations: the one organisation
-      # that is chosen, or all the owner's organisations with conversations
-      # (no `org`) when the choice is all of them. It takes one organisation or
-      # all, so any other choice (a token that reaches some of them, several
-      # named) is read once per organisation and merged in its order.
+      # The list read by Conversations::AcrossOrganisations within the reach of
+      # the token: the one organisation that is chosen, or all the organisations
+      # the token reads conversations in (no `org`) when the choice is all of
+      # them. It takes one organisation or all, so a choice of several among
+      # them is read once per organisation and merged in its order.
       #
       # Without `org` the reader finds the organisations by itself, a moment
       # after the choice here. Its page is the answer only when it read the
-      # chosen ones and no other; an organisation switched on in between is
-      # not listed for a token that does not reach it.
+      # chosen ones and no other: an organisation that joined in between (its
+      # switch) waits for the next request. One the token does not reach is
+      # never among them, whenever it is switched on.
       def listing_of(chosen, page:, per_page:)
-        return merged_listing(chosen, page: page, per_page: per_page) unless chosen.one? || chosen.size == conversations_on.size
+        return merged_listing(chosen, page: page, per_page: per_page) unless chosen.one? || chosen.size == conversation_organisations.size
 
-        read = Conversations::AcrossOrganisations.call(user: current_user, page: page, per_page: per_page,
-                                                       org: (chosen.first.id if chosen.one?))
+        read = Conversations::AcrossOrganisations.call(user: current_user, reach: current_token.reach, page: page,
+                                                       per_page: per_page, org: (chosen.first.id if chosen.one?))
         return merged_listing(chosen, page: page, per_page: per_page) unless chosen.one? || read_exactly?(read, chosen)
 
         Listing.new(rows: read.rows, page: read.page.page, total: read.page.count)
@@ -279,7 +275,8 @@ module Api
       # the end is the last one), as Conversations::AcrossOrganisations cuts its own.
       def merged_listing(chosen, page:, per_page:)
         reads = chosen.map do |organisation|
-          Conversations::AcrossOrganisations.call(user: current_user, org: organisation.id, page: 1, per_page: page * per_page)
+          Conversations::AcrossOrganisations.call(user: current_user, reach: current_token.reach, org: organisation.id,
+                                                  page: 1, per_page: page * per_page)
         end
         shown = Pagination::Page.new(count: reads.sum { |read| read.page.count }, page: page, limit: per_page, past_end: :last)
         rows = reads.flat_map(&:rows).sort { |one, other| [other.last_post_at, other.id] <=> [one.last_post_at, one.id] }

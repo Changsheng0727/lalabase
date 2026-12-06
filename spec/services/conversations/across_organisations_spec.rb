@@ -284,6 +284,111 @@ RSpec.describe Conversations::AcrossOrganisations, :ci_guard do
     end
   end
 
+  # A token client reads the same list (Api::V1::ConversationsController): only the
+  # organisations its token reaches with every project, narrowed in the statement that
+  # finds the organisations, so no other one is loaded or searched.
+  describe 'the reach of a token (reach:)' do
+    let(:project) { ActsAsTenant.with_tenant(south) { create(:project, organisation: south) } }
+
+    def reach(by_organisation)
+      PersonalAccessToken::Reach.new(project_ids_by_organisation: by_organisation)
+    end
+
+    # What the read loaded and searched beside what it answered.
+    def observed(**)
+      result = loaded = nil
+      searched = organisation_ids_searched_for_conversations { loaded = organisation_ids_loaded { result = read(**) } }
+      [result, loaded, searched]
+    end
+
+    # Conversations are on in all three, and the person reads one in each.
+    before do
+      quiet.update!(conversations_enabled: true)
+      conversation_in(north, title: 'Nord', ago: 3.hours)
+      conversation_in(south, title: 'Sued', ago: 2.hours)
+      conversation_in(quiet, title: 'Mitte', ago: 1.hour)
+    end
+
+    it 'reads every organisation that is on without a reach, as before' do
+      without, unnamed = Prosopite.pause { [read(reach: nil), read] }
+
+      expect(titles(without)).to eq(%w[Mitte Sued Nord])
+      expect(titles(unnamed)).to eq(%w[Mitte Sued Nord])
+      expect(without.organisations.pluck(:name)).to eq(['Mittelweg KG', 'Nordwind GmbH', 'Suedhang AG'])
+    end
+
+    # The owner an active member of three organisations; the token names the first with
+    # every project, the second with one project and the third not at all.
+    it 'reads the one organisation a token reaches with every project, and loads and searches no other' do
+      token = create(:personal_access_token, user: user, organisations: [north, south], project_scopes: { south => [project] })
+      token_reach = token.reach
+
+      result, loaded, searched = observed(reach: token_reach)
+
+      expect(titles(result)).to eq(['Nord'])
+      expect([result.page.count, result.organisations]).to eq([1, [{ id: north.id, name: 'Nordwind GmbH' }]])
+      expect(result.rows.map(&:organisation)).to eq([north])
+      expect([loaded, searched]).to eq([[north.id], [north.id]])
+      # The counterpart: the same person without a token is read in all three.
+      expect(observed.last).to contain_exactly(north.id, south.id, quiet.id)
+    end
+
+    it 'answers an organisation outside that reach as one it does not know, and reads nothing for it' do
+      token_reach = reach(north.id => nil, south.id => [project.id])
+
+      # Two reads in a row, one per organisation that is asked for: no N+1.
+      Prosopite.pause do
+        [south.id, quiet.id].each do |id|
+          loaded = nil
+          searched = organisation_ids_searched_for_conversations do
+            loaded = organisation_ids_loaded do
+              expect { read(reach: token_reach, org: id) }.to raise_error(described_class::UnknownOrganisation)
+            end
+          end
+          expect([loaded, searched]).to eq([[north.id], []]), id
+        end
+        expect(titles(read(reach: token_reach, org: north.id))).to eq(['Nord'])
+      end
+    end
+
+    it 'keeps the order, the page and the unread count of the whole list' do
+      conversation_in(north, title: 'Nord neu', ago: 1.minute)
+      both = reach(north.id => nil, quiet.id => nil)
+      whole = Prosopite.pause { read.rows.reject { |row| row.organisation == south } }
+
+      narrowed = read(reach: both)
+
+      expect(titles(narrowed)).to eq(['Nord neu', 'Mitte', 'Nord'])
+      expect(narrowed.rows.map { |row| [row.id, row.unread, row.last_message&.text] })
+        .to eq(whole.map { |row| [row.id, row.unread, row.last_message&.text] })
+      expect(narrowed.page.count).to eq(3)
+      expect(titles(described_class.call(user: user, per_page: 2, page: 2, reach: both))).to eq(['Nord'])
+    end
+
+    it 'still asks the switch and the active membership inside the reach' do
+      all_three = reach(north.id => nil, south.id => nil, quiet.id => nil)
+      expect(read(reach: all_three).organisations.pluck(:name)).to eq(['Mittelweg KG', 'Nordwind GmbH', 'Suedhang AG'])
+
+      quiet.update!(conversations_enabled: false)
+      expect(titles(read(reach: all_three))).to eq(%w[Sued Nord])
+
+      # A reach built by hand keeps naming an organisation its owner was deactivated in.
+      Membership.find_by!(user: user, organisation: north).update!(active: false)
+      result, loaded, searched = observed(reach: all_three)
+
+      expect([titles(result), loaded, searched]).to eq([['Sued'], [south.id], [south.id]])
+    end
+
+    it 'answers no row and no organisation, and reads nothing, for a reach that holds none with every project' do
+      [reach({}), reach(south.id => [project.id])].each do |nothing|
+        result, loaded, searched = observed(reach: nothing)
+
+        expect([result.rows, result.organisations, result.page.count]).to eq([[], [], 0])
+        expect([loaded, searched]).to eq([[], []])
+      end
+    end
+  end
+
   def count_queries
     count = 0
     sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|

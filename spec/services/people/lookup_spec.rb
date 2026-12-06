@@ -312,6 +312,29 @@ RSpec.describe People::Lookup, :ci_guard do
         expect(for_token(id)).to be_nil, id.inspect
       end
     end
+
+    # The reach answers before anything is looked up: an organisation the token does not
+    # hold with every project is not loaded to be refused afterwards.
+    it 'loads the organisation it opens, and none it refuses' do
+      outside = create(:organisation)
+
+      expect(organisation_ids_loaded { for_token(organisation.id) }).to eq([organisation.id])
+      [other_organisation.id, outside.id, SecureRandom.uuid].each do |id|
+        expect(organisation_ids_loaded { for_token(id) }).to eq([]), id
+      end
+    end
+
+    it 'asks the reach its one question about the organisation' do
+      asked = []
+      allow(reach).to receive(:every_project?).and_wrap_original do |original, id|
+        asked << id
+        original.call(id)
+      end
+
+      for_token(other_organisation.id.upcase)
+
+      expect(asked).to eq([other_organisation.id])
+    end
   end
 
   # The part of ONE organisation in a list over several (GET /people): every entry, the

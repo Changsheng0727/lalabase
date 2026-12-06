@@ -20,8 +20,10 @@ module People
   # * Fields: .row for a list, .card for one person, and nowhere else. The notes go out only
   #   with notes: true, which only the REST card passes (S3b E2 B): free text about a third
   #   person, never sent to an AI provider and never in a list.
-  # * Tokens: .for_token, which organisations a Personal Access Token may read (S3b E1), by
-  #   ONE rule, .reaches_every_project?, which the list above the organisations asks as well.
+  # * Tokens: .for_token, which organisations a Personal Access Token may read (S3b E1). The
+  #   rule is the reach's own (PersonalAccessToken::Reach#every_project?); the list above the
+  #   organisations narrows its organisations by the same reach
+  #   (Organisation.reached_with_every_project).
   # * A list over several organisations (the people above the organisations) asks #listing,
   #   once per organisation: everything it needs of this one, from ONE directory.
   #
@@ -88,27 +90,19 @@ module People
     end
 
     # The lookup a Personal Access Token may open, or nil (S3b E1): only for an organisation
-    # whose every project the token reaches (PersonalAccessToken::Reach, nil = all projects).
-    # The directory and the last contact read across the whole organisation, and a token
+    # the token reaches with every project (PersonalAccessToken::Reach#every_project?). The
+    # directory and the last contact read across the whole organisation, and a token
     # limited to some projects was meant to keep its holder to those. A token limited to
     # some projects, an organisation outside the token (an inactive membership included,
     # PersonalAccessToken#organisation_scopes), a missing one and a malformed id all answer
-    # nil, so a caller tells none of them apart.
+    # nil, so a caller tells none of them apart. The reach answers before anything is looked
+    # up: of an organisation it refuses, no record is loaded.
     def self.for_token(reach:, viewer:, organisation_id:)
       id = Lalabase::Uuid.dashed(organisation_id)
-      return nil if id.nil? || !reaches_every_project?(reach, id)
+      return nil if id.nil? || !reach.every_project?(id)
 
       organisation = Organisation.find_by(id: id)
       new(viewer: viewer, organisation: organisation) if organisation
-    end
-
-    # Whether a token's reach (PersonalAccessToken::Reach) holds the organisation with every
-    # project: the one question a token's read of a directory asks, here (.for_token) and in
-    # the list above the organisations (People::AcrossOrganisations, reach:). The directory
-    # and the last contacts read across the whole organisation, so a token limited to some
-    # projects reads none of it.
-    def self.reaches_every_project?(reach, organisation_id)
-      reach.organisation?(organisation_id) && reach.project_ids_for(organisation_id).nil?
     end
 
     # The one rights question of the directory, the people page's own.

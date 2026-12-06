@@ -15,8 +15,17 @@ class PersonalAccessToken
   # projects only fetches each linked project's organisation). Immutable once
   # built; #project? and #project_id? are pinned against #accessible_project? in
   # the model spec so the object and ID gates cannot drift.
+  #
+  # A read that covers a whole organisation (the people directory, the conversations)
+  # needs more than the organisation in the reach: the token has to hold it with every
+  # project. That question has one place as well, #every_project? for one organisation
+  # and #organisation_ids_with_every_project for all of them, and a list of
+  # organisations is narrowed to them in the statement
+  # (Organisation.reached_with_every_project), not after it was loaded.
   class Reach
-    attr_reader :organisation_ids
+    # organisation_ids: every organisation of the reach, whatever it holds of it.
+    # organisation_ids_with_every_project: those among them held with every project.
+    attr_reader :organisation_ids, :organisation_ids_with_every_project
 
     # @param token [PersonalAccessToken]
     def self.from_token(token)
@@ -52,10 +61,21 @@ class PersonalAccessToken
     def initialize(project_ids_by_organisation:)
       @by_organisation = project_ids_by_organisation.transform_values { |ids| ids&.dup&.freeze }.freeze
       @organisation_ids = @by_organisation.keys.freeze
+      @organisation_ids_with_every_project = @organisation_ids.select { |id| every_project?(id) }.freeze
     end
 
     def organisation?(organisation_id)
       @by_organisation.key?(organisation_id)
+    end
+
+    # Whether the reach holds this organisation with every project: named in it, and
+    # without a choice of projects. An organisation with a list of projects, an empty
+    # list included, and one outside the reach are both no. The question of a read that
+    # belongs to no project (the people directory, a conversation, the glossary forms
+    # without a project): a grant for some projects opens the organisation's projects,
+    # not the organisation.
+    def every_project?(organisation_id)
+      organisation?(organisation_id) && @by_organisation[organisation_id].nil?
     end
 
     # nil = every project of the organisation; an Array = only these. An

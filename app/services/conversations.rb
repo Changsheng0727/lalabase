@@ -110,10 +110,17 @@ module Conversations
   # organisations in which conversations are on, by name. While the instance switch is
   # on that is every active one. Who may write to whom inside one is
   # Conversations::Recipients and ConversationPolicy.
-  def self.organisations_for(user, env = ENV)
+  #
+  # reach: the reach of a token (PersonalAccessToken::Reach), handed in by the doors of a
+  # token: among those organisations only the ones the token reaches with every project
+  # (Organisation.reached_with_every_project; a conversation belongs to no project). A
+  # condition of the same statement, so no organisation outside the reach is loaded.
+  # nil, the default: a person without a token, nothing is narrowed.
+  def self.organisations_for(user, env = ENV, reach: nil)
     return Organisation.none if user.nil?
 
     organisations = user.active_organisations
+    organisations = organisations.reached_with_every_project(reach) if reach
     organisations = organisations.where(conversations_enabled: true) unless enabled?(env)
     organisations.order(:name, :id)
   end

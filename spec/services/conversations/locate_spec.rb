@@ -70,6 +70,75 @@ RSpec.describe Conversations::Locate, :ci_guard do
     expect(described_class.call(user: nil, id: conversation.id)).to be_nil
   end
 
+  # A token door looks a conversation up within the reach of its token
+  # (Api::V1::ConversationsController::Door): only the organisations the token reaches
+  # with every project are searched, so a conversation in any other is not looked for.
+  describe 'the reach of a token (reach:)' do
+    let(:west) { create(:organisation, name: 'Westufer KG') }
+    let(:project) { ActsAsTenant.with_tenant(south) { create(:project, organisation: south) } }
+    # North with every project, south with one project, west not at all.
+    let(:reach) { PersonalAccessToken::Reach.new(project_ids_by_organisation: { north.id => nil, south.id => [project.id] }) }
+
+    before do
+      Prosopite.pause do
+        ActsAsTenant.with_tenant(west) { create(:membership, user: user, organisation: west, active: true) }
+      end
+    end
+
+    # What the lookup found, loaded and searched.
+    def observed(id, **)
+      found = loaded = nil
+      searched = organisation_ids_searched_for_conversations do
+        loaded = organisation_ids_loaded { found = described_class.call(user: user, id: id, **) }
+      end
+      [found, loaded, searched]
+    end
+
+    it 'finds a conversation in an organisation the token reaches with every project' do
+      conversation = conversation_in(north)
+
+      expect(observed(conversation.id, reach: reach)).to eq([north, [north.id], [north.id]])
+    end
+
+    it 'does not look for a conversation in an organisation the token reaches with one project or not at all' do
+      in_south = conversation_in(south)
+      in_west = conversation_in(west)
+
+      Prosopite.pause do
+        [in_south, in_west].each do |conversation|
+          expect(observed(conversation.id, reach: reach)).to eq([nil, [north.id], [north.id]]), conversation.organisation_id
+        end
+      end
+      # The counterpart: without a reach the same person finds both.
+      expect(described_class.call(user: user, id: in_south.id)).to eq(south)
+      expect(described_class.call(user: user, id: in_west.id)).to eq(west)
+    end
+
+    it 'searches nothing for a reach that holds no organisation with every project' do
+      conversation = conversation_in(south)
+      nothing = PersonalAccessToken::Reach.new(project_ids_by_organisation: { south.id => [project.id] })
+
+      expect(observed(conversation.id, reach: nothing)).to eq([nil, [], []])
+      expect(observed(conversation.id, reach: PersonalAccessToken::Reach.new(project_ids_by_organisation: {}))).to eq([nil, [], []])
+    end
+
+    it 'still asks for the active membership inside the reach' do
+      conversation = conversation_in(north)
+      expect(described_class.call(user: user, id: conversation.id, reach: reach)).to eq(north)
+
+      Membership.find_by(user: user, organisation: north).update!(active: false)
+
+      expect(observed(conversation.id, reach: reach)).to eq([nil, [], []])
+    end
+
+    it 'searches every active organisation without a reach, as before' do
+      conversation = conversation_in(west)
+
+      expect(observed(conversation.id)).to eq([west, [north.id, south.id, west.id], [north.id, south.id, west.id]])
+      expect(observed(conversation.id, reach: nil).last).to eq([north.id, south.id, west.id])
+    end
+  end
+
   it 'asks each organisation under its own tenant and never lifts the tenant' do
     conversation = conversation_in(south)
     tenants = []

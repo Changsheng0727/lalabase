@@ -74,7 +74,7 @@ module PersonalAccessTokens
         # one. Not the legacy column organisations.subdomain: that was typed in without any
         # check and names no host (doc/org_subdomains_plan.md, open question 6).
         subdomain: organisation.current_subdomain&.subdomain,
-        scope: @reach.project_ids_for(organisation.id).nil? ? 'all_projects' : 'selected_projects'
+        scope: @reach.every_project?(organisation.id) ? 'all_projects' : 'selected_projects'
       }
     end
 
