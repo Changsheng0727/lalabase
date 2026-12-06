@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-05)
+# Map: app/services/notifications (as of 2026-12-06)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -107,6 +107,11 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   comes after the rights (`within_reach`), so a search never finds a row the person may not
   see, and the counts follow it: `unread_total` and `by_organisation` ignore `status` and the
   cursors, as before. A wrong value raises `InvalidArgument` (400 `invalid_input`).
+  Since API 1.18 `listed_elsewhere: 'exclude'` (REST only, `.call`; capability
+  `notifications.listed_elsewhere`) leaves out the rows `Inbox::ListedElsewhere` lists in
+  another place, in `#base`, so the rows, `total`, `unread_total` and `by_organisation` agree.
+  Absent, blank and `include` answer as before; MCP never passes it. ⚠️ `mark_all_as_read`
+  does not know it and still reads the rows about a conversation.
 * `kinds.rb` (`Notifications::Kinds`): the ONE owner of "which rows are of kind X" for
   `kinds[]` (mention, assignment with unassign, comment, status, meeting). The meeting rule
   reads `Inbox::RowKind::PROJECT_OBJECTS` (a project event naming a meeting first), as SQL over

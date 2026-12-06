@@ -32,11 +32,20 @@
 # other way round (#base), and every counter of the page counts the same narrowed
 # rows, so a count tells nothing the rows would not show.
 #
+# listed_elsewhere (API 1.18, notifications.listed_elsewhere), on the same path
+# only: `exclude` leaves out the rows that have a place of their own, a row
+# about a conversation where conversations are on (Inbox::ListedElsewhere, the
+# one owner of which rows those are), from the rows and from every counter of
+# the page. Without it, and with `include`, the token inbox lists and counts
+# them as before; the web's readers and .relation never take it.
+#
 # Entry point: call
 module Notifications
   class InboxQuery
     STATUSES = %w[unread read all].freeze
     DEFAULT_STATUS = 'unread'
+    # Whether the page lists the rows that have a place of their own; the first is the default.
+    LISTED_ELSEWHERE = %w[include exclude].freeze
     MAX_PER_PAGE = 100
     DEFAULT_PER_PAGE = 25
     # Distinct choices after canonicalizing UUIDs and kind names.
@@ -77,9 +86,10 @@ module Notifications
 
     # @return [Page] rows newest first (#relation says by which time), with actor/organisation/project/notifiable preloaded
     def self.call(user:, reach:, status: nil, since: nil, arrived_since: nil, project_id: nil, organisation_id: nil,
-                  organisation_ids: nil, kinds: nil, search: nil, page: nil, per_page: nil)
+                  organisation_ids: nil, kinds: nil, search: nil, listed_elsewhere: nil, page: nil, per_page: nil)
       new(user: user, reach: reach, status: status, since: since, arrived_since: arrived_since, project_id: project_id,
-          organisation_id: organisation_id, organisation_ids: organisation_ids, kinds: kinds, search: search)
+          organisation_id: organisation_id, organisation_ids: organisation_ids, kinds: kinds, search: search,
+          listed_elsewhere: listed_elsewhere)
         .page(page: page, per_page: per_page)
     end
 
@@ -163,7 +173,7 @@ module Notifications
     end
 
     def initialize(user:, reach:, status: nil, since: nil, arrived_since: nil, project_id: nil, organisation_id: nil,
-                   organisation_ids: nil, kinds: nil, search: nil, include_archived: false)
+                   organisation_ids: nil, kinds: nil, search: nil, listed_elsewhere: nil, include_archived: false)
       @user = user
       @reach = reach
       @status = parse_status(status)
@@ -174,6 +184,7 @@ module Notifications
       @project_id = parse_project_id(project_id)
       @kinds = parse_kinds(kinds)
       @search = parse_search(search)
+      @without_listed_elsewhere = parse_listed_elsewhere(listed_elsewhere)
       @include_archived = include_archived
     end
 
@@ -281,7 +292,9 @@ module Notifications
       rel = rel.where(organisation_id: @organisation_id) if @organisation_id
       rel = rel.where(organisation_id: @organisation_ids) if @organisation_ids
       rel = rel.where(project_id: @project_id) if @project_id
-      narrowed(within_reach(rel))
+      rel = narrowed(within_reach(rel))
+      # Only the token list asks for it (#initialize); .stamp leaves the same rows out itself.
+      @without_listed_elsewhere ? Inbox::ListedElsewhere.without(rel, organisation_ids: listed_elsewhere_ids) : rel
     end
 
     # The client's kinds and search, on what the rights let through (#within_reach
@@ -541,6 +554,19 @@ module Notifications
       raise InvalidArgument, refusal(:search_too_long, max: MAX_QUERY_LENGTH) if text.length > MAX_QUERY_LENGTH
 
       text
+    end
+
+    # listed_elsewhere, read like status (trimmed, any case): absent, blank and
+    # `include` list every row, `exclude` leaves out the rows that have a place of
+    # their own. Anything else is refused, a list or a hash too.
+    def parse_listed_elsewhere(value)
+      return false if value.nil?
+
+      raw = value.is_a?(String) ? value.strip.downcase : nil
+      return false if raw && (raw.empty? || raw == LISTED_ELSEWHERE.first)
+      return true if raw == LISTED_ELSEWHERE.last
+
+      raise InvalidArgument, "invalid listed_elsewhere #{value.inspect} (expected one of #{LISTED_ELSEWHERE.join(', ')})"
     end
 
     # A list parameter (name[] in a query string, an Array in JSON): nil when absent,

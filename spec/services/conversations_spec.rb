@@ -257,6 +257,11 @@ RSpec.describe Conversations, :ci_guard do
   # Since the conversations have a page above the organisations, the two pages there that
   # hold a lane (the inbox and that page) ask the person and the organisation of a
   # conversation in ONE place, LaneAboveOrganisations; neither controller asks by itself.
+  # Since a token reads conversations (API 1.18.0), two more doors ask the organisation:
+  # the one door of the two token controllers (Api::V1::ConversationsController::Door, for
+  # the organisation a conversation lies in; the list asks Conversations.organisations_for)
+  # and the list of a token's organisations, which names the switch of each as
+  # conversations_enabled so a client knows where to show them.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -281,15 +286,52 @@ RSpec.describe Conversations, :ci_guard do
         app/views/admin/organisations/index.html.erb
         app/services/inbox/listed_elsewhere.rb
         app/components/neo_mobile_nav_component.rb
+        app/controllers/api/v1/conversations_controller.rb
+        app/controllers/api/v1/organisations_controller.rb
       ]
     )
   end
 
-  it 'closes every controller of the conversations through the concern' do
+  # The pages of an organisation close through the concern: their address names the
+  # organisation. The two controllers of a token have no organisation in the address, so
+  # the concern has nothing to ask there; they close through their one door instead, which
+  # finds the organisation of the conversation and asks its switch
+  # (spec/requests/api/v1/conversations_spec.rb, conversation_posts_spec.rb).
+  # Including the door closes nothing by itself, so every action of the two is
+  # held to go through it: with_conversation (which asks the switch of the
+  # conversation's organisation) or the list's choice among the organisations
+  # in which conversations are on (choice_and_listing, through chosen_organisations).
+  it 'closes every controller of the conversations through the concern, and those of a token through their door' do
     controllers = Rails.root.glob('app/controllers/**/conversation*_controller.rb')
+    over_a_token, pages = controllers.partition { |path| path.to_s.include?('/app/controllers/api/v1/') }
 
-    expect(controllers.map { |path| path.basename.to_s })
-      .to match_array(%w[conversations_controller.rb conversation_posts_controller.rb])
-    controllers.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
+    expect(pages.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(
+      'app/controllers/organisations/conversations_controller.rb', 'app/controllers/organisations/conversation_posts_controller.rb'
+    )
+    pages.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
+    expect(over_a_token.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(
+      'app/controllers/api/v1/conversations_controller.rb', 'app/controllers/api/v1/conversation_posts_controller.rb'
+    )
+    over_a_token.each do |path|
+      source = path.read
+      expect(source).to match(/^\s+include (?:ConversationsController::)?Door$/), path.to_s
+      actions = source.split(/^      private$/).first.scan(/^      def (\w+)$(.*?)^      end$/m)
+      # Every public method of the class is one the scan saw: an action spelled
+      # another way (an endless method, a comment behind its name) is none it could miss.
+      controller = "Api::V1::#{path.basename('.rb').to_s.camelize}".constantize
+      expect(actions.map(&:first)).to match_array(controller.public_instance_methods(false).map(&:to_s)), path.to_s
+      actions.each do |name, body|
+        code = body.gsub(/^\s*#.*$/, '')
+        expect(code).to match(/\bwith_conversation\(|= choice_and_listing\(/), "#{path}##{name}"
+      end
+      next unless source.include?('def choice_and_listing')
+
+      expect(source[/^      def choice_and_listing.*?^      end$/m].scan('chosen = chosen_organisations').size).to eq(2), path.to_s
+    end
+
+    door = Rails.root.join('app/controllers/api/v1/conversations_controller.rb').read[/^      module Door$.*?^      end$/m]
+    expect(door).to include('raise ActiveRecord::RecordNotFound unless Conversations.enabled_in?(organisation)')
+    expect(door).to match(/@conversation_organisations \|\|= conversations_on\.select/)
+    expect(door).to include('@conversations_on ||= Conversations.organisations_for(current_user).to_a')
   end
 end

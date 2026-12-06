@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "216a07fb2578baafc362785dd8a4680aa051a886",
+    "core_commit": "fca0a10d5276e8c3abf6c732fc5075841944bf0f",
     "core_dirty": false,
-    "contract_sha256": "ad042699aa571deb215f82b58280738b7b18716cdecc71323166e35276bc53e6"
+    "contract_sha256": "d18637903f51223b8a2b1c1b9aafb6a3a8da4efe1b24c186e127ea90bec83d42"
   },
   "contract": {
     "mcp": {
@@ -5427,10 +5427,15 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.17.0",
+                "api_version": "1.18.0",
                 "capabilities": [
                   "app_session.revoke",
                   "app_sessions",
+                  "conversations.list",
+                  "conversations.post",
+                  "conversations.posts",
+                  "conversations.read",
+                  "conversations.show",
                   "error_codes",
                   "idempotency",
                   "knowledge.search",
@@ -5443,6 +5448,7 @@
                   "notifications.arrival",
                   "notifications.filters",
                   "notifications.list",
+                  "notifications.listed_elsewhere",
                   "notifications.mark_all_as_read",
                   "notifications.mark_as_read",
                   "notifications.mark_as_unread",
@@ -5505,10 +5511,15 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.17.0",
+                "api_version": "1.18.0",
                 "capabilities": [
                   "app_session.revoke",
                   "app_sessions",
+                  "conversations.list",
+                  "conversations.post",
+                  "conversations.posts",
+                  "conversations.read",
+                  "conversations.show",
                   "error_codes",
                   "idempotency",
                   "knowledge.search",
@@ -5521,6 +5532,7 @@
                   "notifications.arrival",
                   "notifications.filters",
                   "notifications.list",
+                  "notifications.listed_elsewhere",
                   "notifications.mark_all_as_read",
                   "notifications.mark_as_read",
                   "notifications.mark_as_unread",
@@ -5579,7 +5591,8 @@
                   "id": "00000000-0000-4000-8000-000000000001",
                   "name": "Nordlicht GmbH",
                   "subdomain": "nordlicht",
-                  "scope": "all_projects"
+                  "scope": "all_projects",
+                  "conversations_enabled": false
                 }
               ]
             }

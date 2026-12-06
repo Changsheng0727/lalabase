@@ -34,13 +34,17 @@ module Api
       # (an unencoded + arrives as a space and is refused); `Z` needs no encoding.
       # API 1.17 (notifications.filters): organisation_ids[]=<uuid>&kinds[]=<kind>&q=<text>
       # narrow the rows and every counter after the rights; InboxQuery owns their rules.
+      # API 1.18 (notifications.listed_elsewhere): listed_elsewhere=exclude leaves out
+      # the rows about a conversation where conversations are on (Inbox::ListedElsewhere),
+      # in the rows and in every counter, for a client that lists conversations in a
+      # place of their own; `include` and no parameter answer as before.
       def index
         page = Notifications::InboxQuery.call(
           user: current_user, reach: current_token.reach,
           status: params[:status], since: params[:since], arrived_since: params[:arrived_since],
           project_id: params[:project_id], organisation_id: params[:organisation_id],
           organisation_ids: params[:organisation_ids], kinds: params[:kinds], search: params[:q],
-          page: params[:page], per_page: params[:per_page]
+          listed_elsewhere: params[:listed_elsewhere], page: params[:page], per_page: params[:per_page]
         )
 
         render json: {
