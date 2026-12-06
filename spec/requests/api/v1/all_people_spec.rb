@@ -372,13 +372,14 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
   end
 
   describe 'fields' do
+    let(:last_meeting_at) { 2.days.ago }
     let(:row_keys) { %w[id name kind function department company last_contact lead_organisation_id sources] }
     let(:card_keys) { %w[id name kind lead_organisation_id fields sources last_contact] }
 
     before do
       Prosopite.pause do
         meeting_in(alpha, at: 5.days.ago, person: kai_alpha)
-        meeting_in(beta, at: 2.days.ago, person: kai_beta)
+        meeting_in(beta, at: last_meeting_at, person: kai_beta)
       end
     end
 
@@ -441,9 +442,9 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
 
       expect(kai_row['lead_organisation_id']).to eq(beta.id)
       expect(kai_row['sources'].map { |source| source.dig('organisation', 'id') }).to include(kai_row['lead_organisation_id'])
-      expect(kai_row['last_contact']).to eq('on' => 2.days.ago.to_date.iso8601, 'kind' => 'meeting')
+      expect(kai_row['last_contact']).to eq('on' => last_meeting_at.to_date.iso8601, 'kind' => 'meeting')
       expect(kai['lead_organisation_id']).to eq(beta.id)
-      expect(kai['last_contact']).to eq('on' => 2.days.ago.to_date.iso8601, 'kind' => 'meeting',
+      expect(kai['last_contact']).to eq('on' => last_meeting_at.to_date.iso8601, 'kind' => 'meeting',
                                         'organisation' => { 'id' => beta.id, 'name' => 'Beta Muster AG' })
       named = kai['sources'].map { |source| source.dig('organisation', 'id') }
       expect(named).to include(kai['lead_organisation_id'], kai.dig('last_contact', 'organisation', 'id'))
