@@ -296,6 +296,33 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
       expect(response).to have_http_status(:created)
     end
 
+    # Bytes that are no UTF-8 never reach a controller: Rails answers them with its own
+    # 400 (ActionDispatch::Request::Utils.check_param_encoding). So no request a client
+    # can send reaches the actor's invalid_body. The door still answers it like every
+    # refusal of the actor: here the real actor is handed a text with a broken byte.
+    it 'refuses a text that is no valid UTF-8, and writes nothing' do
+      broken = "Kaputt \xFF".dup.force_encoding(Encoding::UTF_8)
+      allow(Actors::PostToConversation).to receive(:call).and_wrap_original do |actor, **arguments|
+        actor.call(**arguments, params: { body: broken })
+      end
+
+      send_message(offer.id, 'Text.')
+
+      refused_with('invalid_body')
+      expect(messages_of(offer)).to eq(['Erste.'])
+      # The counterpart: the same request with its own text is written.
+      allow(Actors::PostToConversation).to receive(:call).and_call_original
+      send_message(offer.id, 'Text.')
+      expect(response).to have_http_status(:created)
+    end
+
+    it 'leaves raw bytes that are no UTF-8 to the 400 of the framework, and writes nothing' do
+      post "/api/v1/conversations/#{offer.id}/posts", params: "{\"body\":\"Kaputt \xFF\"}".b, headers: json_headers
+
+      expect(response).to have_http_status(:bad_request)
+      expect(messages_of(offer)).to eq(['Erste.'])
+    end
+
     it 'refuses a frozen conversation, and writes nothing' do
       in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: Time.current) }
 
@@ -310,12 +337,15 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
     end
 
     it 'refuses a conversation nobody else reads any more, and writes nothing' do
+      # The counterpart first: while the author still reads, the message is taken.
+      send_message(offer.id, 'Hört mich jemand?')
+      expect(response).to have_http_status(:created)
       leave!(offer, author)
 
-      send_message(offer.id, 'Hört mich jemand?')
+      send_message(offer.id, 'Und jetzt?')
 
       refused_with('alone')
-      expect(messages_of(offer)).to eq(['Erste.'])
+      expect(messages_of(offer)).to eq(['Erste.', 'Hört mich jemand?'])
     end
 
     it 'refuses a read-only token with 403 read_only for every id alike, and writes nothing' do
