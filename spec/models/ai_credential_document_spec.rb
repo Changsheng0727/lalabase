@@ -104,8 +104,20 @@ RSpec.describe AiCredentialDocument do
       expect(build(:ai_credential_document, url: 'http://example.test/sst')).to be_valid
     end
 
+    it 'accepts a link to a file' do
+      expect(build(:ai_credential_document, url: 'https://example.com/terms.pdf')).to be_valid
+    end
+
+    it 'accepts the scheme and the host in capitals' do
+      expect(build(:ai_credential_document, url: 'HTTP://EXAMPLE.COM/PATH')).to be_valid
+    end
+
     it 'accepts no url at all — an attached PDF is evidence too' do
       expect(build(:ai_credential_document, url: nil)).to be_valid
+    end
+
+    it 'accepts an empty url, which is what a form field left empty sends' do
+      expect(build(:ai_credential_document, url: '')).to be_valid
     end
 
     it 'refuses a javascript: URL' do
@@ -126,6 +138,30 @@ RSpec.describe AiCredentialDocument do
     # should NAME a foreign paper, not point at our own app.
     it 'refuses a scheme-relative URL' do
       expect(build(:ai_credential_document, url: '//example.test/sst')).not_to be_valid
+    end
+
+    # The pattern holds the whole value, not only its start: what follows the
+    # scheme is one run without whitespace. A pasted value that carries more is
+    # refused as it came and never tidied up, so the row holds what was typed.
+    it 'refuses a space inside the address' do
+      document = build(:ai_credential_document, url: 'https://example.com/a b')
+      message = I18n.t('activerecord.errors.models.ai_credential_document.attributes.url.not_http_url')
+
+      expect(document).not_to be_valid
+      expect(document.errors[:url]).to eq([message])
+    end
+
+    it 'refuses a second line behind the address' do
+      expect(build(:ai_credential_document, url: "https://example.com/x\nzweite zeile")).not_to be_valid
+    end
+
+    # The one case that tells the end of the string from the end of a line: an
+    # anchor on the line would let the address pass and store the break with it.
+    it 'refuses a line break at the end and stores nothing tidied' do
+      document = build(:ai_credential_document, url: "https://example.com/terms.pdf\n")
+
+      expect(document).not_to be_valid
+      expect(document.url).to eq("https://example.com/terms.pdf\n")
     end
   end
 
