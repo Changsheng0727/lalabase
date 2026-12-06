@@ -117,7 +117,7 @@ RSpec.describe Translations::ForeignText do
     let(:ten_words) { 'one two three four five six seven eight nine ten' }
 
     def counted(counts)
-      allow(described_class.detector).to receive(:process_text).and_return(Hash.new(0).merge(counts))
+      allow_any_instance_of(described_class).to receive(:language_scores).and_return(Hash.new(0).merge(counts))
       foreign?(ten_words, to: 'en')
     end
 
@@ -139,12 +139,34 @@ RSpec.describe Translations::ForeignText do
     end
   end
 
-  it 'reads only the start of a long text' do
-    long = ([german.first] * 200).join(' ')
-    detector = described_class.detector
-    allow(detector).to receive(:process_text).and_call_original
+  it 'scores the whole sample when the opening sentence is in another language' do
+    text = 'Die Lieferung verzögert sich voraussichtlich bis nächste Woche. Our team has finished packing the order ' \
+           'and is waiting for the carrier to confirm a new delivery date. Please tell the customer that we will ' \
+           'send another update as soon as the shipment leaves the warehouse. Thank you for your patience.'
+    expect(foreign?(text, to: 'de')).to be(true)
+    expect(foreign?(text, to: 'en')).to be(false)
+  end
 
-    expect(foreign?(long, to: 'en')).to be(true)
-    expect(detector).to have_received(:process_text).with(satisfy { |words| words.split.size == described_class::MAX_WORDS })
+  ['明日の会議は午後二時から始まります。資料を準備しておいてください。', '明天下午两点开会。请提前准备好相关材料。'].each do |message|
+    it "recognizes a substantial message without spaces: #{message}" do
+      expect(foreign?(message, to: 'de')).to be(true)
+      expect(foreign?(message, to: 'en')).to be(true)
+    end
+  end
+
+  it 'ignores short greetings and non-Latin text inside an address' do
+    expect(foreign?('你好', to: 'en')).to be(false)
+    expect(foreign?('https://example.com/明日の会議は午後二時から始まります', to: 'en')).to be(false)
+  end
+
+  it 'scores at most sixty words and skips the unsampled tail' do
+    detector = described_class.detector
+    groups = []
+    allow(detector).to receive(:process_text).and_wrap_original do |original, group|
+      groups << group
+      original.call(group)
+    end
+    foreign?("#{'morgen ' * 60}unexamined", to: 'en')
+    expect(groups.join(' ').split).to eq(['morgen'] * 60)
   end
 end

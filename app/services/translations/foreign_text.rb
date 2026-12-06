@@ -10,6 +10,7 @@
 # than the reader's own AND the reader's own knows fewer than OWN_SHARE of them.
 # The word lists are noisy (the Polish one knows most short English words), so
 # either sign alone would call a reader's own language foreign now and then.
+# Substantial Han or Kana text can be recognized by script before counting words.
 # A short text ("ok, danke", "Thanks!") is never foreign: two words carry no
 # language. Addresses are left out before the words are counted.
 #
@@ -40,10 +41,13 @@ module Translations
     # one does.
     MAX_WORDS = 60
 
-    # Web and mail addresses: letters that are no words of any language.
-    ADDRESSES = %r{\S+://\S+|\bwww\.\S+|\S+@\S+}
-    # A word: letters, with an apostrophe inside ("I'm", "l'heure").
-    WORD = /\p{L}+(?:['’]\p{L}+)*/
+    # Bound even an unbroken word or a sequence of URLs. Each Han or Kana
+    # character is one sample unit in scripts that do not mark word boundaries.
+    MAX_SAMPLE_CHARS = 6_000
+    CJK = /[\p{Han}\p{Hiragana}\p{Katakana}]/
+    MIN_CJK_CHARACTERS = 8
+    LETTER = /[\p{L}&&[^\p{Han}\p{Hiragana}\p{Katakana}]]/
+    WORD = /#{CJK}|#{LETTER}+(?:['’]#{LETTER}+)*/
 
     LOAD = Mutex.new
 
@@ -66,13 +70,11 @@ module Translations
     def call
       return false unless @own
 
-      words = words_of(@text)
+      cjk, words = sample.partition { |word| CJK.match?(word) }
+      return true if cjk.size >= MIN_CJK_CHARACTERS && cjk.size >= words.size
       return false if words.size < MIN_WORDS
 
-      # The gem stops counting once one language leads by far. The leader is
-      # then the reader's own (not foreign) or it is not, with the own one at
-      # half of it or less: both signs read the same as on the whole text.
-      known = self.class.detector.process_text(words.join(' '))
+      known = language_scores(words)
       own = known[@own]
       others = known.except(@own).values.max.to_i
       others > own && own < words.size * OWN_SHARE
@@ -80,10 +82,30 @@ module Translations
 
     private
 
-    def words_of(text)
-      return [] unless text.is_a?(String) && text.valid_encoding?
+    # The gem can stop at an early leader after eight words. Score groups of
+    # four independently so every sampled word contributes to the same totals.
+    def language_scores(words)
+      words.each_slice(4).with_object(Hash.new(0)) do |group, totals|
+        self.class.detector.process_text(group.join(' ')).each { |name, count| totals[name] += count }
+      end
+    end
 
-      text.gsub(ADDRESSES, ' ').scan(WORD).first(MAX_WORDS)
+    def sample
+      return [] unless @text.is_a?(String)
+
+      prefix = @text[0, MAX_SAMPLE_CHARS]
+      return [] unless prefix.valid_encoding?
+
+      words = []
+      prefix.scan(/\S+/) do |token|
+        next if token.include?('://') || token.include?('@') || token.match?(/\bwww\./i)
+
+        token.scan(WORD) do |word|
+          words << word
+          return words if words.size == MAX_WORDS
+        end
+      end
+      words
     end
   end
 end
