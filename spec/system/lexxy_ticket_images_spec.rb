@@ -26,9 +26,10 @@ RSpec.describe 'Lexxy on tickets: editing Trix-era images and zooming', type: :s
   let(:user) { create(:user) }
   let(:project) { ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) } }
   let(:png) { Base64.decode64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==') }
-  let(:blob) { ActiveStorage::Blob.create_and_upload!(io: StringIO.new(png), filename: 'ablauf.png', content_type: 'image/png') }
+  let(:filename) { 'ablauf.PNG' }
+  let(:blob) { ActiveStorage::Blob.create_and_upload!(io: StringIO.new(png), filename: filename, content_type: 'image/png') }
   let(:trix_html) do
-    %(<div>Schritt 1</div><action-text-attachment sgid="#{blob.attachable_sgid}" content-type="image/png" filename="ablauf.png" filesize="#{blob.byte_size}" width="1" height="1"></action-text-attachment><div>Schritt 2</div>)
+    %(<div>Schritt 1</div><action-text-attachment sgid="#{blob.attachable_sgid}" content-type="image/png" filename="#{filename}" filesize="#{blob.byte_size}" width="1" height="1"></action-text-attachment><div>Schritt 2</div>)
   end
   let!(:ticket) do
     ActsAsTenant.with_tenant(organisation) do
@@ -46,7 +47,7 @@ RSpec.describe 'Lexxy on tickets: editing Trix-era images and zooming', type: :s
     login_as(user, scope: :user)
   end
 
-  it 'keeps a visible original download under a refused image' do
+  it 'downloads the original from a refused image inside the ticket frame' do
     driven_by :selenium_chrome_headless_full
     # The suite's URL default is www.example.com. Absolute attachment URLs in
     # this example must reach the Capybara server so Chrome can follow the redirect.
@@ -55,10 +56,20 @@ RSpec.describe 'Lexxy on tickets: editing Trix-era images and zooming', type: :s
     stub_const('MediaLimits::MAX_PIXELS', 0)
     visit organisation_project_ticket_path(organisation, project, ticket)
 
-    within('.lexxy-content figure.attachment', match: :first) do
-      expect(page).to have_link('ablauf.png', href: %r{/rails/active_storage/blobs/.*disposition=attachment})
-      # The original is one pixel wide. A loaded placeholder has its own canvas.
-      expect(page).to have_css('a.attachment__zoom img') { |image| image.native.property('naturalWidth') > 1 }
+    browser = page.driver.browser
+    Dir.mktmpdir do |directory|
+      browser.execute_cdp('Browser.setDownloadBehavior', behavior: 'allow', downloadPath: directory)
+      within('turbo-frame#ticket_display_frame .lexxy-content figure.attachment', match: :first) do
+        # The original is one pixel wide. A loaded placeholder has its own canvas.
+        expect(page).to have_css('a.attachment__zoom img') { |image| image.native.property('naturalWidth') > 1 }
+        within('figcaption') { click_link filename }
+      end
+      downloaded = File.join(directory, filename)
+      Selenium::WebDriver::Wait.new(timeout: Capybara.default_max_wait_time).until { File.file?(downloaded) }
+      expect(File.binread(downloaded)).to eq(png)
+      expect(page).to have_css('turbo-frame#ticket_display_frame .lexxy-content figure.attachment')
+    ensure
+      browser.execute_cdp('Browser.setDownloadBehavior', behavior: 'default')
     end
   end
 
@@ -79,7 +90,7 @@ RSpec.describe 'Lexxy on tickets: editing Trix-era images and zooming', type: :s
     content_selector = %(.writing-surface lexxy-editor[name="ticket[content]"] .lexxy-editor__content)
     expect(page).to have_css(content_selector, wait: 10)
     sleep 1
-    expect(page.evaluate_script("document.querySelector('#{content_selector}').innerHTML")).to include('ablauf.png')
+    expect(page.evaluate_script("document.querySelector('#{content_selector}').innerHTML")).to include(filename)
 
     page.execute_script(<<~JS)
       const content = document.querySelector('#{content_selector}');
