@@ -1124,6 +1124,10 @@ Rails.application.routes.draw do
         end
         resources :posts, only: %i[index create], controller: 'conversation_posts'
       end
+      # API 1.19: the people above the organisations of the token's owner (the
+      # web's /people), read only. The id of a person is the address of one of its
+      # sources, "<organisation id>:<entry address>".
+      resources :people, only: %i[index show], controller: 'all_people'
     end
   end
 

@@ -1,0 +1,529 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# What: GET /api/v1/people and GET /api/v1/people/:id (API 1.19), the people above the
+#   organisations for a client that holds a token: the list of the web page /people and the
+#   card of one person, read through People::AcrossOrganisations and People::MergedCard.
+# Why: the door crosses organisations and shows the merges of the token's owner. So it must
+#   answer only for an organisation the token reaches with every project, where its owner is
+#   an active member with the people right, and leave every other one out of every row,
+#   source, number and name; show a merge to its owner alone; answer one 404 for everything
+#   it does not show (never a 403); keep contact details and notes out of a row and the
+#   fields of the web's actions out of every answer; and answer as the web reads for the
+#   same person.
+RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :request do
+  include AllPeopleHelpers
+
+  let(:alpha) { create(:organisation, name: 'Alpha Beispiel GmbH') }
+  let(:beta) { create(:organisation, name: 'Beta Muster AG') }
+  # The owner is an active member without the people right.
+  let(:gamma) { create(:organisation, name: 'Gamma Probe KG') }
+  # The owner's membership is deactivated.
+  let(:delta) { create(:organisation, name: 'Delta Versuch eG') }
+  # The owner is no member.
+  let(:foreign) { create(:organisation, name: 'Fremd Firma SE') }
+
+  let(:viewer) { create(:user, first_name: 'Vera', last_name: 'Viewer', email: 'vera@example.com') }
+  let(:mara) do
+    create(:user, first_name: 'Mara', last_name: 'Mitglied', email: 'mara.login@example.com',
+                  email_visibility: 'contact', contact_email: 'mara@example.org')
+  end
+  let(:other) { create(:user, first_name: 'Otto', last_name: 'Other', email: 'otto@example.com') }
+
+  let(:alpha_project) { ActsAsTenant.with_tenant(alpha) { create(:project, organisation: alpha) } }
+  let(:beta_project) { ActsAsTenant.with_tenant(beta) { create(:project, organisation: beta) } }
+
+  let(:not_found) { { 'error' => 'not_found', 'code' => 'not_found' } }
+
+  attr_reader :mara_row, :kai_alpha, :kai_beta, :nora, :bert, :gerd, :dora, :fiona
+
+  before do
+    Prosopite.pause do
+      join_organisation(viewer, alpha, admin: true)
+      join_organisation(viewer, beta, admin: true)
+      join_organisation(viewer, gamma)
+      join_organisation(viewer, delta, admin: true, active: false)
+      join_organisation(mara, alpha)
+      join_organisation(mara, beta)
+      join_organisation(other, alpha, rights: ['view_people'])
+      join_organisation(other, beta, rights: ['view_people'])
+      @mara_row = person_in(alpha, user: mara, name: 'Mara Mitglied', function: 'Einkauf', phone: '+49 30 5550100',
+                                   notes: 'Nur dienstags im Haus.')
+      @kai_alpha = person_in(alpha, name: 'Kai Kontakt', function: 'Vertrieb', email: 'kai@example.com')
+      @kai_beta = person_in(beta, name: 'Kai Kontakt', company: 'Muster Handel', phone: '+49 40 5550200')
+      @nora = person_in(alpha, name: 'Nora Nord', function: 'Leitung IT', email: 'nora@example.com',
+                               phone: '+49 30 5550199', notes: 'Bitte nicht vor zehn anrufen.',
+                               additional_details: [{ 'kind' => 'address', 'label' => 'Lager', 'value' => 'Kiefernweg 3' },
+                                                    { 'kind' => 'phone', 'label' => '', 'value' => '+49 170 5550111' }])
+      @bert = person_in(beta, name: 'Bert Beta', function: 'Buchhaltung')
+      @gerd = person_in(gamma, name: 'Gerd Gamma')
+      @dora = person_in(delta, name: 'Dora Delta')
+      @fiona = person_in(foreign, name: 'Fiona Fremd')
+      merge_as(viewer, [alpha, "person:#{kai_alpha.id}"], [beta, "person:#{kai_beta.id}"])
+      merge_as(other, [alpha, "person:#{nora.id}"], [beta, "person:#{bert.id}"])
+    end
+  end
+
+  after { ActsAsTenant.current_tenant = nil }
+
+  def merge_as(user, *sources)
+    result = Actors::MergePeople.call(entries: sources.map { |organisation, id| { org: organisation.id, id: id } },
+                                      current_user: User.find(user.id))
+    expect(result).to be_success
+  end
+
+  def token(organisations: [], project_scopes: {}, all_organisations: false, read_only: true, owner: viewer)
+    build(:personal_access_token, user: owner, organisations: organisations, project_scopes: project_scopes,
+                                  all_organisations: all_organisations, read_only: read_only).tap do |pat|
+      pat.token_hash = nil
+      pat.token_prefix = nil
+      pat.generate_token!
+    end
+  end
+
+  let(:everywhere) { token(all_organisations: true) }
+
+  # Prosopite takes the same statement from the same line of an example twice for an N+1,
+  # also when two requests read it. A request repeated in a loop runs paused; a request
+  # on a line of its own stays watched.
+  def list(with: everywhere, **query)
+    get '/api/v1/people', params: query, headers: { 'Authorization' => "Bearer #{with.token}" }
+    response
+  end
+
+  def card(id, with: everywhere)
+    get "/api/v1/people/#{id}", headers: { 'Authorization' => "Bearer #{with.token}" }
+    response
+  end
+
+  def address(organisation, entry)
+    "#{organisation.id}:#{entry}"
+  end
+
+  def names(answer)
+    answer.parsed_body['data'].pluck('name')
+  end
+
+  def organisations_of(row)
+    row['sources'].map { |source| source.dig('organisation', 'name') }
+  end
+
+  def rows(answer)
+    answer.parsed_body['data'].map { |row| [row['name'], organisations_of(row)] }
+  end
+
+  def named_organisations(answer)
+    answer.parsed_body.dig('meta', 'organisations').pluck('name')
+  end
+
+  # Every key of a JSON value, at any depth.
+  def keys_of(value)
+    case value
+    when Hash then value.keys + value.values.flat_map { |inner| keys_of(inner) }
+    when Array then value.flat_map { |inner| keys_of(inner) }
+    else []
+    end
+  end
+
+  def all_rows
+    [['Bert Beta', ['Beta Muster AG']], ['Kai Kontakt', ['Alpha Beispiel GmbH', 'Beta Muster AG']],
+     ['Mara Mitglied', ['Alpha Beispiel GmbH', 'Beta Muster AG']], ['Nora Nord', ['Alpha Beispiel GmbH']],
+     ['Otto Other', ['Alpha Beispiel GmbH', 'Beta Muster AG']], ['Vera Viewer', ['Alpha Beispiel GmbH', 'Beta Muster AG']]]
+  end
+
+  def left_out
+    ['Gamma Probe KG', gamma.id, 'Gerd Gamma', 'Delta Versuch eG', delta.id, 'Dora Delta', 'Fremd Firma SE',
+     foreign.id, 'Fiona Fremd']
+  end
+
+  describe 'who is answered' do
+    it 'lists the people of every organisation where the owner is an active member with the people right' do
+      answer = list
+
+      expect(answer).to have_http_status(:ok)
+      expect(rows(answer)).to eq(all_rows)
+      expect(answer.parsed_body['meta']).to eq(
+        'page' => 1, 'per_page' => 50, 'total' => 6,
+        'organisations' => [{ 'id' => alpha.id, 'name' => 'Alpha Beispiel GmbH' }, { 'id' => beta.id, 'name' => 'Beta Muster AG' }]
+      )
+      left_out.each { |word| expect(answer.body).not_to include(word), word }
+    end
+
+    it "lists only A's people with a token for A, each with the one source A" do
+      answer = list(with: token(organisations: [alpha]))
+
+      expect(rows(answer)).to eq([['Kai Kontakt', ['Alpha Beispiel GmbH']], ['Mara Mitglied', ['Alpha Beispiel GmbH']],
+                                  ['Nora Nord', ['Alpha Beispiel GmbH']], ['Otto Other', ['Alpha Beispiel GmbH']],
+                                  ['Vera Viewer', ['Alpha Beispiel GmbH']]])
+      expect(answer.parsed_body.dig('meta', 'total')).to eq(5)
+      expect(named_organisations(answer)).to eq(['Alpha Beispiel GmbH'])
+      ['Beta Muster AG', beta.id, 'Bert Beta', kai_beta.id].each { |word| expect(answer.body).not_to include(word), word }
+      expect(names(list)).to include('Bert Beta')
+    end
+
+    it 'gives a token limited to some projects of A nothing of A' do
+      answer = list(with: token(organisations: [alpha], project_scopes: { alpha => [alpha_project] }))
+
+      expect(answer).to have_http_status(:ok)
+      expect(answer.parsed_body).to eq('data' => [], 'meta' => { 'page' => 1, 'per_page' => 50, 'total' => 0, 'organisations' => [] })
+      expect(list(with: token(organisations: [alpha])).parsed_body.dig('meta', 'total')).to eq(5)
+    end
+
+    it 'leaves out the organisation a token reaches with some projects beside one it reaches whole' do
+      answer = list(with: token(organisations: [alpha, beta], project_scopes: { beta => [beta_project] }))
+
+      expect(named_organisations(answer)).to eq(['Alpha Beispiel GmbH'])
+      expect(answer.parsed_body['data'].flat_map { |row| organisations_of(row) }.uniq).to eq(['Alpha Beispiel GmbH'])
+      expect(named_organisations(list(with: token(organisations: [alpha, beta])))).to eq(['Alpha Beispiel GmbH', 'Beta Muster AG'])
+    end
+
+    it 'leaves out an organisation where the membership is deactivated' do
+      pat = token(all_organisations: true)
+      expect(named_organisations(list(with: pat))).to eq(['Alpha Beispiel GmbH', 'Beta Muster AG'])
+      expect(list(with: pat).body).not_to include('Dora Delta')
+
+      Membership.find_by!(user: viewer, organisation: delta).update!(active: true)
+
+      expect(named_organisations(list(with: pat))).to eq(['Alpha Beispiel GmbH', 'Beta Muster AG', 'Delta Versuch eG'])
+      expect(names(list(with: pat))).to include('Dora Delta')
+    end
+
+    it 'leaves out an organisation where the owner lacks the people right' do
+      expect(names(list)).not_to include('Gerd Gamma')
+
+      ActsAsTenant.with_tenant(gamma) do
+        role = create(:role, organisation: gamma, title: Role::ACCOUNT_ADMIN_TITLE)
+        Membership.find_by!(user: viewer, organisation: gamma).update!(role: role)
+      end
+
+      expect(names(list)).to include('Gerd Gamma')
+      expect(named_organisations(list)).to include('Gamma Probe KG')
+    end
+
+    it 'answers 200 with no row, no number and no organisation when none contributes' do
+      pat = token(organisations: [gamma])
+      answer = list(with: pat)
+
+      expect(answer).to have_http_status(:ok)
+      expect(answer.parsed_body).to eq('data' => [], 'meta' => { 'page' => 1, 'per_page' => 50, 'total' => 0, 'organisations' => [] })
+
+      ActsAsTenant.with_tenant(gamma) do
+        role = create(:role, organisation: gamma, title: Role::ACCOUNT_ADMIN_TITLE)
+        Membership.find_by!(user: viewer, organisation: gamma).update!(role: role)
+      end
+      expect(names(list(with: pat))).to eq(['Gerd Gamma', 'Vera Viewer'])
+    end
+  end
+
+  describe 'merges' do
+    it "shows the owner's merge over A and B as one row with two sources, and as one card" do
+      kai = list.parsed_body['data'].select { |row| row['name'] == 'Kai Kontakt' }
+
+      expect(kai.map { |row| organisations_of(row) }).to eq([['Alpha Beispiel GmbH', 'Beta Muster AG']])
+      expect(kai.first['sources'].pluck('id')).to eq(["person:#{kai_alpha.id}", "person:#{kai_beta.id}"])
+      expect(card(address(alpha, "person:#{kai_alpha.id}")).parsed_body.dig('data', 'sources').pluck('id'))
+        .to eq(["person:#{kai_alpha.id}", "person:#{kai_beta.id}"])
+    end
+
+    it 'makes two members with the same account one row' do
+      mara_rows = list.parsed_body['data'].select { |row| row['name'] == 'Mara Mitglied' }
+
+      expect(mara_rows.size).to eq(1)
+      expect(mara_rows.first['sources'].map { |source| [source['id'], source['kind']] })
+        .to eq([["member:#{mara.id}", 'member'], ["member:#{mara.id}", 'member']])
+    end
+
+    it 'changes nothing for the owner by a merge another account made over the same rows' do
+      expect(rows(list)).to include(['Bert Beta', ['Beta Muster AG']], ['Nora Nord', ['Alpha Beispiel GmbH']])
+      expect(card(address(alpha, "person:#{nora.id}")).parsed_body.dig('data', 'sources').size).to eq(1)
+
+      theirs = list(with: token(all_organisations: true, owner: other))
+      expect(rows(theirs)).to include(['Nora Nord', ['Alpha Beispiel GmbH', 'Beta Muster AG']])
+      expect(names(theirs)).not_to include('Bert Beta')
+    end
+
+    it 'shows the merged person as one row with the one source A to a token for A only' do
+      kai = list(with: token(organisations: [alpha])).parsed_body['data'].select { |row| row['name'] == 'Kai Kontakt' }
+
+      expect(kai.map { |row| organisations_of(row) }).to eq([['Alpha Beispiel GmbH']])
+      expect(kai.first['id']).to eq(address(alpha, "person:#{kai_alpha.id}"))
+    end
+
+    it 'answers the same people in the same order with the same total as the read of the web page' do
+      web = People::AcrossOrganisations.call(viewer: User.find(viewer.id))
+      answer = list
+
+      expect(answer.parsed_body['data'].pluck('id'))
+        .to eq(web.rows.map { |row| People::MergedCard.address_of(row.sources.first.organisation_id, row.sources.first.fields[:id]) })
+      expect(names(answer)).to eq(web.rows.map(&:name))
+      expect(answer.parsed_body.dig('meta', 'total')).to eq(web.total)
+      expect(answer.parsed_body.dig('meta', 'organisations')).to eq(web.organisations.map(&:stringify_keys))
+    end
+  end
+
+  describe 'parameters' do
+    it 'finds a person by a value the row does not show, and answers no match with an empty list' do
+      expect(names(list(q: 'nora@example.com'))).to eq(['Nora Nord'])
+      expect(names(list(q: 'Kiefernweg'))).to eq(['Nora Nord'])
+
+      none = list(q: 'kein Treffer hier')
+      expect(none).to have_http_status(:ok)
+      expect(none.parsed_body['data']).to eq([])
+      expect(none.parsed_body.dig('meta', 'total')).to eq(0)
+    end
+
+    it 'narrows to one contributing organisation, and the row then shows only its source' do
+      answer = list(organisation_id: beta.id)
+
+      expect(rows(answer)).to eq([['Bert Beta', ['Beta Muster AG']], ['Kai Kontakt', ['Beta Muster AG']],
+                                  ['Mara Mitglied', ['Beta Muster AG']], ['Otto Other', ['Beta Muster AG']],
+                                  ['Vera Viewer', ['Beta Muster AG']]])
+      expect(answer.parsed_body.dig('meta', 'total')).to eq(5)
+      expect(list(organisation_id: '').parsed_body.dig('meta', 'total')).to eq(6)
+    end
+
+    it 'answers one 404 for every organisation that does not contribute' do
+      alpha_only = token(organisations: [alpha])
+      some_projects = token(organisations: [alpha, beta], project_scopes: { beta => [beta_project] })
+      refused = Prosopite.pause do
+        [[everywhere, SecureRandom.uuid], [everywhere, foreign.id], [alpha_only, beta.id], [some_projects, beta.id],
+         [everywhere, delta.id], [everywhere, gamma.id], [everywhere, 'oops'], [everywhere, [alpha.id]]].map do |pat, id|
+          answer = list(with: pat, organisation_id: id)
+          [answer.status, answer.parsed_body]
+        end
+      end
+
+      expect(refused).to all(eq([404, not_found]))
+      expect(list(with: alpha_only, organisation_id: alpha.id)).to have_http_status(:ok)
+      expect(list(with: some_projects, organisation_id: alpha.id)).to have_http_status(:ok)
+    end
+
+    it 'pages by 50 by default and by per_page up to 100, and holds a page beyond the end at the last page' do
+      Prosopite.pause { (1..50).each { |number| person_in(alpha, name: format('Anton Beispiel %02d', number)) } }
+
+      first = list
+      expect(first.parsed_body['data'].size).to eq(50)
+      expect(first.parsed_body['meta'].slice('page', 'per_page', 'total')).to eq('page' => 1, 'per_page' => 50, 'total' => 56)
+      expect(names(list(page: 2))).to eq(['Bert Beta', 'Kai Kontakt', 'Mara Mitglied', 'Nora Nord', 'Otto Other', 'Vera Viewer'])
+
+      beyond = list(page: 99, per_page: 20)
+      expect(beyond.parsed_body['meta'].slice('page', 'per_page', 'total')).to eq('page' => 3, 'per_page' => 20, 'total' => 56)
+      expect(beyond.parsed_body['data'].size).to eq(16)
+      expect(list(per_page: 100).parsed_body['data'].size).to eq(56)
+      expect(list(page: 100_000).parsed_body.dig('meta', 'page')).to eq(2)
+    end
+
+    it 'refuses a page or a page size outside its bounds with 400, never cutting it' do
+      refused = Prosopite.pause do
+        [{ per_page: 101 }, { per_page: 0 }, { per_page: 'abc' }, { page: 0 }, { page: 100_001 }, { page: '1.5' },
+         { per_page: ['10'] }].map { |query| [query, list(**query)] }
+      end
+
+      refused.each do |query, answer|
+        expect(answer).to have_http_status(:bad_request), query.inspect
+        expect(answer.parsed_body.slice('error', 'code')).to eq('error' => 'bad_request', 'code' => 'invalid_input')
+        expect(answer.parsed_body['message']).to be_present
+      end
+      expect(list(per_page: 100, page: 1)).to have_http_status(:ok)
+    end
+
+    it 'refuses a search that is no text with 400, in the language of the token owner' do
+      [{ q: ['Nora'] }, { q: { 'name' => 'Nora' } }].each do |query|
+        answer = list(**query)
+
+        expect(answer).to have_http_status(:bad_request)
+        expect(answer.parsed_body).to eq('error' => 'bad_request', 'code' => 'invalid_input',
+                                         'message' => I18n.t('services.all_people_api.search_not_text', locale: I18n.default_locale))
+      end
+      viewer.update!(language_preference: 'en')
+      expect(list(q: ['Nora']).parsed_body['message']).to eq(I18n.t('services.all_people_api.search_not_text', locale: :en))
+      expect(list(q: 'Nora')).to have_http_status(:ok)
+    end
+  end
+
+  describe 'fields' do
+    let(:row_keys) { %w[id name kind function department company last_contact lead_organisation_id sources] }
+    let(:card_keys) { %w[id name kind lead_organisation_id fields sources last_contact] }
+
+    before do
+      Prosopite.pause do
+        meeting_in(alpha, at: 5.days.ago, person: kai_alpha)
+        meeting_in(beta, at: 2.days.ago, person: kai_beta)
+      end
+    end
+
+    it 'gives a row and a card exactly the keys of the contract' do
+      answer = list
+
+      answer.parsed_body['data'].each do |row|
+        expect(row.keys).to eq(row_keys)
+        row['sources'].each { |source| expect(source.keys).to eq(%w[id kind organisation]) }
+      end
+      kai = card(address(alpha, "person:#{kai_alpha.id}")).parsed_body['data']
+      expect(kai.keys).to eq(card_keys)
+      expect(kai['sources'].map(&:keys)).to all(eq(%w[id kind name notes organisation]))
+      expect(kai['fields'].map(&:keys)).to all(eq(%w[key label differs values]))
+      expect(kai['fields'].flat_map { |field| field['values'] }.map(&:keys)).to all(eq(%w[text kind organisation_ids]))
+      expect(kai['last_contact'].keys).to eq(%w[on kind organisation])
+      expect(answer.parsed_body['data'].find { |row| row['name'] == 'Kai Kontakt' }['last_contact'].keys).to eq(%w[on kind])
+    end
+
+    it 'carries no email, phone number or note in a row, of a member or of a contact' do
+      body = list.body
+
+      ['nora@example.com', '+49 30 5550199', 'Bitte nicht vor zehn anrufen.', 'Kiefernweg 3', 'mara@example.org',
+       'mara.login@example.com', '+49 30 5550100', 'Nur dienstags im Haus.', 'kai@example.com'].each do |value|
+        expect(body).not_to include(value), value
+      end
+      expect(card(address(alpha, "person:#{nora.id}")).body).to include('nora@example.com', 'Bitte nicht vor zehn anrufen.')
+      expect(card(address(alpha, "member:#{mara.id}")).body).to include('mara@example.org', 'Nur dienstags im Haus.')
+    end
+
+    it 'hands out no merge, no field of the web actions and no picture, in any answer' do
+      answers = [list,
+                 list(organisation_id: alpha.id),
+                 card(address(alpha, "person:#{kai_alpha.id}")),
+                 card(address(beta, "member:#{mara.id}")),
+                 card(address(alpha, "person:#{nora.id}"))]
+      keys = answers.flat_map { |answer| keys_of(answer.parsed_body) }.uniq
+
+      expect(keys & %w[merge_id holdings lane edit takeover detachable avatar avatar_user avatar_url picture
+                       person_id member_id value_count]).to be_empty
+      expect(keys.grep(/merge|avatar|picture/)).to be_empty
+      expect(keys).to include('lead_organisation_id', 'organisation_ids', 'notes')
+    end
+
+    it "gives a member's email as the member shows it, never the address they sign in with" do
+      mara_card = card(address(beta, "member:#{mara.id}"))
+
+      email = mara_card.parsed_body.dig('data', 'fields').find { |field| field['key'] == 'email' }
+      expect(email['values'].pluck('text')).to eq(['mara@example.org'])
+      expect(mara_card.body).not_to include('mara.login@example.com')
+
+      mara.update!(email_visibility: 'none')
+      fields = card(address(beta, "member:#{mara.id}")).parsed_body.dig('data', 'fields')
+      expect(fields.pluck('key')).not_to include('email')
+    end
+
+    it 'names a lead organisation and the organisation of the last contact among the sources of the same answer' do
+      kai_row = list.parsed_body['data'].find { |row| row['name'] == 'Kai Kontakt' }
+      kai = card(address(alpha, "person:#{kai_alpha.id}")).parsed_body['data']
+
+      expect(kai_row['lead_organisation_id']).to eq(beta.id)
+      expect(kai_row['sources'].map { |source| source.dig('organisation', 'id') }).to include(kai_row['lead_organisation_id'])
+      expect(kai_row['last_contact']).to eq('on' => 2.days.ago.to_date.iso8601, 'kind' => 'meeting')
+      expect(kai['lead_organisation_id']).to eq(beta.id)
+      expect(kai['last_contact']).to eq('on' => 2.days.ago.to_date.iso8601, 'kind' => 'meeting',
+                                        'organisation' => { 'id' => beta.id, 'name' => 'Beta Muster AG' })
+      named = kai['sources'].map { |source| source.dig('organisation', 'id') }
+      expect(named).to include(kai['lead_organisation_id'], kai.dig('last_contact', 'organisation', 'id'))
+    end
+
+    it 'gives every value of the card with the organisations that hold it, the lead first' do
+      kai = card(address(alpha, "person:#{kai_alpha.id}")).parsed_body['data']
+
+      expect(kai['fields'].map { |field| [field['key'], field['label'], field['differs']] })
+        .to eq([['name', nil, false], ['function', nil, true], ['company', nil, true], ['email', nil, true], ['phone', nil, true]])
+      expect(kai['fields'].find { |field| field['key'] == 'phone' }['values'])
+        .to eq([{ 'text' => '+49 40 5550200', 'kind' => 'phone', 'organisation_ids' => [beta.id] }])
+      expect(kai['fields'].first['values']).to eq([{ 'text' => 'Kai Kontakt', 'kind' => nil, 'organisation_ids' => [beta.id, alpha.id] }])
+
+      nora_card = card(address(alpha, "person:#{nora.id}")).parsed_body['data']
+      details = nora_card['fields'].select { |field| field['key'].start_with?('detail:') }
+      expect(details.map { |field| [field['key'], field['label'], field['values'].first['kind']] })
+        .to eq([['detail:lager', 'Lager', 'address'], ["detail:#{PersonDetail.kind_name('phone').downcase}", PersonDetail.kind_name('phone'), 'phone']])
+    end
+  end
+
+  describe 'the card and its identifier' do
+    it 'opens the same card from the address of every source, named by the address of the first source' do
+      rows = list.parsed_body['data']
+      [[alpha, beta, "member:#{mara.id}", "member:#{mara.id}"],
+       [alpha, beta, "person:#{kai_alpha.id}", "person:#{kai_beta.id}"]].each do |first, second, first_entry, second_entry|
+        one, two = Prosopite.pause { [card(address(first, first_entry)), card(address(second, second_entry))] }
+
+        expect(one).to have_http_status(:ok)
+        expect(two.parsed_body).to eq(one.parsed_body)
+        expect(one.parsed_body.dig('data', 'id')).to eq(address(first, first_entry))
+        expect(one.parsed_body.dig('data', 'id')).to eq(rows.find { |row| row['name'] == one.parsed_body.dig('data', 'name') }['id'])
+      end
+    end
+
+    it 'keeps every old address after the merge is taken apart, each showing only its own source' do
+      group = PersonGroupEntry.owned_by(viewer).pick(:person_group_id)
+      expect(Actors::SplitPerson.call(group_id: group, current_user: User.find(viewer.id))).to be_success
+
+      first = card(address(alpha, "person:#{kai_alpha.id}")).parsed_body['data']
+      second = card(address(beta, "person:#{kai_beta.id}")).parsed_body['data']
+
+      expect([first['id'], first['sources'].pluck('id')]).to eq([address(alpha, "person:#{kai_alpha.id}"), ["person:#{kai_alpha.id}"]])
+      expect([second['id'], second['sources'].pluck('id')]).to eq([address(beta, "person:#{kai_beta.id}"), ["person:#{kai_beta.id}"]])
+      expect(rows(list)).to include(['Kai Kontakt', ['Alpha Beispiel GmbH']], ['Kai Kontakt', ['Beta Muster AG']])
+    end
+
+    it 'leaves out a source of an organisation that does not contribute, with everything it holds' do
+      alpha_only = token(organisations: [alpha])
+      kai = card(address(alpha, "person:#{kai_alpha.id}"), with: alpha_only)
+
+      expect(kai.parsed_body.dig('data', 'sources').map { |source| source.dig('organisation', 'name') }).to eq(['Alpha Beispiel GmbH'])
+      ['Beta Muster AG', beta.id, kai_beta.id, '+49 40 5550200', 'Muster Handel'].each { |word| expect(kai.body).not_to include(word), word }
+      expect(kai.parsed_body.dig('data', 'lead_organisation_id')).to eq(alpha.id)
+
+      expect(card(address(beta, "person:#{kai_beta.id}"), with: alpha_only).parsed_body).to eq(not_found)
+      expect(card(address(beta, "person:#{bert.id}"), with: alpha_only)).to have_http_status(:not_found)
+      expect(card(address(beta, "person:#{bert.id}"))).to have_http_status(:ok)
+    end
+
+    it 'answers an unknown, foreign, invisible or misshapen address with the 404 of a missing one' do
+      addresses = [address(alpha, "person:#{SecureRandom.uuid}"), address(foreign, "person:#{fiona.id}"),
+                   address(gamma, "person:#{gerd.id}"), address(delta, "person:#{dora.id}"), 'oops', alpha.id,
+                   "#{alpha.id}:", address(alpha, "ticket:#{nora.id}"), address(alpha, 'person:oops'), "x:person:#{nora.id}",
+                   address(alpha, "person:#{bert.id}")]
+      answers = Prosopite.pause { addresses.map { |id| [card(id).status, card(id).parsed_body] } }
+
+      expect(answers).to all(eq([404, not_found]))
+      expect(card(address(alpha, "person:#{nora.id}"))).to have_http_status(:ok)
+    end
+
+    it 'gives the notes per source, null where a source has none' do
+      sources = card(address(alpha, "member:#{mara.id}")).parsed_body.dig('data', 'sources')
+
+      expect(sources.map { |source| [source.dig('organisation', 'name'), source['notes']] })
+        .to eq([['Alpha Beispiel GmbH', 'Nur dienstags im Haus.'], ['Beta Muster AG', nil]])
+    end
+  end
+
+  describe 'tokens' do
+    it 'lets a read-only token read both, as any token' do
+      [token(all_organisations: true, read_only: true), token(all_organisations: true, read_only: false)].each do |pat|
+        answers = Prosopite.pause { [list(with: pat).status, card(address(alpha, "person:#{nora.id}"), with: pat).status] }
+        expect(answers).to eq([200, 200])
+      end
+    end
+
+    it 'answers 401 without a token and to a revoked one' do
+      pat = token(all_organisations: true)
+      expect(list(with: pat)).to have_http_status(:ok)
+
+      get '/api/v1/people'
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.parsed_body).to eq('error' => 'unauthorized', 'code' => 'unauthorized')
+      get "/api/v1/people/#{address(alpha, "person:#{nora.id}")}"
+      expect(response).to have_http_status(:unauthorized)
+
+      pat.revoke!
+      expect(list(with: pat)).to have_http_status(:unauthorized)
+      expect(card(address(alpha, "person:#{nora.id}"), with: pat)).to have_http_status(:unauthorized)
+    end
+
+    it 'has no route that writes under /api/v1/people' do
+      verbs = Rails.application.routes.routes.filter_map do |route|
+        path = route.path.spec.to_s
+        [route.verb, path.delete_suffix('(.:format)')] if path.start_with?('/api/v1/people')
+      end
+
+      expect(verbs).to contain_exactly(['GET', '/api/v1/people'], ['GET', '/api/v1/people/:id'])
+    end
+  end
+end

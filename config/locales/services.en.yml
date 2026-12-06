@@ -161,9 +161,14 @@ en:
       lookup:
         forbidden: You may not read the glossary of this organisation.
     # A page or per_page the strict lists refuse (ListPaging.strict_number): the
-    # glossary, and over /api/v1 the people directory and the knowledge and meetings lists.
+    # glossary, and over /api/v1 the people directory (of one organisation and above
+    # them) and the knowledge and meetings lists.
     list_paging:
       invalid_number: "invalid %{name}%{shown} (expected a whole number from 1 to %{max})"
+    # A search of the people above the organisations over /api/v1 (API 1.19) that is no
+    # text: Api::V1::AllPeopleController#query.
+    all_people_api:
+      search_not_text: "invalid q (expected a text)"
     # The refusals of the filters of the token inbox (API 1.17), in the token
     # owner's language: Notifications::InboxQuery#refusal. Keys: spec/locales/inbox_query_refusal_keys_spec.rb.
     notifications:

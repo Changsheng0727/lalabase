@@ -56,7 +56,11 @@ module Api
       # on notifications.list leaves out the rows about a conversation where
       # conversations are on, in the rows and in every counter. Without it every
       # answer is as before.
-      API_VERSION = '1.18.0'
+      # 1.19.0 adds the people above the organisations of the token's owner:
+      # all_people.list and all_people.show, read only, merged as the web's /people
+      # merges them for that person, from the organisations the token reaches with
+      # every project and where its owner holds the people right.
+      API_VERSION = '1.19.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -94,7 +98,9 @@ module Api
         'conversations.show' => ['GET', '/api/v1/conversations/:id'],
         'conversations.read' => ['POST', '/api/v1/conversations/:id/read'],
         'conversations.posts' => ['GET', '/api/v1/conversations/:conversation_id/posts'],
-        'conversations.post' => ['POST', '/api/v1/conversations/:conversation_id/posts']
+        'conversations.post' => ['POST', '/api/v1/conversations/:conversation_id/posts'],
+        'all_people.list' => ['GET', '/api/v1/people'],
+        'all_people.show' => ['GET', '/api/v1/people/:id']
       }.freeze
 
       # Abilities that are not one endpoint: `idempotency` (the Idempotency-Key
