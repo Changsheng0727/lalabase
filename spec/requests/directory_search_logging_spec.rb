@@ -72,4 +72,20 @@ RSpec.describe 'Directory search request logging', :ci_guard, type: :request do
     expect(log).to include('Redirected to http://example.test/people?q=[FILTERED]&page=2')
     expect(log).not_to include('DirectoryMarker')
   end
+
+  it 'filters the encoded key of a redirect destination and keeps its fragment and every other parameter' do
+    search = 'Lager;private%40example.com;Nord'
+    {
+      "https://example.test/people?q=#{search}" => 'https://example.test/people?q=[FILTERED]',
+      "https://example.test/people?%71=#{search}&page=3#karte" => 'https://example.test/people?%71=[FILTERED]&page=3#karte',
+      "https://example.test/people?page=3;q=#{search}" => 'https://example.test/people?page=3;q=[FILTERED]',
+      'https://example.test/people?page=3;sort=name' => 'https://example.test/people?page=3;sort=name'
+    }.each do |location, logged|
+      redirect = ActionDispatch::Response.new
+      redirect.request = ActionDispatch::TestRequest.create
+      redirect.location = location
+
+      expect(redirect.filtered_location).to eq(logged), location
+    end
+  end
 end

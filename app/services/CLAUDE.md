@@ -414,7 +414,8 @@ Directory overview (selection):
   instead of both writing). One refusal (`:not_found`) for every case; the target records nothing of
   the source.
   The people above the organisations (16.11.2026, `GET /people`): `across_organisations.rb`
-  (`People::AcrossOrganisations.call(viewer:, query:, org:, page:, reach: nil, per_page: 50)`) is the ONE read of a list
+  (`People::AcrossOrganisations.call(viewer:, query:, org:, page:, reach: nil, per_page: 50,
+  hold_last_page: true)`) is the ONE read of a list
   over several organisations. It walks `viewer.active_organisations` and reads each inside
   `ActsAsTenant.with_tenant(organisation)` through `People::Lookup#listing` (new: every
   entry, the matches of a search and the last contacts of a given list from ONE
@@ -468,6 +469,11 @@ Directory overview (selection):
   anything else with its word breaks: "AB C" is not "A BC"). ⚠️ A rule per entry made the
   same words two values where one organisation typed a label as a phone number and another
   as text. The same field rules apply to the lead count across the visible sources.
+  Details join by `FieldComparison.label_key` (field key `detail:<key>`): the label without
+  spaces in lower case, and the name of a kind in ANY language of the application is the
+  kind itself, so "Telefon", "Phone" and an unlabelled phone are one field `detail:phone`
+  for every reader. ⚠️ Keyed by the name alone (until 2026-12-06), key, joined values, count
+  and lead followed the reader's language, at the token door the token owner's.
   In both card modes (S4, 2026-11-19), the row (`Row#lead`) and card (`Card#lead`) use
   `AcrossOrganisations.lead_of(sources)` to choose their lead source (D11).
   `People::Lookup.value_count` counts the distinct values on each source's card. Each card
@@ -504,7 +510,11 @@ Directory overview (selection):
   The token door (API 1.19, 2026-12-06): `Api::V1::AllPeopleController` reads the same list
   and card for a program, with `reach:` (an organisation contributes only when
   `People::Lookup.reaches_every_project?`; without the keyword the web reads as before) and
-  `per_page:`, and hands its reader to the card (`across:`). JSON through
+  `per_page:`, and hands its reader to the card (`across:`). It reads with
+  `hold_last_page: false`: a page beyond the end answers no rows and its own number, as the
+  door of one organisation does; the web holds it at the last page. The card is built with
+  `include_actions: false`: no edit, takeover or detachable is asked, so they are nil and
+  false there. JSON through
   `Api::V1::AllPeopleSerializer`, named keys only. Who opens the reader is a closed list in
   part 3 of the guard of the feature; details in the root `CLAUDE.md`.
 * `notifications/` — recipient fanout, broadcast, scoring (separate map in the directory); plus

@@ -35,7 +35,10 @@ module Api
         }
       end
 
-      # One person of the list. Its id is the address of its first source.
+      # One person of the list. Its id is the address of its first source: of the row as
+      # listed, so a list narrowed to one organisation names the row by that organisation's
+      # source. The card (.card) is always the whole person and names the first source of
+      # all; every source's address opens it, so a client keeps the card's id.
       #
       # @param row [People::AcrossOrganisations::Row]
       def self.row(row)

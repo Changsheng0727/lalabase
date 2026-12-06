@@ -328,7 +328,10 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(list(with: some_projects, organisation_id: alpha.id)).to have_http_status(:ok)
     end
 
-    it 'pages by 50 by default and by per_page up to 100, and holds a page beyond the end at the last page' do
+    # A page beyond the end is empty, as at the door of one organisation: a client that
+    # pages until no rows come back stops. Held at the last page (the web's rule), that
+    # client read the last page again and again.
+    it 'pages by 50 by default and by per_page up to 100, and answers a page beyond the end with no rows' do
       Prosopite.pause { (1..50).each { |number| person_in(alpha, name: format('Anton Beispiel %02d', number)) } }
 
       first = list
@@ -336,11 +339,19 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(first.parsed_body['meta'].slice('page', 'per_page', 'total')).to eq('page' => 1, 'per_page' => 50, 'total' => 56)
       expect(names(list(page: 2))).to eq(['Bert Beta', 'Kai Kontakt', 'Mara Mitglied', 'Nora Nord', 'Otto Other', 'Vera Viewer'])
 
-      beyond = list(page: 99, per_page: 20)
-      expect(beyond.parsed_body['meta'].slice('page', 'per_page', 'total')).to eq('page' => 3, 'per_page' => 20, 'total' => 56)
-      expect(beyond.parsed_body['data'].size).to eq(16)
+      last = list(page: 3, per_page: 20)
+      expect(last.parsed_body['meta'].slice('page', 'per_page', 'total')).to eq('page' => 3, 'per_page' => 20, 'total' => 56)
+      expect(last.parsed_body['data'].size).to eq(16)
+      beyond = list(page: 4, per_page: 20)
+      expect(beyond.parsed_body['meta'].slice('page', 'per_page', 'total')).to eq('page' => 4, 'per_page' => 20, 'total' => 56)
+      expect(beyond.parsed_body['data']).to eq([])
       expect(list(per_page: 100).parsed_body['data'].size).to eq(56)
-      expect(list(page: 100_000).parsed_body.dig('meta', 'page')).to eq(2)
+      far = list(page: 100_000)
+      expect([far.parsed_body.dig('meta', 'page'), far.parsed_body['data']]).to eq([100_000, []])
+    end
+
+    it 'answers the first page of a search without match as page 1' do
+      expect(list(q: 'kein Treffer hier').parsed_body['meta'].slice('page', 'total')).to eq('page' => 1, 'total' => 0)
     end
 
     it 'refuses a page or a page size outside its bounds with 400, never cutting it' do
@@ -466,18 +477,51 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect([row, detail].pluck('lead_organisation_id')).to eq([beta.id, beta.id])
     end
 
-    it 'counts an unlabelled detail and its explicitly labelled duplicate once in both lead rankings' do
-      viewer.update!(language_preference: 'de')
-      person_in(alpha, user: other, name: other.full_name, function: 'Einkauf', company: nil)
-      person_in(beta, user: other, name: other.full_name, function: nil, company: nil, additional_details: [
-                  { 'kind' => 'phone', 'label' => '', 'value' => '12345' },
-                  { 'kind' => 'phone', 'label' => 'Telefon', 'value' => '12345' }
+    # The name of a kind is the key of that kind in every language, so the language of the
+    # token's owner changes no key, no count and no lead.
+    %w[de en].each do |language|
+      it "counts an unlabelled detail and its explicitly labelled duplicate once in both lead rankings (#{language})" do
+        viewer.update!(language_preference: language)
+        person_in(alpha, user: other, name: other.full_name, function: 'Einkauf', company: nil)
+        person_in(beta, user: other, name: other.full_name, function: nil, company: nil, additional_details: [
+                    { 'kind' => 'phone', 'label' => '', 'value' => '12345' },
+                    { 'kind' => 'phone', 'label' => 'Telefon', 'value' => '12345' }
+                  ])
+
+        row = list(q: other.full_name).parsed_body.fetch('data').sole
+        detail = card(row.fetch('id')).parsed_body.fetch('data')
+
+        expect([row, detail].pluck('lead_organisation_id')).to eq([alpha.id, alpha.id])
+        expect(detail.fetch('fields').select { |field| field.fetch('key').start_with?('detail:') }.map { |field| field.fetch('key') })
+          .to eq(['detail:phone'])
+      end
+    end
+
+    it 'gives a card the same keys, values and lead whatever the language of the token owner' do
+      person_in(alpha, user: other, name: other.full_name, function: 'Einkauf', company: nil, additional_details: [
+                  { 'kind' => 'phone', 'label' => 'Phone', 'value' => '0301' },
+                  { 'kind' => 'email', 'label' => ' e-mail ', 'value' => 'otto@example.org' }
                 ])
+      person_in(beta, user: other, name: other.full_name, function: nil, company: nil, additional_details: [
+                  { 'kind' => 'phone', 'label' => '', 'value' => '0301' },
+                  { 'kind' => 'phone', 'label' => 'Telefon', 'value' => '0302' },
+                  { 'kind' => 'email', 'label' => '', 'value' => 'otto@example.org' }
+                ])
+      id = list(q: other.full_name).parsed_body.fetch('data').sole.fetch('id')
 
-      row = list(q: other.full_name).parsed_body.fetch('data').sole
-      detail = card(row.fetch('id')).parsed_body.fetch('data')
+      answers = Prosopite.pause do
+        %w[de en].map do |language|
+          viewer.update!(language_preference: language)
+          detail = card(id).parsed_body.fetch('data')
+          fields = detail.fetch('fields').select { |field| field.fetch('key').start_with?('detail:') }
+          [detail.fetch('lead_organisation_id'),
+           fields.map { |field| [field.fetch('key'), field.fetch('differs'), field.fetch('values').map { |value| [value.fetch('text'), value.fetch('organisation_ids')] }] }]
+        end
+      end
 
-      expect([row, detail].pluck('lead_organisation_id')).to eq([alpha.id, alpha.id])
+      expect(answers.first).to eq([alpha.id, [['detail:phone', true, [['0301', [alpha.id, beta.id]], ['0302', [beta.id]]]],
+                                              ['detail:email', false, [['otto@example.org', [alpha.id, beta.id]]]]]])
+      expect(answers.last).to eq(answers.first)
     end
 
     {
@@ -512,7 +556,7 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       nora_card = card(address(alpha, "person:#{nora.id}")).parsed_body['data']
       details = nora_card['fields'].select { |field| field['key'].start_with?('detail:') }
       expect(details.map { |field| [field['key'], field['label'], field['values'].first['kind']] })
-        .to eq([['detail:lager', 'Lager', 'address'], ["detail:#{PersonDetail.kind_name('phone').downcase}", PersonDetail.kind_name('phone'), 'phone']])
+        .to eq([['detail:lager', 'Lager', 'address'], ['detail:phone', PersonDetail.kind_name('phone'), 'phone']])
     end
   end
 
@@ -537,6 +581,23 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
         expect(one.parsed_body.dig('data', 'id')).to eq(address(first, first_entry))
         expect(one.parsed_body.dig('data', 'id')).to eq(rows.find { |row| row['name'] == one.parsed_body.dig('data', 'name') }['id'])
       end
+    end
+
+    # Narrowed to one organisation, a row shows that organisation's source alone and is
+    # named by it; the card is always the whole person and named by the first source of
+    # all. Both addresses open that card: a client keeps the card's id as the person's.
+    it 'names a narrowed row by the source it shows, and its card by the first source of the whole person' do
+      narrowed = list(organisation_id: beta.id).parsed_body['data'].find { |row| row['name'] == 'Kai Kontakt' }
+      whole = list.parsed_body['data'].find { |row| row['name'] == 'Kai Kontakt' }
+      from_narrowed = card(narrowed['id'])
+      from_whole = card(whole['id'])
+
+      expect([narrowed['id'], narrowed['sources'].pluck('id')]).to eq([address(beta, "person:#{kai_beta.id}"), ["person:#{kai_beta.id}"]])
+      expect(whole['id']).to eq(address(alpha, "person:#{kai_alpha.id}"))
+      expect(from_narrowed.parsed_body.dig('data', 'id')).to eq(whole['id'])
+      expect(from_narrowed.parsed_body.dig('data', 'sources').map { |source| source.dig('organisation', 'name') })
+        .to eq(['Alpha Beispiel GmbH', 'Beta Muster AG'])
+      expect(from_whole.parsed_body).to eq(from_narrowed.parsed_body)
     end
 
     it 'keeps every old address after the merge is taken apart, each showing only its own source' do

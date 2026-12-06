@@ -13,8 +13,10 @@ Rails.application.config.filter_parameters += %i[
 # filtered_path sees the raw query keys, including percent-encoded and bracketed forms.
 Rails.application.config.filter_parameters << /\A(?:q|%71)(?:\z|\[|%5[bB])/
 
-# Rails 8.1 parses query parameters at ampersands, but its path logger also splits
-# at semicolons. Extend each Rails redaction to the end of the actual value.
+# Rails 8.1 parses query parameters at ampersands, but both log lines that carry a query
+# split it at semicolons as well: the request line (Request#filtered_path) and the
+# "Redirected to" line (Response#filtered_location). Extend each Rails redaction to the
+# end of the actual value, which ends at the next ampersand (or the fragment of a location).
 module SemicolonParameterRedaction
   def self.complete(query)
     query.gsub(/=\[FILTERED\];[^&]*/, '=[FILTERED]')
