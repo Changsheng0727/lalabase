@@ -89,6 +89,7 @@ de:
       more:
         count: "+%{count}"
         names: "und %{count} weitere: %{names}"
+        less: "Weniger zeigen"
       empty:
         no_hits_title: "Keine Person passt zu „%{query}“."
         no_hits_text: "Gesucht wird in Name, Funktion, Abteilung, Firma und E-Mail."

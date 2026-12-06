@@ -120,17 +120,17 @@ RSpec.describe 'People above the organisations', :ci_guard, type: :request do
       expect(row.at_css('.all-people-row__last').text.strip).to eq(I18n.t('views.organisations.people.age.days', count: 3))
     end
 
-    it 'gives every chip the recognition colour the person set for that organisation' do
+    # The chip names its organisation and nothing else: no colour square, also where the
+    # person set a recognition colour for it.
+    it 'draws the chips without a colour square, whatever colour the person set' do
       user.org_colors.set(north, '#d1fae5')
-      user.org_colors.set(south, OrgColor::OFF)
       user.save!
 
-      doc = page
-      swatches = ['Vera Viewer', 'Sina Sued'].map do |name|
-        chips(row_of(doc, name)).map { |chip| chip.at_css('.organisation-chip__swatch')['style'] }
-      end
+      chips = ['Vera Viewer', 'Sina Sued'].flat_map { |name| chips(row_of(page, name)) }
 
-      expect(swatches).to eq([['background-color: #d1fae5;'], [nil]])
+      expect(chips.map { |chip| chip.at_css('.organisation-chip__name').text.strip }).to eq(['Nord GmbH', 'Sued AG'])
+      expect(chips.map { |chip| chip.element_children.map(&:name) }).to eq([['span'], ['span']])
+      expect(chips.to_s).not_to include('swatch', 'background-color', '#d1fae5')
     end
 
     it 'carries no contact details and no notes' do
@@ -150,7 +150,7 @@ RSpec.describe 'People above the organisations', :ci_guard, type: :request do
       get all_people_path(card: address), headers: { 'Turbo-Frame' => AllPeopleController::CARD_FRAME_ID }
       expect(response).to have_http_status(:ok)
       where = Nokogiri::HTML(response.body).at_css('[data-card-where]')
-      where.at_css('[data-card-more]') ? where.css('[data-card-more] a[data-organisation-chip]') : where.css('a[data-organisation-chip]')
+      where.css('a[data-organisation-chip]')
     end
 
     it 'opens the card of a person of one organisation, which links to that organisation\'s people page with the person open' do

@@ -85,13 +85,11 @@ RSpec.describe 'People above the organisations, the card', type: :system, inbox_
     lane.all(%([data-card-field="#{key}"] [data-organisation-chip]), minimum: 0).map(&:text)
   end
 
-  # The organisations the card names in its line (Kontakt): the chips "+N" opens to, or
-  # the one chip of a card of one source. Read whether "+N" is open or not.
+  # The organisations the card names in its line (Kontakt): the lead's chip, then the
+  # chips "+N" opens to, or the one chip of a card of one source. Read whether "+N" is
+  # open or not.
   def line_sources
-    more = lane.all('[data-card-more] [data-organisation-chip] .organisation-chip__name', visible: :all, minimum: 0)
-    return more.map { |name| name.text(:all) } if more.any?
-
-    lane.all('[data-card-where] [data-organisation-chip] .organisation-chip__name', minimum: 0).map(&:text)
+    lane.all('[data-card-where] [data-organisation-chip] .organisation-chip__name', visible: :all, minimum: 0).map { |name| name.text(:all) }
   end
 
   # The tile of a mode in the switch of the card's head.
@@ -267,12 +265,36 @@ RSpec.describe 'People above the organisations, the card', type: :system, inbox_
   it 'opens "+N" with a click and leads into an organisation through its chip' do
     visit_list
     open_card('Kai Kontakt')
-    expect(lane).to have_no_css('[data-card-more] a[data-organisation-chip]', visible: true)
+    expect(lane).to have_no_css('[data-card-more-chips] a[data-organisation-chip]', visible: true)
 
     lane.find('[data-card-more] summary', text: '+1').click
 
     expect(lane).to have_css('[data-card-more][open]')
-    lane.find('[data-card-more] a[data-organisation-chip]', text: 'Sued AG').click
+    # Opened, the other chip stands behind the lead's on the same line, the lead's is
+    # not shown twice, and the summary follows as a chevron alone that folds it again.
+    expect(lane.all('[data-card-where] [data-organisation-chip]', visible: true).map { |chip| chip.text.strip }).to eq(['Nord GmbH', 'Sued AG'])
+    boxes = page.evaluate_script(<<~JS)
+      (() => {
+        const where = document.querySelector('[data-all-people-card] [data-card-where]')
+        const box = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }
+        const chips = [...where.querySelectorAll('[data-organisation-chip]')].map(box)
+        return { chips, summary: box(where.querySelector('[data-card-more] summary')) }
+      })()
+    JS
+    lead, other = boxes['chips']
+    summary = boxes['summary']
+    expect(other['left']).to be > lead['right']
+    expect(summary['left']).to be > other['right']
+    expect([other, summary].map { |box| (box['top'] + box['bottom']) / 2 }).to all(be_within(2).of((lead['top'] + lead['bottom']) / 2))
+    expect(lane.find('[data-card-more] summary')).to have_no_text('+1')
+
+    lane.find('[data-card-more] summary').click
+    expect(lane).to have_no_css('[data-card-more][open]')
+    expect(lane).to have_no_css('[data-card-more-chips] a[data-organisation-chip]', visible: true)
+    expect(lane.find('[data-card-more] summary')).to have_text('+1')
+
+    lane.find('[data-card-more] summary', text: '+1').click
+    lane.find('[data-card-more-chips] a[data-organisation-chip]', text: 'Sued AG').click
 
     expect(page).to have_current_path(organisation_people_path(south, person_id: south_kai.id))
     expect(find("turbo-frame##{Organisations::PeopleController::DETAIL_FRAME_ID}")).to have_text('Vertrieb')
@@ -534,10 +556,10 @@ RSpec.describe 'People above the organisations, the card', type: :system, inbox_
 
     find('[data-card-more] summary').click
     chips = page.evaluate_script(<<~JS)
-      [...document.querySelectorAll('[data-card-more] [data-organisation-chip]')].map(chip => chip.getBoundingClientRect().right)
+      [...document.querySelectorAll('[data-card-where] [data-organisation-chip]')].map(chip => chip.getBoundingClientRect().right)
     JS
     expect(chips).to all(be <= 390)
-    find('[data-card-more] a[data-organisation-chip]', text: 'Sued AG').click
+    find('[data-card-more-chips] a[data-organisation-chip]', text: 'Sued AG').click
 
     expect(page).to have_current_path(organisation_people_path(south, person_id: south_kai.id))
   ensure

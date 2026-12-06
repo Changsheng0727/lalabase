@@ -89,6 +89,7 @@ en:
       more:
         count: "+%{count}"
         names: "and %{count} more: %{names}"
+        less: "Show fewer"
       empty:
         no_hits_title: "No person matches “%{query}”."
         no_hits_text: "The search looks at name, function, department, company and email."

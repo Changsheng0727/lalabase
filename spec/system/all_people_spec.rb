@@ -265,11 +265,11 @@ RSpec.describe 'People above the organisations', type: :system, inbox_e2e: true 
     expect(widths['chips']).to all(be <= 390)
     widths['tops'].each { |centres| expect(centres.uniq.size).to be <= 1 }
     # Since the card exists a row opens it, and the way into an organisation is on the card:
-    # "+N" in the line under the name opens to the chip of every source.
+    # "+N" in the line under the name opens to the chips of the other sources.
     wait_for_stimulus('tr[data-all-people-row]', 'list-row')
     row.find('.all-people-row__name').click
     find('[data-card-more] summary').click
-    find('[data-card-more] a[data-organisation-chip]', text: south.name).click
+    find('[data-card-where] a[data-organisation-chip]', text: south.name).click
     expect(page).to have_current_path(organisation_people_path(south, member_id: shared.id))
   ensure
     page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
@@ -318,7 +318,7 @@ RSpec.describe 'People above the organisations', type: :system, inbox_e2e: true 
 
     card = open_card('Mara Mitglied')
     card.find('[data-card-more] summary').click
-    card.find('[data-card-more] a[data-organisation-chip]', text: 'Sued AG').click
+    card.find('[data-card-where] a[data-organisation-chip]', text: 'Sued AG').click
 
     expect(page).to have_current_path(organisation_people_path(south, member_id: shared.id))
     expect(find("turbo-frame##{Organisations::PeopleController::DETAIL_FRAME_ID}")).to have_text('Mara Mitglied')
