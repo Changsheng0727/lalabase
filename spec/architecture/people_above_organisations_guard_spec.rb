@@ -220,10 +220,11 @@ RSpec.describe 'The read of the people above the organisations is opened only by
 
   roots = %w[app lib config].freeze
   code = /\.(rb|erb|rake|js|ya?ml|css|jbuilder)\z/
-  # A call that builds the reader or reads through it. Not a helper that reads nothing
-  # (address_of, parse_address, lead_of), a constant of the class, or another class of the
-  # same name in another module (Conversations::AcrossOrganisations).
-  opens = /(?<![\w:])(?:::)?(?:People::)?(?:AcrossOrganisations\.(?:new|call|aliases_for)|MergedCard\.(?:new|call))\b/
+  # A call that builds the reader or reads through it, also with the dot on the next line.
+  # Not a helper that reads nothing (address_of, parse_address, lead_of), a constant of the
+  # class, or another class of the same name in another module
+  # (Conversations::AcrossOrganisations).
+  opens = /(?<![\w:])(?:::)?(?:People::)?(?:AcrossOrganisations\s*\.(?:new|call|aliases_for)|MergedCard\s*\.(?:new|call))\b/
 
   # Every path that opens the reader. Takes the texts as an argument so that the rule
   # itself can be shown a file that breaks it.
@@ -265,7 +266,9 @@ RSpec.describe 'The read of the people above the organisations is opened only by
     ['People::AcrossOrganisations.new(viewer: user)', 'People::AcrossOrganisations.call(viewer: user, page: 2)',
      'People::AcrossOrganisations.aliases_for(viewer: user)', '::People::AcrossOrganisations.new(viewer: user)',
      'AcrossOrganisations.new(viewer: user)', 'People::MergedCard.call(viewer: user, address: id)',
-     'People::MergedCard.new(viewer: user, address: id)', 'x = MergedCard.call(viewer: user, address: id)'].each do |line|
+     'People::MergedCard.new(viewer: user, address: id)', 'x = MergedCard.call(viewer: user, address: id)',
+     "People::AcrossOrganisations\n  .new(viewer: user, reach: reach)",
+     "People::MergedCard\n        .call(viewer: user, address: id)"].each do |line|
       expect(line).to match(opens), line
     end
     ['People::MergedCard.address_of(organisation.id, id)', 'People::MergedCard.parse_address(id)',
@@ -281,7 +284,8 @@ RSpec.describe 'The read of the people above the organisations is opened only by
   it "is red when the assistant's people tool opens the reader" do
     path = 'app/services/lalabase/tools/find_people.rb'
     ['People::AcrossOrganisations.call(viewer: context.actor)', 'People::MergedCard.call(viewer: context.actor, address: id)',
-     'People::AcrossOrganisations.new(viewer: context.actor).call'].each do |line|
+     'People::AcrossOrganisations.new(viewer: context.actor).call',
+     "People::AcrossOrganisations\n  .new(viewer: context.actor)\n  .call"].each do |line|
       probe = texts.merge(path => "#{texts.fetch(path)}\n#{line}\n")
 
       expect(opening.call(probe) - openers.keys).to eq([path]), line
@@ -289,9 +293,35 @@ RSpec.describe 'The read of the people above the organisations is opened only by
     expect(opening.call(texts)).not_to include(path)
   end
 
-  it 'keeps the surfaces of an organisation out of the list, the token door above them aside' do
-    surfaces = %r{\Aapp/(services/lalabase|services/search|controllers/(api|admin|organisations)|views/organisations|helpers)/}
+  # The surfaces of an organisation: the assistant and its tools, MCP, the chats, the
+  # embeddings, the search, the admin area and the pages, components and helpers that draw
+  # an organisation. Wider than the surfaces of part 2 (which this spec leaves as it is).
+  surfaces = %r{
+    \Aapp/(
+      services/(lalabase|search|assistant|mcp|chats|embeddings)/ |
+      services/combined_search_service\.rb\z |
+      controllers/(api|admin|organisations)/ |
+      views/(organisations|admin)/ |
+      components/ |
+      helpers/
+    )
+  }x
 
+  it 'keeps the surfaces of an organisation out of the list, the token door above them aside' do
     expect(openers.keys.grep(surfaces)).to eq(['app/controllers/api/v1/all_people_controller.rb'])
+  end
+
+  it 'counts the assistant, MCP, the chats, the embeddings and the search among those surfaces' do
+    %w[app/services/lalabase/tools/find_people.rb app/services/mcp/tool_call.rb app/services/assistant/runner.rb
+       app/services/chats/reply.rb app/services/embeddings/indexer.rb app/services/combined_search_service.rb
+       app/controllers/admin/users_controller.rb app/controllers/organisations/people_controller.rb
+       app/views/organisations/people/index.html.erb app/views/admin/users/show.html.erb
+       app/components/neo/people/row_component.rb app/helpers/people_helper.rb].each do |path|
+      expect(path).to match(surfaces), path
+    end
+    %w[app/controllers/all_people_controller.rb app/services/actors/merge_people.rb app/models/person_group_entry.rb
+       app/services/people/merged_card.rb app/services/combined_search_service_helper.rb].each do |path|
+      expect(path).not_to match(surfaces), path
+    end
   end
 end

@@ -884,12 +884,22 @@ RSpec.describe People::AcrossOrganisations, :ci_guard do
       expect(list(reach: reach(north.id => nil, south.id => nil)).organisations.pluck(:name)).to eq(['Nord GmbH', 'Sued AG'])
     end
 
+    # Every directory the read builds, not only the one it should: a read that builds the
+    # directory of an organisation outside the reach and drops it afterwards answers the
+    # same rows, and only this list shows it.
     it 'reads nothing of an organisation outside the reach' do
-      allow(People::Directory).to receive(:new).and_call_original
+      read = []
+      allow(People::Directory).to receive(:new).and_wrap_original do |original, **options|
+        read << options.fetch(:organisation).id
+        original.call(**options)
+      end
 
       list(reach: reach(north.id => nil)).rows
+      expect(read).to eq([north.id])
 
-      expect(People::Directory).to have_received(:new).once.with(hash_including(organisation: north))
+      read.clear
+      list(reach: reach(north.id => nil, south.id => nil)).rows
+      expect(read).to eq([north.id, south.id])
     end
 
     it 'still asks for the active membership and the people right inside the reach' do
