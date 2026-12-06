@@ -44,9 +44,12 @@ class Rack::Attack
   MCP_PATH = %r{\A/api/mcp#{FORMAT_SUFFIX}\z}
   DETECT_PARTICIPANTS_PATH = %r{/meetings/detect_participants#{FORMAT_SUFFIX}\z}
   DIRECT_UPLOADS_PATH = %r{\A/rails/active_storage/direct_uploads#{FORMAT_SUFFIX}\z}
-  # The door behind the translate button (Organisations::TranslationsController):
-  # every request asks a model.
-  TRANSLATIONS_PATH = %r{\A/org/[^/]+/translations#{FORMAT_SUFFIX}\z}
+  # The doors behind the translate button: the draft of a field
+  # (Organisations::TranslationsController), where every request asks a model,
+  # and a message somebody else wrote
+  # (Organisations::ConversationPostTranslationsController), where the first
+  # request for a language does. One budget for both.
+  TRANSLATIONS_PATH = %r{\A/org/[^/]+/(translations|conversations/[^/]+/posts/[^/]+/translation)#{FORMAT_SUFFIX}\z}
   # The byte channel of a direct upload: PUT with the signed token from the POST above.
   DISK_UPLOADS_PATH = %r{\A/rails/active_storage/disk/[^/]+\z}
   # The requests a visitor of the public demo can make that call a model: the
@@ -124,7 +127,8 @@ class Rack::Attack
   REGISTRATIONS_GLOBAL_ALERT_LIMIT = 40
   REGISTRATIONS_GLOBAL_ALERT_PERIOD = 1.hour
 
-  # Translations of a draft per person and minute (translations/user below).
+  # Translations (of a draft, of a message somebody else wrote) per person and
+  # minute (translations/user below).
   TRANSLATIONS_LIMIT = 20
 
   # The public demo (Lalabase::Demo) pays for every visitor's questions out of one
@@ -311,11 +315,13 @@ class Rack::Attack
     signed_in_user_id(req) || req.ip if post_to?(req, DETECT_PARTICIPANTS_PATH)
   end
 
-  ### Throttle the translation of a draft per user ###
-  # Like the detection above: a door that asks a model, stores nothing and can be
-  # asked again and again, so one account could spend the organisation's AI quota
-  # by itself. 20 a minute is more than somebody who writes ever asks (a message,
-  # a second language, once more after a change) and stops a loop.
+  ### Throttle translations per user ###
+  # Like the detection above: doors that ask a model and can be asked again and
+  # again, so one account could spend the organisation's AI quota by itself. 20
+  # a minute is more than somebody who writes ever asks (a message, a second
+  # language, once more after a change) and stops a loop. A reader's translation
+  # of a message counts here too. Its page asks only while the message has none
+  # in the reader's language: a kept one comes with the page.
   throttle('translations/user', limit: TRANSLATIONS_LIMIT, period: 60.seconds) do |req|
     signed_in_user_id(req) || req.ip if post_to?(req, TRANSLATIONS_PATH)
   end

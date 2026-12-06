@@ -449,6 +449,74 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
     end
   end
 
+  describe 'the translations of a message' do
+    let(:post) { message.tap(&:save!) }
+    # The same row as another reader's request holds it: read before either wrote.
+    let(:second_reading) { described_class.find(post.id) }
+
+    it 'has none until one is kept' do
+      expect(post.translations).to be_nil
+      expect(post.translation_into('de')).to be_nil
+    end
+
+    it 'keeps a translation by its language and answers it' do
+      expect(post.keep_translation!(language: 'en', text: "Good morning\n\nSee you")).to eq("Good morning\n\nSee you")
+
+      expect(post.translation_into('en')).to eq("Good morning\n\nSee you")
+      expect(post.translation_into(:en)).to eq("Good morning\n\nSee you")
+      expect(post.translation_into('fr')).to be_nil
+      expect(described_class.find(post.id).translations).to eq('en' => "Good morning\n\nSee you")
+    end
+
+    it 'keeps the first translation of a language: a second reader of the same moment is answered the first' do
+      second_reading
+      post.keep_translation!(language: 'en', text: 'Good morning')
+
+      expect(second_reading.keep_translation!(language: 'en', text: 'Morning!')).to eq('Good morning')
+      expect(described_class.find(post.id).translations).to eq('en' => 'Good morning')
+    end
+
+    it 'keeps another language beside it, also from a row that was read before the first was kept' do
+      second_reading
+      post.keep_translation!(language: 'en', text: 'Good morning')
+      second_reading.keep_translation!(language: 'fr', text: 'Bonjour')
+
+      expect(described_class.find(post.id).translations).to eq('en' => 'Good morning', 'fr' => 'Bonjour')
+      expect(second_reading.translation_into('en')).to eq('Good morning')
+    end
+
+    it 'leaves the message as it was: no new time, nothing left to save, the text untouched' do
+      written = post.updated_at
+      post.keep_translation!(language: 'en', text: 'Good morning')
+
+      expect(post.changed?).to be(false)
+      reread = described_class.find(post.id)
+      expect(reread.updated_at).to eq(written)
+      expect(reread.plain_text_version).to eq('Guten Morgen')
+    end
+
+    it 'writes into its own row only' do
+      other = message.tap(&:save!)
+      post.keep_translation!(language: 'en', text: 'Good morning')
+
+      expect(described_class.find(other.id).translations).to be_nil
+    end
+
+    it 'goes with the message, also when the database deletes the conversation' do
+      post.keep_translation!(language: 'en', text: 'Good morning')
+      Conversation.where(id: conversation.id).delete_all
+
+      expect(described_class.where(id: post.id)).to be_empty
+      rows = described_class.connection.select_value('SELECT count(*) FROM conversation_posts WHERE translations IS NOT NULL')
+      expect(rows).to eq(0)
+    end
+
+    it 'takes text as text: a quote and markup are stored as they came' do
+      text = %(<b>"O'Brien" & Co</b> said: 100 % ?)
+      expect(post.keep_translation!(language: 'en', text: text)).to eq(text)
+    end
+  end
+
   describe 'the factory' do
     it 'builds a valid record, plain and with its trait' do
       expect(build(:conversation_post)).to be_valid

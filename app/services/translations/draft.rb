@@ -7,6 +7,11 @@
 # the usage row: the text comes in as an argument and goes back as a value, and
 # the field it came from is the caller's.
 #
+# Since 2026-12-06 the same step translates a message of a conversation for a
+# reader of another language (Conversations::PostTranslation hands the text in
+# and keeps the answer at the message). This class still reads no record: who
+# may have which text translated is its caller's question.
+#
 # The answer is the whole translation or none. An answer that ended at the token
 # limit is a failure, never half a text in somebody's field.
 #

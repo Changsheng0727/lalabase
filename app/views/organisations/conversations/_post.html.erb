@@ -4,9 +4,26 @@
     when it says what it showed (conversation-read) and what a reply carries.
     The live stamp of its position: the newest post on the page is the stamp of
     what the page shows (conversation-live). `own` marks the reader's own
-    posts, which are no news to them. %>
+    posts, which are no news to them.
+
+    A message somebody else wrote in another language than the reader's carries
+    the link "Übersetzen" (ConversationsHelper#conversation_post_translation
+    decides; conversation-translate on the conversation does the work). A click
+    puts the message in the reader's language in the place of the original, the
+    same link gives the original back. A translation kept at the message comes
+    with the page as text (data-kept); the page writes it as text, never as
+    markup.
+
+    With a mouse the link shows only while the pointer or the keyboard is on its
+    message (hover-reveal on the conversation: this row, and the link as what
+    appears; components/hover_reveal.css). While a translation stands in the
+    place of the original the link stays: it is the way back (aria-pressed).
+    On a touch screen nothing is hidden. No transition utility on the link:
+    hover_reveal.css says why. %>
+<% translation = conversation_post_translation(post) %>
 <%= tag.li id: "conversation_post_#{post.id}", class: 'border-b border-cream-200 py-3',
-           data: { conversation_read_target: 'post', post_id: post.id, position: post.position, conversation_post: post.kind,
+           data: { conversation_read_target: 'post', hover_reveal_target: 'row',
+                   post_id: post.id, position: post.position, conversation_post: post.kind,
                    conversation_post_own: (true if post.user_id == current_user.id),
                    conversation_live_stamp: conversation_live_stamp(post.conversation_id, post.position) } do %>
   <% if post.system? %>
@@ -16,7 +33,21 @@
       <%= viewer_user_chip(post.user, text_class: 'text-sm font-medium text-heading') %>
       <time class="text-xs text-muted" datetime="<%= post.created_at.iso8601 %>"
             title="<%= t('views.organisations.conversations.show.written_at', time: l(post.created_at, format: :stamp)) %>"><%= l(post.created_at, format: :stamp) %></time>
+      <% if translation %>
+        <% language = Translations::Languages.label(translation[:language]) %>
+        <% label = t('components.translate.action', language: language) %>
+        <span class="hidden text-xs text-muted" data-conversation-translation="mark"><%= t('components.translate.translated', language: language) %></span>
+        <%= tag.button t('components.translate.button'), type: 'button', title: label, aria: { pressed: false },
+                       class: 'rounded text-xs font-medium text-body underline underline-offset-2 hover:text-heading focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink',
+                       data: { conversation_translate_target: 'link', hover_reveal_target: 'actions',
+                               action: 'click->conversation-translate#toggle',
+                               url: translation[:url], kept: translation[:kept], label: label } %>
+      <% end %>
     </div>
     <div class="text-sm text-body" data-conversation-post-body><%= post.content %></div>
+    <% if translation %>
+      <div class="lexxy-content rich-text hidden text-sm text-body" lang="<%= translation[:language] %>" data-conversation-translation="translation"></div>
+      <p class="mt-1 hidden text-xs text-red-700" role="alert" data-conversation-translation="error"></p>
+    <% end %>
   <% end %>
 <% end %>

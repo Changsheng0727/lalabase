@@ -542,7 +542,12 @@ Rails.application.routes.draw do
           get :timeline
           patch :read
         end
-        resources :posts, only: :create, controller: 'conversation_posts'
+        # `translation` is a message in the language of its reader: made by the
+        # organisation's AI at the first reader's click, kept at the message from
+        # then on (Conversations::PostTranslation). It names no text and no language.
+        resources :posts, only: :create, controller: 'conversation_posts' do
+          resource :translation, only: :create, controller: 'conversation_post_translations'
+        end
       end
     end
 

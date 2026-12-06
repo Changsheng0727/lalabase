@@ -243,9 +243,39 @@ module ConversationsHelper
     tag.turbo_cable_stream_source(channel: Conversations::LiveChannel.name, data: { conversation_id: conversation.id })
   end
 
+  # What the link "Übersetzen" at a message needs, nil for a message that gets
+  # none. A message somebody else wrote gets it when a translation into the
+  # reader's language is kept at it, or when the text reads as another language
+  # than the reader's (Translations::ForeignText, a guess made here, without a
+  # provider) and the organisation's AI can translate. One's own message never
+  # gets it, nor does a system entry.
+  #   kept      the kept translation, which the page then holds (the click asks nobody)
+  #   language  the reader's language, a code
+  #   url       the door of this message (Conversations::PostTranslation)
+  def conversation_post_translation(post)
+    return nil unless post.message? && post.user_id != current_user.id
+
+    language = current_user.language_preference
+    kept = post.translation_into(language)
+    return nil unless kept || conversation_post_translatable?(post, language)
+
+    { kept: kept, language: language,
+      url: organisation_conversation_post_translation_path(current_organisation, post.conversation_id, post) }
+  end
+
   # Whether Enter sends: on a desk it does (Shift+Enter is a new line), on a
   # phone Enter is a new line and the button sends.
   def conversation_enter_sends?(viewport_mode)
     viewport_mode != 'mobile'
+  end
+
+  private
+
+  # The AI of this organisation can translate (the registry row the translate
+  # button of the reply field asks; the organisation keeps the answer for the
+  # request), and the text reads as another language than the reader's.
+  def conversation_post_translatable?(post, language)
+    current_organisation.ai_available_for?(Neo::Translate::SourceComponent::FEATURE).available? &&
+      Translations::ForeignText.call(text: post.plain_text_version, language: language)
   end
 end

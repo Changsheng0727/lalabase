@@ -1250,6 +1250,7 @@ de:
       recipient: "Der Text geht zum Übersetzen an %{provider}."
       translated: "Auf %{language} übersetzt."
       restore: Original wiederherstellen
+      show_original: Original zeigen
       busy: Wird übersetzt …
       missing_organisation: Zum Übersetzen zuerst die Organisation wählen.
       unavailable:

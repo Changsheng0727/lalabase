@@ -32,6 +32,14 @@
 # for writing, listing, paging and reading up to a post: .in_order,
 # .after_position and .before_position are its only spellings. created_at is
 # the time a post shows and orders nothing.
+#
+# A message keeps the TRANSLATIONS its readers asked for (translations: one
+# text per language, plain text). A post is never changed after it was written,
+# so a translation never goes stale; the first one of a language is kept and
+# shown to every reader who asks for that language (#keep_translation!).
+# Whoever reads the message reads its translations: they are a column of this
+# row and have no reader of their own. Who makes one, and when a provider is
+# asked: Conversations::PostTranslation.
 class ConversationPost < ApplicationRecord
   KINDS = %w[message system].freeze
   ORIGINS = %w[web token assistant].freeze
@@ -120,6 +128,26 @@ class ConversationPost < ApplicationRecord
 
   def system?
     kind == 'system'
+  end
+
+  # The stored translation into `language` (a code of Translations::Languages),
+  # nil while nobody asked for one.
+  def translation_into(language)
+    (translations || {})[language.to_s].presence
+  end
+
+  # Keeps `text` as the translation into `language` unless one is kept already,
+  # and answers the one that is kept: of two readers who ask at the same moment
+  # both read the first. One statement, so neither overwrites the other's
+  # language, and no lock beyond the row's own for that statement. Neither a
+  # callback nor updated_at: the message did not change.
+  def keep_translation!(language:, text:)
+    kept = self.class.where(id: id).where('(translations ->> ?) IS NULL', language.to_s)
+    kept.update_all(["translations = COALESCE(translations, '{}'::jsonb) || jsonb_build_object(?::text, ?::text)",
+                     language.to_s, text])
+    self.translations = self.class.where(id: id).pick(:translations)
+    clear_attribute_change(:translations)
+    translation_into(language)
   end
 
   private

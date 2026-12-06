@@ -289,7 +289,8 @@ RSpec.describe Conversations, :ci_guard do
     controllers = Rails.root.glob('app/controllers/**/conversation*_controller.rb')
 
     expect(controllers.map { |path| path.basename.to_s })
-      .to match_array(%w[conversations_controller.rb conversation_posts_controller.rb])
+      .to match_array(%w[conversations_controller.rb conversation_posts_controller.rb
+                         conversation_post_translations_controller.rb])
     controllers.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
   end
 end
