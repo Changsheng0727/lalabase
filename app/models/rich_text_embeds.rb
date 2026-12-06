@@ -6,7 +6,7 @@
 # the browser handler through those data attributes, by the error messages (interpolated
 # size) and by the blob partial (variant dimensions). Spike plan Inline-Bilder, E1 and
 # decision D5: a second literal of any of these is a drift between browser, server and
-# message text; spec/models/action_text/rich_text_embeds_single_owner_spec.rb guards it.
+# message text; spec/models/action_text/rich_text_embed_guard_inclusion_spec.rb guards it.
 module RichTextEmbeds
   # Product rule, not a security boundary: a file tile does not belong inside running
   # text. Rails identifies the real type on attach anyway and SVG is never served inline.
