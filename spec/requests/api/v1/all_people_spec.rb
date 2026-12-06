@@ -293,6 +293,15 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       end
     end
 
+    it 'redacts a whole search containing semicolons and keeps the neighbouring paging parameters' do
+      get '/api/v1/people?page=1&q=Office;Building=B;Floor=2&per_page=10',
+          headers: { 'Authorization' => "Bearer #{everywhere.token}" }
+
+      expect(response).to have_http_status(:ok)
+      expect(request.query_parameters.fetch('q')).to eq('Office;Building=B;Floor=2')
+      expect(request.filtered_path).to eq('/api/v1/people?page=1&q=[FILTERED]&per_page=10')
+    end
+
     it 'narrows to one contributing organisation, and the row then shows only its source' do
       answer = list(organisation_id: beta.id)
 
