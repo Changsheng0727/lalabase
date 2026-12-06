@@ -168,6 +168,7 @@ de:
     # A search of the people above the organisations over /api/v1 (API 1.19) that is no
     # text: Api::V1::AllPeopleController#query.
     all_people_api:
+      invalid_query: "Ungültige Abfrageparameter."
       search_not_text: "ungültiger Wert für q (erwartet ist ein Text)"
     # The refusals of the filters of the token inbox (API 1.17), in the token
     # owner's language: Notifications::InboxQuery#refusal. Keys: spec/locales/inbox_query_refusal_keys_spec.rb.

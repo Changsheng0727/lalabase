@@ -1937,9 +1937,10 @@ them is always empty there (nil, `detachable` false). The card route takes the w
 `:id` (`format: false`): `<address>.json` names nobody and answers the 404. The door reads the
 address in lower case, so ids in capitals open the same card; the shared parser of an entry
 (`Meetings::ParticipantLinkChoice`) keeps a capitalised id unknown for every other door. `q` is
-filtered from the request logs in the whole application, in the request line also behind a raw
-`;` (`config/initializers/filter_parameter_logging.rb`); not covered: the `Redirected to` line
-behind a raw `;` (for every filtered key) and the MCP argument `query` of `find_people`.
+filtered in Rails request lines and logged redirect destinations, including values containing a raw
+`;` (`config/initializers/filter_parameter_logging.rb`). The people API returns a fixed JSON 400
+for unreadable query parameters before Rails can log the parser exception. The separate `query` argument
+of the MCP tool `find_people` is still visible in parameter logs.
 Everything else is left out silently: no row,
 no source, no count, no name. Read only; no 403: an `organisation_id` that does not contribute
 and an id that names nobody shown answer the one 404, a parameter outside its form 400 (`per_page`
