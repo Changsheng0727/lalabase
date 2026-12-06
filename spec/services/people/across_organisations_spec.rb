@@ -842,4 +842,125 @@ RSpec.describe People::AcrossOrganisations, :ci_guard do
       expect(described_class.lead_of([])).to be_nil
     end
   end
+
+  # The token door (GET /api/v1/people) reads with the reach of its token: an organisation
+  # contributes only when the token reaches it with every project. The reach is applied
+  # where the organisations are chosen, so rows, sources, merges, the filter, every number
+  # and the card follow from it. Without a reach (the web page, the writes of a merge)
+  # nothing changes.
+  describe 'the reach of a token (reach:)' do
+    def reach(by_organisation)
+      PersonalAccessToken::Reach.new(project_ids_by_organisation: by_organisation)
+    end
+
+    def card_at(address, across:)
+      People::MergedCard.call(viewer: User.find(viewer.id), address: address, across: across)
+    end
+
+    it 'reads every organisation without a reach, as before' do
+      without, unnamed = Prosopite.pause { [list(reach: nil), list] }
+
+      expect(names(without)).to eq(names(unnamed))
+      expect(without.organisations.pluck(:name)).to eq(['Nord GmbH', 'Sued AG'])
+    end
+
+    it 'reads only the organisations the token reaches, and names no other' do
+      result = list(reach: reach(north.id => nil))
+
+      expect(names(result)).to eq(['Kai Kontakt', 'Mara Mitglied', 'Nora Nord', 'Vera Viewer'])
+      expect(result.rows.flat_map { |row| organisations_of(row) }.uniq).to eq(['Nord GmbH'])
+      expect([result.total, result.organisations]).to eq([4, [{ id: north.id, name: 'Nord GmbH' }]])
+      expect(leaves(result).grep(String)).not_to include('Sued AG', south.id)
+      expect(list(reach: reach(north.id => nil, south.id => nil)).organisations.pluck(:name)).to eq(['Nord GmbH', 'Sued AG'])
+    end
+
+    it 'leaves out an organisation the token reaches with some projects only' do
+      project = ActsAsTenant.with_tenant(south) { create(:project, organisation: south) }
+
+      result = list(reach: reach(north.id => nil, south.id => [project.id]))
+
+      expect(result.organisations.pluck(:name)).to eq(['Nord GmbH'])
+      expect(result.rows.flat_map { |row| organisations_of(row) }.uniq).to eq(['Nord GmbH'])
+      expect(list(reach: reach(north.id => nil, south.id => nil)).organisations.pluck(:name)).to eq(['Nord GmbH', 'Sued AG'])
+    end
+
+    it 'reads nothing of an organisation outside the reach' do
+      allow(People::Directory).to receive(:new).and_call_original
+
+      list(reach: reach(north.id => nil)).rows
+
+      expect(People::Directory).to have_received(:new).once.with(hash_including(organisation: north))
+    end
+
+    it 'still asks for the active membership and the people right inside the reach' do
+      both = reach(north.id => nil, south.id => nil)
+      take_people_right(viewer, south)
+      expect(list(reach: both).organisations.pluck(:name)).to eq(['Nord GmbH'])
+
+      Membership.find_by!(user: viewer, organisation: north).update!(active: false)
+      expect(list(reach: both).organisations).to eq([])
+    end
+
+    it 'answers no row, no number and no organisation when the reach holds none of them' do
+      result = list(reach: reach(west.id => nil))
+
+      expect([result.rows, result.total, result.organisations, result.page, result.pages]).to eq([[], 0, [], 1, 1])
+      expect(list(reach: reach(north.id => nil)).total).to eq(4)
+    end
+
+    it 'shows a merge over two organisations as one row with the source the token reaches' do
+      group = create(:person_group, owner: viewer)
+      create(:person_group_entry, person_group: group, organisation: north, person_id: north_contact.id)
+      create(:person_group_entry, person_group: group, organisation: south, person_id: south_contact.id)
+      expect(list.rows.select { |row| row.name == 'Kai Kontakt' }.map { |row| organisations_of(row) }).to eq([['Nord GmbH', 'Sued AG']])
+
+      kai = list(reach: reach(north.id => nil)).rows.select { |row| row.name == 'Kai Kontakt' }
+
+      expect(kai.map { |row| organisations_of(row) }).to eq([['Nord GmbH']])
+      expect(kai.first.merge_id).to be_nil
+    end
+
+    it 'refuses an organisation filter outside the reach like an unknown one' do
+      expect { list(reach: reach(north.id => nil), org: south.id) }.to raise_error(described_class::UnknownOrganisation)
+      expect(list(reach: reach(north.id => nil), org: north.id).total).to eq(4)
+    end
+
+    it 'gives the card of the same read only the sources inside the reach' do
+      north_mara = People::MergedCard.address_of(north.id, "member:#{shared.id}")
+      south_mara = People::MergedCard.address_of(south.id, "member:#{shared.id}")
+      narrow = -> { described_class.new(viewer: User.find(viewer.id), reach: reach(north.id => nil)) }
+
+      expect(card_at(north_mara, across: narrow.call).sources.map(&:organisation_name)).to eq(['Nord GmbH'])
+      expect(card_at(south_mara, across: narrow.call)).to be_nil
+      expect(card_at(south_mara, across: nil).sources.map(&:organisation_name)).to eq(['Nord GmbH', 'Sued AG'])
+    end
+  end
+
+  # The token door pages by the size its client asks for; the web keeps PER_PAGE.
+  describe 'the size of a page (per_page:)' do
+    before do
+      Prosopite.pause do
+        (1..12).each { |number| person_in(north, name: format('Anton Beispiel %02d', number)) }
+      end
+    end
+
+    it 'cuts the page at the size asked for and counts the pages by it' do
+      result = list(per_page: 5, page: 2)
+
+      expect([result.total, result.page, result.pages, result.per_page]).to eq([17, 2, 4, 5])
+      expect(names(result)).to eq((6..10).map { |number| format('Anton Beispiel %02d', number) })
+    end
+
+    it 'holds a page beyond the end at the last page of that size' do
+      result = list(per_page: 5, page: 99)
+
+      expect([result.page, names(result)]).to eq([4, ['Nora Nord', 'Vera Viewer']])
+    end
+
+    it 'keeps PER_PAGE without per_page, as before' do
+      result = list
+
+      expect([result.per_page, result.pages, result.rows.size]).to eq([described_class::PER_PAGE, 1, 17])
+    end
+  end
 end

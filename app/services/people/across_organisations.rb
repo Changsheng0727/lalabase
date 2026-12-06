@@ -36,6 +36,12 @@ module People
   #   lines as they are stored, and the rule of who is shown as one person stays here.
   # * The card of one person asks the same (#shown_at, People::MergedCard): the sources the
   #   list shows as that person, each handed to the caller's block under its own tenant.
+  # * A token client reads the same list (Api::V1::AllPeopleController) with the reach of
+  #   its token (reach:): an organisation contributes only when the token reaches it with
+  #   every project (People::Lookup.reaches_every_project?). Asked in #open_listings and
+  #   nowhere else, so the rows, the sources, the merges, the filter, every number and the
+  #   card of the same read follow from it. Without a reach (the web page, the writes of a
+  #   merge) nothing is narrowed. per_page: the size of a page, PER_PAGE unless asked.
   # * The lead source of a person (.lead_of, D11) is decided by ONE rule for the row and
   #   for the card: the most values (People::Lookup.value_count, counted under the tenant
   #   of each source), then the newest last contact, then the order of the list. It is a
@@ -106,8 +112,8 @@ module People
       ranked&.first&.organisation_id
     end
 
-    def self.call(viewer:, query: nil, org: nil, page: 1)
-      new(viewer: viewer, query: query, org: org, page: page).call
+    def self.call(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
+      new(viewer: viewer, query: query, org: org, page: page, reach: reach, per_page: per_page).call
     end
 
     # Membership release uses the same visible row/account aliases as the reader. No
@@ -116,11 +122,15 @@ module People
       new(viewer: viewer).entry_aliases
     end
 
-    def initialize(viewer:, query: nil, org: nil, page: 1)
+    # reach: a PersonalAccessToken::Reach that narrows the organisations (nil: none).
+    # per_page: the rows of a page.
+    def initialize(viewer:, query: nil, org: nil, page: 1, reach: nil, per_page: PER_PAGE)
       @viewer = viewer
       @query = query.is_a?(String) ? query.strip.presence : nil
       @org = org
       @page = page
+      @reach = reach
+      @per_page = per_page
     end
 
     def call
@@ -128,8 +138,8 @@ module People
       people = merged_people(narrowed(open))
       page, pages = paging(people.size)
 
-      Result.new(rows: rows_of(people.slice((page - 1) * PER_PAGE, PER_PAGE)), total: people.size,
-                 page: page, pages: pages, per_page: PER_PAGE, organisations: named(open))
+      Result.new(rows: rows_of(people.slice((page - 1) * @per_page, @per_page)), total: people.size,
+                 page: page, pages: pages, per_page: @per_page, organisations: named(open))
     end
 
     def entry_aliases
@@ -230,9 +240,13 @@ module People
     private
 
     # The organisations that contribute, by name, each with the listing of its ONE
-    # directory. Only the rights question is asked here; a listing reads when it is asked.
+    # directory: the viewer's active organisations, those inside the reach of a token, and
+    # among them those where the viewer holds the people right. Only these questions are
+    # asked here; a listing reads when it is asked.
     def open_listings
       @open_listings ||= @viewer.active_organisations.by_name.to_a.filter_map do |organisation|
+        next unless @reach.nil? || People::Lookup.reaches_every_project?(@reach, organisation.id)
+
         in_people_organisation(organisation) do
           lookup = People::Lookup.new(viewer: @viewer, organisation: organisation)
           [organisation, lookup.listing(query: @query)] if lookup.allowed?
@@ -442,7 +456,7 @@ module People
     # The page asked for, held inside what there is, and the number of pages. Anything that
     # is no whole number is the first page; a number beyond the list, however long, the last.
     def paging(total)
-      pages = [(total / PER_PAGE.to_f).ceil, 1].max
+      pages = [(total / @per_page.to_f).ceil, 1].max
       number = @page.to_s.match?(/\A\d+\z/) ? @page.to_s.to_i : 1
       [number.clamp(1, pages), pages]
     end
