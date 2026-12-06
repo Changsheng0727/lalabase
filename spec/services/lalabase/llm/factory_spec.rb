@@ -1160,6 +1160,28 @@ RSpec.describe Lalabase::Llm::Factory do
     end
 
     # What the Art. 13 notice reads (P5): one resolution, one answer object.
+    describe '.translation_recipient' do
+      it 'discloses the same utility credential and endpoint that will receive the message' do
+        org = put_on_package
+        recipient = described_class.translation_recipient(org)
+        provider = described_class.for_feature(:draft_translation, org)
+        expect(recipient).to eq(described_class.served_translation_recipient(provider))
+        expect(recipient.label).to include(provider.billing_credential.display_label, URI.parse(provider.api_base).host)
+      end
+
+      it 'changes the confirmation key when a compatible endpoint moves under the same name' do
+        org = put_on_package
+        old = described_class.translation_recipient(org)
+        credential = described_class.curated_chat_credential(org, utility: true)
+        credential.update!(api_base: 'https://replacement.example/v1')
+        provider = described_class.for_feature(:draft_translation, org.reload)
+        current = described_class.served_translation_recipient(provider)
+        expect(current.label).to include('replacement.example')
+        expect(current.key).not_to eq(old.key)
+        expect(described_class.translation_recipient(org)).to eq(current)
+      end
+    end
+
     describe '.routing_disclosure' do
       it 'hands the notice the package and the package-resolved provider names' do
         disclosure = described_class.routing_disclosure(put_on_package)

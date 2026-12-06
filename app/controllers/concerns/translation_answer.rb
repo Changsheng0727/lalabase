@@ -13,13 +13,14 @@ module TranslationAnswer
 
   # The status of a refusal. The page shows the sentence whatever the status;
   # the status says whose turn it is: the asker's (422), an admin's (403), the
-  # month's (429) or nobody's (503, try again).
+  # month's (429) or nobody's (503, try again). A stale recipient needs a fresh page (409).
   STATUSES = {
     blank: :unprocessable_content,
     too_long: :unprocessable_content,
     invalid_text: :unprocessable_content,
     unknown_language: :unprocessable_content,
     unavailable: :forbidden,
+    recipient_changed: :conflict,
     quota_exceeded: :too_many_requests,
     failed: :service_unavailable
   }.freeze
@@ -27,8 +28,8 @@ module TranslationAnswer
   private
 
   # result: a Translations::Draft::Result.
-  def render_translation(result)
-    return render json: { text: result.text } if result.ok?
+  def render_translation(result, **metadata)
+    return render json: { text: result.text, **metadata } if result.ok?
 
     render json: { error: translation_refusal_text(result), code: result.status }, status: STATUSES.fetch(result.status)
   end

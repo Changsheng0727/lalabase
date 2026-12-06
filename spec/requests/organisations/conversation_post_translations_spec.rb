@@ -54,7 +54,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
   let(:post_id) { in_org { ConversationPost.where(conversation_id: conversation.id).in_order.first.id } }
 
   let(:provider) do
-    instance_double(Lalabase::Llm::OpenAiProvider, billing_credential: nil, provider_name: 'openai')
+    instance_double(Lalabase::Llm::OpenAiProvider, billing_credential: nil, provider_name: 'openai', api_base: nil)
   end
   # Every chat call the provider got.
   let(:chat_calls) { [] }
@@ -95,9 +95,11 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
     organisation_conversation_post_translation_path(org, in_conversation, post, **query)
   end
 
-  # As the page asks: no body, a JSON answer.
+  def recipient_key = Lalabase::Llm::Factory.translation_recipient(organisation).key
+
+  # The page echoes the disclosed recipient and requests JSON.
   def translate(path: translation_path, params: nil)
-    post path, params: params, headers: { 'Accept' => 'application/json' }
+    post path, params: { recipient: recipient_key }.merge(params || {}), headers: { 'Accept' => 'application/json' }
   end
 
   def answer = response.parsed_body
@@ -135,7 +137,17 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       translate
 
       expect(response).to have_http_status(:ok)
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
+    end
+
+    it 'requires the disclosed recipient for a cache miss, including the first click after a provider change' do
+      [nil, 'previous-provider'].each do |stale|
+        translate(params: { recipient: stale })
+        expect(response).to have_http_status(:conflict)
+        expect(answer.fetch('code')).to eq('recipient_changed')
+      end
+      expect(chat_calls).to be_empty
+      expect(kept).to be_nil
     end
 
     it 'has the plain text of the message sent to the model, as it was written' do
@@ -187,7 +199,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       translate
 
       expect(response).to have_http_status(:ok)
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
       expect(chat_calls).to be_empty
       expect(Lalabase::Llm::UsageTracking).not_to have_received(:record)
     end
@@ -196,7 +208,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       sign_in cleo
       translate
 
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
       expect(chat_calls).to be_empty
     end
 
@@ -206,14 +218,14 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       translate
 
       expect(response).to have_http_status(:ok)
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
     end
 
     it 'does not stand in for another language: a reader of English has one made, and both are kept' do
       sign_in erin
       translate
 
-      expect(answer).to eq('text' => english)
+      expect(answer).to eq('text' => english, 'language' => 'en')
       expect(chat_calls.size).to eq(1)
       expect(kept).to eq('de' => german, 'en' => english)
     end
@@ -233,7 +245,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
     it 'takes the language from the reader, never from the request' do
       translate(params: { target: 'fr', language: 'fr', locale: 'fr' })
 
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
       expect(kept.keys).to eq(['de'])
     end
 
@@ -259,7 +271,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
 
       translate(path: translation_path(locale: 'de'))
 
-      expect(answer).to eq('text' => english)
+      expect(answer).to eq('text' => english, 'language' => 'en')
       expect(kept.keys).to eq(['en'])
     end
   end
@@ -409,7 +421,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       expect(link.text.strip).to eq(sentence('components.translate.button'))
       expect(link['data-url']).to eq(translation_path)
       expect(link['data-kept']).to be_nil
-      expect(link['title']).to eq(sentence('components.translate.action', language: 'Deutsch'))
+      expect(link['title']).to include(sentence('components.translate.recipient', provider: AiCredential.provider_display_names.fetch('openai')))
       expect(link['data-action']).to eq('click->conversation-translate#toggle')
     end
 
@@ -422,7 +434,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       link = link_at(page, post_id)
 
       expect(link['data-hover-reveal-target']).to eq('actions')
-      expect(link['aria-pressed']).to eq('false')
+      expect(link['aria-describedby']).to be_present
       expect(link['class']).not_to match(/transition/)
       row = link.ancestors('[data-hover-reveal-target="row"]').first
       expect(row['id']).to eq("conversation_post_#{post_id}")
@@ -584,7 +596,7 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       translate
 
       expect(response).to have_http_status(:ok)
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
     end
   end
 
@@ -635,6 +647,13 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       expect(kept).to be_nil
     end
 
+    it 'keeps no partial content from a provider-side filter' do
+      allow(provider).to receive(:chat).and_return(content: 'Teiltext', stop_reason: 'content_filter', token_usage: {})
+      translate
+      expect(response).to have_http_status(:service_unavailable)
+      expect(kept).to be_nil
+    end
+
     it 'refuses a message over the cap of a translation and names the cap' do
       long = in_org do
         Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), current_user: ada,
@@ -677,10 +696,10 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       token = response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
       expect(token).to be_present
 
-      post translation_path, headers: { 'Accept' => 'application/json', 'X-CSRF-Token' => token }
+      post translation_path, params: { recipient: recipient_key }, headers: { 'Accept' => 'application/json', 'X-CSRF-Token' => token }
 
       expect(response).to have_http_status(:ok)
-      expect(answer).to eq('text' => german)
+      expect(answer).to eq('text' => german, 'language' => 'de')
     end
   end
 
@@ -688,6 +707,8 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
   # translations/user): the real middleware with a counting store (the test
   # default never counts).
   describe 'the brake' do
+    include ActiveSupport::Testing::TimeHelpers
+
     let(:limit) { Rack::Attack::TRANSLATIONS_LIMIT }
 
     around do |example|
@@ -695,7 +716,8 @@ RSpec.describe 'Translating a message of a conversation for its reader', :ci_gua
       store_was = Rack::Attack.cache.store
       Rack::Attack.enabled = true
       Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
-      example.run
+      travel_to(Time.current) { example.run }
+    ensure
       Rack::Attack.cache.store = store_was
       Rack::Attack.enabled = enabled_was
     end

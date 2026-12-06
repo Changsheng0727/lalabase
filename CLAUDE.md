@@ -587,7 +587,7 @@ guard stood before the first reader did.
       message of somebody else that has a kept translation in the reader's language, or that
       reads as another language (`Translations::ForeignText`, a guess from word lists on this
       machine, never a provider) while the organisation's AI can translate. Never one's own
-      message, a system entry or a text of fewer than four words.
+      message or a system entry. The detector samples up to 60 words, and recognizes substantial Han/Kana text without spaces.
     * ⚠️ **A translation is text a model wrote.** It is stored as text, handed to the page in an
       attribute and written there through `textContent` (`lib/message_translation.js` cuts the
       paragraphs). Never render one as markup.
@@ -599,8 +599,10 @@ guard stood before the first reader did.
       `hover-reveal` (the controller on the conversation, the message as its row, the link as
       what appears; `components/hover_reveal.css`). On a touch screen nothing is hidden. While a
       translation stands in the place of the original, or is on its way, the link stays
-      (`aria-pressed`, `aria-busy`: a rule of that stylesheet for any pressed toggle among
-      revealed actions): it says what the reader looks at and is the way back.
+      (`data-showing-translation`, `aria-busy`). Each uncached link carries a recipient notice,
+      visible on touch. The server verifies the displayed recipient against the serving provider.
+      A per-post, per-language advisory lock deduplicates concurrent provider calls. The response
+      includes the actual target language and access is checked again after the provider returns.
     Guards: `spec/requests/organisations/conversation_post_translations_spec.rb` (`:ci_guard`),
     `spec/services/conversations/post_translation_spec.rb`,
     `spec/services/translations/foreign_text_spec.rb`,

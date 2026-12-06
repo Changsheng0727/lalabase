@@ -5,9 +5,9 @@ module Organisations
   # in the language of its reader, as JSON. Behind the switch like the
   # conversations themselves (ConversationsSwitch).
   #
-  # The request names a conversation and a post and nothing else: no text and no
-  # language. The conversation is found through the rule (policy_scope), the
-  # post through ConversationPost.visible_to inside that conversation, so a
+  # The request identifies the post and echoes the disclosed provider key.
+  # The server chooses the text and target language. It finds the conversation
+  # through policy_scope and the post through ConversationPost.visible_to, so a
   # message somebody does not read, or no longer reads, answers 404 like one
   # that does not exist, and no provider hears of it. A system entry has no text
   # to translate and is not found either.
@@ -28,7 +28,8 @@ module Organisations
     def create
       authorize @conversation, :show?
 
-      render_translation ::Conversations::PostTranslation.call(post: @post, user: current_user)
+      result = ::Conversations::PostTranslation.call(post: @post, user: current_user, recipient: params[:recipient])
+      render_translation result, language: current_user.language_preference
     end
 
     private

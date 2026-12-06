@@ -13,38 +13,50 @@
 #   its gate, its cap, its usage row), on this reader's click and never by
 #   itself. Since 2026-12-06 this is the second way a text of a conversation
 #   reaches a provider, beside the writer's own draft.
-# * The provider is asked outside any lock. Two readers who ask at the same
-#   moment are both answered the translation that was kept first
-#   (ConversationPost#keep_translation!); the second call was paid for.
+# * A per-post, per-language advisory lock covers the cache miss. Readers who
+#   arrive while another translation runs see its committed result on their turn.
+#   Access is checked again after waiting and after the provider responds.
 #
-# The post is handed in, found by the caller THROUGH the read rule
-# (ConversationPost.visible_to): this service asks no right and names no model.
-# A system entry has no text and is answered :blank.
-#
-# Entry point: .call(post:, user:) returns a Translations::Draft::Result.
+# Entry point: .call(post:, user:, recipient:) returns a Translations::Draft::Result.
 module Conversations
   class PostTranslation
-    def self.call(post:, user:)
-      new(post: post, user: user).call
+    def self.call(post:, user:, recipient:)
+      new(post: post, user: user, recipient: recipient).call
     end
 
-    def initialize(post:, user:)
+    def initialize(post:, user:, recipient:)
       @post = post
       @user = user
+      @recipient = recipient.to_s
     end
 
     def call
       kept = @post.translation_into(language)
       return translated(kept) if kept
 
-      result = Translations::Draft.call(organisation: @post.organisation, user: @user,
-                                        text: @post.plain_text_version.to_s, target: language)
-      return result unless result.ok?
-
-      translated(@post.keep_translation!(language: language, text: result.text))
+      @post.with_translation_lock(language) do
+        ApplicationRecord.uncached { translate_if_missing }
+      end
     end
 
     private
+
+    def translate_if_missing
+      post = readable_post
+      kept = post.translation_into(language)
+      return translated(kept) if kept
+
+      result = Translations::Draft.call(organisation: post.organisation, user: @user,
+                                        text: post.plain_text_version.to_s, target: language, expected_recipient: @recipient)
+      return result unless result.ok?
+
+      readable_post.keep_translation!(language: language, text: result.text)
+      translated(readable_post.translation_into(language))
+    end
+
+    def readable_post
+      ConversationPost.visible_to(@user).find(@post.id)
+    end
 
     def language
       @user.language_preference

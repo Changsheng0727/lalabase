@@ -495,6 +495,22 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
       expect(reread.plain_text_version).to eq('Guten Morgen')
     end
 
+    it 'binds the private text under a redacted name without putting it into the SQL' do
+      updates = []
+      subscriber = ->(event) { updates << event.payload if event.payload[:name] == 'Keep translation' }
+      private_text = 'Private translated words'
+      ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') do
+        post.keep_translation!(language: 'de', text: private_text)
+      end
+
+      payload = updates.sole
+      expect(payload.fetch(:sql)).not_to include(private_text)
+      attribute = payload.fetch(:binds).first
+      expect(attribute.name).to eq('translations')
+      expect(ActiveRecord::Base.inspection_filter.filter_param(attribute.name, private_text).to_s).to eq('[FILTERED]')
+      expect(post.reload.translation_into('de')).to eq(private_text)
+    end
+
     it 'writes into its own row only' do
       other = message.tap(&:save!)
       post.keep_translation!(language: 'en', text: 'Good morning')

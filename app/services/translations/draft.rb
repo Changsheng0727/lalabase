@@ -25,7 +25,7 @@ module Translations
       end
     end
 
-    STATUSES = %i[ok blank too_long invalid_text unknown_language unavailable quota_exceeded failed].freeze
+    STATUSES = %i[ok blank too_long invalid_text unknown_language unavailable recipient_changed quota_exceeded failed].freeze
 
     # What the door takes in one request. A message or a comment stays far below
     # it. The call runs while a request waits, and the answer is about as long as
@@ -57,15 +57,16 @@ module Translations
       - If the text already is in %<language>s, answer with the text unchanged.
     PROMPT
 
-    def self.call(organisation:, user:, text:, target:)
-      new(organisation: organisation, user: user, text: text, target: target).call
+    def self.call(organisation:, user:, text:, target:, expected_recipient: nil)
+      new(organisation: organisation, user: user, text: text, target: target, expected_recipient: expected_recipient).call
     end
 
-    def initialize(organisation:, user:, text:, target:)
+    def initialize(organisation:, user:, text:, target:, expected_recipient:)
       @organisation = organisation
       @user = user
       @text = text
       @target = target
+      @expected_recipient = expected_recipient
     end
 
     def call
@@ -78,7 +79,10 @@ module Translations
       availability = organisation.ai_available_for?(:draft_translation)
       return result(:unavailable, availability: availability) unless availability.available?
 
-      translation = translate
+      provider = Lalabase::Llm::Factory.for_feature(:draft_translation, organisation)
+      return result(:recipient_changed) if @expected_recipient && @expected_recipient != Lalabase::Llm::Factory.served_translation_recipient(provider).key
+
+      translation = translate(provider)
       translation.present? ? result(:ok, text: translation) : result(:failed)
     rescue Lalabase::Llm::QuotaExceededError
       result(:quota_exceeded)
@@ -113,11 +117,10 @@ module Translations
 
     # The one provider call. Its tokens are booked before the answer is read: an
     # answer that is cut or empty was paid for all the same.
-    def translate
-      provider = Lalabase::Llm::Factory.for_feature(:draft_translation, organisation)
+    def translate(provider)
       answer = provider.chat(messages: messages, max_tokens: answer_budget, temperature: TEMPERATURE)
       track_usage(provider, answer)
-      return nil if answer[:stop_reason].to_s == 'length'
+      return nil unless answer[:stop_reason].to_s == 'stop'
 
       answer[:content].to_s.strip
     rescue Lalabase::Llm::Provider::TruncatedError => e

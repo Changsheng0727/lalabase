@@ -19,17 +19,15 @@ import { nextStep, paragraphsOf } from "message_translation"
 //   in the reader's own language, made by the organisation's AI and kept from
 //   then on (Conversations::PostTranslation). What came back is remembered on
 //   the link, so the next click asks nobody either.
-// * Before such a click the link's title names the provider the text goes to,
-//   in the words of the reply field's translate button (the source of
-//   Neo::Translate::SourceComponent, which this conversation's reply form
-//   holds). A message with a kept translation goes nowhere and says nothing.
+// * Each uncached link carries the recipient disclosed when its row was
+//   rendered. The server verifies that identity against the serving provider.
 // * A translation is text a model wrote. It becomes paragraphs through
 //   textContent, never through markup.
 // * A refusal stands under the message as the server's own sentence; the
 //   original stays.
 export default class extends Controller {
   static targets = ["link"]
-  static values = { translate: String, original: String, busy: String, failed: String, throttled: String }
+  static values = { labels: Object, translate: String, original: String, busy: String, failed: String, throttled: String }
 
   initialize() {
     this.requests = new Set()
@@ -41,10 +39,8 @@ export default class extends Controller {
   }
 
   linkTargetConnected(link) {
-    if (link.dataset.kept) return
-
-    const recipient = this.element.querySelector('[data-neo-translate-target="source"]')?.dataset.recipient
-    if (recipient && !link.title.includes(recipient)) link.title = `${link.title} ${recipient}`.trim()
+    // Turbo can restore a snapshot taken before disconnect aborted the request.
+    if (link.dataset.busy === "true") this.finish(link)
   }
 
   async toggle(event) {
@@ -60,7 +56,7 @@ export default class extends Controller {
     this.start(post, link)
     let answer
     try {
-      answer = await this.ask(link.dataset.url)
+      answer = await this.ask(link)
     } catch (error) {
       if (error.name === "AbortError") return
 
@@ -73,23 +69,32 @@ export default class extends Controller {
     if (answer.kind !== "translated") return this.refuse(post, answer)
 
     link.dataset.kept = answer.text
-    link.title = link.dataset.label || ""
+    const labels = this.labelsValue[answer.language]
+    const holder = this.part(post, "translation")
+    if (labels && holder) {
+      holder.lang = answer.language
+      this.part(post, "mark").textContent = labels.translated
+      link.dataset.label = labels.action
+    }
+    this.part(post, "recipient")?.remove()
+    link.removeAttribute("aria-describedby")
     this.show(post, link, true)
   }
 
   // As a script and without following a redirect: a session that ended answers
   // with the way to the sign-in, and its page is no translation.
-  async ask(url) {
+  async ask(link) {
     const request = new AbortController()
     this.requests.add(request)
     try {
-      const response = await fetch(url, {
+      const response = await fetch(link.dataset.url, {
         method: "POST",
         headers: {
           Accept: "application/json",
           "X-Requested-With": "XMLHttpRequest",
           "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || ""
         },
+        body: new URLSearchParams({ recipient: link.dataset.recipient || "" }),
         credentials: "same-origin",
         redirect: "manual",
         signal: request.signal
@@ -99,7 +104,9 @@ export default class extends Controller {
       if ((response.headers.get("Content-Type") || "").includes("application/json")) {
         try { body = await response.json() } catch { body = null }
       }
-      return readAnswer(response.status, body)
+      const answer = readAnswer(response.status, body)
+      if (answer.kind === "translated") answer.language = body.language
+      return answer
     } finally {
       this.requests.delete(request)
     }
@@ -124,7 +131,8 @@ export default class extends Controller {
     this.part(post, "mark")?.classList.toggle("hidden", !translated)
     this.part(post, "error")?.classList.add("hidden")
     link.textContent = translated ? this.originalValue : this.translateValue
-    link.setAttribute("aria-pressed", String(translated))
+    link.title = translated ? this.originalValue : link.dataset.label
+    link.dataset.showingTranslation = String(translated)
   }
 
   write(holder, text) {

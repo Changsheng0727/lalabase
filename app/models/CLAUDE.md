@@ -345,7 +345,7 @@ inferred from the directory layout — this map groups them:
     All three hosts are pinned by `spec/models/concerns/rich_text_body_spec.rb`.
   * **Translations of a message** (2026-12-06): `conversation_posts.translations`, one plain text
     per language, kept when a reader asks for one (`#translation_into`, `#keep_translation!`: one
-    statement, the first translation of a language stays, no callback and no new `updated_at`).
+    conditional, log-filtered update. The first translation stays, with no callback or new `updated_at`).
     A column of the post's row and no table of its own: it is deleted with the message also by
     the cascade of the database, and it has no reader beside the readers of the message. Text a
     model wrote: never rendered as markup. Who makes one: `Conversations::PostTranslation`.

@@ -49,16 +49,24 @@
     opacity: 1;
   }
 
-  /* An action that is a toggle and is pressed shows a state, not only a way to
-     act: the translation of a message stands in the place of the original, and
-     the link is the way back (conversations/_post.html.erb). It stays while it
-     is pressed, and while it waits for its answer, wherever the pointer is. */
+  /* The way back to the original and a pending action stay visible after
+     the pointer leaves the row. */
   .hover-reveal-ready
   [data-hover-reveal-target="row"]
-  [data-hover-reveal-target="actions"][aria-pressed="true"],
+  [data-hover-reveal-target="actions"][data-showing-translation="true"],
   .hover-reveal-ready
   [data-hover-reveal-target="row"]
   [data-hover-reveal-target="actions"][aria-busy="true"] {
     opacity: 1;
+  }
+
+  /* On touch screens the notice is ordinary text beside the action. Desktop
+     pointers get it in the tooltip and assistive technology via describedby. */
+  .translation-recipient {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }

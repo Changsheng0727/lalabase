@@ -302,9 +302,9 @@ Directory overview (selection):
   `spec/requests/organisations/translations_spec.rb`, `spec/system/conversation_translate_spec.rb`.
   ⚠️ A provider error is logged by its class only: its text can repeat the draft.
   Since 2026-12-06 the same step translates a message for its READER: `Conversations::PostTranslation`
-  (`conversations/post_translation.rb`, `.call(post:, user:)`) answers the translation kept at the
+  (`conversations/post_translation.rb`, `.call(post:, user:, recipient:)`) answers the translation kept at the
   message or has one made here and keeps it (`ConversationPost#keep_translation!`). The post is
-  handed in, found by the door through the read rule; the service names no model. `foreign_text.rb`
+  handed in through the read rule and checked again after waiting or receiving a response. `foreign_text.rb`
   (`Translations::ForeignText.call(text:, language:)`) guesses whether a text is in another
   language than its reader's, from the word lists of the `whatlanguage` gem and without a
   provider: it decides which message gets the link, never what is sent. Rules and guards: root

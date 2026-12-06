@@ -259,8 +259,15 @@ module ConversationsHelper
     kept = post.translation_into(language)
     return nil unless kept || conversation_post_translatable?(post, language)
 
-    { kept: kept, language: language,
+    { kept: kept, language: language, recipient: (conversation_translation_recipient unless kept),
       url: organisation_conversation_post_translation_path(current_organisation, post.conversation_id, post) }
+  end
+
+  def conversation_translation_labels
+    Translations::Languages.codes.index_with do |code|
+      language = Translations::Languages.label(code)
+      { action: t('components.translate.action', language: language), translated: t('components.translate.translated', language: language) }
+    end
   end
 
   # Whether Enter sends: on a desk it does (Shift+Enter is a new line), on a
@@ -270,6 +277,10 @@ module ConversationsHelper
   end
 
   private
+
+  def conversation_translation_recipient
+    @conversation_translation_recipient ||= Lalabase::Llm::Factory.translation_recipient(current_organisation)
+  end
 
   # The AI of this organisation can translate (the registry row the translate
   # button of the reply field asks; the organisation keeps the answer for the

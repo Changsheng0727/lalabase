@@ -140,12 +140,10 @@ Conventions:
   translation kept at the message comes with the page (`data-kept` on the link) and asks nobody;
   without one the page posts to the door of that message, with no text and no language, and
   remembers the answer on the link. ⚠️ A translation is written through `textContent`, never as
-  markup. Before a click that asks, the link's title names the provider, read from the `source`
-  of the reply form's translate button. It reads a server answer with `readAnswer` of
-  `lib/translate_draft.js`. With a mouse the link shows only at the message the pointer or the
-  keyboard is on: `hover-reveal` on the same element (the message is the row, the link what
-  appears), and a pressed or busy link stays (`components/hover_reveal.css`). The controller only
-  keeps `aria-pressed` and `aria-busy` true to the state. Browser guard:
+  markup. Each uncached row supplies its own provider notice and recipient key. The server checks
+  the key before sending and returns the actual language. The controller restores actionable
+  buttons on Turbo reconnection. With a mouse, hover-reveal shows the link at the pointed row;
+  a busy link or the action to show the original stays visible. Browser guard:
   `spec/system/conversation_message_translate_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit

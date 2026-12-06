@@ -30,7 +30,7 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
   # Reads German.
   let(:ben) { create(:user, first_name: 'Ben', last_name: 'Leser', language_preference: 'de') }
   let(:provider) do
-    instance_double(Lalabase::Llm::OpenAiProvider, billing_credential: nil, provider_name: 'openai')
+    instance_double(Lalabase::Llm::OpenAiProvider, billing_credential: nil, provider_name: 'openai', api_base: nil)
   end
   # Every text the model was handed, in order.
   let(:sent_to_model) { [] }
@@ -108,9 +108,13 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
   # Counts what the page sends from now on.
   def count_requests
     page.execute_script(<<~JS)
+      const url = document.querySelector("[data-conversation-translate-target=link]").dataset.url
       window.__sent = 0
       const send = window.fetch
-      window.fetch = (...args) => { window.__sent += 1; return send(...args) }
+      window.fetch = (input, options) => {
+        if (input === url && options?.method === "POST") window.__sent += 1
+        return send(input, options)
+      }
     JS
   end
 
@@ -134,7 +138,7 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
       expect(translation).to have_css('p', count: 2)
       expect(translation).to have_css('p', text: '[German] Hello Ben, thanks for the welcome.', exact_text: true)
       expect(original).not_to be_visible
-      expect(find_button(show_original)[:'aria-pressed']).to eq('true')
+      expect(find_button(show_original)[:title]).to eq(show_original)
 
       click_button show_original
 
@@ -244,9 +248,10 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
   end
 
   it 'offers nothing at the own message, and the link at a message that arrives with a reply\'s answer' do
+    open_conversation(ada)
     Actors::PostToConversation.call(conversation: conversation, current_user: ben, seen_up_to: nil,
                                     params: { body: 'Good morning Ada, this is written in English as well.' })
-    open_conversation(ada)
+    find('#conversation_newer a').click
 
     # Ada reads German too (the default), and wrote the first message herself.
     expect(post_element).to have_no_button(translate, visible: :all)
@@ -257,6 +262,61 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
 
       expect(page).to have_css('[data-conversation-translation="translation"]', text: '[German] Good morning Ada')
     end
+  end
+
+  it 'restores an actionable button in a Turbo history snapshot' do
+    open_conversation
+    point_at
+    page.execute_script(<<~JS)
+      const realFetch = window.fetch
+      window.fetch = (...args) => {
+        if (!String(args[0]).endsWith("/translation")) return realFetch(...args)
+        window.fetch = realFetch
+        return new Promise((_resolve, reject) => {
+          args[1].signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+        })
+      }
+      document.querySelector("[data-conversation-post]").dataset.reviewSnapshot = "original"
+    JS
+    within(post_element) { click_button translate }
+    expect(post_element).to have_css('button[aria-busy="true"]')
+    page.execute_script('window.Turbo.visit(arguments[0])', organisation_conversations_path(organisation))
+    expect(page).to have_current_path(organisation_conversations_path(organisation), ignore_query: true)
+    expect(page).to have_no_css('[data-review-snapshot]')
+    page.go_back
+    expect(page).to have_css('[data-review-snapshot="original"]')
+    wait_for_translate_link
+    point_at
+    expect(post_element).to have_no_css('button[data-busy="true"]', visible: :all)
+    within(post_element) { click_button translate }
+    expect(translation).to have_text('[German]')
+  end
+
+  it 'labels a fresh translation with the actual response language' do
+    open_conversation
+    ben.update!(language_preference: 'en')
+    point_at
+    within(post_element) { click_button translate }
+    expect(translation).to have_text('[English]')
+    expect(translation[:lang]).to eq('en')
+    expect(post_element).to have_text(sentence('components.translate.translated', language: 'Englisch', locale: :de))
+  end
+
+  it 'names the current provider on a newly loaded eligible post' do
+    organisation.update!(ai_enabled: false)
+    open_conversation
+    expect(post_element).to have_no_css('[data-conversation-translate-target="link"]', visible: :all)
+    organisation.update!(ai_enabled: true)
+    new_post = Actors::PostToConversation.call(conversation: conversation, current_user: ada, params: { body: 'Please send the updated meeting agenda before lunch tomorrow.' }).resource
+    find('#conversation_newer a').click
+    expect(page).to have_css("#conversation_post_#{new_post.id}")
+    new_row = post_of(new_post)
+    point_at(new_row)
+    link = new_row.find('button[data-conversation-translate-target="link"]')
+    header = link[:title]
+    link.click
+    expect(new_row).to have_css('[data-conversation-translation="translation"]', text: '[German]')
+    expect(header).to include(AiCredential.provider_display_names.fetch('openai'))
   end
 
   describe 'with a mouse' do
@@ -344,6 +404,7 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
 
       expect(page.evaluate_script("matchMedia('(hover: hover) and (pointer: fine)').matches")).to be(false)
       expect(post_element).to have_button(translate)
+      expect(post_element).to have_css('[data-conversation-translation="recipient"]', text: AiCredential.provider_display_names.fetch('openai'))
     end
   end
 

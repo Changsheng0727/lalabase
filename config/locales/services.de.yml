@@ -330,6 +330,7 @@ de:
     # are not here: shared.ai says those, as everywhere. `throttled` is the page's
     # sentence for the 429 of the brake, which answers plain text.
     translations:
+      recipient_changed: "Der KI-Anbieter hat sich geändert. Lade die Unterhaltung neu, um den aktuellen Anbieter zu sehen."
       blank: "Hier steht noch kein Text zum Übersetzen."
       too_long: "Der Text ist zu lang zum Übersetzen (höchstens %{max} Zeichen)."
       invalid_text: "Der Text lässt sich so nicht lesen."

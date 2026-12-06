@@ -136,16 +136,31 @@ class ConversationPost < ApplicationRecord
     (translations || {})[language.to_s].presence
   end
 
-  # Keeps `text` as the translation into `language` unless one is kept already,
-  # and answers the one that is kept: of two readers who ask at the same moment
-  # both read the first. One statement, so neither overwrites the other's
-  # language, and no lock beyond the row's own for that statement. Neither a
-  # callback nor updated_at: the message did not change.
+  # Serialize provider calls for a single post and language across Rails workers.
+  # A session lock leaves the provider call outside a database transaction.
+  def with_translation_lock(language)
+    key = ["conversation_post_translation:#{id}:#{language}"]
+    self.class.with_connection do |connection|
+      connection.exec_query('SELECT 1 FROM pg_advisory_lock(hashtextextended($1, 0))', 'Lock translation', key)
+      begin
+        yield
+      ensure
+        connection.exec_query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', 'Unlock translation', key)
+      end
+    end
+  end
+
+  # Merge only a missing language. The named JSON bind is redacted by Rails
+  # even at debug log level. Other languages and updated_at keep their values.
   def keep_translation!(language:, text:)
-    kept = self.class.where(id: id).where('(translations ->> ?) IS NULL', language.to_s)
-    kept.update_all(["translations = COALESCE(translations, '{}'::jsonb) || jsonb_build_object(?::text, ?::text)",
-                     language.to_s, text])
-    self.translations = self.class.where(id: id).pick(:translations)
+    patch = ActiveRecord::Relation::QueryAttribute.new('translations', { language.to_s => text },
+                                                       self.class.type_for_attribute('translations'))
+    sql = <<~SQL
+      UPDATE conversation_posts SET translations = COALESCE(translations, '{}'::jsonb) || $1::jsonb
+      WHERE id = $2 AND organisation_id = $3 AND (translations ->> $4) IS NULL
+    SQL
+    self.class.connection.exec_update(sql, 'Keep translation', [patch, id, organisation_id, language.to_s])
+    self.translations = self.class.select(:translations).find(id).translations
     clear_attribute_change(:translations)
     translation_into(language)
   end

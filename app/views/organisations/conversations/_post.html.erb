@@ -17,7 +17,7 @@
     With a mouse the link shows only while the pointer or the keyboard is on its
     message (hover-reveal on the conversation: this row, and the link as what
     appears; components/hover_reveal.css). While a translation stands in the
-    place of the original the link stays: it is the way back (aria-pressed).
+    place of the original the link stays: it is the way back.
     On a touch screen nothing is hidden. No transition utility on the link:
     hover_reveal.css says why. %>
 <% translation = conversation_post_translation(post) %>
@@ -36,12 +36,18 @@
       <% if translation %>
         <% language = Translations::Languages.label(translation[:language]) %>
         <% label = t('components.translate.action', language: language) %>
+        <% recipient = translation[:recipient] %>
+        <% notice = t('components.translate.recipient', provider: recipient.label) if recipient %>
+        <% notice_id = dom_id(post, :translation_recipient) if recipient %>
         <span class="hidden text-xs text-muted" data-conversation-translation="mark"><%= t('components.translate.translated', language: language) %></span>
-        <%= tag.button t('components.translate.button'), type: 'button', title: label, aria: { pressed: false },
+        <%= tag.button t('components.translate.button'), type: 'button', title: [label, notice].compact.join(' '), aria: { describedby: notice_id },
                        class: 'rounded text-xs font-medium text-body underline underline-offset-2 hover:text-heading focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink',
                        data: { conversation_translate_target: 'link', hover_reveal_target: 'actions',
                                action: 'click->conversation-translate#toggle',
-                               url: translation[:url], kept: translation[:kept], label: label } %>
+                               url: translation[:url], kept: translation[:kept], recipient: recipient&.key, label: label } %>
+        <% if recipient %>
+          <span id="<%= notice_id %>" class="translation-recipient text-xs text-muted" data-conversation-translation="recipient"><%= notice %></span>
+        <% end %>
       <% end %>
     </div>
     <div class="text-sm text-body" data-conversation-post-body><%= post.content %></div>

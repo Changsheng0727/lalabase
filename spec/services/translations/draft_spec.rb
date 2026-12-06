@@ -224,6 +224,6 @@ RSpec.describe Translations::Draft, :ci_guard do
 
   it 'names every status it can answer' do
     expect(described_class::STATUSES).to contain_exactly(:ok, :blank, :too_long, :invalid_text, :unknown_language,
-                                                         :unavailable, :quota_exceeded, :failed)
+                                                         :unavailable, :recipient_changed, :quota_exceeded, :failed)
   end
 end
