@@ -110,6 +110,15 @@ RSpec.describe 'The people above the organisations never lift the tenant' do
   end
 end
 
+# Both closed lists inspect the same application source. Load it on the first
+# example that needs it so selecting a different guard does no file reads.
+module PeopleGuardSource
+  def self.texts
+    @texts ||= Rails.root.glob('{app,lib,config}/**/*.{rb,erb,rake,js,yml,yaml,css,jbuilder}')
+                    .select(&:file?).to_h { |path| [path.relative_path_from(Rails.root).to_s, path.read] }
+  end
+end
+
 # What: the two models of a merge (the tables person_groups and person_group_entries) are
 #       named by a CLOSED list of files, and by no other code of the application.
 # Why:  a merge is one person's private note that rows of different organisations are the
@@ -139,17 +148,13 @@ RSpec.describe 'The merges of people are named only by the files of the feature'
 
   # Code of the application: what runs. The cards beside it (CLAUDE.md) describe the rule
   # in words and are no reader.
-  roots = %w[app lib config].freeze
-  code = /\.(rb|erb|rake|js|ya?ml|css|jbuilder)\z/
   name = /PersonGroup|person_group/
 
   # Every path => text of the application's code that names a merge. Takes the texts as an
   # argument so that the rule itself can be shown a file that breaks it.
   naming = ->(texts) { texts.select { |_path, text| text.match?(name) }.keys.sort }
 
-  texts = roots.flat_map { |root| Rails.root.glob("#{root}/**/*") }
-               .select { |path| path.file? && path.to_s.match?(code) }
-               .to_h { |path| [path.relative_path_from(Rails.root).to_s, path.read] }
+  let(:texts) { PeopleGuardSource.texts }
 
   it 'reads the code of the application' do
     expect(texts.size).to be > 1000
@@ -219,8 +224,6 @@ RSpec.describe 'The read of the people above the organisations is opened only by
                                             'web page on its own)'
   }.freeze
 
-  roots = %w[app lib config].freeze
-  code = /\.(rb|erb|rake|js|ya?ml|css|jbuilder)\z/
   # A call that builds the reader or reads through it, also with the dot on the next line.
   # Not a helper that reads nothing (address_of, parse_address, lead_of), a constant of the
   # class, or another class of the same name in another module
@@ -231,9 +234,7 @@ RSpec.describe 'The read of the people above the organisations is opened only by
   # itself can be shown a file that breaks it.
   opening = ->(texts) { texts.select { |_path, text| text.match?(opens) }.keys.sort }
 
-  texts = roots.flat_map { |root| Rails.root.glob("#{root}/**/*") }
-               .select { |path| path.file? && path.to_s.match?(code) }
-               .to_h { |path| [path.relative_path_from(Rails.root).to_s, path.read] }
+  let(:texts) { PeopleGuardSource.texts }
 
   it 'reads the code of the application' do
     expect(texts.size).to be > 1000
