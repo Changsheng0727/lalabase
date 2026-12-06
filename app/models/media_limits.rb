@@ -91,7 +91,7 @@ module MediaLimits
 
     # The crop can reuse the admitted image to read its EXIF-oriented dimensions.
     def admit!(path)
-      measurement, image = read_header(path)
+      measurement, image = read_header(path, open_webp: block_given?)
       reason = refusal_reason(measurement)
       raise Refused.new(reason: reason, measurement: measurement) if reason
 
@@ -100,11 +100,11 @@ module MediaLimits
 
     private
 
-    def read_header(path)
+    def read_header(path, open_webp: false)
       raise Refused.new(reason: UNREADABLE) unless ActiveStorage::VIPS_AVAILABLE
 
       webp = WebpHeader.measure(path)
-      return [webp, nil] if webp && refusal_reason(webp)
+      return [webp, nil] if webp && (!open_webp || refusal_reason(webp))
 
       begin
         # Active Storage transforms page zero. The same loader filters unsupported

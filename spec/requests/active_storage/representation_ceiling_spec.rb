@@ -167,6 +167,16 @@ RSpec.describe 'The pixel ceiling at the representation routes', :ci_guard, type
   end
 
   describe 'the bytes decide, not what the upload claims' do
+    it 'serves the placeholder when an admitted WebP header has no readable body' do
+      header = Rails.root.join('spec/fixtures/files/landscape.webp').binread(30)
+      image = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(header), filename: 'picture.webp',
+                                                     content_type: 'image/webp', identify: false)
+      get redirect_route(image)
+
+      expect(response.location).to match(placeholder)
+      expect(ActiveStorage::VariantRecord.count).to eq(0)
+    end
+
     it 'refuses a real picture of 81 megapixels at the real ceiling, 79 KB on disk' do
       flat = Vips::Image.black(9000, 9000).write_to_buffer('.png')
       large = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(flat), filename: 'picture.png',

@@ -168,10 +168,10 @@ RSpec.describe MediaLimits do
 
     it 'counts the RGBA allocation for an opaque WebP at the byte ceiling' do
       stub_const('MediaLimits::MAX_DECODED_BYTES', 8 * 6 * 4)
+      expect(Vips::Image).not_to receive(:new_from_file)
       expect(described_class.admit!(opaque).decoded_bytes).to eq(192)
 
       stub_const('MediaLimits::MAX_DECODED_BYTES', 191)
-      expect(Vips::Image).not_to receive(:new_from_file)
       expect { described_class.admit!(opaque) }.to raise_error(MediaLimits::Refused, /too_many_bytes/)
     end
 

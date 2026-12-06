@@ -12,9 +12,21 @@ module MediaLimits
   # A file over a ceiling, or one whose header cannot be read, raises
   # MediaLimits::Refused before the library sees it.
   module DecodeGate
-    def transform(file, &)
+    def transform(file)
       MediaLimits.admit!(file.path)
-      super
+      transformed = false
+      begin
+        super do |output|
+          transformed = true
+          yield output
+        end
+      rescue ::Vips::Error
+        # A WebP header can be readable even if the decoder rejects the body.
+        # Errors from storing or consuming completed output belong to the caller.
+        raise if transformed || !WebpHeader.measure(file.path)
+
+        raise Refused.new(reason: UNREADABLE)
+      end
     end
   end
 end

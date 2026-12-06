@@ -21,6 +21,12 @@ RSpec.describe MediaLimits::DecodeGate do
   after { ActsAsTenant.current_tenant = nil }
 
   describe 'at the variation itself' do
+    it 'propagates errors raised by the consumer of a completed WebP variant' do
+      path = Rails.root.join('spec/fixtures/files/landscape.webp')
+      expect { path.open { |file| variation.transform(file) { raise Vips::Error, 'output error' } } }
+        .to raise_error(Vips::Error, 'output error')
+    end
+
     it 'checks the encoded canvas of a cropped AVIF on both ceilings' do
       # The ordinary 8x8 source has a 4x4 visible crop.
       path = Rails.root.join('spec/fixtures/files/media_cropped.avif')

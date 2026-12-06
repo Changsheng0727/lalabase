@@ -36,6 +36,8 @@ module ImageDecodeSitesGuard
   DECODE_SITES = {
     'app/models/media_limits.rb' =>
       'The owner: it opens a file to read its header, which is the measurement itself.',
+    'app/models/media_limits/decode_gate.rb' =>
+      'Translates a native WebP decode error into a refusal after header-only admission.',
     'app/services/user_avatars/crop_upload.rb' =>
       'Crops the upload before it is stored, so no blob and no variant exist yet. It asks ' \
       'MediaLimits.admit! for the image before applying EXIF orientation ' \

@@ -36,11 +36,13 @@ module UserAvatars
     def call
       return upload unless croppable?
 
-      x, y, size = clamped_rectangle
+      image = MediaLimits.admit!(upload.tempfile.path, &:autorot)
+      x, y, size = clamped_rectangle(image)
       return upload if size.nil?
 
       processed = ImageProcessing::Vips
-                  .source(upload.tempfile.path)
+                  .source(image)
+                  .loader(autorot: false)
                   .crop(x, y, size, size)
                   .convert(FORMATS.fetch(sniffed_content_type))
                   .call
@@ -99,8 +101,7 @@ module UserAvatars
     # operation: the same rule every variant passes (MediaLimits), the decoded
     # size included, so a 16-bit picture ends earlier than an 8-bit one here
     # as well.
-    def clamped_rectangle
-      image = MediaLimits.admit!(upload.tempfile.path, &:autorot)
+    def clamped_rectangle(image)
       size = [crop['size'].to_i, image.width, image.height].min
       return [nil, nil, nil] if size < 1
 

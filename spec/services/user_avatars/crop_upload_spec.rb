@@ -246,7 +246,9 @@ RSpec.describe UserAvatars::CropUpload do
 
       it 'checks the WebP canvas before libvips opens the avatar' do
         source = Rack::Test::UploadedFile.new(Rails.root.join('spec/fixtures/files/landscape.webp'), 'image/webp')
+        allow(Vips::Image).to receive(:new_from_file).and_call_original
         expect(dimensions(call(source, left: 0, top: 0, size: 4))).to eq([4, 4])
+        expect(Vips::Image).to have_received(:new_from_file).with(source.tempfile.path, any_args).once
 
         stub_const('MediaLimits::MAX_PIXELS', 47)
         expect(Vips::Image).not_to receive(:new_from_file)
