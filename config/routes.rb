@@ -1116,6 +1116,14 @@ Rails.application.routes.draw do
         resources :time_sessions, only: %i[index create]
         resources :posts, only: %i[create show]
       end
+      # API 1.18: the conversations of the token's owner, above the organisations
+      # (the organisation of a conversation is found through the read rule).
+      resources :conversations, only: %i[index show] do
+        member do
+          post :read
+        end
+        resources :posts, only: %i[index create], controller: 'conversation_posts'
+      end
     end
   end
 

@@ -742,7 +742,8 @@ guard stood before the first reader did.
     (`InboxQuery.stamp`), the banner of a new row (`BroadcastService#broadcast_creation`), the bell,
     the briefing and the overview widgets ask it. Unchanged on purpose: `Notification.readable`,
     `.inbox_unread`, `User#unread_notifications_count` (the switcher, the level rows, the cockpit
-    count both) and the token inbox (REST and MCP list and count conversation rows). Details: map
+    count both) and the token inbox (REST and MCP list and count conversation rows; since API
+    1.18 a REST client leaves them out with `listed_elsewhere=exclude`). Details: map
     of `app/services/notifications/`.
   * **An old inbox address of a conversation leads to the list of the conversations**: the
     address of a row (`open`, `show`) and the lane addresses `?notification=<row of one>`,
@@ -790,6 +791,33 @@ guard stood before the first reader did.
     (the row's own project, nil for a conversation). The broadcast card, the classic list item and
     the mail head reached `notifiable.project` until 2026-11-30, which for a conversation is the
     label a participant may have no right on. A new surface that names a project asks that method.
+  * **Conversations over a token** (API 1.18.0, 2026-12-06): `Api::V1::ConversationsController`
+    (list above the organisations, one conversation, `read`) and
+    `Api::V1::ConversationPostsController` (a page of posts, a new message). Both open a
+    conversation through `ConversationsController::Door#with_conversation`: `Conversations::Locate`,
+    the reach of the token, the switch of that organisation, then
+    `policy_scope(Conversation)` under its tenant. ⚠️ The reach is the organisation **with
+    every project** (`project_ids_for(id).nil?`): a conversation belongs to no project, the
+    rule of `Notification.readable` for its rows. Every refusal is the one 404; neither
+    controller answers 403 `forbidden` (an actor's `forbidden` is the 404 too), only
+    BaseController's `read_only`, before any lookup. Reads go through the readers of the web
+    (`Conversations::AcrossOrganisations`, `LastMessages`, `Timeline`), writes through its
+    actors with `origin: 'token'`; the JSON is `Api::V1::ConversationsSerializer`, which reads
+    no table. ⚠️ `AcrossOrganisations` reads one organisation or all: any other choice (a
+    token that reaches some, several named) is read per organisation and merged in the
+    controller (`merged_listing`), and a read without `org` is the answer only when it read
+    exactly the chosen organisations; an organisation that left in between is a 404 only
+    for a request that named it, a request that named none chooses again. ⚠️ A message twice
+    cannot be taken back, and the key store writes before it remembers:
+    `one_request_per_key` holds one transaction around the key lookup, the write and the
+    storing, with a transaction advisory lock on token and key as its first statement, so
+    requests of one key run one after the other and the message commits with its key or
+    not at all. Declared before `idempotent :create`. Inside it the actor's own transaction
+    is a part of the outer one: an answer that is no success rolls back there. A replayed
+    `read` carries the counts of its first answer. No
+    conversation is started over a token, and MCP has no tool for conversations. Guards:
+    `spec/requests/api/v1/conversations_spec.rb`, `conversation_posts_spec.rb`,
+    `conversation_posts_concurrency_spec.rb`.
 
 ### A meeting write locks through `Meeting#lock_in_project!`
 
@@ -1844,7 +1872,10 @@ its minutes, with `ticket: null`. Owner: `TimeSessions::OpenHours`; guard:
 with `[]` for an organisation out of reach and shows an admin archived projects unpaged and uncut;
 MCP answers `not_found`, shows archived projects on request, pages by 100 and cuts a description.
 MCP also lists only what the project gate opens; REST lists what the policy scope shows, which
-is wider for a role holding nothing but time tracking.
+is wider for a role holding nothing but time tracking. Since API 1.18 a REST organisation row
+also carries `conversations_enabled` (`Conversations.enabled_in?`), added in the controller,
+not in the listing: the MCP rows stay as they were
+(`spec/requests/api/v1/organisations_conversations_enabled_spec.rb`).
 Guards: `spec/services/personal_access_tokens/reach_listing_spec.rb`,
 `spec/requests/api/mcp_list_projects_spec.rb`, `spec/requests/api/v1/projects_listing_spec.rb`.
 
