@@ -238,12 +238,14 @@ RSpec.describe Actors::SaveMeeting do
       expect(result.success).to be(false)
     end
 
-    # meeting_participants.person_id links a row to the people directory. The form
-    # never sends it: the edit keeps a row by its normalized name, or by its member
-    # under another name, so the link survives every save that keeps the
-    # participant, and a new name without the same member is a new row without a
-    # link (accepted; the link dialog sets it again). Rebuilding the rows on save,
-    # or taking person_id from the payload, would drop every link on every save.
+    # meeting_participants.person_id links a row to the people directory. The actor
+    # never takes it from the payload: a link comes only through
+    # participant_links, resolved by the caller (Meetings::Intake, and the form
+    # through Meetings::FormParticipants), and fills a row without one. The edit
+    # keeps a row by its normalized name, or by its member under another name, so
+    # the link survives every save that keeps the participant. Rebuilding the rows
+    # on save, or taking person_id from the payload, would drop every link on
+    # every save.
     describe 'person link (person_id)' do
       let(:person) { create(:person, organisation: organisation, name: 'Karl Krause') }
 
@@ -256,6 +258,27 @@ RSpec.describe Actors::SaveMeeting do
 
         expect(result.resource.meeting_participants.find_by(display_name: 'Karl Krause').person_id).to eq(person.id)
         expect(result.resource.meeting_participants.find_by(display_name: 'Anna Ananas').person_id).to be_nil
+      end
+
+      # Relinking is the dialog's (Actors::LinkMeetingParticipant, which also
+      # leaves a row linked through an account alone). A caller's link fills an
+      # empty one and never replaces another: the form shows a row linked to
+      # what the writer cannot see as its plain name.
+      it 'fills an empty link and never replaces one' do
+        other = create(:person, organisation: organisation, name: 'Karl Krause')
+        meeting = meeting_with('Karl Krause', 'Anna Ananas')
+        row = linked_row(meeting, 'Karl Krause')
+
+        described_class.call(
+          project: project, current_user: user, id: meeting.id,
+          params: valid_params.merge(participants: [{ display_name: 'Karl Krause' }, { display_name: 'Anna Ananas' }]),
+          participant_links: { MeetingParticipant.normalize_name('Karl Krause') => other.id,
+                               MeetingParticipant.normalize_name('Anna Ananas') => other.id }
+        )
+
+        expect(meeting.reload.meeting_participants.pluck(:display_name, :person_id))
+          .to contain_exactly(['Karl Krause', person.id], ['Anna Ananas', other.id])
+        expect(row.reload.person_id).to eq(person.id)
       end
 
       it 'never takes a person_id from the payload' do
