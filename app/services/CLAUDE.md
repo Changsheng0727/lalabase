@@ -388,7 +388,8 @@ Directory overview (selection):
   `kind` checked instead of read as `all`: `InvalidArgument`), the id format and the ONE field
   selection (`.row`, `.card(entry, notes:)`; `notes: true` only on the REST card, S3b E2), and
   `.for_token` (E1: only an organisation whose every project the token reaches,
-  `Reach#project_ids_for(id).nil?`; else nil, so a project-limited token, an organisation
+  `.reaches_every_project?`, the one question the token door above the organisations asks as
+  well; else nil, so a project-limited token, an organisation
   outside the token and a missing one look alike). The caller sets the tenant (the MCP twins
   and the controller do, before `authorize Person, :index?`); paging is the REST
   controller's (50, at most 100, a value outside refused).
@@ -401,7 +402,7 @@ Directory overview (selection):
   instead of both writing). One refusal (`:not_found`) for every case; the target records nothing of
   the source.
   The people above the organisations (16.11.2026, `GET /people`): `across_organisations.rb`
-  (`People::AcrossOrganisations.call(viewer:, query:, org:, page:)`) is the ONE read of a list
+  (`People::AcrossOrganisations.call(viewer:, query:, org:, page:, reach: nil, per_page: 50)`) is the ONE read of a list
   over several organisations. It walks `viewer.active_organisations` and reads each inside
   `ActsAsTenant.with_tenant(organisation)` through `People::Lookup#listing` (new: every
   entry, the matches of a search and the last contacts of a given list from ONE
@@ -486,6 +487,12 @@ Directory overview (selection):
   directories). The source stands alone and every OTHER person of the list stays as shown.
   Until the review of #197 the card asked whether the source stood alone in its account and
   offered steps the actor always refused, and the actor compared only that one person.
+  The token door (API 1.19, 2026-12-06): `Api::V1::AllPeopleController` reads the same list
+  and card for a program, with `reach:` (an organisation contributes only when
+  `People::Lookup.reaches_every_project?`; without the keyword the web reads as before) and
+  `per_page:`, and hands its reader to the card (`across:`). JSON through
+  `Api::V1::AllPeopleSerializer`, named keys only. Who opens the reader is a closed list in
+  part 3 of the guard of the feature; details in the root `CLAUDE.md`.
 * `notifications/` — recipient fanout, broadcast, scoring (separate map in the directory); plus
   `inbox_query.rb` + `serializer.rb`, the SINGLE owner of the token inbox (reach,
   argument contract, row JSON), shared by `GET /api/v1/notifications` and the

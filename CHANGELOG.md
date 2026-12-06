@@ -20,6 +20,16 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- The people above the organisations can be read with an access token. `GET /api/v1/people`
+  lists the people of every organisation of the token's owner as one list, merged the way
+  the page `/people` merges them for that person, with a search (`q`), one organisation
+  (`organisation_id`) and pages (`page`, `per_page` up to 100); a row has no contact details.
+  `GET /api/v1/people/:id` answers the card of one person: every value with the
+  organisations that hold it, the notes of each source and the last contact. The id is the
+  address of one of the person's sources, and the address of every source opens the same
+  card. Read only, only from organisations the token reaches with all their projects and
+  where its owner may see the people directory; everything else answers 404. Capabilities
+  `all_people.list` and `all_people.show`, API version 1.19.0.
 - Conversations can be read and answered with an access token. `GET /api/v1/conversations`
   lists the conversations of the token's owner above the organisations, with the unread
   counts; `GET /api/v1/conversations/:id` answers one, `GET
