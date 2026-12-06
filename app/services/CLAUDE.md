@@ -456,11 +456,13 @@ Directory overview (selection):
   anything else with its word breaks: "AB C" is not "A BC"). ⚠️ A rule per entry made the
   same words two values where one organisation typed a label as a phone number and another
   as text. The same field rules apply to the lead count across the visible sources.
-  The card in two modes (S4, 2026-11-19): the lead source (D11) is decided by ONE rule,
-  `AcrossOrganisations.lead_of(sources)` (most values by `People::Lookup.value_count` over
-  the hashes from `Lookup.card`, read under each source's tenant; then the newest last
-  contact; then the list order), asked for a row (`Row#lead`) and for the card
-  (`Card#lead`): list and card cannot name different leads. ⚠️ Never count from
+  In both card modes (S4, 2026-11-19), the row (`Row#lead`) and card (`Card#lead`) use
+  `AcrossOrganisations.lead_of(sources)` to choose their lead source (D11).
+  `People::Lookup.value_count` counts the distinct values on each source's card. Each card
+  is read under its own tenant with `Lookup.card(..., kind_names: true)`. The source with
+  the most values leads. Ties go to the source with the most recent contact by timestamp,
+  then follow list order. `AcrossOrganisations.latest_contact_source` also chooses the last
+  contact shown on the row and card. ⚠️ Never count from
   `Lookup.row`: it has no email, phone or details. The lead's values come first in a field,
   as the lead wrote them; `sources`, name, kind and address keep the list order. A value
   some sources lack is no entry of its own any more (`Field#differs` still says the field

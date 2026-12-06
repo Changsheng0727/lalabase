@@ -63,6 +63,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Fixed
 
+- On the page `/people`, a row and the card of the same person could name different
+  organisations first when one organisation held a detail twice, once with a label and once
+  without. Both now count it once. The last contact of a person, and the organisation named
+  first when two hold as many values, now follow the time of the contact, not only its day.
 - A notification archived at the moment it was marked read could come back as read. Marking
   read, marking unread and archiving through the API, the MCP tool `mark_notification_read`
   and marking one notification read in the web inbox now decide on the row as it is under a
