@@ -25,3 +25,21 @@ Rails.application.config.to_prepare do
   representations = ActiveStorage::Representations::BaseController
   representations.include(MediaRefusalResponse) unless representations < MediaRefusalResponse
 end
+
+# Rails loads the analyzer from the gem once. It opens a file independently of
+# variant processing. Check WebP before yielding the tempfile to the analyzer,
+# while preserving Rails' EXIF handling for admitted images.
+ActiveStorage::Analyzer::ImageAnalyzer::Vips.prepend(Module.new do
+  private
+
+  def download_blob_to_tempfile
+    super do |file|
+      webp = MediaLimits::WebpHeader.measure(file.path)
+      next {} if webp && MediaLimits.refusal_reason(webp)
+
+      yield file
+    end
+  rescue MediaLimits::Refused
+    {}
+  end
+end)

@@ -932,11 +932,14 @@ so a 16-bit RGBA picture ends at half that canvas), and the one rule that holds 
 | `MediaLimits::DecodeGate`, in front of `ActiveStorage::Variation#transform` | measures every file a variant is made from: for a request, a `TransformJob`, the warm job of the rich texts, the variant of the picture a previewer made |
 | `MediaLimits::RefusalNote`, in front of `#processed` of both variant classes | keeps a measured refusal at the blob (`metadata['lalabase_media']`); the next request reads the note and fetches no file |
 | `MediaRefusalResponse`, in `ActiveStorage::Representations::BaseController` | both representation routes answer a refusal with a redirect to a placeholder picture (`no-store`), never with an error page |
-| `UserAvatars::CropUpload` | the one decode outside Active Storage (the upload is cropped before it is stored): it asks `MediaLimits.refusal_reason` of the header before any operation |
+| `UserAvatars::CropUpload` | the one decode outside Active Storage (the upload is cropped before it is stored): it reuses the image admitted by `MediaLimits.admit!` to apply EXIF orientation before cropping |
 
 All three are attached to Rails' own classes in `config/initializers/active_storage_media_limits.rb`
 (`to_prepare`); the wiring guard reads the classes as they are loaded.
 
+* WebP reads its canvas dimensions from the first 30 bytes before libvips opens it.
+  The variant, avatar crop and Active Storage metadata analyzer all use this check.
+  For HEIF, variant measurement selects page zero, the page Rails transforms.
 * **The note holds what was measured, never a verdict.** Whether it still refuses is asked of
   the ceilings at every read (`RefusalNote.standing`). A raised ceiling serves the picture
   again without anybody clearing a note. A note a client wrote into the metadata of its own

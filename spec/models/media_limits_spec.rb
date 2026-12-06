@@ -55,6 +55,12 @@ RSpec.describe MediaLimits do
       expect(opened).to eq([{ access: :sequential }])
     end
 
+    it 'selects page zero with the HEIF loader, as Active Storage does' do
+      # Two ordinary AVIF images. The 8x8 second image is marked primary.
+      path = Rails.root.join('spec/fixtures/files/media_collection.avif').to_s
+      expect(described_class.measure(path)).to have_attributes(width: 12, height: 8)
+    end
+
     it 'refuses a file whose header no loader reads' do
       file = Tempfile.new(['picture', '.png'])
       file.write('not a picture at all')
@@ -125,6 +131,58 @@ RSpec.describe MediaLimits do
 
     it 'is an error Active Storage already knows: a job discards it, nothing retries it' do
       expect(MediaLimits::Refused.ancestors).to include(ActiveStorage::UnrepresentableError)
+    end
+  end
+
+  describe 'WebP canvas admission' do
+    let(:source) { Vips::Image.black(8, 6, bands: 3) }
+    let(:opaque) { Rails.root.join('spec/fixtures/files/landscape.webp') }
+
+    it 'reads lossy, lossless and extended WebP dimensions without opening a native image' do
+      encodings = {
+        'VP8 ' => opaque.binread,
+        'VP8L' => source.webpsave_buffer(lossless: true, strip: true),
+        'VP8X' => source.bandjoin(128).webpsave_buffer(strip: true)
+      }
+      stub_const('MediaLimits::MAX_PIXELS', 47)
+      expect(Vips::Image).not_to receive(:new_from_file)
+
+      encodings.each do |chunk, bytes|
+        expect(bytes.byteslice(12, 4)).to eq(chunk)
+        Tempfile.create('picture') do |file|
+          File.binwrite(file.path, bytes)
+          expect { described_class.admit!(file.path) }.to raise_error(MediaLimits::Refused) { |refusal|
+            expect(refusal.measurement).to have_attributes(width: 8, height: 6, bands: 4, bytes_per_sample: 1)
+          }
+        end
+      end
+    end
+
+    it 'counts the RGBA allocation for an opaque WebP at the byte ceiling' do
+      stub_const('MediaLimits::MAX_DECODED_BYTES', 8 * 6 * 4)
+      expect(described_class.admit!(opaque).decoded_bytes).to eq(192)
+
+      stub_const('MediaLimits::MAX_DECODED_BYTES', 191)
+      expect(Vips::Image).not_to receive(:new_from_file)
+      expect { described_class.admit!(opaque) }.to raise_error(MediaLimits::Refused, /too_many_bytes/)
+    end
+
+    it 'refuses a truncated WebP header before opening it' do
+      Tempfile.create('picture') do |file|
+        File.binwrite(file.path, opaque.binread(22))
+        expect(Vips::Image).not_to receive(:new_from_file)
+        expect { described_class.admit!(file.path) }.to raise_error(MediaLimits::Refused, 'unreadable')
+      end
+    end
+
+    it 'checks WebP before Active Storage analyzes it and preserves metadata for admitted images' do
+      blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(opaque.binread), filename: 'picture.webp')
+      blob.analyze
+      expect(blob.metadata).to include('width' => 8, 'height' => 6)
+
+      stub_const('MediaLimits::MAX_PIXELS', 47)
+      expect(Vips::Image).not_to receive(:new_from_file)
+      expect(ActiveStorage::Analyzer::ImageAnalyzer::Vips.new(blob).metadata).to eq({})
     end
   end
 

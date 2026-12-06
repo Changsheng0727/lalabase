@@ -38,7 +38,7 @@ module ImageDecodeSitesGuard
       'The owner: it opens a file to read its header, which is the measurement itself.',
     'app/services/user_avatars/crop_upload.rb' =>
       'Crops the upload before it is stored, so no blob and no variant exist yet. It asks ' \
-      'MediaLimits.refusal_reason of the header before any operation ' \
+      'MediaLimits.admit! for the image before applying EXIF orientation ' \
       '(spec/services/user_avatars/crop_upload_spec.rb, "the pixel ceiling").',
     'app/services/bmp_attachment_conversion.rb' =>
       'A one-time conversion run by hand from a rake task, over BMP files only. ' \

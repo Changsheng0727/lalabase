@@ -31,7 +31,7 @@ module MediaLimits
   # every older note then counts as none.
   module RefusalNote
     KEY = 'lalabase_media'
-    RULE = 1
+    RULE = 2
 
     # ActiveSupport::Notifications event of a refusal that is new: one per
     # note written, and one per file that could not be read. The payload and

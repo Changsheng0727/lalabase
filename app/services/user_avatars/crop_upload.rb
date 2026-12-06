@@ -15,7 +15,7 @@
 #
 # Fail-open is not the same as trust-open. Everything that decides whether
 # libvips gets to look at the bytes AT ALL is checked first, and from the
-# bytes themselves (see #croppable? and MediaLimits.refusal_reason). This runs
+# bytes themselves (see #croppable? and MediaLimits.admit!). This runs
 # synchronously in the request, so an upload that must be refused has to be
 # refused BEFORE the decode, not after it.
 module UserAvatars
@@ -50,7 +50,7 @@ module UserAvatars
         filename: upload.original_filename,
         type: sniffed_content_type
       )
-    rescue Vips::Error
+    rescue MediaLimits::Refused, Vips::Error
       upload
     end
 
@@ -100,10 +100,7 @@ module UserAvatars
     # size included, so a 16-bit picture ends earlier than an 8-bit one here
     # as well.
     def clamped_rectangle
-      source = Vips::Image.new_from_file(upload.tempfile.path)
-      return [nil, nil, nil] if MediaLimits.refusal_reason(MediaLimits.measurement_of(source))
-
-      image = source.autorot
+      image = MediaLimits.admit!(upload.tempfile.path, &:autorot)
       size = [crop['size'].to_i, image.width, image.height].min
       return [nil, nil, nil] if size < 1
 

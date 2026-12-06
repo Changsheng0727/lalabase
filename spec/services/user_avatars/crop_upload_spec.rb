@@ -244,6 +244,15 @@ RSpec.describe UserAvatars::CropUpload do
         expect(call(source, left: 0, top: 0, size: 4)).not_to equal(source)
       end
 
+      it 'checks the WebP canvas before libvips opens the avatar' do
+        source = Rack::Test::UploadedFile.new(Rails.root.join('spec/fixtures/files/landscape.webp'), 'image/webp')
+        expect(dimensions(call(source, left: 0, top: 0, size: 4))).to eq([4, 4])
+
+        stub_const('MediaLimits::MAX_PIXELS', 47)
+        expect(Vips::Image).not_to receive(:new_from_file)
+        expect(call(source, left: 0, top: 0, size: 4)).to equal(source)
+      end
+
       it 'refuses one pixel over it' do
         stub_const('MediaLimits::MAX_PIXELS', (8 * 8) - 1)
         source = quadrants

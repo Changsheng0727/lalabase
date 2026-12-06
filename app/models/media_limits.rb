@@ -72,13 +72,7 @@ module MediaLimits
     # analyzer of Active Storage does. A file whose header nothing here can
     # read is refused: nobody may decode what nobody could measure.
     def measure(path)
-      raise Refused.new(reason: UNREADABLE) unless ActiveStorage::VIPS_AVAILABLE
-
-      begin
-        measurement_of(::Vips::Image.new_from_file(path.to_s, access: :sequential))
-      rescue ::Vips::Error
-        raise Refused.new(reason: UNREADABLE)
-      end
+      read_header(path).first
     end
 
     # The same from an image somebody already opened (its header is read, its
@@ -95,14 +89,31 @@ module MediaLimits
       TOO_MANY_BYTES if measurement.decoded_bytes > MAX_DECODED_BYTES
     end
 
-    # Measures the file and raises MediaLimits::Refused when it is over a
-    # ceiling or cannot be measured. Returns the measurement otherwise.
+    # The crop can reuse the admitted image to read its EXIF-oriented dimensions.
     def admit!(path)
-      measurement = measure(path)
+      measurement, image = read_header(path)
       reason = refusal_reason(measurement)
       raise Refused.new(reason: reason, measurement: measurement) if reason
 
-      measurement
+      block_given? ? yield(image) : measurement
+    end
+
+    private
+
+    def read_header(path)
+      raise Refused.new(reason: UNREADABLE) unless ActiveStorage::VIPS_AVAILABLE
+
+      webp = WebpHeader.measure(path)
+      return [webp, nil] if webp && refusal_reason(webp)
+
+      begin
+        # Active Storage transforms page zero. The same loader filters unsupported
+        # options (e.g. page for PNG) and selects that page for multi-image HEIF.
+        image = ImageProcessing::Vips::Processor.load_image(path.to_s, page: 0, access: :sequential, autorot: false)
+        [webp || measurement_of(image), image]
+      rescue ::Vips::Error
+        raise Refused.new(reason: UNREADABLE)
+      end
     end
   end
 end
