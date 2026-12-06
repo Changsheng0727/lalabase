@@ -306,7 +306,8 @@ RSpec.describe Conversations, :ci_guard do
     over_a_token, pages = controllers.partition { |path| path.to_s.include?('/app/controllers/api/v1/') }
 
     expect(pages.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(
-      'app/controllers/organisations/conversations_controller.rb', 'app/controllers/organisations/conversation_posts_controller.rb'
+      'app/controllers/organisations/conversations_controller.rb', 'app/controllers/organisations/conversation_posts_controller.rb',
+      'app/controllers/organisations/conversation_post_translations_controller.rb'
     )
     pages.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
     expect(over_a_token.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(

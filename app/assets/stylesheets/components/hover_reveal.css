@@ -48,4 +48,24 @@
   [data-hover-reveal-target="actions"].is-pointed {
     opacity: 1;
   }
+
+  /* The way back to the original and a pending action stay visible after
+     the pointer leaves the row. */
+  .hover-reveal-ready
+  [data-hover-reveal-target="row"]
+  [data-hover-reveal-target="actions"][data-showing-translation="true"],
+  .hover-reveal-ready
+  [data-hover-reveal-target="row"]
+  [data-hover-reveal-target="actions"][aria-busy="true"] {
+    opacity: 1;
+  }
+}
+
+/* A touchscreen laptop can report its mouse as primary. Keep the action and
+   the AI recipient visible before the first tap on these devices too. */
+@media (hover: hover) and (pointer: fine) and (any-pointer: coarse) {
+  .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translate-target="link"],
+  .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translation="recipient"] {
+    opacity: 1;
+  }
 }

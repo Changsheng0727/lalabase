@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-04)
+# Map: app/models (as of 2026-12-06)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -343,6 +343,12 @@ inferred from the directory layout — this map groups them:
     its Markdown immediately afterwards). Each host declares `has_rich_text` and
     `include RichTextEmbedGuard` itself, because the embed guard reads each file separately.
     All three hosts are pinned by `spec/models/concerns/rich_text_body_spec.rb`.
+  * **Translations of a message** (2026-12-06): `conversation_posts.translations`, one plain text
+    per language, kept when a reader asks for one (`#translation_into`, `#keep_translation!`: one
+    conditional, log-filtered update. The first translation stays, with no callback or new `updated_at`).
+    A column of the post's row and no table of its own: it is deleted with the message also by
+    the cascade of the database, and it has no reader beside the readers of the message. Text a
+    model wrote: never rendered as markup. Who makes one: `Conversations::PostTranslation`.
   * **Export and switch**: the personal export lists only data about the person's own messages and
     participations, by `user_id`, not through the read rule (`user_data_exports/registry.rb`,
     the guard's single allowlist entry): somebody who left a conversation or was deactivated

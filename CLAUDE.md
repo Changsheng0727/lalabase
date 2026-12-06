@@ -548,12 +548,12 @@ guard stood before the first reader did.
   * **The translate button** (since 2026-12-04) stands under both fields a message is written in
     (`Neo::Translate::*`, `neo_translate_controller.js`). A click sends the writer's own DRAFT to
     the organisation's AI (`POST /org/:id/translations`, `Translations::Draft`, registry row
-    `:draft_translation`) and puts the answer into the field; nothing is stored. It is the one
-    way a text of a conversation reaches a provider, on the writer's click only, and the line
-    under the field names the provider before the click. The service takes text and names no
-    conversation: refusal 5 above stays as it is, and a translation of what OTHERS wrote would be
-    a feature of its own with the read rule in front of it. The button is always shown; where the
-    AI cannot translate, a click says why and sends nothing.
+    `:draft_translation`) and puts the answer into the field; nothing is stored. A text of a
+    conversation reaches a provider in two ways only, each on a click of somebody who may read
+    it: this one, the writer's own draft, and the reader's translation of a message (next
+    point). The line under the field names the provider before the click. The service takes text
+    and names no conversation: refusal 5 above stays as it is. The button is always shown; where
+    the AI cannot translate, a click says why and sends nothing.
     ⚠️ **Above the organisations the AI is the one of the organisation chosen in "In", and of no
     other.** The source of the button arrives with the part of the form that follows "In"; while
     the part of the organisation just chosen is on its way, the part of the one before still
@@ -563,6 +563,51 @@ guard stood before the first reader did.
     chosen before. Guards:
     `spec/system/conversation_translate_spec.rb`, `spec/requests/organisations/translations_spec.rb`,
     "the translate button of the form" in `spec/system/all_conversations_spec.rb`.
+  * **"Übersetzen" at a message somebody else wrote** (since 2026-12-06): the link in the head of
+    a message (`conversations/_post.html.erb`, `conversation_translate_controller.js`). A click
+    puts the message in the reader's language (`users.language_preference`) in the place of the
+    original; the same link gives the original back.
+    * **The door reads the message through the rule**:
+      `POST /org/:id/conversations/:conversation_id/posts/:post_id/translation`
+      (`Organisations::ConversationPostTranslationsController`) finds the conversation through
+      `policy_scope` and the post through `ConversationPost.visible_to` inside it. The request
+      names no text and no language: the text is the message's, the language the reader's.
+      Somebody who does not read the message gets the 404 of one that does not exist, and no
+      provider hears of it.
+    * **The translation is kept at the message** (`conversation_posts.translations`, one text per
+      language; `ConversationPost#keep_translation!`, the first one of a language stays). A post
+      is never changed after it was written, so a kept translation never goes stale. The first
+      reader's click asks the organisation's AI (`Conversations::PostTranslation`, through
+      `Translations::Draft`: its gate, its cap, its usage row); every later reader of that
+      language gets the kept text, with the page (`data-kept`), without a request. It is a column
+      of the post's row: it goes with the message whichever way the message is deleted, and
+      whoever reads the message reads it. A kept translation stays readable where the AI was
+      switched off since.
+    * **Which message gets the link** is `ConversationsHelper#conversation_post_translation`: a
+      message of somebody else that has a kept translation in the reader's language, or that
+      reads as another language (`Translations::ForeignText`, a guess from word lists on this
+      machine, never a provider) while the organisation's AI can translate. Never one's own
+      message or a system entry. The detector samples up to 60 words, and recognizes substantial Han/Kana text without spaces.
+    * ⚠️ **A translation is text a model wrote.** It is stored as text, handed to the page in an
+      attribute and written there through `textContent` (`lib/message_translation.js` cuts the
+      paragraphs). Never render one as markup.
+    * ⚠️ **Never on its own.** A message goes to a provider on the click of a person who reads it,
+      one message at a time. Translating a page of messages when it opens, or in a job, would
+      send what others wrote without anybody asking; that is another decision.
+    * One budget with the draft's door: Rack::Attack `translations/user`.
+    * **With a mouse the link shows at the message the pointer or the keyboard is on**, through
+      `hover-reveal` (the controller on the conversation, the message as its row, the link as
+      what appears; `components/hover_reveal.css`). On a touch screen nothing is hidden. While a
+      translation stands in the place of the original, or is on its way, the link stays
+      (`data-showing-translation`, `aria-busy`). Each uncached link shows its recipient beside
+      the action. The server verifies the displayed recipient against the serving provider.
+      A per-post, per-language advisory lock deduplicates concurrent provider calls. The response
+      includes the actual target language and access is checked again after the provider returns.
+    Guards: `spec/requests/organisations/conversation_post_translations_spec.rb` (`:ci_guard`),
+    `spec/services/conversations/post_translation_spec.rb`,
+    `spec/services/translations/foreign_text_spec.rb`,
+    `spec/system/conversation_message_translate_spec.rb`, "the translations of a message" in
+    `spec/models/conversation_post_spec.rb`.
 * **The list above the organisations** (since 2026-12-05): `AllConversationsController`,
   `GET /conversations`, "Alle Nachrichten". The list of one organisation with a wider reach: one
   list over every organisation of a person in which conversations are on, the newest post first,

@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-05)
+# Map: app/controllers/concerns (as of 2026-12-06)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -309,3 +309,8 @@ token, read-only gate, Pundit, `idempotent :destroy`. ⚠️ Plus the one `/api/
 (`replay_stored_sign_out`): signing out revokes the token a retry would use, so
 this action looks for its stored response first, only for a revoked token, its own key and
 the same request. Do not extend this to other actions (`spec/requests/api/v1/app_session_spec.rb`).
+
+`translation_answer.rb` (2026-12-06): how a translation is answered as JSON (`render_translation`:
+the text, or a status and one sentence), for both doors of the translate button, the draft's
+(`Organisations::TranslationsController`) and a message's
+(`Organisations::ConversationPostTranslationsController`). The page reads both with one function.

@@ -271,6 +271,37 @@ module Lalabase
                          chat_provider_name(organisation, utility: utility))
       end
 
+      ChatRecipient = Data.define(:label, :key)
+
+      # A disclosure for private messages. Include the endpoint in its identity:
+      # two compatible providers can share a routing key and a display name.
+      def translation_recipient(organisation)
+        name = chat_provider_name(organisation, utility: true)
+        credential = curated_chat_credential(organisation, utility: true)
+        credential = AiCredential.active_for_provider(name) if credential.nil? && !organisation_has_own?(organisation, name)
+        chat_recipient(name, credential, credential ? credential.effective_api_base : organisation.ai_api_base)
+      end
+
+      def served_translation_recipient(provider)
+        chat_recipient(provider.provider_name, provider.billing_credential, provider.api_base)
+      end
+
+      def chat_recipient(name, credential, endpoint)
+        label = disclosure_label(credential, name)
+        host = recipient_host(endpoint) if endpoint.present? && name == AiCredential::PROVIDER_OPENAI_COMPATIBLE
+        label = "#{label} (#{host})" if host.present?
+        key = Digest::SHA256.hexdigest([name, credential&.id, endpoint.to_s, label].to_json)
+        ChatRecipient.new(label: label, key: key)
+      end
+      private_class_method :chat_recipient
+
+      def recipient_host(endpoint)
+        URI.parse(endpoint).host
+      rescue URI::InvalidURIError
+        nil
+      end
+      private_class_method :recipient_host
+
       # The search recipient for the disclosure: the held active row when one
       # exists (same space choice as the :active read path), else the
       # configured lane. Returns [provider_name, label_credential, row].

@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-05)
+# Map: app/services (as of 2026-12-06)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -301,6 +301,14 @@ Directory overview (selection):
   `neo_translate_controller.js`. Guards: `spec/services/translations/draft_spec.rb`,
   `spec/requests/organisations/translations_spec.rb`, `spec/system/conversation_translate_spec.rb`.
   ⚠️ A provider error is logged by its class only: its text can repeat the draft.
+  Since 2026-12-06 the same step translates a message for its READER: `Conversations::PostTranslation`
+  (`conversations/post_translation.rb`, `.call(post:, user:, recipient:)`) answers the translation kept at the
+  message or has one made here and keeps it (`ConversationPost#keep_translation!`). The post is
+  handed in through the read rule and checked again after waiting or receiving a response. `foreign_text.rb`
+  (`Translations::ForeignText.call(text:, language:)`) guesses whether a text is in another
+  language than its reader's, from the word lists of the `whatlanguage` gem and without a
+  provider: it decides which message gets the link, never what is sent. Rules and guards: root
+  `CLAUDE.md`, conversation section.
 * `glossary/` — `term_lock.rb` (lock order for every glossary write, see `actors/`) and
   `lookup.rb` (`Glossary::Lookup`, K4c, 6 November 2026), the SINGLE reader of an organisation's glossary
   for `GET /api/v1/organisations/:id/terms` and the MCP tool `get_glossary`: permission

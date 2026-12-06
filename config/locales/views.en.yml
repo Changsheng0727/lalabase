@@ -1248,6 +1248,7 @@ en:
       recipient: "The text goes to %{provider} for translation."
       translated: "Translated into %{language}."
       restore: Restore original
+      show_original: Show original
       busy: Translating …
       missing_organisation: Choose the organisation first to translate.
       unavailable:

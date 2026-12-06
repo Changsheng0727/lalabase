@@ -32,6 +32,14 @@
 # for writing, listing, paging and reading up to a post: .in_order,
 # .after_position and .before_position are its only spellings. created_at is
 # the time a post shows and orders nothing.
+#
+# A message keeps the TRANSLATIONS its readers asked for (translations: one
+# text per language, plain text). A post is never changed after it was written,
+# so a translation never goes stale; the first one of a language is kept and
+# shown to every reader who asks for that language (#keep_translation!).
+# Whoever reads the message reads its translations: they are a column of this
+# row and have no reader of their own. Who makes one, and when a provider is
+# asked: Conversations::PostTranslation.
 class ConversationPost < ApplicationRecord
   KINDS = %w[message system].freeze
   ORIGINS = %w[web token assistant].freeze
@@ -120,6 +128,41 @@ class ConversationPost < ApplicationRecord
 
   def system?
     kind == 'system'
+  end
+
+  # The stored translation into `language` (a code of Translations::Languages),
+  # nil while nobody asked for one.
+  def translation_into(language)
+    (translations || {})[language.to_s].presence
+  end
+
+  # Serialize provider calls for a single post and language across Rails workers.
+  # A session lock leaves the provider call outside a database transaction.
+  def with_translation_lock(language)
+    key = ["conversation_post_translation:#{id}:#{language}"]
+    self.class.with_connection do |connection|
+      connection.exec_query('SELECT 1 FROM pg_advisory_lock(hashtextextended($1, 0))', 'Lock translation', key)
+      begin
+        yield
+      ensure
+        connection.exec_query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', 'Unlock translation', key)
+      end
+    end
+  end
+
+  # Merge only a missing language. The named JSON bind is redacted by Rails
+  # even at debug log level. Other languages and updated_at keep their values.
+  def keep_translation!(language:, text:)
+    patch = ActiveRecord::Relation::QueryAttribute.new('translations', { language.to_s => text },
+                                                       self.class.type_for_attribute('translations'))
+    sql = <<~SQL
+      UPDATE conversation_posts SET translations = COALESCE(translations, '{}'::jsonb) || $1::jsonb
+      WHERE id = $2 AND organisation_id = $3 AND (translations ->> $4) IS NULL
+    SQL
+    self.class.connection.exec_update(sql, 'Keep translation', [patch, id, organisation_id, language.to_s])
+    self.translations = self.class.select(:translations).find(id).translations
+    clear_attribute_change(:translations)
+    translation_into(language)
   end
 
   private
