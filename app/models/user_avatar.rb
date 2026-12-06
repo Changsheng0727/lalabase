@@ -5,7 +5,8 @@
 # the profile form (accept attribute, hint text with interpolated size), the
 # error messages and the variant declaration. Same single-owner idea as
 # RichTextEmbeds: a second literal of any of these is drift between browser,
-# server and message text.
+# server and message text. The pixel ceiling the crop asks is not the profile
+# picture's own: MediaLimits::MAX_PIXELS.
 module UserAvatar
   # User decision 2026-09-04: PNG/JPEG/WebP, max 2 MB. Product rule, not a
   # security boundary — Rails identifies the real type on attach and SVG is
@@ -13,13 +14,6 @@ module UserAvatar
   CONTENT_TYPES = %w[image/png image/jpeg image/webp].freeze
 
   MAX_BYTE_SIZE = 2.megabytes
-
-  # Pixel ceiling for anything we hand to libvips inside a request. Bytes alone
-  # do not bound the work: 120 bytes of SVG declare 24000x24000 and cost half a
-  # gigabyte of RSS, and a flat-colour PNG compresses just as hard. Loose enough
-  # for a phone photo (a 24 MP sensor is today's high end), tight enough that a
-  # bomb never reaches the crop. Owner of the number, like every rule here.
-  MAX_PIXELS = 50_000_000
 
   # resize_to_fill for the :thumb variant — crisp at the 32px circle on
   # retina displays.

@@ -3,12 +3,17 @@
 require 'rails_helper'
 
 # "Übersetzen" at a message somebody else wrote in a conversation, with a real
-# browser and real clicks.
+# browser and real clicks. The action is an icon button at the end of the head
+# row of the message ("the link" below, as its target is called): what it says
+# is its name and its tooltip.
 #
 # What the browser adds to the request spec of the door
 # (spec/requests/organisations/conversation_post_translations_spec.rb):
 # * a click puts the translation in the PLACE of the original, and the same
 #   link gives the original back;
+# * the button is an icon and stays one: its name says what a click does, a
+#   turning sign stands in it while the answer is on its way, and it is drawn
+#   pressed while the translation stands there;
 # * the server is asked once: a second look at the translation, and a page that
 #   was loaded again, ask nobody (the model here is asked once, and the page
 #   sends no request);
@@ -160,6 +165,35 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
     expect(kept).to eq('de' => "[German] #{message}")
   end
 
+  # A word written into the button would take the place of its icon: until the
+  # action became an icon, the page wrote "Übersetzen" and "Original zeigen"
+  # into it.
+  it 'is an icon at the end of the head row, named for what a click does and drawn pressed while the translation stands' do
+    open_conversation
+    point_at
+
+    button = post_element.find_button(translate)
+    expect(button.text).to eq('')
+    expect(button).to have_css('i.bi-translate')
+    # Behind the name and the clock, at the edge of the message.
+    clock = post_element.find('time')
+    expect(button.rect.x).to be > clock.rect.x + clock.rect.width
+    expect(button.rect.x + button.rect.width).to be_within(1).of(post_element.rect.x + post_element.rect.width)
+    expect(button.rect.y + (button.rect.height / 2)).to be_within(3).of(clock.rect.y + (clock.rect.height / 2))
+
+    button.click
+
+    pressed = post_element.find_button(show_original)
+    expect(pressed['data-showing-translation']).to eq('true')
+    expect(pressed.text).to eq('')
+    expect(pressed).to have_css('i.bi-translate')
+    expect(pressed.style('background-color')['background-color']).not_to eq(clock.style('background-color')['background-color'])
+
+    pressed.click
+
+    expect(post_element.find_button(translate)['data-showing-translation']).to eq('false')
+  end
+
   it 'shows a kept translation after the page was loaded again, without a request and without the model' do
     first_post.keep_translation!(language: 'de', text: "Hallo Ben, danke.\n\nIch lese mich zuerst ein.")
     open_conversation
@@ -233,6 +267,9 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
 
       expect(page).to have_css('[data-conversation-translation="error"]', text: sentence('services.translations.failed'))
       expect(page).to have_button(translate)
+      # The button says again where the text goes: the next click sends it there.
+      expect(find_button(translate)[:title]).to include(AiCredential.provider_display_names.fetch('openai'))
+      expect(find_button(translate)).to have_css('i.bi-translate')
       expect(original).to be_visible
       expect(translation).not_to be_visible
       expect(page).to have_no_text(translated_mark)
@@ -280,6 +317,11 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
     JS
     within(post_element) { click_button translate }
     expect(post_element).to have_css('button[aria-busy="true"]')
+    # While the answer is on its way the button says so, and its sign turns.
+    waiting = post_element.find_button(sentence('components.translate.busy'))
+    expect(waiting).to have_css('i.bi-arrow-repeat')
+    expect(waiting).to have_no_css('i.bi-translate')
+    expect(waiting.text).to eq('')
     page.execute_script('window.Turbo.visit(arguments[0])', organisation_conversations_path(organisation))
     expect(page).to have_current_path(organisation_conversations_path(organisation), ignore_query: true)
     expect(page).to have_no_css('[data-review-snapshot]')
@@ -288,6 +330,7 @@ RSpec.describe 'Translating a message somebody else wrote', :conversations_on, t
     wait_for_translate_link
     point_at
     expect(post_element).to have_no_css('button[data-busy="true"]', visible: :all)
+    expect(post_element.find_button(translate)[:title]).to include(AiCredential.provider_display_names.fetch('openai'))
     within(post_element) { click_button translate }
     expect(translation).to have_text('[German]')
   end

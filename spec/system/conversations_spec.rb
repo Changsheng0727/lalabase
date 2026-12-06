@@ -351,6 +351,62 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(read_mark_in(started, ben)).to be >= newest.position
     end
 
+    # The date stands on a line above the first post of each day, and the
+    # posts show the clock. Every answer draws that line at its own first
+    # post, because it cannot know what stands on the page; the page takes
+    # back the one a neighbour already says (conversation-days). Without that
+    # a reply would repeat today's date, and older posts loaded on top would
+    # leave the date standing in the middle of their day.
+    it 'keeps the date once per day, whichever answer brings the posts' do
+      stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
+      early = Time.zone.local(2026, 3, 4, 9, 5)
+      post_by(ben, 'Am selben Tag')
+      post_by(cleo, 'Am Tag darauf')
+      ConversationPost.where(conversation_id: started.id).in_order.zip([early, early + 2.hours, early + 1.day])
+                      .each { |post, moment| post.update_columns(created_at: moment) }
+      first_day = I18n.l(early.to_date)
+      second_day = I18n.l(early.to_date + 1)
+      today = I18n.l(Time.zone.today)
+
+      # Each post in the order of the page: the words of its day line where
+      # one shows, then the text. Read in one step, as shown_texts is.
+      shown_days = lambda do
+        page.evaluate_script(<<~JS)
+          Array.from(document.querySelectorAll('#conversation_posts [data-conversation-post]')).map((post) => {
+            const line = post.querySelector('[data-conversation-day-line]')
+            return [line.offsetParent === null ? null : line.innerText.trim(),
+                    post.querySelector('[data-conversation-post-body]').innerText.trim()]
+          })
+        JS
+      end
+
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      wait_for_stimulus('[data-controller~="conversation-days"]', 'conversation-days')
+      wait_for_live_loads(1)
+
+      # The newest page: two posts of two days.
+      expect(shown_days.call).to eq([[first_day, 'Am selben Tag'], [second_day, 'Am Tag darauf']])
+      expect(page).to have_css('#conversation_posts time', text: '11:05', exact_text: true)
+
+      # Older posts on top: the day now opens above the first of them.
+      click_link I18n.t('views.organisations.conversations.show.older')
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
+      expect(shown_days.call).to eq([[first_day, 'Guten Morgen'], [nil, 'Am selben Tag'], [second_day, 'Am Tag darauf']])
+
+      # A reply opens today, and the next one stands below the same line.
+      reply_with('Erste von heute')
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 4)
+      reply_with('Zweite von heute')
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 5)
+      expect(shown_days.call.last(2)).to eq([[today, 'Erste von heute'], [nil, 'Zweite von heute']])
+
+      # So does a post that arrives by itself.
+      post_by(ada, 'Dritte von heute')
+      expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 6)
+      expect(shown_days.call.last(3).map(&:first)).to eq([today, nil, nil])
+    end
+
     # The session ended while the page was open (a sign-out on another host).
     # The channel passes no signal on to it any more (it asks the session and
     # the read rule for every signal), so the page learns nothing of the post.

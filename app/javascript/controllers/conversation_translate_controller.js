@@ -4,13 +4,18 @@ import { nextStep, paragraphsOf } from "message_translation"
 
 // "Übersetzen" at a message somebody else wrote, in a language that is not the
 // reader's (the markup is conversations/_post.html.erb, which decides whether a
-// message gets the link). Mounted on the conversation, beside conversation-read
+// message gets the button). Mounted on the conversation, beside conversation-read
 // and conversation-live: the messages below it come and go (a reply, a live
 // load, "load older"), and the texts of the page stand here once.
 //
 // A click shows the message in the reader's language in place of the original,
-// and the same link gives the original back. Which of the two it does is the
+// and the same button gives the original back. Which of the two it does is the
 // rule of lib/message_translation.js (nextStep).
+//
+// The button is an icon, so what it says is its name and its tooltip, never its
+// content: the markup holds its signs, and this controller writes attributes
+// only (the name, the tooltip, aria-busy, data-showing-translation). Written
+// into its content, a word would take the place of the icon.
 //
 // * A translation that is kept at the message comes with the page (data-kept
 //   on the link): the click shows it and asks nobody.
@@ -130,7 +135,7 @@ export default class extends Controller {
     original.classList.toggle("hidden", translated)
     this.part(post, "mark")?.classList.toggle("hidden", !translated)
     this.part(post, "error")?.classList.add("hidden")
-    link.textContent = translated ? this.originalValue : this.translateValue
+    this.name(link, translated ? this.originalValue : this.translateValue)
     link.title = translated ? this.originalValue : link.dataset.label
     link.dataset.showingTranslation = String(translated)
   }
@@ -147,17 +152,29 @@ export default class extends Controller {
     holder.replaceChildren(...paragraphs)
   }
 
+  // While the answer is on its way the button says so; what it said before
+  // comes back with the answer, whatever that is (a refusal leaves the button
+  // as it was, with the sentence that names where the text goes).
   start(post, link) {
     link.dataset.busy = "true"
+    link.dataset.restTitle = link.title
     link.setAttribute("aria-busy", "true")
-    link.textContent = this.busyValue
+    this.name(link, this.busyValue)
+    link.title = this.busyValue
     this.part(post, "error")?.classList.add("hidden")
   }
 
   finish(link) {
     delete link.dataset.busy
     link.removeAttribute("aria-busy")
-    link.textContent = this.translateValue
+    this.name(link, this.translateValue)
+    if ("restTitle" in link.dataset) link.title = link.dataset.restTitle
+    delete link.dataset.restTitle
+  }
+
+  // What the button is called, to a screen reader and to a test.
+  name(link, text) {
+    link.setAttribute("aria-label", text)
   }
 
   refuse(post, answer) {

@@ -378,6 +378,10 @@ inferred from the directory layout — this map groups them:
   panel cookie. Owns the format, width limits and sidebar width in ONE place; the
   Stimulus controller receives MIN/MAX from it instead of maintaining its own numbers. ⚠️ The
   sidebar width is the twin of `w-64`/`lg:ms-64` in the application layout.
+  Likewise `media_limits` — the pixel ceiling for an image handed to libvips
+  (`MAX_PIXELS`, width times height). A rule of the machine, not of one feature, so it stands
+  beside the byte limits of `rich_text_embeds` and `user_avatar` and in neither; read by
+  `UserAvatars::CropUpload`. Guard: `spec/architecture/media_limits_single_owner_spec.rb`.
   Likewise `legal_identity` — the instance's operator and legal pages through four
   `SystemSetting` rows (`legal_*`). Sole reader and writer of these rows, validates
   URLs on save; `LegalIdentity.current` caches the state per request in `Current`.

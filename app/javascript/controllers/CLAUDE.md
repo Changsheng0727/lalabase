@@ -132,9 +132,12 @@ Conventions:
   (Enter sends in the reply field). The script holds no text: the line carries the page's sentences.
   The language chosen last is kept in `localStorage`. Browser guard:
   `spec/system/conversation_translate_spec.rb`.
-* `conversation_translate` (2026-12-06): the link "Übersetzen" at a message somebody else wrote,
+* `conversation_translate` (2026-12-06): the icon button "Übersetzen" at a message somebody else
+  wrote ("the link", as its target is called),
   mounted on the CONVERSATION beside `conversation-read` and `conversation-live` (the messages
-  below it come and go; the page's sentences stand there once). A click shows the message in the
+  below it come and go; the page's sentences stand there once). ⚠️ It writes attributes only (the
+  name, the tooltip, `aria-busy`, `data-showing-translation`): a word written into the button
+  would take the place of its icon. A click shows the message in the
   reader's language in the place of the original, the same link gives the original back
   (`lib/message_translation.js`, pinned by hand, Node tests: `nextStep`, `paragraphsOf`). A
   translation kept at the message comes with the page (`data-kept` on the link) and asks nobody;
@@ -145,6 +148,14 @@ Conventions:
   buttons on Turbo reconnection. With a mouse, hover-reveal shows the link at the pointed row;
   a busy link or the action to show the original stays visible. Browser guard:
   `spec/system/conversation_message_translate_spec.rb`.
+* `conversation_days` (2026-12-06): the day lines of an open conversation, mounted on the
+  CONVERSATION with every post as its target. Each post brings the line of its day; whenever a
+  post arrives or leaves (older ones on top, a reply, a live load) the lines are drawn again over
+  all posts, so the date stands at the first post of each day and nowhere else
+  (`lib/conversation_days.js`, pinned by hand, Node tests). ⚠️ In a microtask, not in a frame: a
+  line that stood for one frame in the middle of its day would flicker with every reply. The
+  days are compared as the server wrote them, never read as dates. Browser guard: "keeps the
+  date once per day" in `spec/system/conversations_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain
