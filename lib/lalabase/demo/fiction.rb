@@ -411,6 +411,28 @@ module Lalabase
           de: 'Referenzseite über Deichblick schreiben', en: 'Write the Deichblick case study for our website' }
       ].freeze
 
+      # What only the pictures of the user help show (the same spec, 'for the help pages').
+      # World#build does not use any of it either.
+
+      # A comment of the signed-in person on the ticket at `ticket`: this sentence, then the
+      # pasted address of the ticket at `target`, which the history shows as a chip.
+      LINKED_TICKETS = { ticket: 0, target: 1,
+                         text: { de: 'Hängt mit diesem Ticket zusammen:', en: 'This depends on that ticket:' } }.freeze
+
+      # A term of GLOSSARY (by its index) that the speech recognition got wrong in the
+      # first line `person` speaks in the meeting at `meeting` (MEETINGS), corrected there
+      # and learnt for the glossary as a heard form.
+      HEARD_FORM = { term: 0, meeting: 0, person: :svenja,
+                     heard: { de: 'Neben Kostenabrechnung', en: 'service charts statement' } }.freeze
+
+      # A list pasted into the import of the glossary: one term per line, the category after
+      # a semicolon in the language of the page. The third line is a term of GLOSSARY.
+      GLOSSARY_IMPORT = {
+        de: ['Hausmeister-App;Produkt', 'Wartungsvertrag;Fachbegriff', 'Mieterportal', 'Nordlicht Digital;Firma'],
+        en: ['Caretaker App;Product', 'maintenance contract;Technical term', 'tenant portal',
+             'Nordlicht Digital;Company']
+      }.freeze
+
       module_function
 
       # The sidebar shows the part before the @, so the address carries the full name.

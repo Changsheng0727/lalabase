@@ -209,6 +209,26 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
     end
   end
 
+  # The window of the pictures of the website's updates pages and of the user help.
+  def use_update_window
+    page.driver.browser.manage.window.resize_to(MarketingScreenshots::UPDATE_WIDTH, MarketingScreenshots::UPDATE_HEIGHT)
+  end
+
+  def succeed(result)
+    raise result.errors.to_sentence unless result.success?
+
+    result.resource
+  end
+
+  # Writes at `time` and comes back to the moment of the picture, so what is written
+  # (the messages of a conversation, a comment) carries the minute it was written.
+  def at(time)
+    travel_to(time)
+    yield
+  ensure
+    travel_to(MarketingScreenshots::NOW)
+  end
+
   %i[de en].each do |locale|
     context "in #{locale}" do
       let(:world) do
@@ -323,10 +343,7 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
       # The whole window with its sidebar unless a region says more, all named update_*
       # so the website's import can take them alone.
       context 'for the updates pages' do
-        before do
-          page.driver.browser.manage.window.resize_to(MarketingScreenshots::UPDATE_WIDTH,
-                                                      MarketingScreenshots::UPDATE_HEIGHT)
-        end
+        before { use_update_window }
 
         def sign_in_as_owner
           sign_out world.signed_in
@@ -411,21 +428,6 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           within("#meeting-references-#{ticket.id}") { click_link meeting.title }
           expect(page).to have_css('aside.column.panel h2', text: meeting.title)
           capture(locale, :update_meeting_beside_ticket)
-        end
-
-        def succeed(result)
-          raise result.errors.to_sentence unless result.success?
-
-          result.resource
-        end
-
-        # Writes at `time` and comes back to the moment of the picture, so the messages
-        # of a conversation each carry the minute they were written.
-        def at(time)
-          travel_to(time)
-          yield
-        ensure
-          travel_to(MarketingScreenshots::NOW)
         end
 
         # The conversations of the fiction, through the writers the pages call: the first
@@ -541,6 +543,93 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
             document.querySelector('.lp-auth-win-url').textContent = '#{Lalabase::Demo::Fiction::DOMAIN}/inbox'
           JS
           capture(locale, :update_sign_in, until_bottom_of: 'body')
+        end
+      end
+
+      # The pictures of the user help (the documentation repository), named help_*. The help
+      # also shows three of the updates pages above: update_inbox, update_all_inboxes and
+      # update_management. Its pictures are converted by hand into public/docs/images/ of
+      # the help repository.
+      context 'for the help pages' do
+        before { use_update_window }
+
+        # Ticket #1 open beside the list, its history ending with a comment of the
+        # signed-in person that names ticket #2 by its address, as pasted from the browser.
+        it 'takes a link to another ticket as a chip' do
+          spec = Lalabase::Demo::Fiction::LINKED_TICKETS
+          ticket = world.ticket(spec[:ticket])
+          target = world.ticket(spec[:target])
+          address = page.server.base_url + organisation_project_ticket_path(world.organisation, target.project, target)
+          content = "<p>#{spec[:text].fetch(locale)} <a href=\"#{address}\">#{address}</a></p>"
+          at(MarketingScreenshots::NOW - 1.hour) do
+            succeed(Actors::SavePost.call(ticket:, params: { content: }, current_user: world.signed_in))
+          end
+          visit organisation_project_tickets_path(world.organisation, ticket.project, ticket_id: ticket.id)
+          comment = find('#ticket_display_frame .lexxy-content', text: spec[:text].fetch(locale))
+          # The chip cuts a long title; its tooltip carries the whole one.
+          chip = comment.find(%(a.object-chip--ticket[href="#{address}"]), text: "##{target.number} ")
+          expect(chip[:title]).to eq(target.display_title)
+          expect(page).to have_no_css('.layout.hide-content')
+          capture(locale, :help_link_chip)
+        end
+
+        # The heard form of a term as the correction in the transcript of a meeting
+        # leaves it: the transcript first holds the misheard words in the person's line,
+        # then the dialog's write replaces them there and learns the form.
+        def correct_heard_form(locale)
+          spec = Lalabase::Demo::Fiction::HEARD_FORM
+          term = Lalabase::Demo::Fiction::GLOSSARY.fetch(locale).fetch(spec[:term]).first
+          heard = spec[:heard].fetch(locale)
+          meeting = world.meetings.fetch(spec[:meeting])
+          speaker = meeting.meeting_participants.find_by!(user_id: world.person(spec[:person]).id)
+          lines = meeting.transcript.split("\n", -1)
+          line_index = lines.index { _1.start_with?("#{speaker.display_name}:") && _1.include?(term) }
+          lines[line_index] = lines[line_index].sub(term, heard)
+          meeting = succeed(Actors::SaveMeeting.call(project: meeting.project, params: { transcript: lines.join("\n") },
+                                                     id: meeting.id, current_user: world.signed_in))
+          place = { line_index:, char_offset: lines[line_index].index(heard), length: heard.length }
+          result = Actors::CorrectMeetingTerm.call(
+            meeting:, project: meeting.project, heard:, correct: term, scope: 'here', place:,
+            digest: Digest::SHA256.hexdigest(meeting.transcript), speaker_id: speaker.id, to_glossary: true,
+            current_user: world.signed_in
+          )
+          succeed(result)
+          GlossaryTerm.find_by!(organisation: world.organisation, term:)
+        end
+
+        # The glossary with a term open beside it, showing the form the speech recognition
+        # heard for it, who said it, in which meeting, and how often.
+        it 'takes a term of the glossary with its heard form' do
+          term = correct_heard_form(locale)
+          meeting = world.meetings.fetch(Lalabase::Demo::Fiction::HEARD_FORM[:meeting])
+          visit organisation_glossary_terms_path(world.organisation, term_id: term.id)
+          expect(page).to have_css('#glossary_term_display_frame .people-identity__name', text: term.term)
+          within('.glossary-heard') do
+            expect(page).to have_css('.glossary-heard__form', text: Lalabase::Demo::Fiction::HEARD_FORM[:heard].fetch(locale))
+            expect(page).to have_css('.glossary-heard__count',
+                                     text: I18n.t('views.organisations.glossary.show.times', count: 1, locale:))
+            expect(page).to have_css('.glossary-heard__row', count: 1)
+            expect(page).to have_text(Lalabase::Demo::Fiction.full_name(Lalabase::Demo::Fiction::HEARD_FORM[:person]))
+            expect(page).to have_link(meeting.title)
+          end
+          capture(locale, :help_glossary_term)
+        end
+
+        # The import of a pasted list, checked and not yet imported: through the "···" of
+        # the head, the textarea and its button, as a person does it.
+        it 'takes the check of a list for the glossary' do
+          lines = Lalabase::Demo::Fiction::GLOSSARY_IMPORT.fetch(locale)
+          visit organisation_glossary_terms_path(world.organisation)
+          find('.people-head [data-controller~="dropdown"] button').click
+          find('[data-glossary-import-link]').click
+          fill_in 'glossary_import_text', with: lines.join("\n")
+          click_button I18n.t('views.organisations.glossary.import.check', locale:)
+          expect(page).to have_css('[data-glossary-import-preview] [data-glossary-import-line]', count: lines.size)
+          expect(page).to have_css('[data-glossary-import-count="new"]',
+                                   text: I18n.t('views.organisations.glossary.import.counts.new', count: 3, locale:))
+          expect(page).to have_css('[data-glossary-import-count="existing"]',
+                                   text: I18n.t('views.organisations.glossary.import.counts.existing', count: 1, locale:))
+          capture(locale, :help_glossary_import)
         end
       end
 
