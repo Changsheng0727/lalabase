@@ -462,6 +462,19 @@ inferred from the directory layout — this map groups them:
   rules: a rollup's source is deleted, `seat_events` never are.
   ⚠️ Both deliberately do **NOT** use `acts_as_tenant` (pitfall 3 below): batch runs read them
   without a tenant; a default scope would silently filter out every row instead of raising.
+* **App seats** (since 2026-12-07, tenant-free like `account`): `app_seats/contract` (table
+  `app_seat_contracts`: a billing account booked a NUMBER of seats for the mobile app, from a first
+  day, to a last day or open; one contract per account at any moment), `app_seat` (one row = this
+  person holds a seat of this account) and the two trails `app_seats/contract_event` and
+  `app_seats/event` (append-only, `readonly?`). Bookkeeping, not unlocking: the core holds who
+  booked and who holds a seat, and issues no proof; the reason stands at the contract.
+  ⚠️ A seat hangs on the ACCOUNT, not on a contract, and releasing it deletes the row (no flag).
+  A person who stops being a paid user keeps the row: it stays taken and counts for nothing.
+  More rows than booked seats can stand (the number was lowered): everybody keeps the seat, no new
+  one is given. Who sees and moves whose seat is `AppSeats::Reach` (map of `app/services/`).
+  An erased account releases its seats (`PersonalDataErasure#release_app_seats!`). Contracts are
+  written by the operator's console only; nothing in the core writes one. Guards:
+  `spec/models/app_seats/contract_spec.rb`, `spec/models/app_seat_spec.rb`.
 * **Other**: `org_color`, `personal_task`, `user_data_export`, `user_deletion`,
   `mcp_idempotency_key`, `beuser` (admin login, NOT tenant-bound)
 

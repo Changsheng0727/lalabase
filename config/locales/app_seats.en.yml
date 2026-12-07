@@ -1,0 +1,31 @@
+# English twin of app_seats.de.yml. See there for why this area has its own file.
+en:
+  activerecord:
+    attributes:
+      app_seats/contract:
+        seats: Seats
+        starts_at: First day
+        ends_at: Last day
+        note: Note
+        granted_by_email: Granted by
+    errors:
+      models:
+        app_seats/contract:
+          attributes:
+            ends_at:
+              not_after_start: must be after the first day
+            starts_at:
+              overlaps_another_contract: overlaps another contract of this account. Only one contract holds at a time
+        app_seats/event:
+          attributes:
+            base:
+              one_actor: needs exactly one acting party
+  services:
+    actors:
+      app_seats:
+        no_contract: This account has not booked any app seats.
+        not_allowed: You cannot give this person an app seat or take one away.
+        not_eligible: This person is not a paid user of this account. Guests and deactivated members do not get an app seat.
+        no_seat_left: All app seats are taken. Release a seat first.
+        already_assigned: This person already has an app seat.
+        not_assigned: This person has no app seat.
