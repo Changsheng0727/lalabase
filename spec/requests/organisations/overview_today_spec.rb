@@ -149,6 +149,81 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     end
   end
 
+  describe 'meetings with open ticket suggestions' do
+    def meeting(title, creator: reader, occurred_at: 2.days.ago, suggestions: [:open], in_project: project)
+      Prosopite.pause do
+        created = create(:meeting, organisation: organisation, project: in_project, creator: creator,
+                                   title: title, occurred_at: occurred_at)
+        suggestions.each { |status| create(:meeting_ticket_suggestion, meeting: created, status: status) }
+        created
+      end
+    end
+
+    def write_meetings(user, in_project)
+      Prosopite.pause { ProjectPermission.find_by!(user: user, project: in_project).update!(meetings_access: 'read_write') }
+    end
+
+    before { write_meetings(reader, project) }
+
+    it 'lists the recent meetings of mine that still hold open suggestions, one row each with the number' do
+      mine = meeting('Kickoff Kunde', suggestions: %i[open open dismissed])
+      joined = meeting('Planung mit Ben', creator: colleague)
+      Prosopite.pause { create(:meeting_participant, meeting: joined, user: reader, display_name: 'Ich') }
+      meeting('Nur Kollegen', creator: colleague)
+      meeting('Alles entschieden', suggestions: %i[accepted dismissed])
+      meeting('Vor drei Wochen', occurred_at: 21.days.ago)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+
+      rows = section.css('li').map { |row| row.text.squish }
+      expect(rows).to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 2)),
+                                      a_string_including('Planung mit Ben', I18n.t('overview.today.open_suggestions', count: 1)))
+      expect(section.css('a').map { |link| link['href'] })
+        .to include(organisation_project_meeting_path(organisation, project, mine))
+    end
+
+    it 'leaves out a meeting in a project where the reader may not write meetings' do
+      Prosopite.pause { ProjectPermission.find_by!(user: reader, project: project).update!(meetings_access: 'read_only') }
+      meeting('Nur lesbar')
+
+      expect(group_names(today_widget)).not_to include(label('meetings'))
+    end
+  end
+
+  describe 'my to-dos' do
+    def todo(title, user: reader, done: false)
+      Prosopite.pause do
+        create(:personal_task, organisation: organisation, user: user, title: title,
+                               completed_at: (Time.current if done))
+      end
+    end
+
+    it 'lists my open to-dos and nobody else\'s' do
+      todo('Angebot schreiben')
+      todo('Schon erledigt', done: true)
+      todo('Gehoert Kollegin', user: colleague)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('todos') }
+
+      expect(section.css('li').map { |row| row.text.squish }).to eq(['Angebot schreiben'])
+    end
+
+    it 'ticks a to-do with the notepad\'s own request, whose answer redraws the row here' do
+      task = todo('Angebot schreiben')
+      row_id = "overview_today_personal_task_#{task.id}"
+      expect(today_widget.css("##{row_id} form").first['action'])
+        .to eq(organisation_personal_task_path(organisation, task))
+
+      patch organisation_personal_task_path(organisation, task), params: { toggle_completed: 1 },
+                                                                 headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      expect(task.reload).to be_completed
+      stream = Nokogiri::HTML(response.body).css("turbo-stream[action='replace'][target='#{row_id}']")
+      expect(stream).to be_present
+      expect(stream.first.inner_html).to include('line-through')
+    end
+  end
+
   it 'fills a quiet list with the other open tickets of the organisation, not a busy one' do
     ticket('Von jemand anderem', assignee: colleague)
     ticket('Im geschlossenen Projekt', assignee: colleague, in_project: closed_project)

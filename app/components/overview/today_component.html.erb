@@ -1,5 +1,6 @@
 <%# "Heute": the groups that hold a row, each under its name and the number it holds. Ticket rows
-    are the rows of "my open tickets" (one partial for both widgets). An unread row links to its own
+    are the rows of "my open tickets" (one partial for both widgets); a to-do row is the partial its
+    PATCH answer redraws (overview/_today_task); a meeting row leads to the meeting. An unread row links to its own
     address (NotificationsController#open: it marks the row read and leads on), never to what it is
     about, and names the event and who acted. Nothing in any group -> one quiet line. %>
 <div>
@@ -15,6 +16,27 @@
           </div>
           <% if ticket_group?(group) %>
             <%= render "overview/my_open_tickets_bucket", organisation: organisation, tickets: group.rows %>
+          <% elsif group.key == 'todos' %>
+            <ul class="divide-y divide-cream-200 border border-cream-300 rounded-lg bg-cream-50 overflow-hidden">
+              <% group.rows.each do |task| %>
+                <%= render "overview/today_task", task: task, organisation: organisation %>
+              <% end %>
+            </ul>
+          <% elsif group.key == 'meetings' %>
+            <ul class="divide-y divide-cream-200 border border-cream-300 rounded-lg bg-cream-50 overflow-hidden">
+              <% group.rows.each do |row| %>
+                <li>
+                  <%= link_to helpers.organisation_project_meeting_path(organisation, row.meeting.project, row.meeting),
+                        class: "block px-4 py-2.5 hover:bg-cream-100 transition-colors" do %>
+                    <span class="flex items-baseline gap-3">
+                      <span class="flex-1 truncate text-sm text-cream-900"><%= row.meeting.title %></span>
+                      <span class="font-mono text-xs text-cream-500 truncate max-w-[40%]"><%= row.meeting.project.name %></span>
+                    </span>
+                    <span class="block font-mono text-xs text-cream-500 mt-0.5"><%= t('overview.today.open_suggestions', count: row.open_suggestions) %></span>
+                  <% end %>
+                </li>
+              <% end %>
+            </ul>
           <% else %>
             <ul class="divide-y divide-cream-200 border border-cream-300 rounded-lg bg-cream-50 overflow-hidden">
               <% group.rows.each do |notification| %>

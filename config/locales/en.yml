@@ -854,6 +854,11 @@ en:
       group_due_this_week: Due this week
       group_high_priority: High priority
       group_unread: Unread for you
+      group_meetings: From meetings
+      group_todos: My to-dos
+      open_suggestions:
+        one: 1 open ticket suggestion
+        other: "%{count} open ticket suggestions"
       group_other_open: Other open tickets
     mentions:
       empty: No new mentions

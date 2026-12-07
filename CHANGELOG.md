@@ -80,8 +80,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 ### Changed
 
 - The default overview of an organisation opens with "Today": the viewer's open tickets
-  that are overdue, due today, due this week or of high priority, each once, and their
-  unread mentions, in one list whose groups show only when they hold something. A ticket
+  that are overdue, due today, due this week or of high priority, each once, their
+  unread mentions, their meetings of the last two weeks that still hold open ticket
+  suggestions, and their open to-dos (ticked right there), in one list whose groups show
+  only when they hold something. A ticket
   that waits on another stands at the end of its group. While the list is short, other
   open tickets of the organisation fill it. "My open tickets" and "Mentions" leave the
   default; both stay in the editor, and a layout someone saved keeps them.

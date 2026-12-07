@@ -910,6 +910,11 @@ de:
       group_due_this_week: Diese Woche fällig
       group_high_priority: Hohe Priorität
       group_unread: Ungelesen an dich
+      group_meetings: Aus Meetings
+      group_todos: Eigene To-dos
+      open_suggestions:
+        one: 1 offener Ticket-Vorschlag
+        other: "%{count} offene Ticket-Vorschläge"
       group_other_open: Weitere offene Tickets
     mentions:
       empty: Keine neuen Erwähnungen
