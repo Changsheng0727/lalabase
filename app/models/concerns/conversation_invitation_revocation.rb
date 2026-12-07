@@ -12,8 +12,11 @@ module ConversationInvitationRevocation
   private
 
   def revoke_pending_conversation_invitations
-    ActsAsTenant.without_tenant do
-      Invitation.pending.where(organisation_id: organisation_id, conversation_only: true)
+    tenant = organisation
+    return unless tenant
+
+    ActsAsTenant.with_tenant(tenant) do
+      Invitation.pending.where(conversation_only: true)
                 .where('LOWER(BTRIM(email, ?)) IN (?)', " \t\n\v\f\r", User.unscoped.where(id: user_id).select(:email))
                 .delete_all
     end

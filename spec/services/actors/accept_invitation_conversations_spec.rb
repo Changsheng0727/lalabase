@@ -128,6 +128,7 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
     [Membership, Admin::Membership].each do |membership_class|
       it "revokes pending conversation invitations when #{membership_class} removes the member" do
         pending = invite(member.email.upcase, conversation)
+        second_pending = invite(member.email, conversation)
         pending.update_column(:email, "\t#{member.email.upcase} ")
         accepted = invite(member.email, conversation)
         accept(accepted, as: member)
@@ -138,11 +139,14 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
           create(:invitation, organisation: other_org, email: member.email, conversation_only: true)
         end
 
-        membership_class.find_by!(user_id: member.id, organisation_id: organisation.id).destroy!
+        membership = membership_class.find_by!(user_id: member.id, organisation_id: organisation.id)
+        statements = capture_sql { membership.destroy! }
+
+        expect(statements.grep(/\ADELETE FROM "invitations"/).size).to eq(1)
 
         expect(accept(pending, as: member)).not_to be_success
         expect(Membership.exists?(user: member, organisation: organisation)).to be(false)
-        expect(Invitation.where(id: [pending, accepted, ordinary, unrelated]).pluck(:id))
+        expect(Invitation.where(id: [pending, second_pending, accepted, ordinary, unrelated]).pluck(:id))
           .to contain_exactly(accepted.id, ordinary.id, unrelated.id)
         ActsAsTenant.with_tenant(other_org) { expect(outside.reload).not_to be_accepted }
       end
