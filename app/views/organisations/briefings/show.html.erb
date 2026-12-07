@@ -52,6 +52,9 @@
     <%# The sentence (F53): greeting and the few numbers that need me, from the same objects the
          widgets read. Page chrome like the banner, above every layout, also a stored one. %>
     <%= render Overview::FocusSentenceComponent.new(briefing: @briefing) %>
+    <%# Three questions to the assistant (D2), only where it can answer. A click asks one in a new
+         thread of the lane; a draft in the lane wins. %>
+    <%= render Overview::StarterQuestionsComponent.new(organisation: @current_organisation, classes: '-mt-3 mb-6') %>
 
     <%# ========== WIDGET ROWS ========== permission-aware, owner-branched (see overview_row_slots /
          dashboard_row_slots): own config holds a placeholder, an inherited default reflows. A row is a

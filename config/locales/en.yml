@@ -847,6 +847,11 @@ en:
       group_due_today: Due today
       group_due_this_week: Due this week
       group_due_next_7_days: Next 7 days
+    starter_questions:
+      label: Questions for the assistant
+      since_yesterday: What happened since yesterday?
+      start_today: What should I start with today?
+      my_week: Summarise my week.
     sentence:
       overdue:
         one: 1 ticket overdue

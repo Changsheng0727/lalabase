@@ -903,6 +903,11 @@ de:
       group_due_today: Heute fällig
       group_due_this_week: Diese Woche fällig
       group_due_next_7_days: Nächste 7 Tage
+    starter_questions:
+      label: Fragen an den Assistenten
+      since_yesterday: Was ist seit gestern passiert?
+      start_today: Womit sollte ich heute anfangen?
+      my_week: Fasse meine Woche zusammen.
     sentence:
       overdue:
         one: 1 Ticket überfällig

@@ -19,10 +19,19 @@ import { Controller } from "@hotwired/stimulus"
 // "Ticket:<uuid>" (§7.1), and that key is the same value in the URL, in the
 // form body, in data-reference-keys and in the panel's dismissed set.
 export default class extends Controller {
-  static values = { type: String, id: String, intent: String }
+  static values = { type: String, id: String, intent: String, question: String }
 
   toggle() {
     window.dispatchEvent(new CustomEvent("assistant-panel:toggle"))
+  }
+
+  // A starter question (Overview::StarterQuestionsComponent): the panel opens and asks it as
+  // the first message of a new thread, unless a draft stands in its field
+  // (assistant_panel_controller#askQuestion).
+  ask() {
+    if (!this.questionValue) return
+
+    window.dispatchEvent(new CustomEvent("assistant-panel:ask", { detail: { question: this.questionValue } }))
   }
 
   // The optional intent selects an existing assistant mode after the panel has
