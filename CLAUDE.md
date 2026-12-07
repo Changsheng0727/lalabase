@@ -709,7 +709,9 @@ guard stood before the first reader did.
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
   2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never
   the default role), or keeps their membership and role if they were an active member; a
-  deactivated member is refused. The invitation row is locked first, then each conversation row.
+  deactivated member is refused. For a signed-in invitee, acceptance takes the account lock shared with membership removal
+  exclusively, then locks the invitation, membership and target conversations in order. Removal
+  revokes pending conversation invitations to the member’s address.
   The rows of `conversation_invitations` name no person and open nothing: reading stays the
   participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.

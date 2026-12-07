@@ -32,9 +32,11 @@ inferred from the directory layout — this map groups them:
   takes no seat), no right when made, shown as "Gast". `Role#guest_role_fixed` keeps its name and
   its billable flag and never lets it become the default role (a default role without a seat
   would make every member free; `RolesController#set_default` refuses it first). The reserved
-  name is refused for a billable role. Its rights are edited like any role's, inside the rule of
+  name is reserved on creation and rename. A legacy role with this title remains editable. Only
+  a role with the stored guest flag can be issued as the guest fallback. Its rights are edited like any role's, inside the rule of
   every role that is not billable. An invitation sent for a conversation
-  (`ConversationInvitation`, below) falls back to the guest role, never to the default role.
+  (`ConversationInvitation`, below) has immutable `conversation_only` purpose, uses mailbox
+  delivery and falls back to the guest role. Acceptance requires a surviving target.
   Guards: `role_guest_spec.rb`, `spec/requests/organisations/roles_guest_role_spec.rb`.
   An invitation also carries the language its inviter chose (`invitations.locale`, optional):
   the mail is written in it, and the two pages that take the token open in it by default.

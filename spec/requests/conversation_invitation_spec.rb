@@ -26,7 +26,7 @@ RSpec.describe 'An invitation into a conversation', :ci_guard, :conversations_on
   end
   let(:invitation) do
     ActsAsTenant.with_tenant(organisation) do
-      create(:invitation, organisation: organisation, email: invited_email, inviter: inviter,
+      create(:invitation, organisation: organisation, email: invited_email, inviter: inviter, conversation_only: true,
                           role: Role.guest_for(organisation), sent_at: 1.hour.ago).tap do |invitation|
         create(:conversation_invitation, invitation: invitation, conversation: conversation, added_by: inviter)
       end
@@ -122,6 +122,22 @@ RSpec.describe 'An invitation into a conversation', :ci_guard, :conversations_on
           .with(conversation_id: conversation.id, position: entries.first.position, organisation: organisation)
       end
     end
+  end
+
+  it 'shows the role collision on sign-up and leaves the invitation pending' do
+    ActsAsTenant.with_tenant(organisation) do
+      guest_role = invitation.role
+      invitation.update!(role: nil)
+      guest_role.destroy!
+      create(:role, organisation: organisation).update_column(:title, Role::GUEST_TITLE)
+    end
+
+    sign_up_with_the_token
+
+    expect(response).to redirect_to(root_path)
+    expect(flash[:alert]).to eq(I18n.t('flash.accept_invitations.guest_role_taken'))
+    expect(invitee).to be_nil
+    ActsAsTenant.with_tenant(organisation) { expect(invitation.reload).not_to be_accepted }
   end
 
   it 'shows the entry with the name of the person in the conversation' do

@@ -36,27 +36,29 @@ module Conversations
     end
 
     def call
-      links.filter_map { |link| join_invited_conversation(link) }
+      targets = links
+      raise Actors::ActorError, I18n.t('flash.accept_invitations.invalid_invitation') if targets.empty?
+
+      targets.filter_map { |link| join_invited_conversation(link) }
     end
 
     private
 
     def links
-      @invitation.conversation_invitations.includes(conversation: :organisation).order(:conversation_id).to_a
+      @invitation.conversation_invitations.joins(:conversation).eager_load(:conversation)
+                 .order(:conversation_id).lock('FOR NO KEY UPDATE OF conversations').to_a
     end
 
-    # One conversation at a time on purpose: each takes its own row lock and
-    # its own position (allowed per stack in spec/support/prosopite.rb).
+    # The target rows are already locked in id order. Each entry takes its own position.
     def join_invited_conversation(link)
       conversation = link.conversation
-      conversation.lock!('FOR NO KEY UPDATE')
       return if conversation.conversation_participants.exists?(user_id: @user.id)
 
       conversation.conversation_participants.create!(
-        organisation: conversation.organisation, user: @user, added_by_id: link.added_by_id
+        organisation: @invitation.organisation, user: @user, added_by_id: link.added_by_id
       )
       entry = conversation.conversation_posts.create!(
-        organisation: conversation.organisation, user: @user, subject_user: @user, invitation: @invitation,
+        organisation: @invitation.organisation, user: @user, subject_user: @user, invitation: @invitation,
         kind: 'system', system_event: SYSTEM_EVENT, origin: 'web'
       )
       [conversation, entry.position]

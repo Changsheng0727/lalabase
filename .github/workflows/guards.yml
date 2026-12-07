@@ -1063,6 +1063,7 @@ jobs:
           spec/requests/invitation_language_spec.rb
           spec/requests/conversation_invitation_spec.rb
           spec/services/actors/accept_invitation_conversations_spec.rb
+          spec/migrations/identify_conversation_invitations_and_guest_roles_spec.rb
           spec/requests/organisations/roles_guest_role_spec.rb
           spec/models/role_spec.rb
           spec/models/role_guest_spec.rb

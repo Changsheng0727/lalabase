@@ -30,7 +30,7 @@
 # * The tenant. One door sets the invitation's organisation, the other lifts the
 #   tenant. The actor sets the organisation over the whole transaction, commit
 #   callbacks of the membership included (they run after #perform).
-# * The lock. It takes the lock on the invitation row first and reads the state
+# * The lock. It locks the invitation row and reads the state
 #   under it. Two acceptances at once wait for each other, and the second one is
 #   refused as "already accepted" instead of running into the unique index.
 # * The role, decided under the lock (#decide_role): the invitation's while an
@@ -70,6 +70,8 @@ module Actors
     def initialize(invitation:, current_user:, password: nil, password_confirmation: nil,
                    first_name: nil, last_name: nil, language: nil, request: nil)
       super()
+      @kept_membership = false
+      @role_fallback = false
       @invitation = invitation
       @current_user = current_user
       @password = password
@@ -97,6 +99,17 @@ module Actors
     end
 
     def perform
+      # A caller may own an outer transaction. A refused join must also roll
+      # back registration, membership and the invitation's accepted_at there.
+      ApplicationRecord.transaction(requires_new: true) { accept_under_lock }
+    end
+
+    private
+
+    def accept_under_lock
+      # Membership removal takes the shared account lock before revoking invitations.
+      # Taking it exclusively here also serializes distinct invites for the same account.
+      PersonalDataErasure.lock_account(@current_user.id) if @current_user && @invitation.conversation_only?
       lock_invitation
       raise ActorError, 'invitation_already_accepted' if @invitation.accepted?
       raise ActorError, 'invitation_out_of_date' if @invitation.out_of_date?
@@ -108,13 +121,14 @@ module Actors
       end
       record_terms_acceptance
       accept_invitation
-      if existing_membership
-        keep_existing_membership
+      membership = Membership.lock.find_by(user_id: @user.id, organisation_id: @invitation.organisation_id) if @invitation.conversation_only?
+      if membership
+        keep_existing_membership(membership)
       else
         decide_role
         create_membership
       end
-      @joined = Conversations::JoinByInvitation.call(invitation: @invitation, user: @user) if for_conversations?
+      @joined = Conversations::JoinByInvitation.call(invitation: @invitation, user: @user) if @invitation.conversation_only?
       track_activities
       # Named only now, after the last step: a step that fails takes the account
       # back with the transaction, and a caller must not be handed a row that no
@@ -122,8 +136,6 @@ module Actors
       # keeps saying "persisted" after the rollback.)
       @created_user = @new_account
     end
-
-    private
 
     # After the commit: the pages that show a conversation the person joined
     # learn that an entry was written (a stamp and nothing else), as after a post.
@@ -137,27 +149,9 @@ module Actors
       end
     end
 
-    def for_conversations?
-      return @for_conversations if defined?(@for_conversations)
+    def keep_existing_membership(membership)
+      raise ActorError, I18n.t('flash.accept_invitations.membership_inactive') unless membership.active?
 
-      @for_conversations = @invitation.conversation_invitations.exists?
-    end
-
-    # The membership the account already has in the organisation. Only an
-    # invitation sent for conversations looks for one: into the organisation
-    # alone, a member is refused as before (the unique index).
-    def existing_membership
-      return unless for_conversations?
-      return @existing_membership if defined?(@existing_membership)
-
-      @existing_membership = Membership.find_by(user_id: @user.id, organisation_id: @invitation.organisation_id)
-    end
-
-    def keep_existing_membership
-      raise ActorError, I18n.t('flash.accept_invitations.membership_inactive') unless existing_membership.active?
-
-      @membership = existing_membership
-      @role = existing_membership.role
       @kept_membership = true
     end
 
@@ -197,13 +191,13 @@ module Actors
     end
 
     # Into the organisation: its default role. Into a conversation: the guest role.
-    # A billable role that holds the reserved name is refused, never given.
+    # A custom role that holds the reserved name is refused, never given.
     def fallback_role
-      return @invitation.organisation.find_or_create_default_role unless for_conversations?
+      return @invitation.organisation.find_or_create_default_role unless @invitation.conversation_only?
 
       Role.guest_for(@invitation.organisation)
     rescue Role::GuestTitleTaken
-      raise ActorError, I18n.t('flash.accept_invitations.guest_role_taken')
+      raise ActorError.new(I18n.t('flash.accept_invitations.guest_role_taken'), code: :guest_role_taken)
     end
 
     def named_role
@@ -218,7 +212,7 @@ module Actors
     # one (`role_decided`), so the model does not fill in a default role this
     # acceptance just refused, and the seat history sees one state.
     def create_membership
-      @membership = Membership.create!(
+      Membership.create!(
         user: @user,
         organisation: @invitation.organisation,
         role: @role,
@@ -237,8 +231,9 @@ module Actors
     def track_activities
       organisation = @invitation.organisation
       @user.track_invitation_accepted(organisation: organisation, invited_role_id: @invitation.role_id,
-                                      granted_role_id: @role&.id, role_fallback: @role_fallback)
-      @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role && !@kept_membership
+                                      granted_role_id: @role&.id, role_fallback: @role_fallback,
+                                      membership_retained: @kept_membership)
+      @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role
       @user.track_registration(request: @request, organisation: organisation) if @new_account
     end
 

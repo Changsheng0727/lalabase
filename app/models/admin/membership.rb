@@ -61,6 +61,7 @@ module Admin
     # Same as ::Membership: removing a member keeps their person row and drops
     # its link (person_link_release.rb).
     include PersonLinkRelease
+    include ConversationInvitationRevocation
 
     # Associations (without tenant restrictions)
     belongs_to :organisation, class_name: 'Admin::Organisation'

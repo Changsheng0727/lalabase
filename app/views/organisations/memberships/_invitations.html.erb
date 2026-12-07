@@ -11,7 +11,8 @@
           forms too, and a form in a form loses its question. %>
       <%= form_with model: [@current_organisation, invitation], class: 'shrink-0' do |form| %>
         <% membership_list_params.each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
-        <%= form.select :role_id, invitation_role_options(@roles, selected: invitation.role_id, blank: t('member_management.default_role')), {},
+        <% fallback = invitation.conversation_only? ? t('organisations.roles.index.role_labels.guest') : t('member_management.default_role') %>
+        <%= form.select :role_id, invitation_role_options(@roles, selected: invitation.role_id, blank: fallback), {},
               id: "invitation_#{invitation.id}_role", class: 'members-role-select w-auto max-w-48',
               'aria-label': t('member_management.invitation_role_for', email: invitation.email),
               'aria-describedby': ('invitation-role-refused' if role_refused),
@@ -32,7 +33,9 @@
       <details class="more-menu" data-action="keydown.esc->membership-workspace#closeMenu">
         <summary class="more-menu__trigger" title="<%= t('member_management.actions_for', name: invitation.email) %>" aria-label="<%= t('member_management.actions_for', name: invitation.email) %>"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
         <div class="more-menu__items">
-          <button type="button" data-action="membership-workspace#copyLink" data-url="<%= copy_link_organisation_invitation_path(@current_organisation, invitation) %>" data-copied="<%= t('member_management.copied') %>" data-error="<%= t('member_management.copy_failed') %>" aria-live="polite"><%= t('member_management.copy_link') %></button>
+          <% if policy(invitation).copy_link? %>
+            <button type="button" data-action="membership-workspace#copyLink" data-url="<%= copy_link_organisation_invitation_path(@current_organisation, invitation) %>" data-copied="<%= t('member_management.copied') %>" data-error="<%= t('member_management.copy_failed') %>" aria-live="polite"><%= t('member_management.copy_link') %></button>
+          <% end %>
           <%= button_to t('member_management.resend'), resend_organisation_invitation_path(@current_organisation, invitation), form: { data: { turbo_confirm: t('member_management.confirm_resend', email: invitation.email) } } %>
           <%= button_to t('member_management.withdraw'), organisation_invitation_path(@current_organisation, invitation), method: :delete, class: 'more-menu__danger', form: { data: { turbo_confirm: t('member_management.confirm_withdraw', email: invitation.email) } } %>
         </div>

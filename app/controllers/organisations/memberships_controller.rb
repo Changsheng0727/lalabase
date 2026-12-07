@@ -111,7 +111,7 @@ class Organisations::MembershipsController < Organisations::BaseController
   def load_members
     @memberships = policy_scope(Membership).includes(:role, user: { avatar_attachment: :blob }).to_a
     @member_count = @memberships.size
-    @invitations = policy_scope(Invitation).pending.includes(:role).order(sent_at: :desc)
+    @invitations = policy_scope(Invitation).pending.includes(:role, :organisation).order(sent_at: :desc)
     # With their rights: the role selects of the pending invitations ask each role
     # whether an invitation may carry it (Role#grantable_by_invitation?).
     @roles = policy_scope(Role).includes(:permissions).order(:title).to_a if current_user.account_admin_in?(current_organisation)

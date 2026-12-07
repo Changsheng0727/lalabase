@@ -22,7 +22,7 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
   end
 
   def invite(email, *conversations, role: Role.guest_for(organisation))
-    create(:invitation, organisation: organisation, email: email, inviter: inviter, role: role,
+    create(:invitation, organisation: organisation, email: email, inviter: inviter, role: role, conversation_only: true,
                         sent_at: 1.hour.ago).tap do |invitation|
       conversations.each do |conversation|
         create(:conversation_invitation, invitation: invitation, conversation: conversation, added_by: inviter)
@@ -118,9 +118,34 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
     it 'records the acceptance and no role assignment: the role did not change' do
       accept(invite(member.email, conversation), as: member)
 
+      activity = UserActivity.find_by!(user_id: member.id, action: UserActivity::ACTIONS.fetch(:invitation_accepted))
+      expect(activity.metadata).to include('membership_retained' => true, 'granted_role_id' => nil, 'role_fallback' => false)
       actions = UserActivity.where(user_id: member.id).pluck(:action)
       expect(actions).to include(UserActivity::ACTIONS.fetch(:invitation_accepted))
       expect(actions).not_to include(UserActivity::ACTIONS.fetch(:role_assigned))
+    end
+
+    [Membership, Admin::Membership].each do |membership_class|
+      it "revokes pending conversation invitations when #{membership_class} removes the member" do
+        pending = invite(member.email.upcase, conversation)
+        pending.update_column(:email, "\t#{member.email.upcase} ")
+        accepted = invite(member.email, conversation)
+        accept(accepted, as: member)
+        ordinary = create(:invitation, organisation: organisation, email: member.email)
+        unrelated = invite(inviter.email, conversation)
+        other_org = create(:organisation)
+        outside = ActsAsTenant.with_tenant(other_org) do
+          create(:invitation, organisation: other_org, email: member.email, conversation_only: true)
+        end
+
+        membership_class.find_by!(user_id: member.id, organisation_id: organisation.id).destroy!
+
+        expect(accept(pending, as: member)).not_to be_success
+        expect(Membership.exists?(user: member, organisation: organisation)).to be(false)
+        expect(Invitation.where(id: [pending, accepted, ordinary, unrelated]).pluck(:id))
+          .to contain_exactly(accepted.id, ordinary.id, unrelated.id)
+        ActsAsTenant.with_tenant(other_org) { expect(outside.reload).not_to be_accepted }
+      end
     end
 
     it 'is refused while deactivated, and nothing is written' do
@@ -154,6 +179,35 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
       expect(accept(invitation, as: member)).not_to be_success
       expect(Membership.where(user: member, organisation: organisation).count).to eq(1)
     end
+  end
+
+  it 'refuses a conversation invitation whose last target disappeared' do
+    guest = create(:user)
+    invitation = invite(guest.email, conversation, role: nil)
+    conversation.destroy!
+
+    expect(accept(invitation, as: guest)).not_to be_success
+    expect(invitation.reload).not_to be_accepted
+    expect(Membership.exists?(user: guest, organisation: organisation)).to be(false)
+  end
+
+  it 'keeps remaining targets when one conversation disappears' do
+    guest = create(:user)
+    other = conversation_with(inviter)
+    invitation = invite(guest.email, conversation, other, role: nil)
+    conversation.destroy!
+
+    expect(accept(invitation, as: guest)).to be_success
+    expect(other.visible_to?(guest)).to be(true)
+    expect(Membership.find_by!(user: guest, organisation: organisation).role).to be_guest
+  end
+
+  it 'requires a conversation-specific invitation before linking a target' do
+    ordinary = create(:invitation, organisation: organisation)
+    link = build(:conversation_invitation, invitation: ordinary, conversation: conversation)
+
+    expect(link).not_to be_valid
+    expect(link.errors[:invitation]).to be_present
   end
 
   it 'brings nobody into a conversation after the invitation was withdrawn' do

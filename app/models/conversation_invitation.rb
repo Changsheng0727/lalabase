@@ -26,8 +26,13 @@ class ConversationInvitation < ApplicationRecord
 
   validates :invitation_id, uniqueness: { scope: :conversation_id }
   validate :same_organisation_references
+  validate :invitation_is_for_conversations
 
   private
+
+  def invitation_is_for_conversations
+    errors.add(:invitation, :invalid) unless invitation&.conversation_only?
+  end
 
   # The same check as in Conversation and the glossary, a copy on purpose.
   def same_organisation_references

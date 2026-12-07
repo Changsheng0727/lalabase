@@ -180,14 +180,16 @@ module UserTrackable
   # invited_role_id / granted_role_id / role_fallback: the role the invitation
   # named, the one the acceptance gave, and whether the second is a fallback
   # (Actors::AcceptInvitation#decide_role).
-  def track_invitation_accepted(organisation: nil, invited_role_id: nil, granted_role_id: nil, role_fallback: false)
+  def track_invitation_accepted(organisation: nil, invited_role_id: nil, granted_role_id: nil, role_fallback: false,
+                                membership_retained: false)
     track_activity(UserActivity::ACTIONS[:invitation_accepted],
                    organisation: organisation,
                    metadata: {
                      accepted_at: Time.current,
                      invited_role_id: invited_role_id,
                      granted_role_id: granted_role_id,
-                     role_fallback: role_fallback
+                     role_fallback: role_fallback,
+                     membership_retained: membership_retained
                    })
   end
 

@@ -38,6 +38,17 @@ RSpec.describe Role, 'the guest role', type: :model do
       expect(theirs.organisation_id).to eq(other.id)
     end
 
+    it 'does not adopt a non-billable custom role with existing rights' do
+      custom = create(:role, organisation: organisation, billable: false)
+      custom.permissions.create!(category: 'people', action: 'manage_people', allowed: true)
+      custom.update_column(:title, Role::GUEST_TITLE)
+
+      expect { described_class.guest_for(organisation) }.to raise_error(Role::GuestTitleTaken)
+      custom.update!(title: 'Directory managers')
+      expect(described_class.guest_for(organisation).permissions).to be_empty
+      expect(custom.permissions.first).to be_allowed
+    end
+
     it 'refuses a billable role that holds the reserved name from before' do
       taken = create(:role, organisation: organisation, title: 'Kunde')
       taken.update_column(:title, Role::GUEST_TITLE)
@@ -78,6 +89,12 @@ RSpec.describe Role, 'the guest role', type: :model do
       expect(role.errors.details[:title]).to include(error: :reserved_for_guests)
     end
 
+    it 'refuses the reserved title when renaming a non-billable default role' do
+      role = create(:role, organisation: organisation, billable: false, is_default: true)
+
+      expect(role.update(title: Role::GUEST_TITLE)).to be(false)
+    end
+
     it 'is refused when a billable role is renamed to it' do
       role = create(:role, organisation: organisation, title: 'Kunde')
 
@@ -89,8 +106,9 @@ RSpec.describe Role, 'the guest role', type: :model do
       taken = create(:role, organisation: organisation, title: 'Kunde')
       taken.update_column(:title, Role::GUEST_TITLE)
 
-      expect(taken.reload).to be_guest
-      expect(taken.update(description: 'alt')).to be(true)
+      expect(taken.reload).not_to be_guest
+      expect(taken.update(title: 'Legacy guest')).to be(true)
+      expect(described_class.guest_for(organisation)).not_to eq(taken)
     end
   end
 end

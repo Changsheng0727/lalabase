@@ -23,6 +23,7 @@
 #
 class Role < ApplicationRecord
   acts_as_tenant(:organisation)
+  attr_readonly :guest
 
   # A billable flip moves the seats of every membership of this role at once,
   # and no membership is saved while it happens -- see the concern.
@@ -53,9 +54,8 @@ class Role < ApplicationRecord
   # that is not billable obeys (FORBIDDEN_BILLABLE_FALSE_CATEGORIES).
   GUEST_TITLE = 'guest'
 
-  # Raised by .guest_for when the organisation already has a billable role of
-  # the reserved title (one written before the title was reserved): a guest
-  # given that role would take a seat and its rights.
+  # Raised by .guest_for when the organisation already has a custom role
+  # with the reserved title. Its permissions and seat status belong to its members.
   class GuestTitleTaken < StandardError; end
 
   # Guest-Ceiling Verbotsliste (Plan doc/billing_agentur_konto_plan.md §4.3,
@@ -84,13 +84,6 @@ class Role < ApplicationRecord
     title == ACCOUNT_ADMIN_TITLE
   end
 
-  # The guest role of its organisation (GUEST_TITLE). Asked by the stored title:
-  # a form that types the reserved name into another role is refused, not
-  # taken for the guest role.
-  def guest?
-    title_in_database == GUEST_TITLE
-  end
-
   # The guest role of `organisation`, made the first time it is asked for:
   # not billable, no right, not the default. Under the organisation as tenant.
   # Two callers at once meet at the unique index on (organisation, title), and
@@ -98,7 +91,7 @@ class Role < ApplicationRecord
   def self.guest_for(organisation)
     ActsAsTenant.with_tenant(organisation) do
       role = organisation.roles.find_by(title: GUEST_TITLE) || create_guest_role(organisation)
-      raise GuestTitleTaken, "role #{role.id} has the guest title and is billable" if role.billable?
+      raise GuestTitleTaken, "role #{role.id} already uses the guest title" unless role.guest?
 
       role
     end
@@ -106,7 +99,7 @@ class Role < ApplicationRecord
 
   def self.create_guest_role(organisation)
     transaction(requires_new: true) do
-      organisation.roles.create!(title: GUEST_TITLE, billable: false, is_default: false)
+      organisation.roles.create!(title: GUEST_TITLE, guest: true, billable: false, is_default: false)
     end
   rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
     organisation.roles.find_by(title: GUEST_TITLE) || raise(e)
@@ -159,17 +152,14 @@ class Role < ApplicationRecord
 
   private
 
-  # The guest role keeps its name, stays outside the bill and is never the
-  # default role (a default role that takes no seat would make every member
-  # free). And no other role takes the reserved name while it is billable:
-  # .guest_for would refuse it, and a person invited as a guest would get its
-  # rights. Asked on a change only, so a role saved before stays savable.
+  # Only the role created for conversation guests holds the system identity.
+  # Legacy roles with the reserved title can be renamed by their administrators.
   def guest_role_fixed
     if guest?
-      errors.add(:title, :guest_title_fixed) if will_save_change_to_title?
-      errors.add(:base, :guest_role_billable) if billable? && will_save_change_to_billable?
-      errors.add(:base, :guest_role_not_default) if is_default? && will_save_change_to_is_default?
-    elsif title == GUEST_TITLE && will_save_change_to_title? && billable?
+      errors.add(:title, :guest_title_fixed) unless title == GUEST_TITLE
+      errors.add(:base, :guest_role_billable) if billable?
+      errors.add(:base, :guest_role_not_default) if is_default?
+    elsif title == GUEST_TITLE && will_save_change_to_title?
       errors.add(:title, :reserved_for_guests)
     end
   end
