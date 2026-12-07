@@ -388,6 +388,7 @@ jobs:
           spec/services/actors/revoke_app_session_spec.rb
           spec/services/actors/assign_app_seat_concurrency_spec.rb
           spec/services/actors/assign_app_seat_spec.rb
+          spec/services/actors/release_app_seat_concurrency_spec.rb
           spec/services/actors/release_app_seat_spec.rb
           spec/services/app_seats/reach_spec.rb
           spec/requests/billing_accounts/app_seats_spec.rb

@@ -638,11 +638,14 @@ Directory overview (selection):
   no device name and no number of devices leave it. Both actors take the account's row lock,
   so two people cannot both hand out the last seat; the assignment takes the person's shared
   erasure lock before it (`PersonalDataErasure.lock_account`), so no seat is given into a running
-  erasure. An id from a request is looked up
+  erasure. ⚠️ An erasure removes its seats WITHOUT the account's lock, so whoever removes a seat
+  reads it under a lock on its row first (`.lock`; the release, the erasure, the operator's
+  console): the later one waits and finds no seat, and the trail gets one line. An id from a request is looked up
   through `AppSeatPolicy::Scope`; outside it the answer is the 404 of nobody. Without a contract
   in force or agreed there is no page (404, after the rights question). Guards:
   `spec/requests/billing_accounts/app_seats_spec.rb` and
   `spec/services/actors/assign_app_seat_concurrency_spec.rb`,
+  `spec/services/actors/release_app_seat_concurrency_spec.rb`,
   `spec/services/app_seats/reach_spec.rb`, the two actor specs (all `:ci_guard`).
 * `subscriptions/` — subscription/pricing domain at account level (ABOVE orgs, tenant-free):
   `seat_counter` (deduplicated billable users per account; raises loudly on counting errors instead of silently

@@ -10,6 +10,11 @@ module Actors
   # The device of that person keeps working until the proof it holds ends by
   # itself, at most seven days: a proof that works offline cannot be called back.
   #
+  # The seat is read under a lock on its own row. The erasure of an account
+  # removes that person's seats without the lock on the billing account, and a
+  # release that read the seat before the erasure committed wrote a second line
+  # for the same seat. Locked, the later one waits and finds no seat.
+  #
   # Refused: `forbidden` when the acting person is not shown this person
   # (AppSeats::Reach#listed?), `not_assigned` when there is no seat to release.
   class ReleaseAppSeat < BaseActor
@@ -24,7 +29,7 @@ module Actors
       @account.lock!
       reach = AppSeats::Reach.call(account: @account, viewer: current_user)
       refuse!(:not_allowed, code: :forbidden) unless reach.listed?(@person)
-      @seat = @account.app_seats.find_by(user_id: @person.id)
+      @seat = @account.app_seats.lock.find_by(user_id: @person.id)
       refuse!(:not_assigned) if @seat.nil?
 
       @seat.destroy!

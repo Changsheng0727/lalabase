@@ -75,8 +75,12 @@ module PersonalDataErasure
   # erased account can be looked up by nobody, so its seats are released here,
   # each with its line in the trail. The line names the erased account itself
   # as the one who acted: the seat went with it, whoever started the erasure.
+  #
+  # Each seat is read under a lock on its row: a release that runs at the same
+  # moment (Actors::ReleaseAppSeat) removes the row and writes the line itself,
+  # and a seat read without the lock got a second line here.
   def release_app_seats!
-    AppSeat.where(user_id: id).find_each do |seat|
+    AppSeat.where(user_id: id).lock.each do |seat|
       seat.destroy!
       AppSeats::Event.create!(account_id: seat.account_id, user_id: id, action: AppSeats::Event::RELEASED, acted_by_id: id)
     end
