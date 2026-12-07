@@ -634,8 +634,13 @@ en:
             other: "%{count} unread"
           table:
             project: Project
-            notifications: Unread
+            open: Open
+            overdue: Overdue
+            unbilled: Not invoiced
             last_activity: Last activity
+            stale:
+              one: "Open tickets, nothing moved for 1 day"
+              other: "Open tickets, nothing moved for %{count} days"
             total: Total
     widgets:
       stats_cards: Statistics Cards
@@ -821,7 +826,7 @@ en:
         mode_all: All projects
         mode_selected: Specific projects
         mode_pinned: All pinned projects
-        mode_with_entries: Projects with entries (notifications or open hours)
+        mode_with_entries: Projects with entries (open tickets, notifications or open hours)
         select_projects: Select projects
         no_projects: No projects available.
     cards:

@@ -690,8 +690,13 @@ de:
             other: "%{count} ungelesen"
           table:
             project: Projekt
-            notifications: Ungelesen
+            open: Offen
+            overdue: Überfällig
+            unbilled: Nicht berechnet
             last_activity: Letzte Aktivität
+            stale:
+              one: "Offene Tickets, seit 1 Tag nichts bewegt"
+              other: "Offene Tickets, seit %{count} Tagen nichts bewegt"
             total: Gesamt
     widgets:
       stats_cards: Statistik-Karten
@@ -877,7 +882,7 @@ de:
         mode_all: Alle Projekte
         mode_selected: Einzelne Projekte
         mode_pinned: Alle angepinnten Projekte
-        mode_with_entries: Projekte mit Einträgen (Mitteilungen oder offene Stunden)
+        mode_with_entries: Projekte mit Einträgen (offene Tickets, Mitteilungen oder offene Stunden)
         select_projects: Projekte auswählen
         no_projects: Keine Projekte verfügbar.
     cards:

@@ -493,6 +493,7 @@ jobs:
           spec/requests/organisations/briefings_spec.rb
           spec/services/tickets/open_work_spec.rb
           spec/requests/organisations/overview_today_spec.rb
+          spec/requests/organisations/overview_projects_table_spec.rb
           spec/services/dashboard/cross_org_action_summary_spec.rb
           spec/helpers/inbox_helper_spec.rb
           spec/system/inbox_spec.rb

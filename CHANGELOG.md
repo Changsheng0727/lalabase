@@ -98,6 +98,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   "What should I start with today?", "Summarise my week."), and so does the empty
   assistant lane. A click opens the lane and asks the question in a new conversation;
   a draft already in the lane's field is kept and nothing is sent.
+- The project table of the overview shows per project its open tickets, its overdue
+  tickets (in red), the hours not invoiced yet (one column for both kinds, with time
+  access only) and the last activity. Each number opens the list of exactly those tickets
+  or hours. The last activity is marked when a project has open tickets and none of them
+  moved for 10 days. The project with the most overdue tickets comes first. The unread
+  column is gone; "with entries" now also keeps a project with open tickets.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

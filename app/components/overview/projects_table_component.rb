@@ -1,17 +1,32 @@
 # frozen_string_literal: true
 
-# Overview widget: the per-project portfolio table (unread + billing hours + last activity).
-# Thin presentation wrapper around the shared Dashboard::DailyBriefing#projects_overview (already
-# Policy::Scope-gated). Permission-only should_render? (always true): the table is org-wide and
-# self-scopes, so an empty result is shown via the in-component empty state, not a hidden widget.
+# Overview widget: the per-project table (plan of the overview 5.4): open tickets, overdue tickets,
+# hours not billed yet, last activity. Thin presentation wrapper around the shared
+# Dashboard::DailyBriefing#projects_overview (already Policy::Scope-gated). Permission-only
+# should_render? (always true): the table is org-wide and self-scopes, so an empty result is shown via
+# the in-component empty state, not a hidden widget.
 #
-# The two billing-hours COLUMNS are gated on time access (show_billing?): the figures are already
-# scoped to 0 for a viewer without time_sessions:read, but the columns themselves are hidden from them
-# rather than shown as a row of zeros — consistent with billing_overview / the org_stats_cards card.
+# Every count links to the list that shows exactly those tickets: the project's ticket list with the
+# project's own inactive status values excluded (open), and with the due preset "overdue" on top
+# (overdue). The count and the list judge "open" by the same option values; the list compares them
+# as written, the count without case, which differs only for a ticket whose status was stored in
+# another case than its option.
+#
+# No column "without a person" (the plan asked for one): the ticket list cannot filter for "nobody
+# assigned" yet, and a count whose link cannot show its tickets waits for that filter.
+#
+# No state label ("Achtung", "Läuft", D6): a number that needs attention is marked instead, in colour
+# AND weight (rule 3). Overdue counts are red, the colour of too late (F53); the last activity of a
+# project with open tickets and nothing moved for STALE_DAYS days is marked as well, with its reason
+# in words for a screen reader and in the title.
+#
+# The hours COLUMN is gated on time access (show_billing?): the figures are already scoped to 0 for a
+# viewer without time_sessions:read, but the column itself is hidden from them rather than shown as a
+# row of zeros — consistent with billing_overview / the org_stats_cards card.
 #
 # Project selection (config from the editor): `mode` picks WHICH projects show — all (default),
 # `selected` (an explicit `selected_ids` list), `pinned` (sidebar-nav pins), or `with_entries`
-# (unread notifications OR not-yet-billed hours). The filter runs in-memory over the shared
+# (open tickets, unread notifications OR not-yet-billed hours). The filter runs in-memory over the shared
 # briefing's already policy-scoped projects_overview, so it adds no query and can never surface a
 # project the viewer may not see (stale/inaccessible ids simply drop out).
 class Overview::ProjectsTableComponent < ViewComponent::Base
@@ -22,6 +37,9 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
   DEFAULT_MODE = 'all'
   SELECTION_MODES = %w[selected pinned with_entries].freeze
   EDITOR_MODES = ([DEFAULT_MODE] + SELECTION_MODES).freeze
+  # A project with open tickets where no ticket moved for this long: its last activity is marked.
+  STALE_DAYS = 10
+  UNBILLED_STATUS_FILTERS = %w[in_billing without_billing].freeze
 
   def initialize(organisation:, user:, briefing:, mode: nil, selected_ids: nil)
     @organisation = organisation
@@ -45,12 +63,6 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
     Current.area_access_anywhere?(user, organisation, :time_sessions, :read)
   end
 
-  # Hide the unread column entirely when NO project has unread notifications — an all-"—" column is
-  # pure visual noise. (Individual "—" still appear for zero rows when some other project has unread.)
-  def show_unread?
-    total_unread.positive?
-  end
-
   def project_rows
     @project_rows ||= filter_rows(briefing.projects_overview)
   end
@@ -66,12 +78,45 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
     end
   end
 
-  # "Has entries" = an unread in-app notification OR any not-yet-billed hours (both billed:false
-  # buckets count — in billing and not billed, per the unbilled definition).
+  # "Has entries" = an open ticket, an unread in-app notification OR any not-yet-billed hours (both
+  # billed:false buckets count — in billing and not billed, per the unbilled definition).
   def row_has_entries?(row)
-    row[:unread_count].positive? ||
-      row[:in_billing_hours].positive? ||
-      row[:without_billing_hours].positive?
+    row[:open_count].positive? || row[:unread_count].positive? || row[:unbilled_hours].positive?
+  end
+
+  # Open tickets and nothing moved for STALE_DAYS days.
+  def stale?(row)
+    row[:open_count].positive? &&
+      (row[:last_activity_at].nil? || row[:last_activity_at] < STALE_DAYS.days.ago)
+  end
+
+  # The project's ticket list, narrowed to its open tickets: the inactive status values (done and
+  # backlog, by the project's own options) excluded. A project without such values needs no filter.
+  def open_tickets_path(project, due_date: nil)
+    inactive = inactive_status_options.fetch(project.id, [])
+    filter = {}
+    filter[:status] = inactive if inactive.any?
+    filter[:due_date] = [due_date] if due_date
+    params = filter.any? ? { filter: filter } : {}
+    params[:filter_op] = { status: 'not' } if inactive.any?
+    helpers.organisation_project_tickets_path(organisation_id: organisation.id, project_id: project.id, **params)
+  end
+
+  def overdue_tickets_path(project)
+    open_tickets_path(project, due_date: 'overdue')
+  end
+
+  def unbilled_hours_path(project = nil)
+    helpers.organisation_time_sessions_path(
+      organisation, { project_id_filter: project&.id, status_filters: UNBILLED_STATUS_FILTERS, date_range: 'all' }.compact
+    )
+  end
+
+  # One read for every row: the inactive status values of each project, as its options spell them.
+  def inactive_status_options
+    @inactive_status_options ||= TicketAttributeDefinition.status_options_by_project_with_functions(
+      project_rows.map { |row| row[:project].id }, Tickets::OpenWork::INACTIVE_SYSTEM_FUNCTIONS
+    )
   end
 
   # Mode-specific empty-state copy so an empty table explains WHY it is empty (no selection / no
@@ -86,16 +131,16 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
   end
 
   # Footer totals. Rounded to match the per-row hour formatting.
-  def total_unread
-    project_rows.sum { |r| r[:unread_count] }
+  def total_open
+    project_rows.sum { |r| r[:open_count] }
   end
 
-  def total_in_billing
-    project_rows.sum { |r| r[:in_billing_hours] }.round(1)
+  def total_overdue
+    project_rows.sum { |r| r[:overdue_count] }
   end
 
-  def total_without_billing
-    project_rows.sum { |r| r[:without_billing_hours] }.round(1)
+  def total_unbilled
+    project_rows.sum { |r| r[:unbilled_hours] }.round(1)
   end
 
   def current_organisation
