@@ -292,6 +292,8 @@ de:
           badge_default: Standard-Rolle
           badge_admin: Administrator
           badge_custom: Benutzerdefinierte Rolle
+          badge_guest: Gastrolle
+          guest_title_hint: Der Name der Gastrolle ist fest. Wer per Adresse in eine Unterhaltung eingeladen wird, bekommt diese Rolle. Sie ist nicht abrechenbar.
           error_noun: Fehler
           error_prevented: 'verhindert das Speichern dieser Rolle:'
           label_title: Titel

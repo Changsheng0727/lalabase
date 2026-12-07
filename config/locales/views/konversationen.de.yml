@@ -63,6 +63,8 @@ de:
           new_divider: Neu
           empty: Noch keine Nachrichten.
           system_entry: Die Unterhaltung wurde geändert.
+          system_entries:
+            invitation_accepted: "%{name} hat die Einladung angenommen und nimmt jetzt teil."
           written_at: "geschrieben am %{time}"
         composer:
           label: Antwort

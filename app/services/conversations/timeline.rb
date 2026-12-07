@@ -79,7 +79,7 @@ module Conversations
 
     def readable
       ConversationPost.visible_to(@user).where(conversation_id: @conversation.id)
-                      .with_rich_text_content.includes(user: { avatar_attachment: :blob })
+                      .with_rich_text_content.includes(:subject_user, user: { avatar_attachment: :blob })
     end
 
     # nil for none; a whole number from 0 on, as a number or as digits.

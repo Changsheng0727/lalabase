@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+# One conversation an invitation was sent for. Accepting the invitation makes
+# the invited person a participant of it (Actors::AcceptInvitation, through
+# Conversations::JoinByInvitation): a person without an account is answered in
+# a conversation by inviting them, and they take part from the moment they
+# accept, never before (K16).
+#
+# The row names no person: the invited address is the invitation's. It says
+# nothing about who reads the conversation; that stays Conversation.visible_to,
+# and the person joins only through a participant row.
+#
+# The rows go with the conversation and with the invitation (database
+# cascade): a withdrawn invitation brings nobody in.
+class ConversationInvitation < ApplicationRecord
+  # Declared BEFORE acts_as_tenant, and held to the row's organisation by
+  # same_organisation_references (see Conversation).
+  TENANT_REFERENCES = %i[conversation invitation].freeze
+
+  belongs_to :conversation
+  belongs_to :invitation
+
+  acts_as_tenant(:organisation)
+
+  belongs_to :added_by, class_name: 'User', optional: true
+
+  validates :invitation_id, uniqueness: { scope: :conversation_id }
+  validate :same_organisation_references
+
+  private
+
+  # The same check as in Conversation and the glossary, a copy on purpose.
+  def same_organisation_references
+    TENANT_REFERENCES.each do |name|
+      reflection = self.class.reflect_on_association(name)
+      reference = association(name)
+      target = reference.target
+      owner = if target&.new_record? && !reference.stale_target?
+                target.organisation_id
+              else
+                id = public_send(reflection.foreign_key)
+                next if id.blank? || !will_save_change_to_attribute?(reflection.foreign_key)
+
+                ActsAsTenant.without_tenant { reflection.klass.unscoped.where(id: id).pick(:organisation_id) }
+              end
+      errors.add(name, :invalid) unless owner && owner == organisation_id
+    end
+  end
+end

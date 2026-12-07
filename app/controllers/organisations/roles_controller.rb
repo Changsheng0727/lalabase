@@ -90,6 +90,9 @@ class Organisations::RolesController < Organisations::BaseController
 
     # The account admin role cannot be set as the default
     return redirect_to organisation_roles_path, alert: t('flash.roles.account_admin_no_default') if @role.account_admin?
+    # Neither can the guest role: a default role that takes no seat would make
+    # every new member free (Role#guest_role_fixed holds it in the model too).
+    return redirect_to organisation_roles_path, alert: t('flash.roles.guest_no_default') if @role.guest?
 
     # Reset the previous default role
     current_organisation.roles.where(is_default: true).update_all(is_default: false)

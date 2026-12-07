@@ -283,6 +283,8 @@ en:
           badge_default: Default role
           badge_admin: Administrator
           badge_custom: Custom role
+          badge_guest: Guest role
+          guest_title_hint: The name of the guest role is fixed. Whoever is invited into a conversation by address gets this role. It is not billable.
           error_noun: error
           error_prevented: 'prevented this role from being saved:'
           label_title: Title

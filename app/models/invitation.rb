@@ -35,6 +35,10 @@ class Invitation < ApplicationRecord
   acts_as_tenant(:organisation)
 
   belongs_to :inviter, class_name: 'User', optional: true
+  # The conversations this invitation was sent for: accepting it makes the
+  # person a participant of each (Conversations::JoinByInvitation). Empty for
+  # an invitation into the organisation alone.
+  has_many :conversation_invitations, dependent: :delete_all
 
   validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :token, uniqueness: true, presence: true

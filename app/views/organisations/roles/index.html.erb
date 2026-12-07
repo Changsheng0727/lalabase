@@ -84,7 +84,7 @@
             <% if role.is_default %>
               <span class="inline-flex items-center rounded-md bg-green-100 px-2 py-1 text-xs font-medium text-green-700 border border-green-300"><%= t('.default_role') %></span>
             <% else %>
-              <% unless role.account_admin? %>
+              <% unless role.account_admin? || role.guest? %>
                 <%= render Neo::Buttons::ButtonComponent.new(variant: :secondary, size: :small, icon: "star-fill",
                       url: set_default_organisation_role_path(@current_organisation, role),
                       data: { turbo_method: :post }) do %>
@@ -172,7 +172,7 @@
               <th class="px-4 py-3 text-center border-b border-ink border-r border-cream-200 min-w-[120px]" data-matrix-head>
                 <div class="font-semibold
                           <%= role.account_admin? ? 'text-purple-800' : (role.is_default ? 'text-green-800' : 'text-cream-800') %>">
-                  <%= role.title %>
+                  <%= t(".role_labels.#{role.title}", default: role.title) %>
                 </div>
 
                 <div class="mt-1">

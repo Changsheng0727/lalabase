@@ -21,6 +21,8 @@ en:
       accept_terms: "Please accept the terms and conditions and privacy policy."
       sign_in_required: "An account with this email address already exists. Please sign in, then you can accept the invitation."
       wrong_account: "This invitation is for a different email address than the one you are signed in with."
+      membership_inactive: "Your access to this organisation is deactivated. Please contact the organisation."
+      guest_role_taken: "The invitation cannot be accepted right now: a role of this organisation has the name of the guest role. Please contact the organisation."
     signup_handoffs:
       # One answer for every failure (expired, already used, made up):
       # telling them apart would only help somebody who is guessing.
@@ -145,6 +147,7 @@ en:
       account_admin_no_change: "The account admin role cannot be changed."
       account_admin_no_delete: "The account admin role cannot be deleted."
       account_admin_no_default: "The account admin role cannot be set as default."
+      guest_no_default: "The guest role cannot be set as default. It is not billable."
       has_members: "This role cannot be deleted because it is still assigned to users."
       has_invitations: "This role cannot be deleted because pending invitations give it. Withdraw the invitations or change their role."
     memberships:

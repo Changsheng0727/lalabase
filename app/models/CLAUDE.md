@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-06)
+# Map: app/models (as of 2026-12-07)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -27,6 +27,15 @@ inferred from the directory layout — this map groups them:
   `Permission::CATEGORIES[:accounts]` joins the rule by itself. Guards:
   `spec/requests/organisations/invitations_role_spec.rb`, `role_spec.rb`, `permission_spec.rb`,
   `invitation_spec.rb`.
+  ⚠️ **The guest role** (`Role::GUEST_TITLE`, `Role.guest_for(organisation)`, since 2026-12-07,
+  P8a of the conversations plan): one per organisation, made on first use, not billable (a guest
+  takes no seat), no right when made, shown as "Gast". `Role#guest_role_fixed` keeps its name and
+  its billable flag and never lets it become the default role (a default role without a seat
+  would make every member free; `RolesController#set_default` refuses it first). The reserved
+  name is refused for a billable role. Its rights are edited like any role's, inside the rule of
+  every role that is not billable. An invitation sent for a conversation
+  (`ConversationInvitation`, below) falls back to the guest role, never to the default role.
+  Guards: `role_guest_spec.rb`, `spec/requests/organisations/roles_guest_role_spec.rb`.
   An invitation also carries the language its inviter chose (`invitations.locale`, optional):
   the mail is written in it, and the two pages that take the token open in it by default.
   `Invitation.locale_for_token` is the ONE reader for the language of a request (it takes
@@ -283,7 +292,10 @@ inferred from the directory layout — this map groups them:
   `spec/services/rich_text_sgid_resign_spec.rb`.
 * **Conversations** (as of 30 November 2026: tables, models, the read rule, the writers in
   `app/services/actors/` and a first screen behind the switch `LALABASE_CONVERSATIONS`):
-  `conversation`, `conversation_participant`, `conversation_post`. For a reader that names the
+  `conversation`, `conversation_participant`, `conversation_post`, and `conversation_invitation`
+  (since 2026-12-07: the conversations an invitation was sent for; accepting it makes the person
+  a participant, `Conversations::JoinByInvitation`; the row names no person and opens nothing by
+  itself). For a reader that names the
   people of a conversation: `Conversation.with_people` behind the rule and `#people`;
   `#read_position_of(user)` is that person's read mark.
   Messages between members of ONE organisation, for example an agency and its client.

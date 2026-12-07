@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -477,6 +477,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
     t.index ["organisation_id", "embeddable_type", "embedding_provider", "embedding_model", "embedding_dims"], name: "idx_content_embeddings_org_space"
     t.index ["organisation_id", "embedding_provider", "embedding_model", "embedding_dims"], name: "idx_content_embeddings_org_triple"
     t.check_constraint "vector_dims(embedding) = embedding_dims", name: "content_embeddings_dims_check"
+  end
+
+  create_table "conversation_invitations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "organisation_id", null: false
+    t.uuid "conversation_id", null: false
+    t.uuid "invitation_id", null: false
+    t.uuid "added_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["conversation_id", "invitation_id"], name: "index_conversation_invitations_on_conversation_and_invitation", unique: true
+    t.index ["invitation_id"], name: "index_conversation_invitations_on_invitation_id"
+    t.index ["organisation_id"], name: "index_conversation_invitations_on_organisation_id"
   end
 
   create_table "conversation_participants", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2302,6 +2314,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
   add_foreign_key "codebase_import_mappings", "organisations"
   add_foreign_key "codebase_uploads", "organisations"
   add_foreign_key "content_embeddings", "organisations", on_delete: :cascade
+  add_foreign_key "conversation_invitations", "conversations", on_delete: :cascade
+  add_foreign_key "conversation_invitations", "invitations", on_delete: :cascade
+  add_foreign_key "conversation_invitations", "organisations", on_delete: :cascade
+  add_foreign_key "conversation_invitations", "users", column: "added_by_id", on_delete: :nullify
   add_foreign_key "conversation_participants", "conversations", on_delete: :cascade
   add_foreign_key "conversation_participants", "organisations", on_delete: :cascade
   add_foreign_key "conversation_participants", "users"

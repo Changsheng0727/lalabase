@@ -55,6 +55,9 @@ class Conversation < ApplicationRecord
   # rows of the posts and leaves their rich text behind.
   has_many :conversation_participants, dependent: :destroy
   has_many :conversation_posts, dependent: :destroy
+  # The invitations sent for this conversation (P8). The database removes them
+  # with the conversation; they hold no rich text.
+  has_many :conversation_invitations, dependent: :delete_all
 
   before_validation :normalize_title
   before_validation :start_the_clock, on: :create

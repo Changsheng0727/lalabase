@@ -63,6 +63,8 @@ en:
           new_divider: New
           empty: No messages yet.
           system_entry: The conversation was changed.
+          system_entries:
+            invitation_accepted: "%{name} accepted the invitation and takes part now."
           written_at: "written on %{time}"
         composer:
           label: Reply

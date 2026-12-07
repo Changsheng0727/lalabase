@@ -45,6 +45,20 @@
 #
 # #created_user? tells the caller whether THIS call registered the account; that
 # is the only user a caller may sign in.
+#
+# An invitation sent for conversations (ConversationInvitation, P8 of the
+# conversations plan) does two things more:
+#
+# * Its fallback role is the guest role (Role.guest_for), never the default
+#   role: a customer invited into a conversation must not arrive with the
+#   rights of a member because the named role went away. A guest takes no
+#   seat: the role is not billable, and the membership is created with it.
+# * The person joins those conversations (Conversations::JoinByInvitation),
+#   in this transaction; the open pages are told after the commit. An
+#   account that is already an active member of the organisation joins them
+#   too and keeps its membership and its role (the inviter could not see that
+#   the address had one). A deactivated member is refused: an invitation does
+#   not undo a deactivation.
 
 module Actors
   class AcceptInvitation < BaseActor
@@ -94,8 +108,13 @@ module Actors
       end
       record_terms_acceptance
       accept_invitation
-      decide_role
-      create_membership
+      if existing_membership
+        keep_existing_membership
+      else
+        decide_role
+        create_membership
+      end
+      @joined = Conversations::JoinByInvitation.call(invitation: @invitation, user: @user) if for_conversations?
       track_activities
       # Named only now, after the last step: a step that fails takes the account
       # back with the transaction, and a caller must not be handed a row that no
@@ -105,6 +124,42 @@ module Actors
     end
 
     private
+
+    # After the commit: the pages that show a conversation the person joined
+    # learn that an entry was written (a stamp and nothing else), as after a post.
+    def enqueue_jobs
+      organisation = @invitation.organisation
+      Array(@joined).each do |conversation, position|
+        conversation_id = conversation.id
+        enqueue_after_commit do
+          Conversations::LiveSignal.call(conversation_id: conversation_id, position: position, organisation: organisation)
+        end
+      end
+    end
+
+    def for_conversations?
+      return @for_conversations if defined?(@for_conversations)
+
+      @for_conversations = @invitation.conversation_invitations.exists?
+    end
+
+    # The membership the account already has in the organisation. Only an
+    # invitation sent for conversations looks for one: into the organisation
+    # alone, a member is refused as before (the unique index).
+    def existing_membership
+      return unless for_conversations?
+      return @existing_membership if defined?(@existing_membership)
+
+      @existing_membership = Membership.find_by(user_id: @user.id, organisation_id: @invitation.organisation_id)
+    end
+
+    def keep_existing_membership
+      raise ActorError, I18n.t('flash.accept_invitations.membership_inactive') unless existing_membership.active?
+
+      @membership = existing_membership
+      @role = existing_membership.role
+      @kept_membership = true
+    end
 
     # The organisation of the invitation is the tenant of everything below,
     # whatever the caller set, and until the transaction has committed.
@@ -136,9 +191,19 @@ module Actors
     # another organisation, or of none, names nothing.
     def decide_role
       @role = grantable(named_role)
-      @role ||= grantable(@invitation.organisation.find_or_create_default_role)
+      @role ||= grantable(fallback_role)
       # A fallback: the named role is not the one given, or nothing could be given.
       @role_fallback = @invitation.role_id.present? ? @role&.id != @invitation.role_id : @role.nil?
+    end
+
+    # Into the organisation: its default role. Into a conversation: the guest role.
+    # A billable role that holds the reserved name is refused, never given.
+    def fallback_role
+      return @invitation.organisation.find_or_create_default_role unless for_conversations?
+
+      Role.guest_for(@invitation.organisation)
+    rescue Role::GuestTitleTaken
+      raise ActorError, I18n.t('flash.accept_invitations.guest_role_taken')
     end
 
     def named_role
@@ -173,7 +238,7 @@ module Actors
       organisation = @invitation.organisation
       @user.track_invitation_accepted(organisation: organisation, invited_role_id: @invitation.role_id,
                                       granted_role_id: @role&.id, role_fallback: @role_fallback)
-      @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role
+      @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role && !@kept_membership
       @user.track_registration(request: @request, organisation: organisation) if @new_account
     end
 
