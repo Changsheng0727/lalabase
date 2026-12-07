@@ -246,6 +246,7 @@ jobs:
           spec/jobs/meetings/assistant_ticket_suggestion_job_spec.rb
           spec/jobs/meetings/ticket_suggestion_job_spec.rb
           spec/jobs/email_delivery_job_access_gate_spec.rb
+          spec/jobs/email_delivery_subject_spec.rb
           spec/jobs/tenant_propagation_spec.rb
           spec/jobs/import_users_from_codebase_job_spec.rb
           spec/jobs/embedding_processing_job_spec.rb

@@ -56,8 +56,8 @@ RSpec.describe 'Index-outcome notification flow' do
       mail = ActionMailer::Base.deliveries.last
       expect(mail).to be_present
       expect(mail.to).to eq(['dev@example.com'])
-      # End-to-end guard for the "Code index ready: item" bug — the real delivery
-      # path (EmailDeliveryJob's EMAIL_SUBJECT_TEMPLATES + extract_notifiable_title).
+      # End-to-end guard for the "Code index ready: item" bug, through the real
+      # delivery path (EmailDeliveryJob hands no subject, the mailer writes it).
       expect(mail.subject).to include('acme/backend')
       expect(mail.subject).not_to include('item')
       expect(notifications_for('index_completed', 'email')).not_to be_empty

@@ -193,49 +193,8 @@ class EmailDeliveryJob < ApplicationJob
     {
       to: notification.recipient.email,
       from: sender_email_for_organisation(notification.organisation),
-      subject: generate_email_subject(notification),
       organization: notification.organisation
     }
-  end
-
-  def generate_email_subject(notification)
-    # Get template from constants or use default
-    template = Notifications::Constants::EMAIL_SUBJECT_TEMPLATES.fetch(
-      notification.event_type,
-      Notifications::Constants::DEFAULT_EMAIL_SUBJECT
-    )
-
-    # Extract title/name from notifiable
-    title = extract_notifiable_title(notification.notifiable)
-
-    # Generate base subject using template
-    base = format(template, title: title, organization: notification.organisation.name)
-
-    # Add organization prefix if configured
-    org_prefix = notification.organisation.email_subject_prefix
-    org_prefix.present? ? "[#{org_prefix}] #{base}" : base
-  end
-
-  def extract_notifiable_title(notifiable)
-    return 'unknown' unless notifiable
-
-    case notifiable
-    when Ticket
-      notifiable.title || 'ticket'
-    when Project
-      notifiable.name || 'project'
-    when Document
-      notifiable.try(:name) || notifiable.try(:title) || 'document'
-    when Note
-      notifiable.try(:title) || 'note'
-    when ProjectRepository
-      notifiable.try(:full_name) || 'repository'
-    when Notification
-      # Notifications don't have title, extract from their notifiable
-      extract_notifiable_title(notifiable.notifiable)
-    else
-      notifiable.try(:title) || notifiable.try(:name) || 'item'
-    end
   end
 
   def sender_email_for_organisation(organisation)

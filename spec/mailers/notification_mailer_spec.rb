@@ -54,6 +54,7 @@ RSpec.describe NotificationMailer, type: :mailer do
   describe '#index_completed' do
     %i[de en].each do |locale|
       it "renders subject + body in #{locale} with no missing translations" do
+        recipient.update!(language_preference: locale.to_s)
         I18n.with_locale(locale) do
           mail = described_class.index_completed(notification('index_completed'))
           expect(mail.subject).to include('acme/backend')
@@ -87,6 +88,7 @@ RSpec.describe NotificationMailer, type: :mailer do
             group_key: "gk-#{event_type}", dedupe_fingerprint: "fp-#{event_type}-#{SecureRandom.hex(4)}"
           )
 
+          recipient.update!(language_preference: locale.to_s)
           I18n.with_locale(locale) do
             mail = described_class.tickets_bulk_changed(bulk_notification)
 
@@ -109,6 +111,7 @@ RSpec.describe NotificationMailer, type: :mailer do
 
     %i[de en].each do |locale|
       it "renders subject + body in #{locale} with no missing translations" do
+        recipient.update!(language_preference: locale.to_s)
         I18n.with_locale(locale) do
           mail = described_class.index_failed(notification('index_failed'))
           expect(mail.subject).to include('acme/backend')
@@ -132,13 +135,13 @@ RSpec.describe NotificationMailer, type: :mailer do
     end
   end
 
-  # The REAL delivered subject is built by EmailDeliveryJob (EMAIL_SUBJECT_TEMPLATES
-  # + extract_notifiable_title) and passed as options[:subject], NOT the mailer's
-  # own i18n subject. Regression for the "Code index ready: item" bug — the repo
-  # full_name must survive that pipeline.
+  # The mailer writes the delivered subject itself; EmailDeliveryJob passes none.
+  # Regression for the "Code index ready: item" bug: the repo full_name must stay in it.
   describe 'delivered subject (EmailDeliveryJob pipeline)' do
     it 'includes the repository full_name, not a generic placeholder' do
-      subject = EmailDeliveryJob.new.send(:generate_email_subject, notification('index_completed'))
+      options = EmailDeliveryJob.new.send(:email_options_for_notification, notification('index_completed'))
+      subject = described_class.index_completed(notification('index_completed'), options).subject
+      expect(options).not_to include(:subject)
       expect(subject).to include('acme/backend')
       expect(subject).not_to include('item')
     end
