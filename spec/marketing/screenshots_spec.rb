@@ -209,6 +209,33 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
     end
   end
 
+  # The window of the pictures of the website's updates pages and of the user help.
+  def use_update_window
+    page.driver.browser.manage.window.resize_to(MarketingScreenshots::UPDATE_WIDTH, MarketingScreenshots::UPDATE_HEIGHT)
+  end
+
+  def succeed(result)
+    raise result.errors.to_sentence unless result.success?
+
+    result.resource
+  end
+
+  # The owner of the organisation sees what the signed-in person of the world does not:
+  # the people directory, the management area.
+  def sign_in_as_owner
+    sign_out world.signed_in
+    sign_in world.person(Lalabase::Demo::Fiction::OWNER)
+  end
+
+  # Writes at `time` and comes back to the moment of the picture, so what is written
+  # (the messages of a conversation, a comment) carries the minute it was written.
+  def at(time)
+    travel_to(time)
+    yield
+  ensure
+    travel_to(MarketingScreenshots::NOW)
+  end
+
   %i[de en].each do |locale|
     context "in #{locale}" do
       let(:world) do
@@ -323,15 +350,7 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
       # The whole window with its sidebar unless a region says more, all named update_*
       # so the website's import can take them alone.
       context 'for the updates pages' do
-        before do
-          page.driver.browser.manage.window.resize_to(MarketingScreenshots::UPDATE_WIDTH,
-                                                      MarketingScreenshots::UPDATE_HEIGHT)
-        end
-
-        def sign_in_as_owner
-          sign_out world.signed_in
-          sign_in world.person(Lalabase::Demo::Fiction::OWNER)
-        end
+        before { use_update_window }
 
         it 'takes all meetings' do
           visit organisation_meetings_path(world.organisation)
@@ -413,6 +432,109 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           capture(locale, :update_meeting_beside_ticket)
         end
 
+        # The conversations of the fiction, through the writers the pages call: the first
+        # message starts one, every other is a reply. The signed-in person has read up to
+        # the newest message where she wrote herself.
+        def start_conversations(locale)
+          Lalabase::Demo::Fiction::CONVERSATIONS.map do |spec|
+            first, *replies = spec[:posts]
+            author = world.person(first[:person])
+            recipients = (spec[:people] - [first[:person]]).map { world.person(_1).id }
+            params = { title: spec[:title].fetch(locale), body: first.fetch(locale), recipient_ids: recipients }
+            conversation = at(MarketingScreenshots::NOW - first[:minutes_ago].minutes) do
+              succeed(Actors::StartConversation.call(organisation: world.organisation, params:, current_user: author))
+            end
+            reply_to(conversation, replies, locale)
+            conversation
+          end
+        end
+
+        def reply_to(conversation, replies, locale)
+          newest = replies.map do |post|
+            at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
+              succeed(Actors::PostToConversation.call(conversation:, params: { body: post.fetch(locale) },
+                                                      current_user: world.person(post[:person])))
+            end
+          end.last
+          return unless newest && replies.any? { _1[:person] == Lalabase::Demo::Fiction::SIGNED_IN }
+
+          succeed(Actors::MarkConversationRead.call(conversation:, current_user: world.signed_in, up_to: newest.id))
+        end
+
+        # The list of the conversations with one of them open in the lane beside it. The
+        # switch of this organisation alone, as the operator sets it in the admin area.
+        it 'takes the messages' do
+          world.organisation.update!(conversations_enabled: true)
+          open = start_conversations(locale).first
+          visit organisation_conversations_path(world.organisation, conversation: open.id)
+          expect(page).to have_css('#ticket_pane [data-lane-title]', text: open.title)
+          expect(page).to have_text(Lalabase::Demo::Fiction::CONVERSATIONS.first[:posts].last.fetch(locale))
+          capture(locale, :update_messages)
+        end
+
+        # As Organisations::InvitationsController#create writes them, without the mail.
+        def invite(locale)
+          team = world.organisation.roles.find_by!(title: Lalabase::Demo::Fiction::TEAM_ROLE[:title].fetch(locale))
+          Lalabase::Demo::Fiction::INVITATIONS.each do |entry|
+            world.organisation.invitations.create!(email: entry[:email], locale: entry[:locale].to_s, role: team,
+                                                   inviter: world.person(Lalabase::Demo::Fiction::OWNER),
+                                                   sent_at: MarketingScreenshots::NOW - entry[:days_ago].days)
+          end
+        end
+
+        # The members of the organisation and, under them, the invitations still pending,
+        # each with its role and its language to change. The form that sends one is a
+        # page of its own. The page is longer than the window: scrolled until the
+        # invitations end at the bottom of the picture, which leaves the table whole and
+        # the line above it out. The assistant is off here, because its capsule hovers
+        # over the end of the page, where the invitations are.
+        it 'takes the members with their pending invitations' do
+          world.organisation.update!(assistant_enabled: false)
+          sign_in_as_owner
+          invite(locale)
+          visit organisation_memberships_path(world.organisation)
+          expect(page).to have_css('#pending-invitations li', count: Lalabase::Demo::Fiction::INVITATIONS.size)
+          expect(page).to have_no_css(MarketingScreenshots::CAPSULE)
+          page.execute_script(<<~JS)
+            window.scrollBy(0, document.getElementById('pending-invitations').getBoundingClientRect().bottom +
+                               #{MarketingScreenshots::CLIP_MARGIN} - window.innerHeight)
+          JS
+          expect(box('.members-toolbar')['bottom']).to be <= 0
+          expect(box('.members-table')['top']).to be >= 0
+          expect(box('#pending-invitations')['bottom'])
+            .to be <= page.evaluate_script('window.innerHeight') - MarketingScreenshots::CLIP_MARGIN
+          # The whole window: without the capsule nothing hovers over its bottom.
+          save_picture(locale, :update_invitations) { |width, height| [0, 0, width, height] }
+        end
+
+        # The tickets of the signed-in person with their due dates, through the writer of
+        # the ticket form.
+        def add_due_tickets(locale)
+          Lalabase::Demo::Fiction::DUE_TICKETS.each do |entry|
+            due = entry[:due_in] && (MarketingScreenshots::NOW.to_date + entry[:due_in]).iso8601
+            attributes = { 'status' => entry[:status], 'priority' => entry[:priority], 'due_date' => due }.compact
+            params = { title: entry.fetch(locale), custom_attributes: attributes, assignee_ids: [world.signed_in.id] }
+            succeed(Actors::SaveTicket.call(project: world.project(entry[:project]), params:,
+                                            current_user: world.signed_in))
+          end
+        end
+
+        # The overview nobody arranged (the system default layout), led by what is due.
+        it 'takes the overview' do
+          add_due_tickets(locale)
+          visit organisation_root_path(organisation_id: world.organisation.id)
+          expect(page).to have_text(Lalabase::Demo::Fiction::DUE_TICKETS.last.fetch(locale))
+          # Down to just above the second row of widgets, whose headings would stand there
+          # without their content. A few pixels above it: a project name of the sidebar
+          # ends there.
+          save_picture(locale, :update_overview) do |width, _height|
+            second_row = page.evaluate_script(<<~JS)
+              document.querySelector('main .grid.grid-rows-1').parentElement.nextElementSibling.getBoundingClientRect().top
+            JS
+            [0, 0, width, second_row - 4]
+          end
+        end
+
         it 'takes the sign-in page' do
           sign_out world.signed_in
           visit new_user_session_path(locale:)
@@ -423,6 +545,105 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
             document.querySelector('.lp-auth-win-url').textContent = '#{Lalabase::Demo::Fiction::DOMAIN}/inbox'
           JS
           capture(locale, :update_sign_in, until_bottom_of: 'body')
+        end
+      end
+
+      # The pictures of the user help (the documentation repository), named help_*. The help
+      # also shows three of the updates pages above: update_inbox, update_all_inboxes and
+      # update_management. Its pictures are converted by hand into public/docs/images/ of
+      # the help repository.
+      context 'for the help pages' do
+        before { use_update_window }
+
+        # Ticket #1 open beside the list, its history ending with a comment of the
+        # signed-in person that names ticket #2 by its address, as pasted from the browser.
+        it 'takes a link to another ticket as a chip' do
+          spec = Lalabase::Demo::Fiction::LINKED_TICKETS
+          ticket = world.ticket(spec[:ticket])
+          target = world.ticket(spec[:target])
+          address = page.server.base_url + organisation_project_ticket_path(world.organisation, target.project, target)
+          content = "<p>#{spec[:text].fetch(locale)} <a href=\"#{address}\">#{address}</a></p>"
+          at(MarketingScreenshots::NOW - 1.hour) do
+            succeed(Actors::SavePost.call(ticket:, params: { content: }, current_user: world.signed_in))
+          end
+          visit organisation_project_tickets_path(world.organisation, ticket.project, ticket_id: ticket.id)
+          comment = find('#ticket_display_frame .lexxy-content', text: spec[:text].fetch(locale))
+          # The chip cuts a long title; its tooltip carries the whole one.
+          chip = comment.find(%(a.object-chip--ticket[href="#{address}"]), text: "##{target.number} ")
+          expect(chip[:title]).to eq(target.display_title)
+          expect(page).to have_no_css('.layout.hide-content')
+          capture(locale, :help_link_chip)
+        end
+
+        # The heard form of a term as the correction in the transcript of a meeting
+        # leaves it: the transcript first holds the misheard words in the person's line,
+        # then the dialog's write replaces them there and learns the form.
+        def correct_heard_form(locale)
+          spec = Lalabase::Demo::Fiction::HEARD_FORM
+          term = Lalabase::Demo::Fiction::GLOSSARY.fetch(locale).fetch(spec[:term]).first
+          heard = spec[:heard].fetch(locale)
+          meeting = world.meetings.fetch(spec[:meeting])
+          speaker = meeting.meeting_participants.find_by!(user_id: world.person(spec[:person]).id)
+          lines = meeting.transcript.split("\n", -1)
+          line_index = lines.index { _1.start_with?("#{speaker.display_name}:") && _1.include?(term) }
+          lines[line_index] = lines[line_index].sub(term, heard)
+          meeting = succeed(Actors::SaveMeeting.call(project: meeting.project, params: { transcript: lines.join("\n") },
+                                                     id: meeting.id, current_user: world.signed_in))
+          place = { line_index:, char_offset: lines[line_index].index(heard), length: heard.length }
+          result = Actors::CorrectMeetingTerm.call(
+            meeting:, project: meeting.project, heard:, correct: term, scope: 'here', place:,
+            digest: Digest::SHA256.hexdigest(meeting.transcript), speaker_id: speaker.id, to_glossary: true,
+            current_user: world.signed_in
+          )
+          succeed(result)
+          GlossaryTerm.find_by!(organisation: world.organisation, term:)
+        end
+
+        # The glossary with a term open beside it, showing the form the speech recognition
+        # heard for it, who said it, in which meeting, and how often.
+        it 'takes a term of the glossary with its heard form' do
+          term = correct_heard_form(locale)
+          meeting = world.meetings.fetch(Lalabase::Demo::Fiction::HEARD_FORM[:meeting])
+          visit organisation_glossary_terms_path(world.organisation, term_id: term.id)
+          expect(page).to have_css('#glossary_term_display_frame .people-identity__name', text: term.term)
+          within('.glossary-heard') do
+            expect(page).to have_css('.glossary-heard__form', text: Lalabase::Demo::Fiction::HEARD_FORM[:heard].fetch(locale))
+            expect(page).to have_css('.glossary-heard__count',
+                                     text: I18n.t('views.organisations.glossary.show.times', count: 1, locale:))
+            expect(page).to have_css('.glossary-heard__row', count: 1)
+            expect(page).to have_text(Lalabase::Demo::Fiction.full_name(Lalabase::Demo::Fiction::HEARD_FORM[:person]))
+            expect(page).to have_link(meeting.title)
+          end
+          capture(locale, :help_glossary_term)
+        end
+
+        # The import of a pasted list, checked and not yet imported: through the "···" of
+        # the head, the textarea and its button, as a person does it.
+        it 'takes the check of a list for the glossary' do
+          lines = Lalabase::Demo::Fiction::GLOSSARY_IMPORT.fetch(locale)
+          visit organisation_glossary_terms_path(world.organisation)
+          find('.people-head [data-controller~="dropdown"] button').click
+          find('[data-glossary-import-link]').click
+          fill_in 'glossary_import_text', with: lines.join("\n")
+          click_button I18n.t('views.organisations.glossary.import.check', locale:)
+          expect(page).to have_css('[data-glossary-import-preview] [data-glossary-import-line]', count: lines.size)
+          expect(page).to have_css('[data-glossary-import-count="new"]',
+                                   text: I18n.t('views.organisations.glossary.import.counts.new', count: 3, locale:))
+          expect(page).to have_css('[data-glossary-import-count="existing"]',
+                                   text: I18n.t('views.organisations.glossary.import.counts.existing', count: 1, locale:))
+          capture(locale, :help_glossary_import)
+        end
+
+        # The setting the meetings guide explains: the project that takes meetings a
+        # program sends without one, chosen. The management picture of the updates page
+        # shows the same page without a choice.
+        it 'takes the inbox project of the organisation' do
+          sign_in_as_owner
+          inbox = world.project(:deichblick)
+          world.organisation.update!(meeting_inbox_project: inbox)
+          visit organisation_settings_path(world.organisation)
+          expect(page).to have_select('organisation[meeting_inbox_project_id]', selected: inbox.name)
+          capture(locale, :help_meeting_inbox)
         end
       end
 

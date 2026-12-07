@@ -345,6 +345,94 @@ module Lalabase
         ]
       }.freeze
 
+      # What only the pictures of the website's updates pages show
+      # (spec/marketing/screenshots_spec.rb). World#build does not use any of it, so the
+      # public demo stays as it is.
+
+      # Conversations between members, each started by the author of its first message
+      # with the other people as recipients. Messages oldest first, written that many
+      # minutes before the picture. The signed-in person has read every conversation she
+      # wrote in; the one she did not answer yet stays unread.
+      CONVERSATIONS = [
+        { title: { de: 'Logo für die Mieterseiten', en: 'Logo for the tenant pages' },
+          people: %i[ole lena svenja],
+          posts: [
+            { person: :ole, minutes_ago: 95,
+              de: 'Kerstin hat das Logo von Deichblick als Vektordatei geschickt. Lena, bereitest du es für ' \
+                  'die PDF-Vorlage auf?',
+              en: 'Kerstin sent the Deichblick logo as a vector file. Lena, could you prepare it for the PDF ' \
+                  'template?' },
+            { person: :lena, minutes_ago: 82,
+              de: 'Mache ich heute Vormittag. Soll es oben rechts auf jede Mieterseite?',
+              en: 'I will do it this morning. Should it go top right on every tenant page?' },
+            { person: :ole, minutes_ago: 74,
+              de: 'Ja, oben rechts. Eine SVG-Datei reicht, die Vorlage skaliert sie selbst.',
+              en: 'Yes, top right. An SVG is enough, the template scales it.' },
+            { person: :svenja, minutes_ago: 41,
+              de: 'Danke euch. Ich zeige Kerstin die Seite am Montag.',
+              en: 'Thanks, both of you. I will show Kerstin on Monday.' }
+          ] },
+        { title: { de: 'Angebot Tourenplanung', en: 'Route planning proposal' },
+          people: %i[jana svenja],
+          posts: [
+            { person: :jana, minutes_ago: 1_190,
+              de: 'Schickst du mir den Entwurf des Angebots für Fährhaus vor Freitag? Dann lese ich ihn gegen.',
+              en: 'Could you send me the draft of the Fährhaus proposal before Friday? Then I can read it over.' },
+            { person: :svenja, minutes_ago: 1_150,
+              de: 'Morgen Mittag hast du ihn.',
+              en: 'You will have it tomorrow at noon.' }
+          ] },
+        { title: { de: 'Hausmeister-Zugänge', en: 'Caretaker accounts' },
+          people: %i[finn svenja],
+          posts: [
+            { person: :finn, minutes_ago: 12,
+              de: 'Die drei Testzugänge sind angelegt. Soll ich Kerstin die Anleitung schicken, oder machst du das?',
+              en: 'The three test accounts are set up. Shall I send Kerstin the guide, or will you?' }
+          ] }
+      ].freeze
+
+      # Invitations still waiting for an answer, both for the team role (TEAM_ROLE), one
+      # in each language. Sent that many days before the picture.
+      INVITATIONS = [
+        { email: "merle.ahrens@#{DOMAIN}", locale: :de, days_ago: 0 },
+        { email: 'sam.whitfield@example.com', locale: :en, days_ago: 1 }
+      ].freeze
+
+      # Open tickets of the signed-in person, due that many days from the picture
+      # (negative: overdue; nil: no due date), for "My open tickets" on the overview.
+      DUE_TICKETS = [
+        { project: :deichblick, due_in: -1, status: 'in_progress', priority: 'high',
+          de: 'Protokoll vom Wochentermin an Kerstin schicken', en: 'Send Kerstin the notes of the weekly call' },
+        { project: :deichblick, due_in: 0, status: 'new', priority: 'normal',
+          de: 'Testplan für die Schadensmeldung abstimmen', en: 'Agree the test plan for the damage report' },
+        { project: :faehrhaus, due_in: 2, status: 'in_progress', priority: 'high',
+          de: 'Angebot Tourenplanung an Fährhaus schicken', en: 'Send the route planning proposal to Fährhaus' },
+        { project: :intern, due_in: nil, status: 'in_progress', priority: 'low',
+          de: 'Referenzseite über Deichblick schreiben', en: 'Write the Deichblick case study for our website' }
+      ].freeze
+
+      # What only the pictures of the user help show (the same spec, 'for the help pages').
+      # World#build does not use any of it either.
+
+      # A comment of the signed-in person on the ticket at `ticket`: this sentence, then the
+      # pasted address of the ticket at `target`, which the history shows as a chip.
+      LINKED_TICKETS = { ticket: 0, target: 1,
+                         text: { de: 'Hängt mit diesem Ticket zusammen:', en: 'This depends on that ticket:' } }.freeze
+
+      # A term of GLOSSARY (by its index) that the speech recognition got wrong in the
+      # first line `person` speaks in the meeting at `meeting` (MEETINGS), corrected there
+      # and learnt for the glossary as a heard form.
+      HEARD_FORM = { term: 0, meeting: 0, person: :svenja,
+                     heard: { de: 'Neben Kostenabrechnung', en: 'service charts statement' } }.freeze
+
+      # A list pasted into the import of the glossary: one term per line, the category after
+      # a semicolon in the language of the page. The third line is a term of GLOSSARY.
+      GLOSSARY_IMPORT = {
+        de: ['Hausmeister-App;Produkt', 'Wartungsvertrag;Fachbegriff', 'Mieterportal', 'Nordlicht Digital;Firma'],
+        en: ['Caretaker App;Product', 'maintenance contract;Technical term', 'tenant portal',
+             'Nordlicht Digital;Company']
+      }.freeze
+
       module_function
 
       # The sidebar shows the part before the @, so the address carries the full name.
