@@ -87,6 +87,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   that waits on another stands at the end of its group. While the list is short, other
   open tickets of the organisation fill it. "My open tickets" and "Mentions" leave the
   default; both stay in the editor, and a layout someone saved keeps them.
+- The overview of an organisation opens with one sentence under its head: the greeting
+  (now by the viewer's own time zone), then how many of their tickets are overdue (in
+  red), how much is unread for them and their hours this week, each only when it is above
+  zero; with none of them, "Nothing is pressing." and the number of their open tickets.
+  It stands above every layout, also a saved one. The widgets of the overview now end at
+  1230 px instead of running across a wide screen.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

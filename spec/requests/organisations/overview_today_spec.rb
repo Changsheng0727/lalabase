@@ -237,6 +237,42 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     expect(group_names(today_widget)).to eq([label('overdue')])
   end
 
+  describe 'the sentence above the rows' do
+    def sentence
+      today_widget
+      Nokogiri::HTML(response.body).at_css('p[data-overview-sentence]').text.squish
+    end
+
+    it 'tells the numbers of the widget, and nothing the widget leaves out' do
+      ticket('Gestern faellig', due_date: Date.current - 1)
+      ticket('Vorgestern faellig', due_date: Date.current - 2)
+      ticket('Heute faellig', due_date: Date.current)
+      ticket('Im geschlossenen Projekt', due_date: Date.current - 1, in_project: closed_project)
+      mention
+      mention(read: true)
+
+      text = sentence
+
+      expect(text).to include(I18n.t('overview.sentence.overdue', count: 2), I18n.t('overview.sentence.unread', count: 1))
+      expect(today_widget.text.squish).to include("#{label('overdue')} (2)", "#{label('unread')} (1)")
+    end
+
+    it 'reads them from the same Overview::Today as the widget, once per request' do
+      allow(Overview::Today).to receive(:new).and_call_original
+      ticket('Gestern faellig', due_date: Date.current - 1)
+
+      sentence
+
+      expect(Overview::Today).to have_received(:new).once
+    end
+
+    it 'says that nothing presses, with the number of my open tickets' do
+      ticket('Irgendwann')
+
+      expect(sentence).to end_with("#{I18n.t('overview.sentence.calm')} #{I18n.t('overview.sentence.open_tickets', count: 1)}")
+    end
+  end
+
   it 'says once that nothing is waiting' do
     expect(today_widget.text.squish).to eq("#{I18n.t('overview.widgets.today')} #{I18n.t('overview.today.empty')}")
   end
