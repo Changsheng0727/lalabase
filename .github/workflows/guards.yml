@@ -395,6 +395,9 @@ jobs:
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
+          spec/requests/api/v1/conversation_recipients_spec.rb
+          spec/requests/api/v1/conversations_create_spec.rb
+          spec/requests/api/v1/conversations_create_concurrency_spec.rb
           spec/requests/api/v1/organisations_conversations_enabled_spec.rb
           spec/services/api/v1/conversations_serializer_spec.rb
           spec/requests/api/v1/pundit_tripwire_spec.rb
@@ -876,12 +879,14 @@ jobs:
           spec/services/actors/conversation_post_concurrency_spec.rb
           spec/services/actors/conversation_read_concurrency_spec.rb
           spec/services/actors/start_conversation_spec.rb
+          spec/services/actors/start_conversation_origin_spec.rb
           spec/services/actors/post_to_conversation_spec.rb
           spec/services/actors/mark_conversation_read_spec.rb
           spec/services/notifications/conversation_notifier_spec.rb
           spec/services/notifications/announce_rows_spec.rb
           spec/services/conversations/timeline_spec.rb
           spec/services/conversations/recipients_spec.rb
+          spec/services/conversations/recipients_search_spec.rb
           spec/services/conversations/live_signal_spec.rb
           spec/services/conversations/locate_spec.rb
           spec/services/conversations/last_messages_spec.rb

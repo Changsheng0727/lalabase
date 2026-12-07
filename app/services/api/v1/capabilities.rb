@@ -60,7 +60,12 @@ module Api
       # all_people.list and all_people.show, read only, merged as the web's /people
       # merges them for that person, from the organisations the token reaches with
       # every project and where its owner holds the people right.
-      API_VERSION = '1.19.0'
+      # 1.20.0 adds a new conversation over a token: conversations.recipients,
+      # whom the owner may write to in one organisation (the people of the web
+      # form, q and pages), and conversations.create, a conversation with its
+      # first message, origin `token`, behind the doors of the conversations and
+      # with the same-key lock of conversations.post.
+      API_VERSION = '1.20.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -99,6 +104,8 @@ module Api
         'conversations.read' => ['POST', '/api/v1/conversations/:id/read'],
         'conversations.posts' => ['GET', '/api/v1/conversations/:conversation_id/posts'],
         'conversations.post' => ['POST', '/api/v1/conversations/:conversation_id/posts'],
+        'conversations.recipients' => ['GET', '/api/v1/organisations/:organisation_id/conversation_recipients'],
+        'conversations.create' => ['POST', '/api/v1/organisations/:organisation_id/conversations'],
         'all_people.list' => ['GET', '/api/v1/people'],
         'all_people.show' => ['GET', '/api/v1/people/:id']
       }.freeze

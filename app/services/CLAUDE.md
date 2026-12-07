@@ -154,7 +154,8 @@ Directory overview (selection):
   `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation
   sent for conversations joins each, with a system entry, the invitation's row locked before the
   conversation's). Their readers live in `conversations/`: `timeline.rb` (the
-  posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
+  posts a page at a time, by position), `recipients.rb` (whom somebody may write to; since API 1.20
+  an optional `search:` narrows them by a part of the name, the web form asks without it),
   `last_messages.rb` (the newest message of each conversation of a list, one read for the list and
   one row of the index per conversation, never its history; the list of the conversations is its
   reader, and no inbox names a row by its conversation any more) and `locate.rb` (the organisation of a

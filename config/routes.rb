@@ -1089,6 +1089,10 @@ Rails.application.routes.draw do
         resources :meetings, only: %i[create]
         # K4c: the glossary of one organisation (its working terms), read only.
         resources :terms, only: %i[index]
+        # API 1.20: whom the token's owner may write to, and a new conversation,
+        # in one organisation where conversations are on.
+        resources :conversation_recipients, only: %i[index]
+        resources :conversations, only: %i[create]
       end
       get 'time_sessions/open', to: 'time_sessions#open'
       resources :projects, only: %i[index] do
