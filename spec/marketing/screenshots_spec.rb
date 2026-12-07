@@ -413,6 +413,124 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           capture(locale, :update_meeting_beside_ticket)
         end
 
+        def succeed(result)
+          raise result.errors.to_sentence unless result.success?
+
+          result.resource
+        end
+
+        # Writes at `time` and comes back to the moment of the picture, so the messages
+        # of a conversation each carry the minute they were written.
+        def at(time)
+          travel_to(time)
+          yield
+        ensure
+          travel_to(MarketingScreenshots::NOW)
+        end
+
+        # The conversations of the fiction, through the writers the pages call: the first
+        # message starts one, every other is a reply. The signed-in person has read up to
+        # the newest message where she wrote herself.
+        def start_conversations(locale)
+          Lalabase::Demo::Fiction::CONVERSATIONS.map do |spec|
+            first, *replies = spec[:posts]
+            author = world.person(first[:person])
+            recipients = (spec[:people] - [first[:person]]).map { world.person(_1).id }
+            params = { title: spec[:title].fetch(locale), body: first.fetch(locale), recipient_ids: recipients }
+            conversation = at(MarketingScreenshots::NOW - first[:minutes_ago].minutes) do
+              succeed(Actors::StartConversation.call(organisation: world.organisation, params:, current_user: author))
+            end
+            reply_to(conversation, replies, locale)
+            conversation
+          end
+        end
+
+        def reply_to(conversation, replies, locale)
+          newest = replies.map do |post|
+            at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
+              succeed(Actors::PostToConversation.call(conversation:, params: { body: post.fetch(locale) },
+                                                      current_user: world.person(post[:person])))
+            end
+          end.last
+          return unless newest && replies.any? { _1[:person] == Lalabase::Demo::Fiction::SIGNED_IN }
+
+          succeed(Actors::MarkConversationRead.call(conversation:, current_user: world.signed_in, up_to: newest.id))
+        end
+
+        # The list of the conversations with one of them open in the lane beside it. The
+        # switch of this organisation alone, as the operator sets it in the admin area.
+        it 'takes the messages' do
+          world.organisation.update!(conversations_enabled: true)
+          open = start_conversations(locale).first
+          visit organisation_conversations_path(world.organisation, conversation: open.id)
+          expect(page).to have_css('#ticket_pane [data-lane-title]', text: open.title)
+          expect(page).to have_text(Lalabase::Demo::Fiction::CONVERSATIONS.first[:posts].last.fetch(locale))
+          capture(locale, :update_messages)
+        end
+
+        # As Organisations::InvitationsController#create writes them, without the mail.
+        def invite(locale)
+          team = world.organisation.roles.find_by!(title: Lalabase::Demo::Fiction::TEAM_ROLE[:title].fetch(locale))
+          Lalabase::Demo::Fiction::INVITATIONS.each do |entry|
+            world.organisation.invitations.create!(email: entry[:email], locale: entry[:locale].to_s, role: team,
+                                                   inviter: world.person(Lalabase::Demo::Fiction::OWNER),
+                                                   sent_at: MarketingScreenshots::NOW - entry[:days_ago].days)
+          end
+        end
+
+        # The members of the organisation and, under them, the invitations still pending,
+        # each with its role and its language to change. The form that sends one is a
+        # page of its own. The page is longer than the window: scrolled until the
+        # invitations end at the bottom of the picture, which leaves the table whole and
+        # the line above it out. The assistant is off here, because its capsule hovers
+        # over the end of the page, where the invitations are.
+        it 'takes the members with their pending invitations' do
+          world.organisation.update!(assistant_enabled: false)
+          sign_in_as_owner
+          invite(locale)
+          visit organisation_memberships_path(world.organisation)
+          expect(page).to have_css('#pending-invitations li', count: Lalabase::Demo::Fiction::INVITATIONS.size)
+          expect(page).to have_no_css(MarketingScreenshots::CAPSULE)
+          page.execute_script(<<~JS)
+            window.scrollBy(0, document.getElementById('pending-invitations').getBoundingClientRect().bottom +
+                               #{MarketingScreenshots::CLIP_MARGIN} - window.innerHeight)
+          JS
+          expect(box('.members-toolbar')['bottom']).to be <= 0
+          expect(box('.members-table')['top']).to be >= 0
+          expect(box('#pending-invitations')['bottom'])
+            .to be <= page.evaluate_script('window.innerHeight') - MarketingScreenshots::CLIP_MARGIN
+          # The whole window: without the capsule nothing hovers over its bottom.
+          save_picture(locale, :update_invitations) { |width, height| [0, 0, width, height] }
+        end
+
+        # The tickets of the signed-in person with their due dates, through the writer of
+        # the ticket form.
+        def add_due_tickets(locale)
+          Lalabase::Demo::Fiction::DUE_TICKETS.each do |entry|
+            due = entry[:due_in] && (MarketingScreenshots::NOW.to_date + entry[:due_in]).iso8601
+            attributes = { 'status' => entry[:status], 'priority' => entry[:priority], 'due_date' => due }.compact
+            params = { title: entry.fetch(locale), custom_attributes: attributes, assignee_ids: [world.signed_in.id] }
+            succeed(Actors::SaveTicket.call(project: world.project(entry[:project]), params:,
+                                            current_user: world.signed_in))
+          end
+        end
+
+        # The overview nobody arranged (the system default layout), led by what is due.
+        it 'takes the overview' do
+          add_due_tickets(locale)
+          visit organisation_root_path(organisation_id: world.organisation.id)
+          expect(page).to have_text(Lalabase::Demo::Fiction::DUE_TICKETS.last.fetch(locale))
+          # Down to just above the second row of widgets, whose headings would stand there
+          # without their content. A few pixels above it: a project name of the sidebar
+          # ends there.
+          save_picture(locale, :update_overview) do |width, _height|
+            second_row = page.evaluate_script(<<~JS)
+              document.querySelector('main .grid.grid-rows-1').parentElement.nextElementSibling.getBoundingClientRect().top
+            JS
+            [0, 0, width, second_row - 4]
+          end
+        end
+
         it 'takes the sign-in page' do
           sign_out world.signed_in
           visit new_user_session_path(locale:)
