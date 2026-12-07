@@ -55,10 +55,10 @@
 
   <div class="<%= in_lane ? 'conversation-lane' : 'width-capped--wide' %>">
     <header class="mb-4 border-b border-ink pb-3">
-      <h2 class="text-lg font-semibold text-heading" data-conversation-name <%= 'data-lane-title' if in_lane %>><%= name %></h2>
+      <h2 id="conversation_title" class="text-lg font-semibold text-heading" data-conversation-name <%= 'data-lane-title' if in_lane %>><%= name %></h2>
       <p class="text-sm text-muted">
         <span class="sr-only"><%= t('views.organisations.conversations.shared.people') %>:</span>
-        <span data-conversation-people><%= ([t('views.organisations.conversations.shared.you')] + conversation_other_people(conversation).map { |person| viewer_display_name(person) }).to_sentence %></span>
+        <span id="conversation_audience" data-conversation-people><%= conversation_audience(conversation) %></span>
       </p>
       <% if label_project %>
         <p class="text-xs text-muted" data-conversation-project><%= t('views.organisations.conversations.shared.project_label', project: label_project.name) %></p>

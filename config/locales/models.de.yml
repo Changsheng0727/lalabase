@@ -462,6 +462,12 @@ de:
             billable:
               account_admin_cannot_be_non_billable: "Die account_admin-Rolle muss immer abrechenbar bleiben"
               forbidden_permission_present: "kann nicht auf nicht-abrechenbar gesetzt werden, solange eine accounts- oder projects-Berechtigung besteht"
+            title:
+              guest_title_fixed: "der Gastrolle lässt sich nicht ändern"
+              reserved_for_guests: "ist für die Gastrolle reserviert"
+            base:
+              guest_role_billable: "Die Gastrolle bleibt immer nicht abrechenbar"
+              guest_role_not_default: "Die Gastrolle kann nicht die Standardrolle sein"
         organisation:
           attributes:
             meeting_inbox_project_id:

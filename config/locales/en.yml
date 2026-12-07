@@ -1071,6 +1071,7 @@ en:
           inactive: Inactive
         role_labels:
           account_admin: Account admin
+          guest: Guest
           member: Member
         title: Members
     omniauth_callbacks:
@@ -1180,6 +1181,7 @@ en:
         new_role: New Role
         role_labels:
           account_admin: Account admin
+          guest: Guest
           member: Member
         set_as_default: Set as default
         system_role: System role
@@ -1883,6 +1885,10 @@ en:
           member_since: Member since
           name: Name
           role: Role
+        role_labels:
+          account_admin: Account admin
+          guest: Guest
+          member: Member
         title: Member Management
     organisation_settings:
       show:
@@ -2046,6 +2052,7 @@ en:
         new_role: New Role
         role_labels:
           account_admin: Account admin
+          guest: Guest
           member: Member
         set_as_default: Set as default
         system_role: System role

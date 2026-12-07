@@ -34,7 +34,15 @@ class Invitation < ApplicationRecord
 
   acts_as_tenant(:organisation)
 
+  # Chosen before the token can be distributed. A copied organisation invitation
+  # must never become a credential for a private conversation.
+  attr_readonly :conversation_only
+
   belongs_to :inviter, class_name: 'User', optional: true
+  # The conversations this invitation was sent for: accepting it makes the
+  # person a participant of each (Conversations::JoinByInvitation). Empty for
+  # an invitation into the organisation alone.
+  has_many :conversation_invitations, dependent: :delete_all
 
   validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :token, uniqueness: true, presence: true

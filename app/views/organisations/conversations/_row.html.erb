@@ -27,6 +27,7 @@
     again inside the list that asked (read.turbo_stream.erb). %>
 <% name = conversation_name(conversation) %>
 <% people = conversation_people_names(conversation) %>
+<% preview_time = last_message&.created_at || conversation.last_post_at %>
 <% mobile = viewport_mode == 'mobile' %>
 <% last_line = last_message && conversation_last_line(text: last_message.text, author: last_message.author, own: last_message.own) %>
 <% context = [(tag.span(organisation.name, data: { conversation_organisation: true }) if organisation),
@@ -52,6 +53,6 @@
     <% if unread.positive? %>
       <span class="flex-none text-xs font-semibold text-heading" data-conversation-unread><%= t('views.organisations.conversations.index.unread', count: unread) %></span>
     <% end %>
-    <time class="people-row__last" datetime="<%= conversation.last_post_at.iso8601 %>"><%= l(conversation.last_post_at, format: :stamp) %></time>
+    <time class="people-row__last" datetime="<%= preview_time.iso8601 %>"><%= l(preview_time, format: :stamp) %></time>
   <% end %>
 </li>

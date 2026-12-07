@@ -705,6 +705,16 @@ guard stood before the first reader did.
   * **A phone has no lane.** A row leads to the page of the conversation in its organisation,
     and the "+" exists only where the organisation to write in is clear.
 * **The writers** are called by those two controllers and by nothing else: no mail, no token door.
+  One more door writes a participant row and a system entry: accepting an invitation sent for a
+  conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
+  2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never
+  the default role), or keeps their membership and role if they were an active member; a
+  deactivated member is refused. For a signed-in invitee, acceptance takes the account lock shared with membership removal
+  exclusively, then locks the invitation, membership and target conversations in order. Removal
+  revokes pending conversation invitations to the member’s address.
+  The rows of `conversation_invitations` name no person and open nothing: reading stays the
+  participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
+  invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and

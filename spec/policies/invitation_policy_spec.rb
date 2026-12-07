@@ -140,6 +140,16 @@ RSpec.describe InvitationPolicy, :ci_guard, type: :policy do
   # edit? — an invitation has no edit page (the selects in the list are its form),
   # so this stays false although update? exists (see below)
   # ---------------------------------------------------------------------------
+  it 'keeps conversation tokens mailbox-only and lets an admin resend or edit the invitation' do
+    private_invitation = create(:invitation, organisation: organisation, conversation_only: true)
+    policy = described_class.new(admin_user, private_invitation)
+
+    expect(policy).not_to be_copy_link
+    expect(policy).to be_resend
+    expect(policy).to be_update
+    expect(described_class.new(admin_user, invitation)).to be_copy_link
+  end
+
   describe '#edit?' do
     it 'verweigert selbst Admin-Usern (nicht implementiert)' do
       expect(described_class.new(admin_user, invitation).edit?).to be false

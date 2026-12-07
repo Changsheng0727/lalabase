@@ -39,6 +39,10 @@ module Conversations
     # not ask what lies before it (older is nil), the newest page has nothing
     # behind it.
     Page = Struct.new(:items, :older, :newer, keyword_init: true) do
+      def audience_changed?
+        items.any? { |post| post.system_event == JoinByInvitation::SYSTEM_EVENT }
+      end
+
       def first_position = items.first&.position
       def last_position = items.last&.position
       def older? = older.present?
@@ -79,7 +83,7 @@ module Conversations
 
     def readable
       ConversationPost.visible_to(@user).where(conversation_id: @conversation.id)
-                      .with_rich_text_content.includes(user: { avatar_attachment: :blob })
+                      .with_rich_text_content.includes(:subject_user, user: { avatar_attachment: :blob })
     end
 
     # nil for none; a whole number from 0 on, as a number or as digits.

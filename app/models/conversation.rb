@@ -55,6 +55,9 @@ class Conversation < ApplicationRecord
   # rows of the posts and leaves their rich text behind.
   has_many :conversation_participants, dependent: :destroy
   has_many :conversation_posts, dependent: :destroy
+  # The invitations sent for this conversation (P8). The database removes them
+  # with the conversation; they hold no rich text.
+  has_many :conversation_invitations, dependent: :delete_all
 
   before_validation :normalize_title
   before_validation :start_the_clock, on: :create
@@ -102,6 +105,12 @@ class Conversation < ApplicationRecord
       where(id: id).update_all('last_post_position = last_post_position + 1')
       where(id: id).pick(:last_post_position) || raise(ActiveRecord::RecordNotFound)
     end
+  end
+
+  # Called while the writer holds the conversation lock. A clock adjustment must
+  # never move a conversation backwards in the list.
+  def advance_last_post_at!(post)
+    update!(last_post_at: [last_post_at, post.created_at].max)
   end
 
   # The people of a conversation with it, for a list or a head that names who

@@ -90,6 +90,7 @@ module Organisations
     def show
       authorize @conversation
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user)
+      set_conversation if @page.audience_changed?
       @read_position = @conversation.read_position_of(current_user)
       @label_project = label_project
       render_lane_frame if params[:frame] == 'content'
@@ -104,6 +105,7 @@ module Organisations
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user,
                                            before: params[:before], after: params[:after])
       @older = params[:before].present?
+      set_conversation if !@older && @page.audience_changed?
       # Asked for by the live signal, not by a click: the answer leaves
       # seen_up_to alone, and says when more posts stand behind this page, so
       # the page asks on until it has them.

@@ -49,8 +49,7 @@ module Actors
         refuse!(:alone) unless @conversation.visible_participants.where.not(id: current_user.id).exists?
 
         @post = write_post
-        # Forward only: the list orders by it, and a clock may stand behind the last post's.
-        @conversation.update!(last_post_at: [@conversation.last_post_at, @post.created_at].max)
+        @conversation.advance_last_post_at!(@post)
         read_up_to_seen
         @rows = Notifications::ConversationNotifier.call(post: @post)
       end

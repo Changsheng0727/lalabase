@@ -34,6 +34,7 @@ class Membership < ApplicationRecord
   include SeatEventRecording
   # Removing a member keeps their person row and drops its link.
   include PersonLinkRelease
+  include ConversationInvitationRevocation
 
   belongs_to :organisation
 

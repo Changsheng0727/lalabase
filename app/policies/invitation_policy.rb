@@ -34,13 +34,13 @@ class InvitationPolicy < ApplicationPolicy
   end
 
   def copy_link?
-    user_is_admin_in_organisation? && !record.accepted?
+    update? && !record.conversation_only?
   end
 
   # Role and language of an invitation can be changed while it is pending. Once
   # it is accepted they are history: the membership carries the role.
   def update?
-    copy_link?
+    user_is_admin_in_organisation? && !record.accepted?
   end
 
   # No edit page: the two selects in the list of pending invitations are the form.
@@ -49,7 +49,7 @@ class InvitationPolicy < ApplicationPolicy
   end
 
   def resend?
-    copy_link?
+    update?
   end
 
   private

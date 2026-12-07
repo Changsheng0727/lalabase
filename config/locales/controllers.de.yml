@@ -22,6 +22,8 @@ de:
       accept_terms: "Bitte akzeptieren Sie die AGB und Datenschutzbestimmungen."
       sign_in_required: "Zu dieser E-Mail-Adresse gibt es schon ein Konto. Bitte melden Sie sich an, danach können Sie die Einladung annehmen."
       wrong_account: "Diese Einladung gilt für eine andere E-Mail-Adresse als die, mit der Sie angemeldet sind."
+      membership_inactive: "Ihr Zugang zu dieser Organisation ist deaktiviert. Bitte wenden Sie sich an die Organisation."
+      guest_role_taken: "Die Einladung lässt sich gerade nicht annehmen: Eine Rolle dieser Organisation trägt den Namen der Gastrolle. Bitte wenden Sie sich an die Organisation."
     signup_handoffs:
       # Eine Antwort für jeden Fehlschlag (abgelaufen, schon benutzt, erfunden):
       # Unterscheiden würde nur dem helfen, der rät.
@@ -149,6 +151,7 @@ de:
       account_admin_no_change: "Die Account-Admin-Rolle kann nicht geändert werden."
       account_admin_no_delete: "Die Account-Admin-Rolle kann nicht gelöscht werden."
       account_admin_no_default: "Die Account-Admin-Rolle kann nicht als Standard festgelegt werden."
+      guest_no_default: "Die Gastrolle kann nicht als Standard festgelegt werden. Sie ist nicht abrechenbar."
       has_members: "Diese Rolle kann nicht gelöscht werden, da sie noch Benutzern zugeordnet ist."
       has_invitations: "Diese Rolle kann nicht gelöscht werden, da offene Einladungen sie vergeben. Ziehe die Einladungen zurück oder ändere ihre Rolle."
     memberships:

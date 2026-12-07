@@ -5,6 +5,8 @@ module Organisations
     def membership_role_name(role)
       return t('member_management.no_role') unless role
 
+      return role.title if role.title == Role::GUEST_TITLE && !role.guest?
+
       t("organisations.memberships.index.role_labels.#{role.title}", default: role.title)
     end
 

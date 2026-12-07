@@ -8,6 +8,7 @@
     (ConversationPostsController#shown_after_reply). The line "n new messages"
     is not this answer's: it goes once the read is booked up to the messages
     it counts. %>
+<%= render 'organisations/conversations/audience_updates', conversation: @conversation if @page.audience_changed? %>
 <%= turbo_stream.append_all conversation_stream_target(@conversation, 'conversation_posts') do %>
   <%= render partial: 'organisations/conversations/post', collection: @page.items, as: :post,
                locals: { day_openers: conversation_day_openers(@page.items) } %>

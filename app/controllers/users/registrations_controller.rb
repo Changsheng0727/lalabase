@@ -213,6 +213,8 @@ module Users
                                     organisation_id: valid_invitation.organisation_id, token: valid_invitation.token
                                   ))
         redirect_to new_user_session_path, alert: t('flash.accept_invitations.sign_in_required')
+      when :guest_role_taken
+        redirect_to root_path, alert: result.errors.to_sentence
       when :domain_error
         # Accepted, run out or withdrawn between the check above and the actor's
         # lock on the row (a second click, another tab).

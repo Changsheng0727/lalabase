@@ -135,16 +135,17 @@ RSpec.describe 'Notification Refactoring Regression Simple', type: :component do
       end
 
       it 'generates fallback message for corrupted data' do
-        # Simulate missing required I18n variables - I18n::MissingInterpolationArgument expects key, values, string
-        missing_error = I18n::MissingInterpolationArgument.new(:test, {}, 'Missing interpolation')
-        allow(I18n).to receive(:t).and_raise(missing_error)
+        row = system_message_notification
+        subject_name = "##{row.notifiable.number} #{row.notifiable.title}"
+        allow(I18n).to receive(:t).and_call_original
+        allow(I18n).to receive(:t).with('notifications.messages.system_message', any_args)
+                                  .and_raise(I18n::MissingInterpolationArgument.new(:detail, {}, 'system message'))
         allow(Rails.logger).to receive(:warn)
 
-        presenter = NotificationPresenter.new(system_message_notification)
+        message = I18n.with_locale(:de) { NotificationPresenter.new(row).message }
 
-        message = presenter.message
-        expect(message).to be_a(String)
-        expect(message).to include('hat eine Aktion')
+        expect(message).to eq("#{row.actor.full_name} hat eine Aktion zu #{subject_name} durchgeführt")
+        expect(I18n).to have_received(:t).with('notifications.messages.system_message', any_args)
       end
     end
   end

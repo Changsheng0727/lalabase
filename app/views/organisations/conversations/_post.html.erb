@@ -51,7 +51,14 @@
     <%= render 'shared/day_line', date: conversation_post_day(post), spacing: 'pt-2 pb-3' %>
   <% end %>
   <% if post.system? %>
-    <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entry') %></p>
+    <%# A system entry holds a key and ids, never a sentence: the name is read
+        now, so an erased account reads as unknown (ConversationPost). %>
+    <% if post.system_event == Conversations::JoinByInvitation::SYSTEM_EVENT %>
+      <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entries.invitation_accepted',
+                                          name: viewer_display_name(post.subject_user)) %></p>
+    <% else %>
+      <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entry') %></p>
+    <% end %>
   <% else %>
     <div class="mb-1 flex min-h-6 flex-wrap items-center gap-x-2">
       <%= viewer_user_chip(post.user, text_class: 'text-sm font-medium text-heading') %>
