@@ -220,6 +220,13 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
     result.resource
   end
 
+  # The owner of the organisation sees what the signed-in person of the world does not:
+  # the people directory, the management area.
+  def sign_in_as_owner
+    sign_out world.signed_in
+    sign_in world.person(Lalabase::Demo::Fiction::OWNER)
+  end
+
   # Writes at `time` and comes back to the moment of the picture, so what is written
   # (the messages of a conversation, a comment) carries the minute it was written.
   def at(time)
@@ -344,11 +351,6 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
       # so the website's import can take them alone.
       context 'for the updates pages' do
         before { use_update_window }
-
-        def sign_in_as_owner
-          sign_out world.signed_in
-          sign_in world.person(Lalabase::Demo::Fiction::OWNER)
-        end
 
         it 'takes all meetings' do
           visit organisation_meetings_path(world.organisation)
@@ -630,6 +632,18 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           expect(page).to have_css('[data-glossary-import-count="existing"]',
                                    text: I18n.t('views.organisations.glossary.import.counts.existing', count: 1, locale:))
           capture(locale, :help_glossary_import)
+        end
+
+        # The setting the meetings guide explains: the project that takes meetings a
+        # program sends without one, chosen. The management picture of the updates page
+        # shows the same page without a choice.
+        it 'takes the inbox project of the organisation' do
+          sign_in_as_owner
+          inbox = world.project(:deichblick)
+          world.organisation.update!(meeting_inbox_project: inbox)
+          visit organisation_settings_path(world.organisation)
+          expect(page).to have_select('organisation[meeting_inbox_project_id]', selected: inbox.name)
+          capture(locale, :help_meeting_inbox)
         end
       end
 
