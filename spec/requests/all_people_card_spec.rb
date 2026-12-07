@@ -1125,9 +1125,25 @@ RSpec.describe 'People above the organisations, the card', :ci_guard, type: :req
       expect(member).to eq("<div class=\"people-identity\">\n  <span class=\"relative inline-flex items-center justify-center shrink-0 neo-user-avatar rounded-[5px] bg-cream-200 border border-cream-300 font-bold text-cream-900 w-[52px] h-[52px] text-[15px] people-avatar \" title=\"Vera Viewer\" data-controller=\"avatar-fallback\">VV</span>\n  <div class=\"people-identity__text\">\n    <h2 class=\"people-identity__name\">Vera Viewer</h2>\n    <p class=\"people-identity__line\">Mitglied</p>\n  </div>\n</div>")
     end
 
-    it 'renders the plain chip and the chip with a pencil as before' do
-      expect(chip).to eq("  <span class=\"organisation-chip\" title=\"Nord GmbH\" data-organisation-chip=\"true\"><span class=\"organisation-chip__name\">Nord GmbH</span></span>\n")
-      expect(chip(action: chip_action)).to eq("  <span class=\"organisation-chip organisation-chip--action\" data-organisation-chip=\"true\">\n    <span class=\"organisation-chip__name\">Nord GmbH</span>\n    <a class=\"organisation-chip__action\" title=\"In Nord GmbH bearbeiten\" aria-label=\"In Nord GmbH bearbeiten\" data-turbo-frame=\"_top\" data-card-pencil=\"true\" href=\"/org/1/people?edit=2\">\n      <i class=\"bi bi-pencil\" aria-hidden=\"true\"></i>\n</a></span>")
+    it 'renders the plain chip and the chip with a pencil as pinned' do
+      expect(chip).to eq("  <span class=\"organisation-chip\" title=\"Nord GmbH\" data-organisation-chip=\"true\"><i class=\"bi bi-building organisation-chip__icon\" aria-hidden=\"true\"></i><span class=\"organisation-chip__name\">Nord GmbH</span></span>\n")
+      expect(chip(action: chip_action)).to eq("  <span class=\"organisation-chip organisation-chip--action\" data-organisation-chip=\"true\">\n    <i class=\"bi bi-building organisation-chip__icon\" aria-hidden=\"true\"></i><span class=\"organisation-chip__name\">Nord GmbH</span>\n    <a class=\"organisation-chip__action\" title=\"In Nord GmbH bearbeiten\" aria-label=\"In Nord GmbH bearbeiten\" data-turbo-frame=\"_top\" data-card-pencil=\"true\" href=\"/org/1/people?edit=2\">\n      <i class=\"bi bi-pencil\" aria-hidden=\"true\"></i>\n</a></span>")
+    end
+
+    # The building of the sidebar's organisation rows stands before the name in every
+    # form of the chip, inside the link where there is one, hidden from a screen reader.
+    it 'puts the building before the name in every form of the chip' do
+      forms = [{}, { action: chip_action }, { url: '/org/1/people', label: 'In Nord GmbH öffnen' },
+               { url: '/org/1/people', label: 'In Nord GmbH öffnen', action: chip_action },
+               { url: '/org/1/people', label: 'In Nord GmbH öffnen', hint: 'Nur lesen' }]
+
+      signs = forms.map do |locals|
+        name = Nokogiri::HTML.fragment(chip(**locals)).at_css('.organisation-chip__name')
+        sign = name.previous_element
+        [sign&.[]('class'), sign&.[]('aria-hidden')]
+      end
+
+      expect(signs).to eq([['bi bi-building organisation-chip__icon', 'true']] * forms.size)
     end
 
     it 'makes the whole chip one link into its organisation, out of the frame, named by its label' do
