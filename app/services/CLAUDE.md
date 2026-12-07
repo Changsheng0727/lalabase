@@ -626,8 +626,8 @@ Directory overview (selection):
   sees and whom they may give one: the owner reaches every paid user of the account and everybody
   with a seat; an active account admin reaches the people of the organisations they are account
   admin of (`Account#organisations_administered_by`) and gets seats elsewhere as a number, never a
-  name. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy`
-  (and its scope, where the "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
+  name. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy::Scope`
+  (its "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
   `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
   (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row
   per person, in a fixed number of statements. ⚠️ Of a person's device tokens it reads ONE date

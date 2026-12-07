@@ -31,7 +31,7 @@ class AccountPolicy < ApplicationPolicy
   # are booked and taken. Today the same people as #show_overview?, under a name
   # of its own, so a change to one does not move the other unnoticed. WHOSE
   # seats somebody sees by name and may give or take is narrower for an account
-  # admin, and decided by AppSeats::Reach (AppSeatPolicy), which answers this
+  # admin, and decided by AppSeats::Reach (AppSeatPolicy::Scope), which answers this
   # question the same way (pinned in spec/services/app_seats/reach_spec.rb).
   def show_app_seats?
     owner? || record.eligible_owner?(user)

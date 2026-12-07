@@ -1,22 +1,16 @@
 # frozen_string_literal: true
 
-# Who may give or take the app seat of one person in one billing account.
-# `record` is an AppSeat, saved or only built: the account and the person.
+# Whose app seat somebody may see by name in one billing account. The rule is
+# AppSeats::Reach (the owner reaches everybody, an account admin the people of
+# their own organisations); this class is how a controller asks it for a
+# lookup.
 #
-# The rule itself is AppSeats::Reach (the owner reaches everybody, an account
-# admin the people of their own organisations); this class is how a controller
-# asks it. Seats change nothing about the price, the number is booked by the
-# operator, so handing them out is ordinary management and not the owner's
-# alone.
+# There is no `create?` and no `destroy?` on purpose: whether one person may be
+# given a seat or lose it is decided under the account's row lock, by
+# Actors::AssignAppSeat and Actors::ReleaseAppSeat, which ask the same reach
+# and answer with the reason. A second answer in front of them could only
+# differ from theirs.
 class AppSeatPolicy < ApplicationPolicy
-  def create?
-    reach.assignable?(record.user)
-  end
-
-  def destroy?
-    reach.listed?(record.user)
-  end
-
   # The people of one account the user is shown by name. `scope` is the
   # ACCOUNT, not a relation: there is no list of app seat people without one.
   # A raw person id from a request is resolved through this relation, so
@@ -25,11 +19,5 @@ class AppSeatPolicy < ApplicationPolicy
     def resolve
       User.where(id: AppSeats::Reach.call(account: scope, viewer: user).listed_user_ids.to_a)
     end
-  end
-
-  private
-
-  def reach
-    @reach ||= AppSeats::Reach.call(account: record.account, viewer: user)
   end
 end

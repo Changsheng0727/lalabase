@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Whose app seats one person sees in one billing account, and whom they may give
-# a seat. The ONE owner of that rule: AppSeatPolicy, the actors that write a
+# a seat. The ONE owner of that rule: AppSeatPolicy::Scope, the actors that write a
 # seat and the customer's page all ask here.
 #
 # Entry point: AppSeats::Reach.call(account:, viewer:), then the questions below.
