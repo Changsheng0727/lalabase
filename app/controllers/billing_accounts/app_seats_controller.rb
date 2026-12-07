@@ -11,9 +11,11 @@ module BillingAccounts
   # 1. May this person see the seats of the account at all
   #    (AccountPolicy#show_app_seats?: the owner and its account admins)?
   #    Anybody else is answered as on the account page itself.
-  # 2. Has the account booked seats (a contract in force or agreed for later)?
-  #    Without one there is no page: 404, for the owner as well. Asked after
-  #    the first question, so the answer tells a stranger nothing.
+  # 2. Has the account booked seats (a contract in force or agreed for later),
+  #    or does somebody still hold one from a contract that is over? With
+  #    neither there is no page: 404, for the owner as well. Asked after the
+  #    first question, so the answer tells a stranger nothing. A seat outlives
+  #    its contract; the page stays while one is taken, so it can be released.
   # 3. For a write: the person named in the request is looked up among the
   #    people this viewer is shown (AppSeatPolicy::Scope, which is
   #    AppSeats::Reach). An id outside it is answered like one that names
@@ -24,7 +26,7 @@ module BillingAccounts
     after_action :verify_authorized
 
     before_action :set_account
-    before_action :require_contract
+    before_action :require_seats
 
     def index
       @roster = roster
@@ -39,8 +41,7 @@ module BillingAccounts
     def destroy
       person = listed_person(params[:id])
       result = Actors::ReleaseAppSeat.call(account: @account, person: person, current_user: current_user)
-      answer(result, person, notice: t('controllers.billing_accounts.app_seats.released',
-                                       name: person.display_name, days: AppSeat::RELEASE_GRACE_DAYS))
+      answer(result, person, notice: released_notice(person))
     end
 
     private
@@ -52,8 +53,21 @@ module BillingAccounts
       authorize @account, :show_app_seats?
     end
 
-    def require_contract
-      raise ActiveRecord::RecordNotFound if AppSeats::Contract.standing_for(@account).nil?
+    def require_seats
+      return if contract.present? || @account.app_seats.exists?
+
+      raise ActiveRecord::RecordNotFound
+    end
+
+    def contract
+      AppSeats::Contract.standing_for(@account)
+    end
+
+    # How long the app goes on is said only while a contract stands: without
+    # one the seat opened nothing.
+    def released_notice(person)
+      key = contract.present? ? 'released' : 'released_without_contract'
+      t("controllers.billing_accounts.app_seats.#{key}", name: person.display_name, days: AppSeat::RELEASE_GRACE_DAYS)
     end
 
     # `to_s`: a list where one id belongs names nobody, like any other text

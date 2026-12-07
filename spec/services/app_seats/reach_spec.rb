@@ -137,17 +137,40 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach.hidden_seat_count).to eq(1)
     end
 
-    # With every organisation of the account in reach there is no other
-    # organisation the person could have come from: the seat is theirs to release.
-    it 'is shown the seat of somebody without a row in the account once it reaches every organisation' do
-      account_admin(org_b, user: admin_a)
+    # A seat an account admin gave is theirs to release, also once the person has
+    # no row left: they knew the name when they gave it.
+    it 'is shown the seat of somebody without a row in the account when it gave that seat itself' do
+      org_b
       removed = create(:user)
-      give_seat(account, removed)
+      give_seat(account, removed, by: admin_a)
       reach = reach_of(admin_a)
 
       expect(reach).to be_listed(removed)
       expect(reach).not_to be_assignable(removed)
       expect(reach.hidden_seat_count).to eq(0)
+    end
+
+    # Reaching every organisation says nothing about where a person came from:
+    # their organisation may have moved to another account, and its people keep
+    # their seats here. Somebody else's seat without a row stays a number.
+    it 'is not shown such a seat that somebody else gave, although it reaches every organisation' do
+      account_admin(org_b, user: admin_a)
+      removed = create(:user)
+      give_seat(account, removed, by: owner)
+      reach = reach_of(admin_a)
+
+      expect(reach).not_to be_listed(removed)
+      expect(reach.hidden_seat_count).to eq(1)
+    end
+
+    it 'does not name the people of an organisation that moved to another account' do
+      give_seat(account, person_b, by: owner)
+      org_b.update_columns(account_id: create(:account).id)
+      reach = reach_of(admin_a)
+
+      expect(reach.organisations).to eq([org_a])
+      expect(reach).not_to be_listed(person_b)
+      expect(reach.hidden_seat_count).to eq(1)
     end
 
     it 'reaches both organisations when account admin of both' do

@@ -135,6 +135,46 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect { delete billing_account_app_seat_path(single, removed.id) }.to change(AppSeat, :count).by(-1)
     end
 
+    # The people of an organisation that moved to another account keep their
+    # seats here and have no row left in this account. The admin of what stays
+    # reaches every organisation that is left, and still reads no name of theirs.
+    it 'does not name the people of an organisation that moved away to the admin of the one that stays' do
+      give_seat(account, beta_person, by: owner)
+      sibling.update_columns(account_id: create(:account).id)
+      sign_in admin
+
+      get seats_page
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('Bela Beta')
+      expect(roster_text).to include('1 Platz ist außerhalb deiner Organisationen vergeben.')
+
+      expect { delete billing_account_app_seat_path(account, beta_person.id) }.not_to change(AppSeat, :count)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'sends a visitor without a session to the sign-in, for the page and for both writes' do
+      get seats_page
+      expect(response).to redirect_to(new_user_session_path)
+
+      expect { post seats_page, params: { user_id: alpha_person.id } }.not_to change(AppSeat, :count)
+      expect(response).to redirect_to(new_user_session_path)
+
+      give_seat(account, alpha_person, by: owner)
+      expect { delete billing_account_app_seat_path(account, alpha_person.id) }.not_to change(AppSeat, :count)
+      expect(response).to redirect_to(new_user_session_path)
+    end
+
+    it 'tells an account admin that the seats are for people of their organisations' do
+      sign_in admin
+      get seats_page
+      expect(response.body).to include('wer aus deinen Organisationen einen Platz bekommt')
+
+      sign_in owner
+      get seats_page
+      expect(response.body).not_to include('wer aus deinen Organisationen einen Platz bekommt')
+      expect(response.body).to include('wer in einer Organisation dieses Kontos')
+    end
+
     it 'does not name a person of another organisation to an account admin who asks by id' do
       give_seat(account, beta_person, by: owner)
       sign_in admin
@@ -241,7 +281,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(response).to have_http_status(:not_found)
     end
 
-    it 'has no page once the contract was revoked or is over' do
+    it 'has no page once the contract was revoked or is over and no seat is left' do
       create(:app_seat_contract, :revoked, account: account)
       create(:app_seat_contract, account: account, starts_at: 2.months.ago, ends_at: 1.month.ago)
       sign_in owner
@@ -270,6 +310,61 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
 
       expect(response).to have_http_status(:redirect)
       expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized', locale: :de))
+    end
+  end
+
+  # A seat hangs on the account and outlives its contract. Without a page the
+  # customer could not release one, and it would count against the next contract
+  # from its first day.
+  describe 'an account whose contract is over while seats are still taken' do
+    let!(:ada) { paid_member(organisation, user: person_named('Ada', 'Alpha')) }
+    let!(:bela) { paid_member(organisation, user: person_named('Bela', 'Beta')) }
+    let(:turbo) { { 'Accept' => 'text/vnd.turbo-stream.html' } }
+
+    before do
+      create(:app_seat_contract, account: account, starts_at: 2.months.ago, ends_at: 1.day.ago)
+      give_seat(account, ada, by: owner)
+      sign_in owner
+    end
+
+    it 'shows who still holds a seat, and nobody else' do
+      get seats_page
+
+      expect(response).to have_http_status(:ok)
+      expect(roster_text).to include('Dieses Konto hat zurzeit keine App-Plätze gebucht.', '1 Platz ist noch vergeben.')
+      expect(row_of(ada)).to be_present
+      expect(row_of(bela)).to be_nil
+      expect(roster_text).not_to include('von 0 vergeben')
+    end
+
+    it 'releases a seat' do
+      expect { delete billing_account_app_seat_path(account, ada.id), headers: turbo }
+        .to change(AppSeat, :count).by(-1).and change(AppSeats::Event, :count).by(1)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('noch bis zu 7 Tage')
+    end
+
+    it 'gives no seat' do
+      expect { post seats_page, params: { user_id: bela.id }, headers: turbo }.not_to change(AppSeat, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include(I18n.t('services.actors.app_seats.no_contract', locale: :de))
+    end
+
+    it 'has no page any more once the last seat is released' do
+      delete billing_account_app_seat_path(account, ada.id)
+
+      get seats_page
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'keeps the section on the account page, with the number still taken' do
+      get billing_account_path(account)
+
+      expect(response.body).to include(seats_page)
+      expect(response.body).to include('Zurzeit sind keine App-Plätze gebucht. Noch vergeben: 1.')
     end
   end
 
@@ -396,7 +491,30 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
 
         get seats_page
 
-        expect(row_of(ada).text).to include('Noch nicht in der App angemeldet')
+        expect(row_of(ada).text).to include('Zurzeit nicht in der App angemeldet')
+      end
+
+      # Signing in makes the token and does not use it yet. The day of the
+      # sign-in is the day the app was last used until a request follows.
+      it 'takes the day of the sign-in for a device token that was not used yet' do
+        give_seat(account, ada, by: owner)
+        create(:personal_access_token, :app_session, user: ada, last_used_at: nil)
+
+        get seats_page
+
+        expect(row_of(ada).text.squish)
+          .to include("In der App angemeldet: zuletzt am #{I18n.l(Date.current, format: :long, locale: :de)}")
+      end
+
+      # "Not yet" would be false for somebody whose device was signed out.
+      it 'does not say "not yet" for a person whose only device token has expired' do
+        give_seat(account, ada, by: owner)
+        create(:personal_access_token, :app_session, :expired, user: ada, last_used_at: 3.days.ago)
+
+        get seats_page
+
+        expect(row_of(ada).text).to include('Zurzeit nicht in der App angemeldet')
+        expect(row_of(ada).text).not_to include('Noch nicht')
       end
 
       it 'says nothing about the app for a person without a seat' do

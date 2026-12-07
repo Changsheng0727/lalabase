@@ -22,6 +22,7 @@ de:
       app_seats:
         assigned: "%{name} hat jetzt einen App-Platz."
         released: "Der App-Platz von %{name} ist frei. Die App kann bei dieser Person noch bis zu %{days} Tage weiter arbeiten."
+        released_without_contract: "Der App-Platz von %{name} ist frei."
   views:
     billing_accounts:
       cockpit:
@@ -92,13 +93,22 @@ de:
         app_seats_heading: Mobile App
         app_seats_link: App-Plätze verwalten
         app_seats_summary: "App-Plätze: %{count}, %{period}."
+        app_seats_summary_without_contract: "Zurzeit sind keine App-Plätze gebucht. Noch vergeben: %{taken}."
       app_seats:
         title: App-Plätze
         back: Zurück zum Rechnungskonto
         intro: Dieses Konto hat Plätze für die mobile App gebucht. Hier legst du fest, wer einen
           Platz bekommt. Einen Platz kann bekommen, wer in einer Organisation dieses Kontos ein
           bezahlter Nutzer ist.
+        intro_admin: Dieses Konto hat Plätze für die mobile App gebucht. Hier legst du fest, wer aus
+          deinen Organisationen einen Platz bekommt. Einen Platz kann bekommen, wer dort aktives
+          Mitglied und in diesem Konto ein bezahlter Nutzer ist.
         count: "%{taken} von %{booked} vergeben"
+        taken_without_contract:
+          one: 1 Platz ist noch vergeben.
+          other: "%{count} Plätze sind noch vergeben."
+        no_contract: Dieses Konto hat zurzeit keine App-Plätze gebucht. Die Plätze unten öffnen die
+          App nicht. Bei einem neuen Vertrag zählen sie wieder mit, bis du sie freigibst.
         period:
           open_end: bis auf Weiteres
           until: "bis %{until}"
@@ -118,7 +128,7 @@ de:
           switch_for: "App-Platz für %{name}"
           full: Alle Plätze sind vergeben.
           last_sign_in: "In der App angemeldet: zuletzt am %{date}"
-          never_signed_in: Noch nicht in der App angemeldet
+          not_signed_in: Zurzeit nicht in der App angemeldet
           not_paid: "Zählt nicht: kein bezahlter Nutzer mehr. Der Platz bleibt belegt, bis du ihn freigibst."
       edit:
         title: Rechnungsdaten bearbeiten

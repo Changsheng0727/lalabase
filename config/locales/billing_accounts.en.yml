@@ -12,6 +12,7 @@ en:
       app_seats:
         assigned: "%{name} now has an app seat."
         released: "The app seat of %{name} is free. The app may go on working for this person for up to %{days} more days."
+        released_without_contract: "The app seat of %{name} is free."
   views:
     billing_accounts:
       cockpit:
@@ -79,12 +80,21 @@ en:
         app_seats_heading: Mobile app
         app_seats_link: Manage app seats
         app_seats_summary: "App seats: %{count}, %{period}."
+        app_seats_summary_without_contract: "No app seats are booked at the moment. Still assigned: %{taken}."
       app_seats:
         title: App seats
         back: Back to the billing account
         intro: This account has booked seats for the mobile app. Here you decide who gets a seat.
           A seat can go to anybody who is a paid user in an organisation of this account.
+        intro_admin: This account has booked seats for the mobile app. Here you decide who of your
+          organisations gets a seat. A seat can go to anybody who is an active member there and a
+          paid user of this account.
         count: "%{taken} of %{booked} assigned"
+        taken_without_contract:
+          one: 1 seat is still assigned.
+          other: "%{count} seats are still assigned."
+        no_contract: This account has no app seats booked at the moment. The seats below do not open
+          the app. With a new contract they count again until you release them.
         period:
           open_end: until further notice
           until: "until %{until}"
@@ -104,7 +114,7 @@ en:
           switch_for: "App seat for %{name}"
           full: All seats are assigned.
           last_sign_in: "Signed in to the app: last on %{date}"
-          never_signed_in: Not signed in to the app yet
+          not_signed_in: Not signed in to the app at the moment
           not_paid: "Does not count: no longer a paid user. The seat stays taken until you release it."
       edit:
         title: Edit billing details

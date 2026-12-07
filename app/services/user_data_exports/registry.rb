@@ -382,7 +382,8 @@ module UserDataExports
                      'with no content. assigned_by_id is the person of the account who handed the ' \
                      'seat out. Released with the account on erasure (PersonalDataErasure)',
       'app_seat_events' => 'Append-only trail of those seats, owed to the CONTROLLER (who gave and who ' \
-                           'took a seat that is paid for): ids and a date, no name and no address'
+                           'took a seat that is paid for): ids and a date, no name and no address of the person. ' \
+                           'operator_email is the address of an operator who removed a seat, never the person\'s'
     }.freeze
 
     def self.global_sources

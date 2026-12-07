@@ -14,10 +14,17 @@
   <% end %>
 
   <div class="border border-cream-300 rounded-lg bg-surface-raised p-5 mb-4">
-    <p class="text-lg font-black <%= roster.over? ? 'text-red-700' : 'text-cream-900' %>">
-      <%= t('views.billing_accounts.app_seats.count', taken: roster.taken, booked: roster.booked) %>
-    </p>
-    <p class="text-sm text-cream-600 mt-1"><%= app_seat_period(roster.contract) %></p>
+    <% if roster.contracted? %>
+      <p class="text-lg font-black <%= roster.over? ? 'text-red-700' : 'text-cream-900' %>">
+        <%= t('views.billing_accounts.app_seats.count', taken: roster.taken, booked: roster.booked) %>
+      </p>
+      <p class="text-sm text-cream-600 mt-1"><%= app_seat_period(roster.contract) %></p>
+    <% else %>
+      <p class="text-lg font-black text-cream-900">
+        <%= t('views.billing_accounts.app_seats.taken_without_contract', count: roster.taken) %>
+      </p>
+      <p class="text-sm text-cream-600 mt-1 width-text"><%= t('views.billing_accounts.app_seats.no_contract') %></p>
+    <% end %>
     <% if roster.hidden.positive? %>
       <p class="text-sm text-cream-600 mt-1">
         <%= t('views.billing_accounts.app_seats.hidden', count: roster.hidden) %>
@@ -42,10 +49,12 @@
     </ul>
   <% end %>
 
-  <p class="text-xs text-cream-600 mt-4 width-text">
-    <%= t('views.billing_accounts.app_seats.release_note', days: AppSeat::RELEASE_GRACE_DAYS) %>
-  </p>
-  <p class="text-xs text-cream-600 mt-2 width-text">
-    <%= t('views.billing_accounts.app_seats.apple_note') %>
-  </p>
+  <% if roster.contracted? %>
+    <p class="text-xs text-cream-600 mt-4 width-text">
+      <%= t('views.billing_accounts.app_seats.release_note', days: AppSeat::RELEASE_GRACE_DAYS) %>
+    </p>
+    <p class="text-xs text-cream-600 mt-2 width-text">
+      <%= t('views.billing_accounts.app_seats.apple_note') %>
+    </p>
+  <% end %>
 </div>

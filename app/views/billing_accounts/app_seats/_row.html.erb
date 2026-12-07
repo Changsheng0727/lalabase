@@ -22,7 +22,7 @@
         <% if row.last_app_sign_in %>
           <%= t('views.billing_accounts.app_seats.row.last_sign_in', date: l(row.last_app_sign_in.to_date, format: :long)) %>
         <% else %>
-          <%= t('views.billing_accounts.app_seats.row.never_signed_in') %>
+          <%= t('views.billing_accounts.app_seats.row.not_signed_in') %>
         <% end %>
       </p>
     <% end %>

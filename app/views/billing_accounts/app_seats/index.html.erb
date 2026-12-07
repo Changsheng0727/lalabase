@@ -12,7 +12,11 @@
     <% end %>
     <h1 class="text-2xl font-black text-cream-900 mt-3"><%= t('views.billing_accounts.app_seats.title') %></h1>
     <p class="text-sm text-cream-600 mt-1"><%= @account.name %></p>
-    <p class="text-sm text-cream-600 mt-3 width-text"><%= t('views.billing_accounts.app_seats.intro') %></p>
+    <% if @roster.contracted? %>
+      <p class="text-sm text-cream-600 mt-3 width-text">
+        <%= t(@roster.reach.whole_account? ? 'views.billing_accounts.app_seats.intro' : 'views.billing_accounts.app_seats.intro_admin') %>
+      </p>
+    <% end %>
   </div>
 
   <%= render 'billing_accounts/app_seats/roster', account: @account, roster: @roster,

@@ -626,15 +626,19 @@ Directory overview (selection):
   sees and whom they may give one: the owner reaches every paid user of the account and everybody
   with a seat; an active account admin reaches the people of the organisations they are account
   admin of (`Account#organisations_administered_by`) and gets seats elsewhere as a number, never a
-  name. A seat that opens nothing any more (its holder is no paid user of the account) is an
-  admin's to release when the holder still has a row in one of their organisations, or has no row
-  left in the account and the admin reaches every organisation of it; a seat in use through another
-  organisation is never theirs. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy::Scope`
+  name. An active member of theirs counts whichever organisation of the account pays for them (a
+  guest of theirs who is a paid user elsewhere included). A seat that opens nothing any more (its
+  holder is no paid user of the account) is an admin's to release when the holder still has a row
+  in one of their organisations, or the admin gave that seat themselves. ⚠️ Never "the admin
+  reaches every organisation of the account": an organisation that moved to another account leaves
+  its people their seats here, and until 2026-12-07 the admin of what stayed read their names.
+  Somebody deactivated in theirs and a paid user elsewhere is that organisation's. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy::Scope`
   (its "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
   `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
   (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row
   per person, in a fixed number of statements. ⚠️ Of a person's device tokens it reads ONE date
-  (the newest `last_used_at` of the active `app_session` tokens, only for somebody with a seat):
+  (the newest use of the active `app_session` tokens, or the moment a token was made while it has
+  no use yet, only for somebody with a seat):
   no device name and no number of devices leave it. Both actors take the account's row lock,
   so two people cannot both hand out the last seat; the assignment takes the person's shared
   erasure lock before it (`PersonalDataErasure.lock_account`), so no seat is given into a running
@@ -642,7 +646,8 @@ Directory overview (selection):
   reads it under a lock on its row first (`.lock`; the release, the erasure, the operator's
   console): the later one waits and finds no seat, and the trail gets one line. An id from a request is looked up
   through `AppSeatPolicy::Scope`; outside it the answer is the 404 of nobody. Without a contract
-  in force or agreed there is no page (404, after the rights question). Guards:
+  in force or agreed the page lists only who still holds a seat, so it can be released; with no
+  seat either there is no page (404, after the rights question). Guards:
   `spec/requests/billing_accounts/app_seats_spec.rb` and
   `spec/services/actors/assign_app_seat_concurrency_spec.rb`,
   `spec/services/actors/release_app_seat_concurrency_spec.rb`,

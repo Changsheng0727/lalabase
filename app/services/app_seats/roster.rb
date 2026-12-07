@@ -10,8 +10,14 @@
 #
 # The last sign-in of the app comes from the device tokens a person holds NOW
 # (PersonalAccessToken, kind `app_session`, not revoked, not expired): the
-# newest `last_used_at` among them, and only for somebody with a seat. A
-# personal token is no app, and a device that was signed out no longer counts.
+# newest use among them, and only for somebody with a seat. Signing in makes a
+# token and does not use it yet, so a token without a use counts by the moment
+# it was made. A personal token is no app, and a device that was signed out no
+# longer counts: without a date the page says "not signed in at the moment",
+# which is true for somebody who never was and for somebody who no longer is.
+#
+# A seat outlives its contract. Without a contract in force or agreed the list
+# holds only the people who still have a seat, so it can be released.
 # Nothing else of a token leaves this class: no name of a device, no number
 # of devices.
 #
@@ -31,6 +37,9 @@ module AppSeats
       end
     end
 
+    # The use of a device token, or the moment it was made while it has none.
+    LAST_USE = Arel.sql('COALESCE(personal_access_tokens.last_used_at, personal_access_tokens.created_at)')
+
     attr_reader :contract, :reach
 
     def self.call(account:, viewer:, now: Time.current)
@@ -45,8 +54,12 @@ module AppSeats
       @reach = AppSeats::Reach.call(account: account, viewer: viewer)
     end
 
+    def contracted?
+      @contract.present?
+    end
+
     def booked
-      @contract.seats
+      @contract&.seats.to_i
     end
 
     def taken
@@ -56,7 +69,7 @@ module AppSeats
     # More seats are taken than booked: the operator lowered the number.
     # Everybody keeps their seat, nobody gets a new one.
     def over?
-      taken > booked
+      contracted? && taken > booked
     end
 
     def full?
@@ -75,7 +88,8 @@ module AppSeats
     private
 
     def people
-      User.where(id: @reach.listed_user_ids.to_a).sort_by { |person| [person.display_name.to_s.downcase, person.id] }
+      ids = contracted? ? @reach.listed_user_ids.to_a : seats_by_user.keys
+      User.where(id: ids).sort_by { |person| [person.display_name.to_s.downcase, person.id] }
     end
 
     def row_for(person)
@@ -99,7 +113,7 @@ module AppSeats
     def app_sign_ins
       @app_sign_ins ||= PersonalAccessToken.active.app_sessions
                                            .where(user_id: seats_by_user.keys)
-                                           .group(:user_id).maximum(:last_used_at)
+                                           .group(:user_id).maximum(LAST_USE)
     end
 
     # Membership is not a tenant's, so one statement reads the rows of every
