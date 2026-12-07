@@ -30,6 +30,8 @@ de:
           display_label: Anzeige
           display_with_creator: mit Ersteller
           display_all_details: alle Details
+          filter_button: Filter
+          apply_filters: Anwenden
           title_times: Zeiten
           view_switch_label: Ansicht
           view_overview: Übersicht

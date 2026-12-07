@@ -151,6 +151,8 @@ en:
       last_active_admin: "%{organisation} needs at least one active admin. Make someone else an admin first."
       updated: "Membership was successfully updated."
       remove_error: "Error removing: %{error}"
+      removed: "%{name} was removed from the organisation."
+      deletion_recommended: "This person belongs to no other organisation and may need to be deleted."
     invitations:
       sent: "Invitation sent."
       deleted: "Invitation deleted."

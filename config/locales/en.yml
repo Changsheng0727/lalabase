@@ -2518,6 +2518,15 @@ en:
   stimulus:
     admin_user_form:
       select_organisation_first: Please select an organisation first.
+    customer_description:
+      network_error: Network error while saving
+      save: Save
+      save_failed: Could not save
+      saved: Saved
+      saving: Saving …
+      too_long: Description too long (max. 160 characters)
+    file_upload:
+      failed: Failed
     attribute_form:
       choose_color: Choose color
       move_down: Move down

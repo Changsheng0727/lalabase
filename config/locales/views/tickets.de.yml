@@ -428,6 +428,7 @@ de:
           heading: Verlauf
           created_line: Ticket angelegt · %{name}
           edited: bearbeitet
+          edit_comment: Kommentar bearbeiten
           private: Privat
           reactions:
             you: Du
@@ -687,6 +688,7 @@ de:
           name_hint: Interner Name (nur Kleinbuchstaben, Ziffern und Unterstriche)
           name_locked_hint: Der Name kann nicht mehr geändert werden, da bereits Tickets dieses Feld verwenden.
           choose_color: Farbe wählen
+          toggle_system_functions: System-Funktionen ein- oder ausblenden
           add_option: Option hinzufügen
           merge: Zusammenführen
           deadline_label: Als Fälligkeit markieren (treibt Überfällig-Anzeige und Sortierung)

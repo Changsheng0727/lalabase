@@ -103,4 +103,18 @@ RSpec.describe NeoPostComponent, type: :component do
     expect(added_digest).not_to eq(initial_digest)
     expect(removed_digest).to eq(initial_digest)
   end
+
+  # The pencil's tooltip was typed into the template in German.
+  %i[de en].each do |locale|
+    it "words the edit button's tooltip in #{locale}" do
+      create(:membership, user: user, organisation: organisation, role: create(:admin_role, organisation: organisation))
+      I18n.with_locale(locale) do
+        render_inline(described_class.new(post: post_record, current_user: user,
+                                          current_organisation: organisation, turbo_frame: false))
+      end
+
+      title = I18n.t('views.organisations.tickets.timeline.edit_comment', locale: locale)
+      expect(page).to have_css(".post-edit-button a[title='#{title}']")
+    end
+  end
 end
