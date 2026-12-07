@@ -23,6 +23,7 @@ import { readFileSync } from "node:fs"
 import { runInNewContext } from "node:vm"
 import { setImmediate } from "node:timers/promises"
 import * as rules from "../../../app/javascript/lib/conversation_live.js"
+import { jumpTo } from "../../../app/javascript/lib/jump_to.js"
 
 const source = readFileSync(new URL("../../../app/javascript/controllers/conversation_live_controller.js", import.meta.url), "utf8")
   .replace(/^import .*\n/gm, "")
@@ -119,6 +120,8 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
   })
   const Controller = runInNewContext(`${source}\nLiveController`, {
     Controller: class {}, ...rules, AbortController, URL, Number, Array, Boolean, Map, String, document, window, console,
+    // The real jump (lib/jump_to.js), measuring the fake page's head.
+    jumpTo: (target, options) => jumpTo(target, { ...options, doc: document }),
     reportError: (error) => reported.push(error),
     setTimeout(callback, delay) { const timer = { callback, delay }; timers.push(timer); return timer },
     clearTimeout(timer) { if (timer) timer.cancelled = true },

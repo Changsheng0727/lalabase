@@ -132,6 +132,42 @@ RSpec.describe 'Membership management browser interactions', type: :system do
     expect(page).not_to have_css('#pending-invitations')
   end
 
+  # The count above the list ("12 offene Einladungen") leads to the invitations below it.
+  # Until 2026-12-07 it was a bare #anchor inside the workspace frame: Turbo took the click
+  # as a load of that frame and the page stayed where it was. On a phone the heading of the
+  # list must land below the fixed head, not under it (lib/jump_to.js).
+  it 'jumps to the pending invitations from the count above the list, below the head of a phone' do
+    ActsAsTenant.with_tenant(@organisation) do
+      11.times do |index|
+        create(:invitation, organisation: @organisation, inviter: @admin, email: "weitere#{index}@example.com",
+                            sent_at: Time.current)
+      end
+    end
+    # Is the heading of the list on screen and the topmost thing at its own place?
+    heading_shown = <<~JS
+      (() => {
+        const box = document.getElementById('invitations-heading').getBoundingClientRect()
+        const hit = document.elementFromPoint(box.left + 4, box.top + box.height / 2)
+        return box.top >= 0 && box.bottom <= window.innerHeight && Boolean(hit && hit.closest('#pending-invitations'))
+      })()
+    JS
+
+    [[1440, 520], [390, 600]].each do |width, height|
+      page.current_window.resize_to(width, height)
+      visit organisation_memberships_path(@organisation)
+      expect(page).to have_css('.members-row', count: 6)
+      expect(page.evaluate_script(heading_shown)).to be(false)
+
+      click_link '12 offene Einladungen'
+
+      # The jump scrolls smoothly: measure once the list has come to rest.
+      wait_until_still('#pending-invitations')
+      expect(page.evaluate_script(heading_shown)).to be(true), "the heading is hidden at #{width} px"
+      expect(page).to have_css('#pending-invitations:focus')
+      expect(page).to have_current_path(organisation_memberships_path(@organisation))
+    end
+  end
+
   it 'removes a membership from the lane and keeps reload on the member list' do
     visit organisation_memberships_path(@organisation, membership_id: @membership.id)
     expect(page).to have_css('#members_count', text: '6', exact_text: true)

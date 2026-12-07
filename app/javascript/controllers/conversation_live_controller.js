@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { announce, arrivals, markArrived, mergePosts, newestPost, noticeText, retryable, unseenAfter } from "conversation_live"
+import { jumpTo } from "jump_to"
 
 // Keeps an open conversation up to date without a post ever travelling on a
 // stream. The stream of the conversation (Conversations::LiveChannel, which
@@ -73,8 +74,6 @@ const FIRST_RETRY_MS = 1000
 const LAST_RETRY_MS = 30_000
 // How long a sent reply holds signals back while its answer is on the way
 const ANSWER_WAIT_MS = 3000
-// The room a message keeps above itself when the line leads to it
-const JUMP_GAP_PX = 8
 
 // A request that failed on the network (fetch, or reading the body), as
 // opposed to an error of this controller's own code.
@@ -87,14 +86,6 @@ async function overTheNetwork(step) {
     if (error?.name === "AbortError") throw error
     throw new Unreachable(String(error?.message || error), { cause: error })
   }
-}
-
-// How much of the top of the window the fixed head of the phone shell covers
-// (layouts/_mobile_header, pinned there below 1024 px). Nothing on a desk,
-// where that head is not drawn and has no box.
-function coveredAbove() {
-  const head = document.querySelector(".mobile-page-head")
-  return head ? Math.max(head.getBoundingClientRect().bottom, 0) : 0
 }
 
 export default class extends Controller {
@@ -412,16 +403,9 @@ export default class extends Controller {
     const post = first ? document.getElementById(first.id) : null
     if (!post || !this.element.contains(post)) return
 
-    post.style.scrollMarginTop = `${coveredAbove() + JUMP_GAP_PX}px`
-    post.scrollIntoView({ block: "start" })
-    // The keyboard and a screen reader go on from the message, as they did
-    // from the target of the link. Focusable for this jump only: left in
-    // place, the message would take the focus of every click inside it.
-    if (!post.hasAttribute("tabindex")) {
-      post.setAttribute("tabindex", "-1")
-      post.addEventListener("blur", () => post.removeAttribute("tabindex"), { once: true })
-    }
-    post.focus({ preventScroll: true })
+    // Below the fixed head of a phone, and the keyboard and a screen reader go
+    // on from the message, as they did from the target of the link.
+    jumpTo(post)
   }
 
   list() {
