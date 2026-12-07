@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-06)
+# Map: app/services (as of 2026-12-07)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -151,7 +151,8 @@ Directory overview (selection):
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
   `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
   `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
-  posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
+  posts a page at a time, by position), `recipients.rb` (whom somebody may write to; since API 1.20
+  an optional `search:` narrows them by a part of the name, the web form asks without it),
   `last_messages.rb` (the newest message of each conversation of a list, one read for the list and
   one row of the index per conversation, never its history; the list of the conversations is its
   reader, and no inbox names a row by its conversation any more) and `locate.rb` (the organisation of a
