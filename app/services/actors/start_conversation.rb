@@ -15,13 +15,16 @@ module Actors
   # The conversation row is locked as soon as it exists, before its
   # participants, as every write of a conversation locks it. The first message
   # is written by Actors::PostToConversation, the same step as every later
-  # message, inside this transaction.
+  # message, inside this transaction. origin is the door the first message
+  # came through (ConversationPost::ORIGINS): `web` for the form, `token` for
+  # a client over a token (API 1.20 conversations.create).
   class StartConversation < BaseActor
-    def initialize(organisation:, params:, current_user:)
+    def initialize(organisation:, params:, current_user:, origin: 'web')
       super()
       @organisation = organisation
       @params = params.to_h.with_indifferent_access
       @current_user = current_user
+      @origin = origin
     end
 
     def record
@@ -80,7 +83,7 @@ module Actors
 
     def write_first_post
       result = PostToConversation.call(conversation: @conversation, params: { body: @params[:body] },
-                                       current_user: current_user)
+                                       current_user: current_user, origin: @origin)
       raise ActorError.new(result.errors, code: result.code) unless result.success?
     end
 
