@@ -240,6 +240,26 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       end
     end
 
+    it 'refreshes the audience and untitled conversation name while preserving the draft' do
+      started.update!(title: nil)
+      guest = create(:user, first_name: 'Nina', last_name: 'Gast')
+      invitation = create(:invitation, organisation: organisation, email: guest.email, conversation_only: true)
+      create(:conversation_invitation, conversation: started, invitation: invitation)
+      sign_in ben
+      visit organisation_conversation_path(organisation, started)
+      wait_for_live_loads(1)
+      expect(page).to have_no_css('[data-conversation-people]', text: 'Nina')
+      find_by_id('conversation_reply').send_keys('Ein Entwurf')
+      page.execute_script("document.getElementById('conversation_reply').setSelectionRange(3, 3)")
+
+      expect(Actors::AcceptInvitation.call(invitation: invitation, current_user: guest)).to be_success
+
+      expect(page).to have_css('[data-conversation-people]', text: 'Nina')
+      expect(page).to have_css('[data-conversation-name]', text: 'Nina')
+      expect(page).to have_css('[data-section-crumb]', text: 'Nina')
+      expect(draft_state).to eq(['Ein Entwurf', true, 3, 3])
+    end
+
     it 'shows a new message without a click and keeps the draft and the caret' do
       sign_in ben
       visit organisation_conversation_path(organisation, started)

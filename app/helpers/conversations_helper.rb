@@ -218,6 +218,10 @@ module ConversationsHelper
     conversation_other_people(conversation).map { |person| viewer_display_name(person) }.to_sentence
   end
 
+  def conversation_audience(conversation)
+    ([t('views.organisations.conversations.shared.you')] + conversation_other_people(conversation).map { |person| viewer_display_name(person) }).to_sentence
+  end
+
   # What a conversation is called for its reader: its title, else the others
   # who take part.
   def conversation_name(conversation)

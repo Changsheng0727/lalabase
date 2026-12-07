@@ -9,5 +9,5 @@
   <%= render 'organisations/shared/section_crumb',
              back_label: t('views.organisations.conversations.shared.section'),
              back_path: organisation_conversations_path(current_organisation),
-             page: conversation_name(@conversation) %>
+             page: tag.span(conversation_name(@conversation), id: 'conversation_crumb_title') %>
 <% end %>

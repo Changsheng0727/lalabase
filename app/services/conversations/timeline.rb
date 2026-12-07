@@ -39,6 +39,10 @@ module Conversations
     # not ask what lies before it (older is nil), the newest page has nothing
     # behind it.
     Page = Struct.new(:items, :older, :newer, keyword_init: true) do
+      def audience_changed?
+        items.any? { |post| post.system_event == JoinByInvitation::SYSTEM_EVENT }
+      end
+
       def first_position = items.first&.position
       def last_position = items.last&.position
       def older? = older.present?
