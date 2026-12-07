@@ -54,6 +54,7 @@ RSpec.describe NotificationMailer, type: :mailer do
   describe '#index_completed' do
     %i[de en].each do |locale|
       it "renders subject + body in #{locale} with no missing translations" do
+        recipient.update!(language_preference: locale.to_s)
         I18n.with_locale(locale) do
           mail = described_class.index_completed(notification('index_completed'))
           expect(mail.subject).to include('acme/backend')
@@ -87,6 +88,7 @@ RSpec.describe NotificationMailer, type: :mailer do
             group_key: "gk-#{event_type}", dedupe_fingerprint: "fp-#{event_type}-#{SecureRandom.hex(4)}"
           )
 
+          recipient.update!(language_preference: locale.to_s)
           I18n.with_locale(locale) do
             mail = described_class.tickets_bulk_changed(bulk_notification)
 
@@ -109,6 +111,7 @@ RSpec.describe NotificationMailer, type: :mailer do
 
     %i[de en].each do |locale|
       it "renders subject + body in #{locale} with no missing translations" do
+        recipient.update!(language_preference: locale.to_s)
         I18n.with_locale(locale) do
           mail = described_class.index_failed(notification('index_failed'))
           expect(mail.subject).to include('acme/backend')

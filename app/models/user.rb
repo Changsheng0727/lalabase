@@ -136,8 +136,12 @@ class User < ApplicationRecord
   # ABOVE it in the ancestor chain and shadow any override it makes. Measured:
   # in the concern, user.method(:send_devise_notification).owner was still
   # Devise::Models::Authenticatable and nothing changed.
+  # A Devise mail is written in the language this person chose, not in the language of the
+  # request that sends it. The job keeps the language it was enqueued in.
   def send_devise_notification(notification, *args)
-    devise_mailer.send(notification, self, *args).deliver_later
+    I18n.with_locale(language_preference.presence || I18n.default_locale) do
+      devise_mailer.send(notification, self, *args).deliver_later
+    end
   end
 
   # System account "Lalabase" (onboarding seed actor): reserved email plus

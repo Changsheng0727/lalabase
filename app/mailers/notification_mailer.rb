@@ -22,6 +22,17 @@ class NotificationMailer < ApplicationMailer
   default from: -> { default_sender }
   layout 'notification_mailer'
 
+  # Every mail of this class takes its notification first and is written in the language its
+  # recipient chose. The job that sends them sets no language, so without this the default
+  # language wrote every mail, whoever read it. A module, because a public method defined in
+  # the class itself would count as one more mail (ActionMailer's action_methods).
+  module InRecipientLanguage
+    def process(action, *args)
+      I18n.with_locale(recipient_locale(args.first)) { super }
+    end
+  end
+  prepend InRecipientLanguage
+
   def ticket_comment(notification, options = {})
     setup_notification_email(notification, options)
 
@@ -198,6 +209,11 @@ class NotificationMailer < ApplicationMailer
   end
 
   private
+
+  def recipient_locale(notification)
+    language = notification.try(:recipient)&.language_preference
+    I18n.available_locales.map(&:to_s).include?(language) ? language : I18n.locale
+  end
 
   def setup_notification_email(notification, options)
     @notification = notification

@@ -86,7 +86,10 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
     end
   end
 
+  # Called inside I18n.with_locale: the recipient reads the language the example draws in,
+  # because a mail is written in its recipient's language, not in the one around it.
   def row_of(action, event_type)
+    recipient.update!(language_preference: I18n.locale.to_s)
     subject, payload = subject_and_payload_of(action)
     row = create(:notification, recipient: recipient, organisation: organisation, project: project,
                                 notifiable: subject, event_type: event_type, channel: 'email', payload: payload)
