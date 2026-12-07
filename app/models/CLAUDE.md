@@ -15,13 +15,13 @@ inferred from the directory layout — this map groups them:
   `role`, `permission`, `project_permission`, `invitation`, `account` (billing layer ABOVE orgs),
   `current` (`Current.user` = audit actor of the Activity chain)
   ⚠️ An invitation may name the role its acceptance gives (`invitations.role_id`, optional;
-  without one the default role applies). ONE rule says which roles: `Role#grantable_by_invitation?`
+  without one the invitation uses its purpose-specific fallback). ONE rule says which roles: `Role#grantable_by_invitation?`
   (not `account_admin`, no allowed right of `Role::INVITATION_FORBIDDEN_CATEGORIES`, today
   `accounts`), because an invitation link can be forwarded. The invitation form, its controller,
   `Invitation`, `Permission` and `Actors::AcceptInvitation` ask it; there is no second list and no
   SQL twin. While a pending invitation carries a role, the role is not deleted
   (`RolesController#destroy`) and gains no such right (a validation of `Permission`). The
-  acceptance decides again under the lock: the named role, else the default role, else none,
+  acceptance decides again under the lock: the named role, then the fallback for the invitation’s purpose,
   each only while the rule allows it. `belongs_to :role` stands BEFORE `acts_as_tenant` in
   `Invitation`, next to a check of its own that also holds without a tenant. A new action in
   `Permission::CATEGORIES[:accounts]` joins the rule by itself. Guards:
@@ -31,10 +31,10 @@ inferred from the directory layout — this map groups them:
   P8a of the conversations plan): one per organisation, made on first use, not billable (a guest
   takes no seat), no right when made, shown as "Gast". `Role#guest_role_fixed` keeps its name and
   its billable flag and never lets it become the default role (a default role without a seat
-  would make every member free; `RolesController#set_default` refuses it first). The reserved
-  name is reserved on creation and rename. A legacy role with this title remains editable. Only
-  a role with the stored guest flag can be issued as the guest fallback. Its rights are edited like any role's, inside the rule of
-  every role that is not billable. An invitation sent for a conversation
+  would make every member free; `RolesController#set_default` refuses it first). Custom roles
+  cannot take the reserved name on creation or rename. A legacy role with this title remains editable. The
+  guest fallback requires the stored guest flag. Its rights can be edited within the
+  permissions allowed for non-billable roles. An invitation sent for a conversation
   (`ConversationInvitation`, below) has immutable `conversation_only` purpose, uses mailbox
   delivery and falls back to the guest role. Acceptance requires a surviving target.
   Guards: `role_guest_spec.rb`, `spec/requests/organisations/roles_guest_role_spec.rb`.
@@ -45,11 +45,11 @@ inferred from the directory layout — this map groups them:
   language the application no longer offers. The order of a request's language stands in the
   root `CLAUDE.md`, "A Request's Language".
   Role and language of a pending invitation are changed through `Invitation#change_while_pending`
-  and nothing else: it takes the row lock the acceptance takes first, so a change and an
+  and nothing else. It takes the same invitation row lock as acceptance, so a change and an
   acceptance at the same moment give the old role or the new one, and a change after the
   acceptance writes nothing (guard: `accept_invitation_concurrency_spec.rb`). Never the address.
-  Only the invitation is locked, not the role it is given: a role deleted in that moment is
-  refused by the foreign key, and that is answered like a role that does not exist.
+  Signed-in conversation acceptance first serializes on the account and also locks any existing
+  membership through the join. The foreign key guards concurrent deletion of the assigned role.
 * **Tickets**: `ticket`, `ticket_assignment`, `ticket_attribute_definition`, `ticket_document`,
   `tag`, `tagging`, `ticket_relation` (typed relation between two tickets in one organisation,
   `doc/ticket_relations_plan.md`: ONE row per relation; “blocked by”/“follows” are

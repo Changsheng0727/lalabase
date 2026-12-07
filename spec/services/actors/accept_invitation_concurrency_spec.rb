@@ -78,6 +78,9 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
   def waiting_query(pattern: lock_on_the_invitation, timeout: 10)
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
     loop do
+      # The observer may itself hold the membership transaction. Refresh PostgreSQL's
+      # statistics snapshot so it sees the other connection reach the lock.
+      ActiveRecord::Base.connection.execute('SELECT pg_stat_clear_snapshot()')
       queries = ActiveRecord::Base.connection.select_values(<<~SQL.squish)
         SELECT query FROM pg_stat_activity
         WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> pg_backend_pid()
@@ -167,6 +170,30 @@ RSpec.describe Actors::AcceptInvitation, 'two acceptances at once', :ci_guard do
       expect(Membership.where(organisation_id: organisation.id, user_id: account.id).count).to eq(1)
       expect(Conversation.visible_to(account).count).to eq(2)
     end
+  end
+
+  it 'waits for a membership deactivation and refuses the join when it commits' do
+    account = create(:user, email: invited_email, terms_accepted_at: 1.day.ago)
+    acceptance = nil
+    ActsAsTenant.with_tenant(organisation) do
+      membership = create(:membership, organisation: organisation, user: account)
+      target = create(:conversation, organisation: organisation, creator: inviter)
+      pending = create(:invitation, organisation: organisation, email: invited_email, inviter: inviter, conversation_only: true)
+      create(:conversation_invitation, conversation: target, invitation: pending)
+
+      membership.with_lock do
+        membership.update!(active: false)
+        acceptance = accept_in_thread(:second, account_id: account.id, invitation_id: pending.id)
+        lock = /FROM "memberships".*FOR UPDATE/m
+        expect(waiting_query(pattern: lock)).to match(lock)
+      end
+
+      expect(acceptance.join(20)&.value).to eq([false, [I18n.t('flash.accept_invitations.membership_inactive')]])
+      expect(pending.reload).not_to be_accepted
+      expect(target.conversation_participants.exists?(user_id: account.id)).to be(false)
+    end
+  ensure
+    end_the_runs(nil, acceptance)
   end
 
   # An admin changes the role of the invitation in the list while the invitee accepts
