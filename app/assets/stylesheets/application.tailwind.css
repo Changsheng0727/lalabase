@@ -43,7 +43,7 @@
   .members-col-since { width: 98px; padding-right: 16px !important; }
   td.members-col-since { @apply font-mono text-xs text-muted whitespace-nowrap; }
   .members-col-actions { width: 28px; }
-  .members-row:hover, .members-invitation-row:hover { @apply bg-cream-200/70; }
+  @media (hover: hover) and (pointer: fine) { .members-row:hover, .members-invitation-row:hover { @apply bg-cream-200/70; } }
   .members-row[data-action] { cursor: pointer; }
   .members-name { @apply text-sm font-medium text-heading; }
   .members-state { @apply inline-flex shrink-0 items-center gap-1 text-[11px] text-muted; }
@@ -65,7 +65,7 @@
   #members_workspace :is(a, button, select, input, summary):focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 3px; }
   .members-row:focus-within, .members-invitation-row:focus-within { @apply bg-cream-200/70; }
   .members-row--selected, .members-row--selected:focus-within { @apply bg-cream-200; }
-  .members-row--selected:hover { background-color: rgb(var(--selected-row-hover)); }
+  @media (hover: hover) and (pointer: fine) { .members-row--selected:hover { background-color: rgb(var(--selected-row-hover)); } }
   .dark .members-danger { color: var(--wash-danger-text); }
   /* The list is capped (layout.css, "Page widths"); open, the lane docks at the
      cap and adds its 24 px gap and its 400 px. */
@@ -112,8 +112,10 @@
     border: 2px solid transparent;
     background-clip: content-box;
   }
-  .scrollbar-amber::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(251, 191, 36, 0.75);
+  @media (hover: hover) and (pointer: fine) {
+    .scrollbar-amber::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(251, 191, 36, 0.75);
+    }
   }
 }
 
@@ -472,7 +474,7 @@
   .people-filters { @apply flex flex-wrap items-center gap-2; }
   .people-pill { @apply inline-flex items-baseline gap-1.5 rounded-full px-3 py-1 text-[13px] text-heading no-underline hover:bg-cream-100; }
   .people-pill--active { @apply font-semibold; background-color: rgb(var(--selected-row)); }
-  .people-pill--active:hover { background-color: rgb(var(--selected-row-hover)); }
+  @media (hover: hover) and (pointer: fine) { .people-pill--active:hover { background-color: rgb(var(--selected-row-hover)); } }
   .people-pill__count { @apply text-[11px] font-normal tabular-nums text-muted; }
   .people-list { @apply mb-6 border-t border-ink; }
   /* The row's surface ends at the list's lines; its content stands --row-inset inside (layout.css). */
@@ -571,7 +573,8 @@
      row: around it, the ring would lie over the rows above and below. */
   .all-people-table tr[data-all-people-row] { @apply cursor-pointer; }
   .all-people-table tr[data-all-people-row]:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: -2px; }
-  .all-people-table tr[data-all-people-row]:is(:hover, :focus-visible) td { @apply bg-cream-100; }
+  .all-people-table tr[data-all-people-row]:focus-visible td { @apply bg-cream-100; }
+  @media (hover: hover) and (pointer: fine) { .all-people-table tr[data-all-people-row]:hover td { @apply bg-cream-100; } }
   .all-people-table tr[data-all-people-row].selected-row td { background-color: rgb(var(--selected-row)); }
   .all-people-row__person { @apply flex min-w-0 items-center gap-3; }
   .all-people-row__name { @apply min-w-0 truncate font-medium text-heading; }
@@ -762,13 +765,16 @@
   .inbox-row__check { @apply absolute left-0 top-px hidden h-4 w-4 cursor-pointer rounded border-2 border-stroke; }
   /* The checkbox shows on hover, while the row's link has focus (the keyboard's
      hover: Shift+Tab reaches it), and in selection mode. */
-  .inbox-row:hover .inbox-row__check, .inbox-row:focus-within .inbox-row__check, .inbox-selecting .inbox-row__check { display: block; }
+  .inbox-row:focus-within .inbox-row__check, .inbox-selecting .inbox-row__check { display: block; }
   /* Only hide indicators when a control replaces them. :where keeps the
      specificity unchanged so the touch-screen overrides below still win. */
-  .inbox-row:where(:has(.inbox-row__check)):hover .inbox-row__dot, .inbox-row:where(:has(.inbox-row__check)):focus-within .inbox-row__dot, .inbox-selecting .inbox-row:where(:has(.inbox-row__check)) .inbox-row__dot { display: none; }
-  @media (hover: none) {
-    .inbox-row:hover .inbox-row__check { display: none; }
-    .inbox-row:hover .inbox-row__dot { display: block; }
+  .inbox-row:where(:has(.inbox-row__check)):focus-within .inbox-row__dot, .inbox-selecting .inbox-row:where(:has(.inbox-row__check)) .inbox-row__dot { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .inbox-row:hover .inbox-row__check { display: block; }
+    .inbox-row:where(:has(.inbox-row__check)):hover .inbox-row__dot { display: none; }
+  }
+  /* Exactly where the hover above does not apply: without a pointer that hovers. */
+  @media not all and (hover: hover) and (pointer: fine) {
     .inbox-selecting .inbox-row .inbox-row__check { display: block; }
     .inbox-selecting .inbox-row .inbox-row__dot { display: none; }
     /* The gutter is the checkbox's label. Without hover it takes a tap only
@@ -802,11 +808,15 @@
      Hidden by opacity, not display, so Tab still reaches it. */
   .inbox-row { position: relative; }
   .inbox-row__menu { @apply absolute right-1 top-1.5 opacity-0; }
-  .inbox-row:hover .inbox-row__menu, .inbox-row:focus-within .inbox-row__menu, .inbox-row__menu[open] { opacity: 1; }
-  .inbox-row:where(:has(.inbox-row__menu)):hover .inbox-row__time, .inbox-row:where(:has(.inbox-row__menu)):focus-within .inbox-row__time, .inbox-row:has(.inbox-row__menu[open]) .inbox-row__time { visibility: hidden; }
+  .inbox-row:focus-within .inbox-row__menu, .inbox-row__menu[open] { opacity: 1; }
+  .inbox-row:where(:has(.inbox-row__menu)):focus-within .inbox-row__time, .inbox-row:has(.inbox-row__menu[open]) .inbox-row__time { visibility: hidden; }
+  @media (hover: hover) and (pointer: fine) {
+    .inbox-row:hover .inbox-row__menu { opacity: 1; }
+    .inbox-row:where(:has(.inbox-row__menu)):hover .inbox-row__time { visibility: hidden; }
+  }
   /* No hover on a touch screen: the "···" stands there always, and the time
-     moves left of it. */
-  @media (hover: none) {
+     moves left of it. Exactly where the hover above does not apply. */
+  @media not all and (hover: hover) and (pointer: fine) {
     .inbox-row__menu { opacity: 1; }
     .inbox-row .inbox-row__time, .inbox-row:focus-within .inbox-row__time { visibility: visible; }
     .inbox-row__line:first-child { padding-right: 2rem; }

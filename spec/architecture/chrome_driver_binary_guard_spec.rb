@@ -7,12 +7,12 @@ require 'rails_helper'
 # selenium-webdriver ships a single x86-64 binary for Linux, so on an aarch64
 # machine Selenium Manager cannot run at all (see the long note in
 # spec/support/capybara.rb). LocalChrome routes around it, but only for drivers
-# that actually go through it, and there are FOUR Chrome registrations spread
-# over two files -- three in spec/support/capybara.rb, one more in
+# that actually go through it, and there are FIVE Chrome registrations spread
+# over two files -- four in spec/support/capybara.rb, one more in
 # rails_helper.rb that silently re-registers a name the support file already
 # used.
 #
-# A fifth one that forgets `LocalChrome.apply_binary` would not fail here or in
+# A sixth one that forgets `LocalChrome.apply_binary` would not fail here or in
 # CI: system specs do not run in guards.yml. It would fail on somebody's machine,
 # with the shell-syntax-error message that names neither Chrome nor the
 # architecture. So the rule gets checked instead of written into a comment.
@@ -54,7 +54,7 @@ RSpec.describe 'Chrome driver registrations', type: :model do
   it 'actually finds the registrations it is scanning' do
     counts = driver_files.index_with { |relative_path| driver_calls(relative_path).size }
 
-    expect(counts['spec/support/capybara.rb']).to eq(3)
+    expect(counts['spec/support/capybara.rb']).to eq(4)
     expect(counts['spec/rails_helper.rb']).to eq(1)
   end
 

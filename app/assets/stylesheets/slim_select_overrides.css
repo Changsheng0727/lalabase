@@ -8,12 +8,14 @@
   transition: all 0.2s !important;
 }
 
-.ss-main:hover {
-  background-color: rgb(247 254 231) !important; /* lime-50 */
-  box-shadow: 2px 2px 0 0 #000000 !important;
+@media (hover: hover) and (pointer: fine) {
+  .ss-main:hover {
+    background-color: rgb(247 254 231) !important; /* lime-50 */
+    box-shadow: 2px 2px 0 0 #000000 !important;
+  }
 }
 /* D3: the dark theme has no hard shadow. */
-.dark .ss-main:hover { box-shadow: none !important; }
+@media (hover: hover) and (pointer: fine) { .dark .ss-main:hover { box-shadow: none !important; } }
 
 .ss-main:focus,
 .ss-main.ss-open {
@@ -81,16 +83,26 @@
   color: white !important;
 }
 
-.ss-option:hover,
 .ss-option.ss-highlighted {
   background-color: rgb(247 254 231) !important; /* lime-50 */
   color: black !important;
 }
+@media (hover: hover) and (pointer: fine) {
+  .ss-option:hover {
+    background-color: rgb(247 254 231) !important; /* lime-50 */
+    color: black !important;
+  }
+}
 
-.dark .ss-option:hover,
 .dark .ss-option.ss-highlighted {
   background-color: rgb(38 38 38) !important; /* gray-800 */
   color: white !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dark .ss-option:hover {
+    background-color: rgb(38 38 38) !important; /* gray-800 */
+    color: white !important;
+  }
 }
 
 .ss-option.ss-selected {
@@ -136,8 +148,10 @@
   color: #6366f1 !important; /* indigo-500 */
 }
 
-.ss-values .ss-value-delete:hover {
-  color: #4f46e5 !important; /* indigo-600 */
+@media (hover: hover) and (pointer: fine) {
+  .ss-values .ss-value-delete:hover {
+    color: #4f46e5 !important; /* indigo-600 */
+  }
 }
 
 /* Search box */

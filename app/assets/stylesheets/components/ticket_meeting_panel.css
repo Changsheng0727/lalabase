@@ -53,9 +53,11 @@
   color: rgb(var(--cream-700));
 }
 
-.ticket-meeting-panel__tab:hover {
-  border-color: rgb(var(--cream-500));
-  color: rgb(var(--cream-900));
+@media (hover: hover) and (pointer: fine) {
+  .ticket-meeting-panel__tab:hover {
+    border-color: rgb(var(--cream-500));
+    color: rgb(var(--cream-900));
+  }
 }
 
 .ticket-meeting-panel__tab[aria-current="true"] {
@@ -115,9 +117,11 @@
     color: rgb(var(--cream-700));
   }
 
-  .ticket-meeting-panel__stage-tab:hover {
-    background: rgb(var(--cream-100));
-    color: rgb(var(--cream-900));
+  @media (hover: hover) and (pointer: fine) {
+    .ticket-meeting-panel__stage-tab:hover {
+      background: rgb(var(--cream-100));
+      color: rgb(var(--cream-900));
+    }
   }
 
   .ticket-meeting-panel__stage-tab[aria-pressed="true"] {

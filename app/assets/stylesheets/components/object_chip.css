@@ -61,10 +61,12 @@ a.object-chip {
 }
 
 /* Only a chip that leads somewhere reacts to the pointer and the keyboard. */
-a.object-chip:hover {
-  border-color: rgb(var(--cream-400));
-  background-color: rgb(var(--cream-200));
-  color: rgb(var(--cream-900));
+@media (hover: hover) and (pointer: fine) {
+  a.object-chip:hover {
+    border-color: rgb(var(--cream-400));
+    background-color: rgb(var(--cream-200));
+    color: rgb(var(--cream-900));
+  }
 }
 
 a.object-chip:focus-visible {

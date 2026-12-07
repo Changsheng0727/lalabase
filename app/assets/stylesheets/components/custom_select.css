@@ -78,8 +78,10 @@
   cursor: pointer;
 }
 
-.custom-option:hover {
-  background-color: rgb(var(--cream-100));
+@media (hover: hover) and (pointer: fine) {
+  .custom-option:hover {
+    background-color: rgb(var(--cream-100));
+  }
 }
 
 .custom-option.selected {
@@ -110,6 +112,8 @@ label:has(input[type="radio"]) i {
   transition: all 0.15s ease;
 }
 
-label:has(input[type="radio"]):hover i {
-  transform: scale(1.1);
+@media (hover: hover) and (pointer: fine) {
+  label:has(input[type="radio"]):hover i {
+    transform: scale(1.1);
+  }
 }

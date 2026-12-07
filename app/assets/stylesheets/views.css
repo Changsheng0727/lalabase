@@ -29,8 +29,10 @@
   transition: background-color 0.2s;
 }
 
-.staging-badge:hover {
-  background: #facc15;
+@media (hover: hover) and (pointer: fine) {
+  .staging-badge:hover {
+    background: #facc15;
+  }
 }
 
 .staging-info {
@@ -114,8 +116,10 @@
   border-bottom: 1px solid rgb(var(--cream-300));
 }
 
-#note-version-history .wiki-version-list__link:hover {
-  background: rgb(var(--cream-100));
+@media (hover: hover) and (pointer: fine) {
+  #note-version-history .wiki-version-list__link:hover {
+    background: rgb(var(--cream-100));
+  }
 }
 
 #note-version-history .wiki-version-list__time {
@@ -370,11 +374,12 @@
   background: rgba(26, 23, 18, 0.85);
   color: #f3efe6;
   cursor: pointer;
-  opacity: 0;
   transition: opacity 0.15s ease;
 }
-.help-scope .help-prose .docs-codeblock:hover .docs-codeblock__copy,
+/* Hidden only where a pointer can hover and find it; a touch screen shows it. */
+@media (hover: hover) and (pointer: fine) { .help-scope .help-prose .docs-codeblock__copy { opacity: 0; } }
 .help-scope .help-prose .docs-codeblock__copy:focus-visible { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .help-scope .help-prose .docs-codeblock:hover .docs-codeblock__copy { opacity: 1; } }
 .help-scope .help-prose .docs-codeblock__copy.is-copied { color: #d9f99d; border-color: #d9f99d; }
 
 /* Callouts: pastel washes in Light/Pop, central wash tokens in Dark (same
@@ -453,7 +458,7 @@
   text-align: left; font-weight: 700; color: rgb(var(--ink));
 }
 #access-matrix .am-colhead__link { color: rgb(var(--ink)); text-decoration: none; }
-#access-matrix .am-colhead__link:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { #access-matrix .am-colhead__link:hover { text-decoration: underline; } }
 
 /* Per-area breakdown popover on an access cell. */
 #access-matrix .am-cell { position: relative; display: inline-block; }
@@ -619,11 +624,15 @@
   transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
-#ticket-index-container .ticket-row:hover .ticket-select-box,
-#ticket-index-container .ticket-select-box:hover,
 #ticket-index-container .ticket-select-box:focus-visible,
 #ticket-index-container .ticket-select-box--head {
   border-color: rgb(var(--cream-500));
+}
+@media (hover: hover) and (pointer: fine) {
+  #ticket-index-container .ticket-row:hover .ticket-select-box,
+  #ticket-index-container .ticket-select-box:hover {
+    border-color: rgb(var(--cream-500));
+  }
 }
 
 
@@ -649,8 +658,9 @@
 }
 
 /* Without a pointer that hovers there is no "stronger on hover": the box
-   stands in the stronger tone all the time. */
-@media (pointer: coarse) {
+   stands in the stronger tone all the time. Exactly where the hover above
+   does not apply. */
+@media not all and (hover: hover) and (pointer: fine) {
   #ticket-index-container .ticket-select-box {
     border-color: rgb(var(--cream-500));
   }
@@ -659,9 +669,13 @@
 /* The ticked row carries the tint that means "selected" everywhere (F6). An
    opened row keeps its own tint (layout.css .selected-row): open beats
    ticked, the check in the box still says ticked. */
-#ticket-index-container .ticket-row.selection-ticked:not(.selected-row),
-#ticket-index-container .ticket-row.selection-ticked:not(.selected-row):hover {
+#ticket-index-container .ticket-row.selection-ticked:not(.selected-row) {
   background-color: rgb(var(--cream-200));
+}
+@media (hover: hover) and (pointer: fine) {
+  #ticket-index-container .ticket-row.selection-ticked:not(.selected-row):hover {
+    background-color: rgb(var(--cream-200));
+  }
 }
 
 /* ------------------------------------------------------------------------
@@ -700,7 +714,7 @@
   color: rgb(var(--cream-900));
   text-align: start;
 }
-#ticket-index-container .ticket-bulk-panel .tbp-select:hover { border-color: rgb(var(--cream-500)); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-select:hover { border-color: rgb(var(--cream-500)); } }
 #ticket-index-container .ticket-bulk-panel .tbp-select:focus { outline: none; }
 #ticket-index-container .ticket-bulk-panel .tbp-select:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 2px; }
 #ticket-index-container .ticket-bulk-panel .tbp-select[data-value=""] { color: rgb(var(--cream-700)); }
@@ -732,10 +746,15 @@
   font-weight: 500;
   color: rgb(var(--cream-600));
 }
-#ticket-index-container .ticket-bulk-panel .tbp-cancel:hover:not(:disabled),
 #ticket-index-container .ticket-bulk-panel .tbp-cancel:focus-visible {
   background-color: rgb(var(--cream-100));
   color: rgb(var(--cream-900));
+}
+@media (hover: hover) and (pointer: fine) {
+  #ticket-index-container .ticket-bulk-panel .tbp-cancel:hover:not(:disabled) {
+    background-color: rgb(var(--cream-100));
+    color: rgb(var(--cream-900));
+  }
 }
 #ticket-index-container .ticket-bulk-panel .tbp-cancel:disabled {
   color: rgb(var(--cream-400));
@@ -766,7 +785,7 @@
   color: rgb(var(--cream-900));
   white-space: nowrap;
 }
-#ticket-index-container .ticket-bulk-panel .tbp-chip:hover { border-color: rgb(var(--ink)); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-chip:hover { border-color: rgb(var(--ink)); } }
 #ticket-index-container .ticket-bulk-panel .tbp-chip:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 1px; }
 #ticket-index-container .ticket-bulk-panel .tbp-chip--remove { background-color: rgb(var(--cream-100)); text-decoration: line-through; text-decoration-color: rgb(var(--cream-500)); }
 
@@ -783,8 +802,8 @@
   color: rgb(var(--cream-800));
   white-space: nowrap;
 }
-#ticket-index-container .ticket-bulk-panel .tbp-add-value:hover,
 #ticket-index-container .ticket-bulk-panel .tbp-add-value[aria-expanded="true"] { border-color: rgb(var(--ink)); color: rgb(var(--cream-900)); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-add-value:hover { border-color: rgb(var(--ink)); color: rgb(var(--cream-900)); } }
 #ticket-index-container .ticket-bulk-panel .tbp-add-value:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 1px; }
 
 #ticket-index-container .ticket-bulk-panel .tbp-layer {
@@ -823,8 +842,10 @@
   font-size: 0.875rem;
   color: rgb(var(--cream-800));
 }
-#ticket-index-container .ticket-bulk-panel .tbp-option:hover,
-#ticket-index-container .ticket-bulk-panel .tbp-new-value:hover { background-color: rgb(var(--cream-100)); }
+@media (hover: hover) and (pointer: fine) {
+  #ticket-index-container .ticket-bulk-panel .tbp-option:hover,
+  #ticket-index-container .ticket-bulk-panel .tbp-new-value:hover { background-color: rgb(var(--cream-100)); }
+}
 #ticket-index-container .ticket-bulk-panel .tbp-option:focus-visible,
 #ticket-index-container .ticket-bulk-panel .tbp-new-value:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: -2px; }
 /* The display above outranks the hidden attribute: the offer of a new tag
@@ -867,7 +888,7 @@
   text-underline-offset: 2px;
   border-radius: 0.25rem;
 }
-#ticket-index-container .ticket-bulk-panel .tbp-word:hover { color: rgb(var(--cream-900)); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-word:hover { color: rgb(var(--cream-900)); } }
 #ticket-index-container .ticket-bulk-panel .tbp-word:focus-visible { outline: 1px solid rgb(var(--ink)); }
 #ticket-index-container .ticket-bulk-panel .tbp-word[aria-pressed="true"] {
   text-decoration: none;
@@ -891,7 +912,7 @@
   color: rgb(var(--cream-800));
   text-align: start;
 }
-#ticket-index-container .ticket-bulk-panel .tbp-other:hover { background-color: rgb(var(--cream-100)); color: rgb(var(--cream-900)); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-other:hover { background-color: rgb(var(--cream-100)); color: rgb(var(--cream-900)); } }
 #ticket-index-container .ticket-bulk-panel .tbp-other:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: -2px; }
 #ticket-index-container .ticket-bulk-panel .tbp-other:disabled { color: rgb(var(--cream-500)); cursor: not-allowed; background-color: transparent; }
 #ticket-index-container .ticket-bulk-panel .tbp-other--danger:not(:disabled) { color: rgb(185 28 28); }
@@ -931,7 +952,7 @@
   font-weight: 500;
   color: rgb(var(--cream-800));
 }
-#ticket-index-container .ticket-bulk-panel .tbp-dialog-cancel:hover { background-color: rgb(var(--cream-200)); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-dialog-cancel:hover { background-color: rgb(var(--cream-200)); } }
 #ticket-index-container .ticket-bulk-panel .tbp-dialog-danger {
   height: 2.5rem;
   padding: 0 1rem;
@@ -942,7 +963,7 @@
   font-weight: 700;
   color: rgb(var(--white));
 }
-#ticket-index-container .ticket-bulk-panel .tbp-dialog-danger:hover:not(:disabled) { background-color: rgb(153 27 27); }
+@media (hover: hover) and (pointer: fine) { #ticket-index-container .ticket-bulk-panel .tbp-dialog-danger:hover:not(:disabled) { background-color: rgb(153 27 27); } }
 #ticket-index-container .ticket-bulk-panel .tbp-dialog-danger:disabled {
   background-color: rgb(var(--cream-200));
   border-color: rgb(var(--cream-300));
