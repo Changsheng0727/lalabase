@@ -17,7 +17,7 @@ module Conversations
     # text: the message, cut to ConversationPost::LAST_LINE_LENGTH with "…" where it was
     # cut, or nil for a message without text. author: the account that wrote it, nil once
     # that account was erased. own: the reader wrote it.
-    Line = Data.define(:text, :author, :own)
+    Line = Data.define(:text, :author, :own, :created_at)
 
     def self.call(user:, conversation_ids:)
       new(user: user, conversation_ids: conversation_ids).call
@@ -38,7 +38,7 @@ module Conversations
     private
 
     def line(post)
-      Line.new(text: cut(post.last_line.presence), author: post.user, own: post.user_id == @user.id)
+      Line.new(text: cut(post.last_line.presence), author: post.user, own: post.user_id == @user.id, created_at: post.created_at)
     end
 
     # A line longer than LAST_LINE_LENGTH (the database hands one character more) ends in

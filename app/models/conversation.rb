@@ -107,6 +107,12 @@ class Conversation < ApplicationRecord
     end
   end
 
+  # Called while the writer holds the conversation lock. A clock adjustment must
+  # never move a conversation backwards in the list.
+  def advance_last_post_at!(post)
+    update!(last_post_at: [last_post_at, post.created_at].max)
+  end
+
   # The people of a conversation with it, for a list or a head that names who
   # takes part: one query for all conversations of a page.
   #

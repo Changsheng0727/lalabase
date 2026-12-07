@@ -13,7 +13,7 @@ RSpec.describe Api::V1::ConversationsSerializer do
   let(:ada) { build_stubbed(:user, first_name: 'Ada', last_name: 'Autorin') }
   let(:lea) { build_stubbed(:user, first_name: 'Lea', last_name: 'Leserin') }
   let(:at) { Time.utc(2026, 11, 3, 9, 30, 15) }
-  let(:last_message) { Conversations::LastMessages::Line.new(text: 'Bis morgen.', author: ada, own: false) }
+  let(:last_message) { Conversations::LastMessages::Line.new(text: 'Bis morgen.', author: ada, own: false, created_at: at) }
 
   def stringified(value) = JSON.parse(value.to_json)
 
@@ -41,7 +41,7 @@ RSpec.describe Api::V1::ConversationsSerializer do
     end
 
     it 'answers null for the author of a last message whose account was erased' do
-      erased = row.with(last_message: Conversations::LastMessages::Line.new(text: 'Bis morgen.', author: nil, own: false))
+      erased = row.with(last_message: last_message.with(author: nil))
 
       expect(described_class.row(erased)[:last_message]).to eq(text: 'Bis morgen.', author: nil, own: false)
     end

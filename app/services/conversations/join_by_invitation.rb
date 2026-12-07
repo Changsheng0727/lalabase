@@ -61,6 +61,7 @@ module Conversations
         organisation: @invitation.organisation, user: @user, subject_user: @user, invitation: @invitation,
         kind: 'system', system_event: SYSTEM_EVENT, origin: 'web'
       )
+      conversation.advance_last_post_at!(entry)
       [conversation, entry.position]
     end
   end

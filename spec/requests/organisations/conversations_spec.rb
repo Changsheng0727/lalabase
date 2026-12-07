@@ -459,6 +459,24 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row.at_css('a')['href']).to eq(list_path(conversation: conversation.id))
     end
 
+    it 'orders a join by its system post and dates the preview to the last message' do
+      message = posts.last
+      other = travel_to(1.hour.from_now) { started_by(ada, recipients: [ben], body: 'Eine neuere Nachricht') }
+      travel_to(2.hours.from_now) do
+        in_org do
+          invitation = create(:invitation, organisation: organisation, inviter: ada, email: cleo.email, conversation_only: true)
+          create(:conversation_invitation, invitation: invitation, conversation: conversation)
+          expect(Actors::AcceptInvitation.new(invitation: invitation, current_user: cleo).call).to be_success
+          expect(conversation.reload.last_post_at).to eq(posts.last.created_at)
+        end
+      end
+
+      as(ben).get list_path
+      expect(page.css('li[data-conversation-row]').map { |node| node['data-conversation-row'] }).to eq([conversation.id, other.id])
+      expect(row.at_css('time')['datetime']).to eq(message.created_at.iso8601)
+      expect(last_line).to include(first_text)
+    end
+
     it 'names the reader as "Du" for their own last message, and shows no dot and no count then' do
       write(ben, 'Meine Antwort', seen_up_to: posts.last.id)
 
