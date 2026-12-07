@@ -81,15 +81,35 @@ def merged_numbers(range)
   Lalabase::Release.pull_request_numbers(sh('git', 'log', range, '--format=%s').split("\n"))
 end
 
-def titles(numbers)
+def titles(numbers, range)
   return [] if numbers.empty?
 
   listed = JSON.parse(sh('gh', 'pr', 'list', '--state', 'merged', '--limit', '1000', '--json', 'number,title'))
                .to_h { |pr| [pr['number'], pr['title']] }
   numbers.map do |number|
-    title = listed[number] || JSON.parse(sh('gh', 'pr', 'view', number.to_s, '--json', 'title'))['title']
-    { number: number, title: title }
+    { number: number, title: listed[number] || viewed_title(number) || git_title(number, range) }
   end
+end
+
+def viewed_title(number)
+  out, _err, status = Open3.capture3('gh', 'pr', 'view', number.to_s, '--json', 'title', chdir: ROOT)
+  JSON.parse(out)['title'] if status.success?
+end
+
+# GitHub deletes the pull requests of an account it removes; the merge stays
+# on main. GitHub wrote the title into the merge commit's body, a squash
+# merge carries it in its subject. The notes are edited by hand anyway.
+def git_title(number, range)
+  merge = "Merge pull request ##{number} "
+  squash = " (##{number})"
+  sh('git', 'log', range, '--format=%s%x1f%b%x1e').split("\x1e").each do |entry|
+    subject, body = entry.strip.split("\x1f", 2)
+    title = if subject.to_s.start_with?(merge) then body.to_s.strip.lines.first.to_s.strip
+            elsif subject.to_s.end_with?(squash) then subject.delete_suffix(squash)
+            end
+    return title unless title.to_s.empty?
+  end
+  "pull request ##{number}, no longer on GitHub"
 end
 
 # Names in an example file now that it did not have at the last release, also
@@ -126,7 +146,7 @@ end
 
 def draft_block(version)
   tag = last_release
-  prs = tag ? titles(merged_numbers("#{tag}..HEAD")) : []
+  prs = tag ? titles(merged_numbers("#{tag}..HEAD"), "#{tag}..HEAD") : []
   Lalabase::Release.draft(version, TODAY.iso8601, prs, first: tag.nil?, upgrade_hints: upgrade_hints(tag),
                                                        drafted_from: sh('git', 'rev-parse', 'HEAD'))
 end
