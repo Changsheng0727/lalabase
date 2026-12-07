@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-06)
+# Map: app/services/notifications (as of 2026-12-07)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -74,7 +74,7 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   * an organisation's inbox outside the seam: the "Ungelesen" pill (`notifications` of `UnreadSplit`),
     `stats`, and mark all read / archive all WITHOUT ids and mark group read (a selection names its rows);
   * `BroadcastService#broadcast_creation`: no "new notifications" banner for such a row, both counts still;
-  * the bell, the briefing tile and the overview's two notification widgets.
+  * the briefing tile and the overview's two notification widgets.
 
   Unchanged on purpose: `Notification.readable`, `.inbox_unread`, `User#unread_notifications_count`,
   the token inbox (`InboxQuery.call`, `.relation`, the serializer). The address of such a row
@@ -143,9 +143,8 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `InboxQuery#relation` itself when a client asks with `arrived_since` (API 1.16); without it, it keeps
   the order and the `since` of API 1.15, by `Notification#happened_at` (`Notification.by_happened_at`),
   and its field `last_event_at` is that time (`Notifications::Serializer` says which column each field
-  reads). `NeoNotificationCardComponent` (the broadcast partial) and `notifications/_notification`
-  (response to `?partial=list`) printed `created_at` until 30 November 2026 and print
-  `happened_at` since: a row that an event folds into or brings back (`RowEvents.reopen!`, the one
+  reads). `NeoNotificationCardComponent` (the broadcast partial) printed `created_at` until
+  30 November 2026 and prints `happened_at` since: a row that an event folds into or brings back (`RowEvents.reopen!`, the one
   row of a conversation) keeps its `created_at`, and the card of a new message said "3 days ago".
   Consequences: A row that receives an event (`GroupKeyBuilder` through `RowEvents.fold!`) keeps its
   `created_at` and moves up; a row written late stands on top, in the web inbox as in REST and MCP
@@ -280,7 +279,7 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   row actor and the bulk actor. The response reports the number of ROWS found (a ticket
   counts once) in the page's flash (`#flash`). The browser asks for confirmation before an action across multiple
   organisations (`inbox_bulk_select_controller`); the server does not require it.
-  ⚠️ The path WITHOUT IDs within an organisation (bell dropdown, entire inbox) and
+  ⚠️ The path WITHOUT IDs within an organisation (entire inbox) and
   `Api::V1::NotificationsController#mark_all_as_read` still write directly through
   `bulk_transition!`, without bundling and without locking.
   Guards: `spec/requests/all_inboxes_spec.rb`, `spec/requests/all_inboxes_row_actions_spec.rb`,
@@ -290,7 +289,7 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `spec/requests/all_inboxes_live_spec.rb`, `spec/services/notifications/inbox_query_stamp_spec.rb`,
   `spec/system/all_inboxes_spec.rb`.
 * **One counting rule for “unread in organisation X”** (since 2 October 2026): cockpit tile,
-  badge, mobile navigation, bell dropdown, organisation switcher, inbox list and token inbox
+  badge, mobile navigation, organisation switcher, inbox list and token inbox
   count through `Notification.inbox_unread` / `Notification.readable` (active projects the
   person can read, plus rows without a project). The sidebar and the phone bar show that number cut
   into notifications and messages (`unread_split.rb`). **Per area since 7 October 2026:** a notification

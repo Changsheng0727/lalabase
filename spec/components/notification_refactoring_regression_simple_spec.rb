@@ -67,29 +67,6 @@ RSpec.describe 'Notification Refactoring Regression Simple', type: :component do
       end
     end
 
-    context 'NeoNotificationComponent' do
-      let(:notification) { create(:notification, organisation: organisation) }
-
-      it 'does not call removed action_url method' do
-        component = NeoNotificationComponent.new(notification: notification)
-
-        # Mock helpers
-        allow(component).to receive(:helpers).and_return(double(
-                                                           organisation_project_ticket_path: '/test/path',
-                                                           notification_deeplink_path: '#'
-                                                         ))
-
-        # Should generate URL without calling notification.action_url
-        expect { component.send(:action_url) }.not_to raise_error
-      end
-
-      it 'generates message with presenter logic' do
-        component = NeoNotificationComponent.new(notification: notification)
-
-        expect { component.send(:notification_message) }.not_to raise_error
-      end
-    end
-
     context 'NotificationPresenter' do
       let(:notification) { create(:notification, organisation: organisation) }
 
@@ -135,16 +112,17 @@ RSpec.describe 'Notification Refactoring Regression Simple', type: :component do
       end
 
       it 'generates fallback message for corrupted data' do
-        # Simulate missing required I18n variables - I18n::MissingInterpolationArgument expects key, values, string
-        missing_error = I18n::MissingInterpolationArgument.new(:test, {}, 'Missing interpolation')
-        allow(I18n).to receive(:t).and_raise(missing_error)
+        row = system_message_notification
+        subject_name = "##{row.notifiable.number} #{row.notifiable.title}"
+        allow(I18n).to receive(:t).and_call_original
+        allow(I18n).to receive(:t).with('notifications.messages.system_message', any_args)
+                                  .and_raise(I18n::MissingInterpolationArgument.new(:detail, {}, 'system message'))
         allow(Rails.logger).to receive(:warn)
 
-        presenter = NotificationPresenter.new(system_message_notification)
+        message = I18n.with_locale(:de) { NotificationPresenter.new(row).message }
 
-        message = presenter.message
-        expect(message).to be_a(String)
-        expect(message).to include('hat eine Aktion')
+        expect(message).to eq("#{row.actor.full_name} hat eine Aktion zu #{subject_name} durchgeführt")
+        expect(I18n).to have_received(:t).with('notifications.messages.system_message', any_args)
       end
     end
   end

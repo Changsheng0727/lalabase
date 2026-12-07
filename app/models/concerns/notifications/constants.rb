@@ -157,23 +157,6 @@ module Notifications
 
     DEFAULT_MAILER_ACTION = 'generic_notification'
 
-    # Email subject templates for event types
-    EMAIL_SUBJECT_TEMPLATES = {
-      EVENT_TYPE_TICKET_COMMENTED => 'New comment on %<title>s',
-      EVENT_TYPE_TICKET_ASSIGNED => 'Ticket assigned: %<title>s',
-      EVENT_TYPE_TICKET_UNASSIGNED => 'Ticket unassigned: %<title>s',
-      EVENT_TYPE_TICKET_STATUS_CHANGED => 'Ticket updated: %<title>s',
-      EVENT_TYPE_TICKET_BLOCKER => 'Priority changed: %<title>s',
-      EVENT_TYPE_MENTION => 'You were mentioned in %<title>s',
-      EVENT_TYPE_PROJECT_ANNOUNCEMENT => 'Project announcement: %<title>s',
-      EVENT_TYPE_DOCUMENT_ADDED => 'New document: %<title>s',
-      EVENT_TYPE_SYSTEM_MESSAGE => 'System notification: %<title>s',
-      EVENT_TYPE_INDEX_COMPLETED => 'Code index ready: %<title>s',
-      EVENT_TYPE_INDEX_FAILED => 'Code index failed: %<title>s'
-    }.freeze
-
-    DEFAULT_EMAIL_SUBJECT = 'New notification from %<organization>s'
-
     # Channel constants
     CHANNEL_EMAIL = 'email'
     CHANNEL_IN_APP = 'in_app'

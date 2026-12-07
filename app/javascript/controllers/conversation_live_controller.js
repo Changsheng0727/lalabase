@@ -314,6 +314,7 @@ export default class extends Controller {
         if (action === "append" && element === this.list() && content) {
           added = added.concat(mergePosts(element, Array.from(content.children)))
         } else if (action === "remove") element.remove()
+        else if (action === "update" && content) element.replaceChildren(content.cloneNode(true))
         else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
       }
     }

@@ -23,6 +23,7 @@
 #
 class Role < ApplicationRecord
   acts_as_tenant(:organisation)
+  attr_readonly :guest
 
   # A billable flip moves the seats of every membership of this role at once,
   # and no membership is saved while it happens -- see the concern.
@@ -41,6 +42,21 @@ class Role < ApplicationRecord
   scope :default_roles, -> { where(is_default: true) }
 
   ACCOUNT_ADMIN_TITLE = 'account_admin'
+
+  # The guest role (P8 of the conversations plan): the role somebody gets who
+  # is invited into a conversation by address, for instance a customer. One per
+  # organisation, made on first use (.guest_for), shown as "Gast". It is not
+  # billable, so a guest takes no seat, and it holds no right when it is made:
+  # a guest reads the conversations they take part in and whatever a project
+  # grant gives them, nothing else. The roles page shows it and keeps its name,
+  # its billable flag and its place outside the default (#guest_role_fixed).
+  # Its rights are edited like those of any role, inside the rule every role
+  # that is not billable obeys (FORBIDDEN_BILLABLE_FALSE_CATEGORIES).
+  GUEST_TITLE = 'guest'
+
+  # Raised by .guest_for when the organisation already has a custom role
+  # with the reserved title. Its permissions and seat status belong to its members.
+  class GuestTitleTaken < StandardError; end
 
   # Guest-Ceiling Verbotsliste (Plan doc/billing_agentur_konto_plan.md §4.3,
   # Fund F2) -- the only remaining HARD, blocking rule (everything else in
@@ -61,11 +77,34 @@ class Role < ApplicationRecord
   INVITATION_FORBIDDEN_CATEGORIES = %w[accounts].freeze
 
   validate :guest_role_forbidden_state, if: -> { billable == false }
+  validate :guest_role_fixed
 
   # Method to check whether this is an account admin
   def account_admin?
     title == ACCOUNT_ADMIN_TITLE
   end
+
+  # The guest role of `organisation`, made the first time it is asked for:
+  # not billable, no right, not the default. Under the organisation as tenant.
+  # Two callers at once meet at the unique index on (organisation, title), and
+  # the second one reads the row the first one wrote.
+  def self.guest_for(organisation)
+    ActsAsTenant.with_tenant(organisation) do
+      role = organisation.roles.find_by(title: GUEST_TITLE) || create_guest_role(organisation)
+      raise GuestTitleTaken, "role #{role.id} already uses the guest title" unless role.guest?
+
+      role
+    end
+  end
+
+  def self.create_guest_role(organisation)
+    transaction(requires_new: true) do
+      organisation.roles.create!(title: GUEST_TITLE, guest: true, billable: false, is_default: false)
+    end
+  rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
+    organisation.roles.find_by(title: GUEST_TITLE) || raise(e)
+  end
+  private_class_method :create_guest_role
 
   # Whether an invitation may carry this role. The ONE place that knows the
   # rule: the invitation form, its controller, Invitation, Permission and the
@@ -112,6 +151,18 @@ class Role < ApplicationRecord
   end
 
   private
+
+  # Only the role created for conversation guests holds the system identity.
+  # Legacy roles with the reserved title can be renamed by their administrators.
+  def guest_role_fixed
+    if guest?
+      errors.add(:title, :guest_title_fixed) unless title == GUEST_TITLE
+      errors.add(:base, :guest_role_billable) if billable?
+      errors.add(:base, :guest_role_not_default) if is_default?
+    elsif title == GUEST_TITLE && will_save_change_to_title?
+      errors.add(:title, :reserved_for_guests)
+    end
+  end
 
   def guest_role_forbidden_state
     errors.add(:billable, :account_admin_cannot_be_non_billable) if account_admin?

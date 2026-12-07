@@ -320,6 +320,9 @@ module UserDataExports
                          'person wrote are exported as conversation_posts.json, their participations as ' \
                          'conversation_participations.json. The title is not exported: it may be ' \
                          "somebody else's words",
+      'conversation_invitations' => 'Links an invitation to the conversations it was sent for (P8); added_by_id is ' \
+                                    'who sent it, inviter metadata like invitations.inviter_id. The invitations a ' \
+                                    'person sent are exported as invitations_sent.json',
       'session_handoffs' => 'Login hand-off between hosts: digests only, valid 60 seconds, cleared within the hour',
       'notifications' => 'Transient delivery copies of org events; preferences + subscriptions ARE exported',
       'taggings' => 'Linkage metadata; the tags themselves are exported',

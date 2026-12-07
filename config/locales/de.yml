@@ -1099,8 +1099,13 @@ de:
           — dein Zugang läuft ganz normal weiter.
         subject: Bestätige deine E-Mail-Adresse
       email_changed:
+        being_changed: Wir möchten dich informieren, dass deine E-Mail-Adresse auf %{email} geändert wird.
+        changed: Wir möchten dich informieren, dass deine E-Mail-Adresse auf %{email} geändert wurde.
+        greeting: Hallo %{email}!
         subject: E-Mail-Adresse geändert
       password_change:
+        changed: Wir möchten dich informieren, dass dein Passwort geändert wurde.
+        greeting: Hallo %{email}!
         subject: Passwort geändert
       reset_password_instructions:
         change_password_link: Mein Passwort ändern
@@ -1113,7 +1118,11 @@ de:
           Link aufrufen und ein neues erstellen.
         subject: Anleitung zum Zurücksetzen deines Passworts
       unlock_instructions:
+        greeting: Hallo %{email}!
+        instruction: 'Über den folgenden Link kannst du dein Konto entsperren:'
+        locked: Dein Konto wurde nach zu vielen fehlgeschlagenen Anmeldeversuchen gesperrt.
         subject: Anleitung zum Entsperren deines Kontos
+        unlock_link: Mein Konto entsperren
     memberships:
       index:
         confirm_delete_invitation: Sind Sie sicher?
@@ -1141,6 +1150,7 @@ de:
           inactive: Inaktiv
         role_labels:
           account_admin: Account-Admin
+          guest: Gast
           member: Mitglied
         title: Mitglieder
     omniauth_callbacks:
@@ -1264,6 +1274,7 @@ de:
         new_role: Neue Rolle
         role_labels:
           account_admin: Account-Admin
+          guest: Gast
           member: Mitglied
         set_as_default: Als Standard setzen
         system_role: System-Rolle
@@ -1621,27 +1632,10 @@ de:
     activities:
       index:
         title: Aktivitäten
-    bulk:
-      all_marked: Alle markiert
-      done: Fertig
-      error: Fehler
-      processing: Verarbeitung...
     chatposts:
       chatpost:
         delete: Löschen
         time_ago: "%{time} vor"
-    dropdown:
-      bulk_error: Fehler bei der Massenverarbeitung
-      bulk_success: Massenverarbeitung erfolgreich
-      empty_sub: Sie erhalten Mitteilungen, wenn etwas Wichtiges passiert
-      empty_title: Keine neuen Mitteilungen
-      mark_all_read: Alle als gelesen markieren
-      menu_aria: Menü der Mitteilungen
-      open_aria: Mitteilungen öffnen
-      open_menu_aria: Menü der Mitteilungen öffnen
-      preferences: Einstellungen
-      shortcut_hint: Drücken Sie N für neue Mitteilungen
-      view_all: Alle anzeigen
     fallback_message: "%{actor} hat eine Aktion zu %{subject} durchgeführt"
     index:
       all_notifications_loaded: Alle Mitteilungen geladen
@@ -1675,14 +1669,6 @@ de:
     item:
       archive: Archivieren
       archived: Archiviert
-      in_project: in %{project}
-      mark_as_read: Als gelesen markieren
-      mark_this_as_read: Diese als gelesen markieren
-      time_ago: vor %{time}
-      updates:
-        one: '%{count} Update'
-        other: '%{count} Updates'
-      view: Anzeigen
     memberships:
       index:
         activate: Aktivieren
@@ -1969,6 +1955,7 @@ de:
           inactive: Inaktiv
         role_labels:
           account_admin: Account-Admin
+          guest: Gast
           member: Mitglied
         title: Mitgliederverwaltung
     organisation_settings:
@@ -2132,6 +2119,7 @@ de:
         new_role: Neue Rolle
         role_labels:
           account_admin: Account-Admin
+          guest: Gast
           member: Mitglied
         set_as_default: Als Standard setzen
         system_role: Systemrolle
@@ -2742,6 +2730,15 @@ de:
   stimulus:
     admin_user_form:
       select_organisation_first: Bitte zuerst eine Organisation auswählen.
+    customer_description:
+      network_error: Netzwerkfehler beim Speichern
+      save: Speichern
+      save_failed: Fehler beim Speichern
+      saved: Gespeichert
+      saving: Speichern …
+      too_long: Beschreibung zu lang (max. 160 Zeichen)
+    file_upload:
+      failed: Fehler
     attribute_form:
       choose_color: Farbe wählen
       move_down: Nach unten

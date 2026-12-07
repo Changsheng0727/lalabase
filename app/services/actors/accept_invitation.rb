@@ -30,7 +30,7 @@
 # * The tenant. One door sets the invitation's organisation, the other lifts the
 #   tenant. The actor sets the organisation over the whole transaction, commit
 #   callbacks of the membership included (they run after #perform).
-# * The lock. It takes the lock on the invitation row first and reads the state
+# * The lock. It locks the invitation row and reads the state
 #   under it. Two acceptances at once wait for each other, and the second one is
 #   refused as "already accepted" instead of running into the unique index.
 # * The role, decided under the lock (#decide_role): the invitation's while an
@@ -45,6 +45,20 @@
 #
 # #created_user? tells the caller whether THIS call registered the account; that
 # is the only user a caller may sign in.
+#
+# An invitation sent for conversations (ConversationInvitation, P8 of the
+# conversations plan) does two things more:
+#
+# * Its fallback role is the guest role (Role.guest_for), never the default
+#   role: a customer invited into a conversation must not arrive with the
+#   rights of a member because the named role went away. A guest takes no
+#   seat: the role is not billable, and the membership is created with it.
+# * The person joins those conversations (Conversations::JoinByInvitation),
+#   in this transaction; the open pages are told after the commit. An
+#   account that is already an active member of the organisation joins them
+#   too and keeps its membership and its role (the inviter could not see that
+#   the address had one). A deactivated member is refused: an invitation does
+#   not undo a deactivation.
 
 module Actors
   class AcceptInvitation < BaseActor
@@ -56,6 +70,8 @@ module Actors
     def initialize(invitation:, current_user:, password: nil, password_confirmation: nil,
                    first_name: nil, last_name: nil, language: nil, request: nil)
       super()
+      @kept_membership = false
+      @role_fallback = false
       @invitation = invitation
       @current_user = current_user
       @password = password
@@ -83,6 +99,17 @@ module Actors
     end
 
     def perform
+      # A caller may own an outer transaction. A refused join must also roll
+      # back registration, membership and the invitation's accepted_at there.
+      ApplicationRecord.transaction(requires_new: true) { accept_under_lock }
+    end
+
+    private
+
+    def accept_under_lock
+      # Membership removal takes the shared account lock before revoking invitations.
+      # Taking it exclusively here also serializes distinct invites for the same account.
+      PersonalDataErasure.lock_account(@current_user.id) if @current_user && @invitation.conversation_only?
       lock_invitation
       raise ActorError, 'invitation_already_accepted' if @invitation.accepted?
       raise ActorError, 'invitation_out_of_date' if @invitation.out_of_date?
@@ -94,8 +121,14 @@ module Actors
       end
       record_terms_acceptance
       accept_invitation
-      decide_role
-      create_membership
+      membership = Membership.lock.find_by(user_id: @user.id, organisation_id: @invitation.organisation_id) if @invitation.conversation_only?
+      if membership
+        keep_existing_membership(membership)
+      else
+        decide_role
+        create_membership
+      end
+      @joined = Conversations::JoinByInvitation.call(invitation: @invitation, user: @user) if @invitation.conversation_only?
       track_activities
       # Named only now, after the last step: a step that fails takes the account
       # back with the transaction, and a caller must not be handed a row that no
@@ -104,7 +137,23 @@ module Actors
       @created_user = @new_account
     end
 
-    private
+    # After the commit: the pages that show a conversation the person joined
+    # learn that an entry was written (a stamp and nothing else), as after a post.
+    def enqueue_jobs
+      organisation = @invitation.organisation
+      Array(@joined).each do |conversation, position|
+        conversation_id = conversation.id
+        enqueue_after_commit do
+          Conversations::LiveSignal.call(conversation_id: conversation_id, position: position, organisation: organisation)
+        end
+      end
+    end
+
+    def keep_existing_membership(membership)
+      raise ActorError, I18n.t('flash.accept_invitations.membership_inactive') unless membership.active?
+
+      @kept_membership = true
+    end
 
     # The organisation of the invitation is the tenant of everything below,
     # whatever the caller set, and until the transaction has committed.
@@ -136,9 +185,19 @@ module Actors
     # another organisation, or of none, names nothing.
     def decide_role
       @role = grantable(named_role)
-      @role ||= grantable(@invitation.organisation.find_or_create_default_role)
+      @role ||= grantable(fallback_role)
       # A fallback: the named role is not the one given, or nothing could be given.
       @role_fallback = @invitation.role_id.present? ? @role&.id != @invitation.role_id : @role.nil?
+    end
+
+    # Into the organisation: its default role. Into a conversation: the guest role.
+    # A custom role that holds the reserved name is refused, never given.
+    def fallback_role
+      return @invitation.organisation.find_or_create_default_role unless @invitation.conversation_only?
+
+      Role.guest_for(@invitation.organisation)
+    rescue Role::GuestTitleTaken
+      raise ActorError.new(I18n.t('flash.accept_invitations.guest_role_taken'), code: :guest_role_taken)
     end
 
     def named_role
@@ -153,7 +212,7 @@ module Actors
     # one (`role_decided`), so the model does not fill in a default role this
     # acceptance just refused, and the seat history sees one state.
     def create_membership
-      @membership = Membership.create!(
+      Membership.create!(
         user: @user,
         organisation: @invitation.organisation,
         role: @role,
@@ -172,7 +231,8 @@ module Actors
     def track_activities
       organisation = @invitation.organisation
       @user.track_invitation_accepted(organisation: organisation, invited_role_id: @invitation.role_id,
-                                      granted_role_id: @role&.id, role_fallback: @role_fallback)
+                                      granted_role_id: @role&.id, role_fallback: @role_fallback,
+                                      membership_retained: @kept_membership)
       @user.track_role_assignment(@role, assigned_by: role_assigner, organisation: organisation) if @role
       @user.track_registration(request: @request, organisation: organisation) if @new_account
     end

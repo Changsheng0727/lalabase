@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import I18n from "i18n"
 
 // ================================
 // CUSTOMER DESCRIPTION EDIT CONTROLLER
@@ -102,7 +103,7 @@ export default class extends Controller {
 
     // Validate length
     if (newDescription.length > 160) {
-      this.showError('Beschreibung zu lang (max. 160 Zeichen)')
+      this.showError(I18n.t('stimulus.customer_description.too_long'))
       return
     }
 
@@ -119,7 +120,7 @@ export default class extends Controller {
       // Disable save button during request
       const saveButton = this.element.querySelector('[data-action*="save"]')
       saveButton.disabled = true
-      saveButton.textContent = 'Speichern...'
+      saveButton.textContent = I18n.t('stimulus.customer_description.saving')
 
       const response = await fetch(url, {
         method: 'PATCH',
@@ -162,18 +163,18 @@ export default class extends Controller {
         }
 
         // Show success feedback
-        this.showSuccess('Gespeichert')
+        this.showSuccess(I18n.t('stimulus.customer_description.saved'))
       } else {
-        this.showError(data.message || 'Fehler beim Speichern')
+        this.showError(data.message || I18n.t('stimulus.customer_description.save_failed'))
       }
     } catch (error) {
       console.error('Error saving customer description:', error)
-      this.showError('Netzwerkfehler beim Speichern')
+      this.showError(I18n.t('stimulus.customer_description.network_error'))
     } finally {
       // Re-enable save button
       const saveButton = this.element.querySelector('[data-action*="save"]')
       saveButton.disabled = false
-      saveButton.textContent = 'Speichern'
+      saveButton.textContent = I18n.t('stimulus.customer_description.save')
     }
   }
 

@@ -15,8 +15,9 @@ require 'rails_helper'
 #        (`absent` below) and raise before they draw a line. That is a defect of those mails,
 #        not of their words: the records of this spec answer the missing readers themselves,
 #        so that every mail can be read, and one example tells when a reader is back.
-#        Not read here: the foot of the text part. Each text template types its own, in
-#        English, and only the mail about many tickets takes its three lines from the files.
+#        The text parts end with the shared foot (notification_mailer/_text_footer), the mail
+#        about many tickets and the two index mails with lines of their own; the words of both
+#        parts are read for the other language (`foreign_words`).
 RSpec.describe NotificationMailer, 'the words of a notification mail', type: :mailer do
   # The event a row of each mail carries. A mail that is new to the class has no entry here
   # and fails until it gets one. Two mails have no event of their own: any row draws them.
@@ -37,6 +38,14 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
   # say about itself in English.
   old_words = { de: /Inbox|Benachrichtig|Konversation|Meldung/i, en: /inbox/i }.freeze
   new_word = { de: 'Mitteilungen', en: 'notification' }.freeze
+
+  # Words of the other language that only the templates themselves could have typed (the
+  # records of this spec carry German data, so the English list names no German article).
+  # Until 2026-12-07 every mail but the bulk and index ones typed its body in English.
+  foreign_words = {
+    de: /\b(View|Project|Priority|Description|Previous|commented|assigned|changed|marked|added|mentioned|announcement|performed|sent|Manage|Unsubscribe|This (?:email|notification))\b/,
+    en: /\b(hat|öffnen|Projekt|Priorität|Beschreibung|Kommentar|Mitteilungen|Einstellungen|geändert|erwähnt)\b/
+  }.freeze
 
   # How the link that ends a kind of mail names what it ends. The door behind it switches off
   # the mail channel of one event and nothing else.
@@ -77,7 +86,10 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
     end
   end
 
+  # Called inside I18n.with_locale: the recipient reads the language the example draws in,
+  # because a mail is written in its recipient's language, not in the one around it.
   def row_of(action, event_type)
+    recipient.update!(language_preference: I18n.locale.to_s)
     subject, payload = subject_and_payload_of(action)
     row = create(:notification, recipient: recipient, organisation: organisation, project: project,
                                 notifiable: subject, event_type: event_type, channel: 'email', payload: payload)
@@ -135,6 +147,7 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
 
           expect(mail.subject).not_to match(old_words.fetch(locale))
           expect(words_of(mail)).not_to match(old_words.fetch(locale))
+          expect(words_of(mail)).not_to match(foreign_words.fetch(locale))
           expect(mail.body.encoded).not_to include('translation missing')
         end
       end

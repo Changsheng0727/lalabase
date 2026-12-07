@@ -150,7 +150,10 @@ Directory overview (selection):
   with a source snapshot and unique answer key to prevent duplicate saves; no new
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
   `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
-  `CLAUDE.md`, conversation section). Their readers live in `conversations/`: `timeline.rb` (the
+  `CLAUDE.md`, conversation section). `accept_invitation` writes into conversations too, through
+  `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation
+  sent for conversations joins each, with a system entry, the invitation's row locked before the
+  conversation's). Their readers live in `conversations/`: `timeline.rb` (the
   posts a page at a time, by position), `recipients.rb` (whom somebody may write to; since API 1.20
   an optional `search:` narrows them by a part of the name, the web form asks without it),
   `last_messages.rb` (the newest message of each conversation of a list, one read for the list and

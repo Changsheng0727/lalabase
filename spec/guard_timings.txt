@@ -95,8 +95,6 @@
 0.1 spec/components/neo_info_tag_component_spec.rb
 0.0 spec/components/neo_list_search_component_spec.rb
 5.5 spec/components/neo_notification_card_component_spec.rb
-7.4 spec/components/neo_notification_component_spec.rb
-0.4 spec/components/neo_notification_dropdown_component_spec.rb
 1.9 spec/components/neo_sidebar_project_item_component_spec.rb
 0.1 spec/components/neo_tag_component_spec.rb
 0.2 spec/components/neo_time_share_bar_component_spec.rb
@@ -985,7 +983,6 @@
 0.2 spec/views/no_rails_ujs_options_guard_spec.rb
 0.1 spec/views/no_style_blocks_guard_spec.rb
 0.6 spec/views/no_trix_guard_spec.rb
-1.0 spec/views/notifications/_notification.html.erb_spec.rb
 0.1 spec/views/one_page_edge_guard_spec.rb
 0.0 spec/views/shared/ruled_rows_spec.rb
 0.1 spec/views/single_ticket_form_guard_spec.rb

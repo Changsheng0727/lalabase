@@ -234,48 +234,6 @@ RSpec.describe 'Notification Refactoring Regression', type: :component do
     end
   end
 
-  describe 'NeoNotificationComponent' do
-    context 'regression test for action_url removal' do
-      let(:notification) do
-        ActsAsTenant.with_tenant(organisation) do
-          create(:notification, state: 'queued',
-                                recipient: user,
-                                actor: actor,
-                                notifiable: ticket,
-                                organisation: organisation,
-                                event_type: 'ticket_assigned')
-        end
-      end
-
-      it 'does not call removed action_url method' do
-        expect(notification).not_to respond_to(:action_url)
-
-        component = NeoNotificationComponent.new(notification: notification)
-
-        # Mock helpers
-        allow(component).to receive(:helpers).and_return(double(
-                                                           organisation_project_ticket_path: '/test/path',
-                                                           notification_deeplink_path: '#'
-                                                         ))
-
-        expect { component.send(:action_url) }.not_to raise_error
-      end
-
-      it 'generates fallback URL when notification action_url is unavailable' do
-        component = NeoNotificationComponent.new(notification: notification)
-
-        # Mock helpers for URL generation
-        allow(component).to receive(:helpers).and_return(double(
-                                                           organisation_project_ticket_path: '/organisations/1/projects/1/tickets/1',
-                                                           notification_deeplink_path: '#'
-                                                         ))
-
-        url = component.send(:action_url)
-        expect(url).to eq('/organisations/1/projects/1/tickets/1')
-      end
-    end
-  end
-
   describe 'NotificationPresenter' do
     context 'with mismatched event_type and payload' do
       let(:notification_with_wrong_event_type) do

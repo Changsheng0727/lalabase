@@ -454,6 +454,12 @@ en:
             billable:
               account_admin_cannot_be_non_billable: "The account_admin role must always remain billable"
               forbidden_permission_present: "cannot be set to non-billable while it has an accounts or projects permission"
+            title:
+              guest_title_fixed: "of the guest role cannot be changed"
+              reserved_for_guests: "is reserved for the guest role"
+            base:
+              guest_role_billable: "The guest role always stays non-billable"
+              guest_role_not_default: "The guest role cannot be the default role"
         organisation:
           attributes:
             meeting_inbox_project_id:

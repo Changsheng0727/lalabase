@@ -103,7 +103,7 @@ class ConversationPost < ApplicationRecord
   # inside as well, the planner took the organisation for a rare value among the posts of
   # a conversation and read and sorted all of them instead of one row of the index.
   LAST_LINE_LENGTH = 120
-  NEWEST_MESSAGE_COLUMNS = %i[id organisation_id conversation_id user_id position].freeze
+  NEWEST_MESSAGE_COLUMNS = %i[id organisation_id conversation_id user_id position created_at].freeze
   scope :newest_messages, lambda { |conversation_ids|
     posts = arel_table
     newest = Arel::Table.new(:newest)
@@ -114,7 +114,7 @@ class ConversationPost < ApplicationRecord
     lateral = Arel::Nodes::InnerJoin.new(latest.lateral(newest.name), Arel::Nodes::On.new(Arel::Nodes::True.new))
     rows = Conversation.where(id: conversation_ids).joins(lateral)
                        .select(*NEWEST_MESSAGE_COLUMNS.map { |column| newest[column] }, newest[:last_line])
-    from(rows, table_name).select(*%i[id conversation_id user_id position last_line].map { |column| posts[column] })
+    from(rows, table_name).select(*%i[id conversation_id user_id position created_at last_line].map { |column| posts[column] })
   }
 
   # The order of a conversation's posts, oldest first, and its two cuts.

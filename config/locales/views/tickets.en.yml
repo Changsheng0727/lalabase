@@ -428,6 +428,7 @@ en:
           heading: History
           created_line: Ticket created · %{name}
           edited: edited
+          edit_comment: Edit comment
           private: Private
           reactions:
             you: You
@@ -687,6 +688,7 @@ en:
           name_hint: Internal name (lowercase letters, digits and underscores only)
           name_locked_hint: The name cannot be changed because tickets are already using this field.
           choose_color: Choose colour
+          toggle_system_functions: Show or hide system functions
           add_option: Add option
           merge: Merge
           deadline_label: Mark as the due date (drives the overdue badge and sorting)
