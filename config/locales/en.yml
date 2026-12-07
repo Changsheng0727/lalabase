@@ -793,6 +793,7 @@ en:
       empty_cards_error: A stats widget needs at least one card. Select a card or remove the widget.
   overview:
     widgets:
+      today: Today
       org_activity_feed: Activity
       projects_table: Projects
       my_week_stats: My week
@@ -846,6 +847,14 @@ en:
       group_due_today: Due today
       group_due_this_week: Due this week
       group_due_next_7_days: Next 7 days
+    today:
+      empty: Nothing is waiting. No open tickets and nothing unread for you.
+      group_overdue: Overdue
+      group_due_today: Due today
+      group_due_this_week: Due this week
+      group_high_priority: High priority
+      group_unread: Unread for you
+      group_other_open: Other open tickets
     mentions:
       empty: No new mentions
     notifications:

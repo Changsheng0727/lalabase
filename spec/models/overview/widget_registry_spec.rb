@@ -203,8 +203,8 @@ RSpec.describe Overview::WidgetRegistry do
 
     it 'reads from my own work to the organisation' do
       expect(layout.map { |row| row['widgets'].map { |entry| key_of(entry) } }).to eq(
-        [%w[my_open_tickets my_mentions],
-         %w[projects_table my_week_stats],
+        [%w[today my_week_stats],
+         %w[projects_table],
          %w[org_stats_cards billing_overview],
          %w[org_activity_feed]]
       )
@@ -227,11 +227,12 @@ RSpec.describe Overview::WidgetRegistry do
       end
     end
 
-    it 'opens my open tickets by urgency, each ticket once' do
-      entry = entry_for('my_open_tickets')
-
-      expect(entry['group_keys']).to eq(%w[overdue due_today due_this_week all_open])
-      expect(entry['deduplicate']).to be(true)
+    it 'opens with what needs me today, and no widget of its own for mentions' do
+      # Until 2026-12-07 "my open tickets" with its due buckets stood beside "mentions", which was
+      # empty on most days. "Today" holds both in one list; the two stay in the picker.
+      expect(key_of(layout.first['widgets'].first)).to eq('today')
+      expect(entries.map { |entry| key_of(entry) }).not_to include('my_open_tickets', 'my_mentions')
+      expect(described_class::WIDGETS.keys).to include('my_open_tickets', 'my_mentions')
     end
 
     it 'counts the open and the overdue tickets of the organisation' do
@@ -256,7 +257,7 @@ RSpec.describe Overview::WidgetRegistry do
       expect(layout).to all(be_frozen)
       expect(layout.map { |row| row['widgets'] }).to all(be_frozen)
       expect(entries).to all(be_frozen)
-      expect(entry_for('my_open_tickets')['group_keys']).to be_frozen
+      expect(entry_for('org_stats_cards')['card_keys']).to be_frozen
     end
   end
 end

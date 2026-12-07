@@ -66,6 +66,11 @@ class Overview::MyOpenTicketsComponent < ViewComponent::Base
     Current.area_access_anywhere?(user, organisation, :tickets, :read)
   end
 
+  # One count of the waiting marks for every row the widget draws, not one per row.
+  def before_render
+    helpers.ticket_waiting_counts_cache.preload(groups.flat_map { |group| group[:tickets] }.uniq)
+  end
+
   # The selected buckets, each as { key:, tickets: }, in display (GROUP_KEYS) order. The pills of the
   # tabs view show every one of them; the stacked view draws #sections.
   def groups
