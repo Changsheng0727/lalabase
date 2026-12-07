@@ -75,6 +75,12 @@ class Account < ApplicationRecord
   # account, and it is the REQUEST -- the granted discount is one of the
   # `discounts` above. Destroyed with the account for the same reason.
   has_one :founder_signup, dependent: :destroy, inverse_of: :account
+  # The app seats this account booked and who holds one (AppSeats::Contract,
+  # AppSeat; why they are part of the open core stands at the contract). Both
+  # go with the account; their trails (AppSeats::ContractEvent,
+  # AppSeats::Event) stay.
+  has_many :app_seat_contracts, class_name: 'AppSeats::Contract', dependent: :destroy, inverse_of: :account
+  has_many :app_seats, dependent: :destroy, inverse_of: :account
 
   # Accounts whose recorded origin has outlived its retention (privacy policy
   # § 4.2). Anchored on created_at, not on the stored first_seen_at: the latter
@@ -349,6 +355,20 @@ class Account < ApplicationRecord
     return false if user.nil? || !user.active? || user.deleted_at.present?
 
     organisations.any? do |org|
+      ActsAsTenant.with_tenant(org) do
+        eligible_membership?(org.memberships.active.find_by(user_id: user.id))
+      end
+    end
+  end
+
+  # The organisations of this account in which `user` is an active account
+  # admin: the rule of #eligible_owner?, answered per organisation instead of
+  # for the account as a whole. AppSeats::Reach asks it, because an account
+  # admin hands out app seats to the people of exactly these organisations.
+  def organisations_administered_by(user)
+    return [] if user.nil? || !user.active? || user.deleted_at.present?
+
+    organisations.select do |org|
       ActsAsTenant.with_tenant(org) do
         eligible_membership?(org.memberships.active.find_by(user_id: user.id))
       end

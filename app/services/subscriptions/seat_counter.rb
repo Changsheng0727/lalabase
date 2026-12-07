@@ -21,15 +21,25 @@ module Subscriptions
     end
 
     def call
-      all_billable_user_ids = @account.organisations.each_with_object([]) do |org, user_ids|
+      user_ids.count
+    end
+
+    # The paid users of the account, each once: the dedup step (D4.1). The SAME
+    # user counts once, no matter how many of this account's organisations they
+    # are a billable member of. AppSeats::Reach reads who can hold an app seat
+    # from here, so "paid user" has one rule.
+    def user_ids
+      user_ids_by_organisation.values.flatten.uniq
+    end
+
+    # The same people, by the organisation that makes them a paid user:
+    # { organisation => [user_id, ...] }. A user can stand under several.
+    def user_ids_by_organisation
+      @account.organisations.each_with_object({}) do |org, result|
         ActsAsTenant.with_tenant(org) do
-          user_ids.concat(billable_user_ids(org))
+          result[org] = billable_user_ids(org)
         end
       end
-
-      # The dedup step (D4.1): the SAME user counts once, no matter how many
-      # of this account's organisations they are a billable member of.
-      all_billable_user_ids.uniq.count
     end
 
     private

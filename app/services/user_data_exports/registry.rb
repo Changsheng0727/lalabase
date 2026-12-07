@@ -376,7 +376,13 @@ module UserDataExports
                        'organisation, date) reference with no content. user_id is kept on ' \
                        'purpose -- without it the per-account dedup rule (D4.1) stops being ' \
                        'verifiable -- while name and e-mail are deliberately NOT snapshotted, ' \
-                       'so an evaluation shows "deleted user" and the invoice still adds up'
+                       'so an evaluation shows "deleted user" and the invoice still adds up',
+      'app_seats' => 'Bookkeeping of a billing account, like seat_events: which of its paid users ' \
+                     'hold one of the app seats it booked, a bare (account, user, date) reference ' \
+                     'with no content. assigned_by_id is the person of the account who handed the ' \
+                     'seat out. Released with the account on erasure (PersonalDataErasure)',
+      'app_seat_events' => 'Append-only trail of those seats, owed to the CONTROLLER (who gave and who ' \
+                           'took a seat that is paid for): ids and a date, no name and no address'
     }.freeze
 
     def self.global_sources

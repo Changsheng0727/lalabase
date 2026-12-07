@@ -5,7 +5,8 @@
 # private ticket posts, personal tasks, linked people directory rows, the
 # merges of the people above the organisations (the account's own and every
 # entry that names it), the
-# speaker link of glossary heard forms, the account's own chat threads (via
+# speaker link of glossary heard forms, the app seats it holds in billing
+# accounts, the account's own chat threads (via
 # PersonalChatErasure, which is included here so that both entry points get it
 # through this ONE include) and, as access revocation, its personal access
 # tokens.
@@ -65,7 +66,20 @@ module PersonalDataErasure
     erase_person_links!
     erase_person_groups!
     erase_term_correction_speakers!
+    release_app_seats!
     revoke_personal_access_tokens!
+  end
+
+  # An app seat of a billing account (AppSeat) stays taken while its row
+  # stands, and only somebody who can look the person up can release it. An
+  # erased account can be looked up by nobody, so its seats are released here,
+  # each with its line in the trail. The line names the erased account itself
+  # as the one who acted: the seat went with it, whoever started the erasure.
+  def release_app_seats!
+    AppSeat.where(user_id: id).find_each do |seat|
+      seat.destroy!
+      AppSeats::Event.create!(account_id: seat.account_id, user_id: id, action: AppSeats::Event::RELEASED, acted_by_id: id)
+    end
   end
 
   # GDPR export ZIPs are full plain-text snapshots (name, email, IPs) and must not

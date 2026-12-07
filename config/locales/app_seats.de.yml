@@ -1,0 +1,33 @@
+# App-Plätze je Abrechnungskonto: Modelle und Actors. Eigene Datei, wie
+# billing_accounts.de.yml: der Bereich liegt über den Organisationen. Die Texte
+# der Seite stehen in billing_accounts.de.yml.
+de:
+  activerecord:
+    attributes:
+      app_seats/contract:
+        seats: Plätze
+        starts_at: Erster Tag
+        ends_at: Letzter Tag
+        note: Notiz
+        granted_by_email: Freigegeben von
+    errors:
+      models:
+        app_seats/contract:
+          attributes:
+            ends_at:
+              not_after_start: muss nach dem ersten Tag liegen
+            starts_at:
+              overlaps_another_contract: überschneidet sich mit einem anderen Vertrag dieses Kontos. Es gilt immer nur ein Vertrag
+        app_seats/event:
+          attributes:
+            base:
+              one_actor: braucht genau eine handelnde Partei
+  services:
+    actors:
+      app_seats:
+        no_contract: Dieses Konto hat keine App-Plätze gebucht.
+        not_allowed: Du kannst dieser Person keinen App-Platz geben oder nehmen.
+        not_eligible: Diese Person ist kein bezahlter Nutzer dieses Kontos. Gäste und deaktivierte Mitglieder bekommen keinen App-Platz.
+        no_seat_left: Alle App-Plätze sind vergeben. Gib zuerst einen Platz frei.
+        already_assigned: Diese Person hat schon einen App-Platz.
+        not_assigned: Diese Person hat keinen App-Platz.
