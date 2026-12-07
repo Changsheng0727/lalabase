@@ -3,8 +3,10 @@
 module Api
   module V1
     # The conversations of the token's owner (API 1.18): the list above the
-    # organisations, one conversation, and the read of what a client showed.
-    # The posts of a conversation are Api::V1::ConversationPostsController.
+    # organisations, one conversation, and the read of what a client showed;
+    # since API 1.20 also a new conversation in one organisation (create).
+    # The posts of a conversation are Api::V1::ConversationPostsController,
+    # the people to write to Api::V1::ConversationRecipientsController.
     #
     # Who is answered is the rule of the data and three doors in front of it,
     # the same for every action of both controllers (Door below):
@@ -28,8 +30,9 @@ module Api
     #
     # Reads go through the readers of the web (Conversations::AcrossOrganisations,
     # Conversations::LastMessages, Conversations::Timeline), writes through its
-    # actors (Actors::MarkConversationRead, Actors::PostToConversation). Nothing
-    # here asks a table of the conversations itself.
+    # actors (Actors::MarkConversationRead, Actors::PostToConversation,
+    # Actors::StartConversation). Nothing here asks a table of the conversations
+    # itself.
     class ConversationsController < BaseController
       # The doors of one conversation and of the organisations a token reads
       # conversations in. Shared with Api::V1::ConversationPostsController, so
@@ -67,6 +70,25 @@ module Api
 
           ActsAsTenant.with_tenant(organisation) do
             yield policy_scope(Conversation).with_people.find(Lalabase::Uuid.dashed(id)), organisation
+          end
+        end
+
+        # Yields the organisation the path names (organisation_id) under its
+        # tenant, for the doors that start something in it (API 1.20: whom to
+        # write to, a new conversation). It is one of conversation_organisations
+        # (the token reaches it with every project, the owner is an active
+        # member, conversations are on there), and the owner may start a
+        # conversation in it (ConversationPolicy#create?). A malformed or unknown
+        # id and every refusal raise RecordNotFound or Pundit::NotAuthorizedError:
+        # the one 404, never a 403.
+        def with_conversation_organisation(id)
+          wanted = Lalabase::Uuid.dashed(id.to_s)
+          organisation = conversation_organisations.find { |candidate| candidate.id == wanted }
+          raise ActiveRecord::RecordNotFound if organisation.nil?
+
+          ActsAsTenant.with_tenant(organisation) do
+            authorize Conversation, :create?
+            yield organisation
           end
         end
 
@@ -118,6 +140,10 @@ module Api
       Listing = Data.define(:rows, :page, :total)
 
       idempotent :read
+      # Declared before `idempotent :create`, so it wraps the lookup of the key,
+      # the write and the storing of its answer.
+      around_action :one_start_per_key, only: :create
+      idempotent :create
 
       rescue_from InvalidParameter, with: :bad_request
       # An organisation the request named that left the list between the choice
@@ -178,7 +204,57 @@ module Api
         end
       end
 
+      # POST /api/v1/organisations/:organisation_id/conversations with
+      # recipient_ids[] (ids of conversations.recipients), body (plain text) and,
+      # optionally, title and project_id (API 1.20). Starts the conversation
+      # through the writer of the web, Actors::StartConversation, with origin
+      # `token`: it looks every recipient up among the people the owner may
+      # write to and the project among the projects the owner sees there, and the
+      # recipients get their inbox rows, open pages their live signal. Answers
+      # the head of the new conversation as conversations.show does, 201.
+      def create
+        with_conversation_organisation(params[:organisation_id]) do |organisation|
+          result = Actors::StartConversation.call(organisation: organisation, params: start_params,
+                                                  current_user: current_user, origin: 'token')
+          next render_conversation_refusal(result) unless result.success?
+
+          conversation = policy_scope(Conversation).with_people.find(result.resource.id)
+          render json: { data: head_of(conversation, organisation) }, status: :created
+        end
+      end
+
       private
+
+      # What the writer of the web takes, read as conversations.post reads its
+      # body: a value that is no text is no value. recipient_ids is a list; a
+      # single value is a list of one, and an entry that is no id refuses the
+      # conversation (invalid_recipient).
+      def start_params
+        { recipient_ids: Array.wrap(params[:recipient_ids]), body: text_parameter(:body),
+          title: text_parameter(:title), project_id: text_parameter(:project_id) }
+      end
+
+      # Requests of one token with one Idempotency-Key run one after the other,
+      # and the conversation commits together with its remembered answer: the
+      # rule of a reply (ConversationPostsController#one_request_per_key), for
+      # the same reasons. Two requests that arrive together would both find no
+      # stored answer and both start a conversation; a process that ends between
+      # the write and the remembering would leave a conversation the retry starts
+      # again. The lock is the transaction's; an answer that is no success rolls
+      # back. Without a key nothing is locked and nothing is wrapped.
+      def one_start_per_key
+        key = Mcp::IdempotencyStore.client_key(request.headers[Api::V1::Idempotent::HEADER])
+        return yield unless key && Mcp::IdempotencyStore.storable_key?(key)
+
+        lock = Digest::SHA256.hexdigest("conversation-start:#{current_token.id}:#{key}")[0, 15].to_i(16)
+        ApplicationRecord.transaction do
+          ApplicationRecord.connection.select_value(
+            ApplicationRecord.sanitize_sql_array(['SELECT 1 FROM pg_advisory_xact_lock(?)', lock])
+          )
+          yield
+          raise ActiveRecord::Rollback unless response.successful?
+        end
+      end
 
       def head_of(conversation, organisation)
         ConversationsSerializer.head(

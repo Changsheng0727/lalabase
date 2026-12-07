@@ -340,6 +340,10 @@ RSpec.describe Conversations, :ci_guard do
   # held to go through it: with_conversation (which asks the switch of the
   # conversation's organisation) or the list's choice among the organisations
   # in which conversations are on (choice_and_listing, through chosen_organisations).
+  # Since a token starts conversations (API 1.20.0) a third controller lists whom to
+  # write to, and the list's controller starts one; both open the organisation of
+  # the address through the door's with_conversation_organisation, one of the
+  # organisations in which conversations are on (conversation_organisations).
   it 'closes every controller of the conversations through the concern, and those of a token through their door' do
     controllers = Rails.root.glob('app/controllers/**/conversation*_controller.rb')
     over_a_token, pages = controllers.partition { |path| path.to_s.include?('/app/controllers/api/v1/') }
@@ -350,7 +354,8 @@ RSpec.describe Conversations, :ci_guard do
     )
     pages.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
     expect(over_a_token.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(
-      'app/controllers/api/v1/conversations_controller.rb', 'app/controllers/api/v1/conversation_posts_controller.rb'
+      'app/controllers/api/v1/conversations_controller.rb', 'app/controllers/api/v1/conversation_posts_controller.rb',
+      'app/controllers/api/v1/conversation_recipients_controller.rb'
     )
     over_a_token.each do |path|
       source = path.read
@@ -362,7 +367,7 @@ RSpec.describe Conversations, :ci_guard do
       expect(actions.map(&:first)).to match_array(controller.public_instance_methods(false).map(&:to_s)), path.to_s
       actions.each do |name, body|
         code = body.gsub(/^\s*#.*$/, '')
-        expect(code).to match(/\bwith_conversation\(|= choice_and_listing\(/), "#{path}##{name}"
+        expect(code).to match(/\bwith_conversation(?:_organisation)?\(|= choice_and_listing\(/), "#{path}##{name}"
       end
       next unless source.include?('def choice_and_listing')
 
@@ -375,6 +380,7 @@ RSpec.describe Conversations, :ci_guard do
     # are found: neither loads the owner's organisations and drops some afterwards.
     expect(door).to include('@conversation_organisations ||= Conversations.organisations_for(current_user, reach: current_token.reach).to_a')
     expect(door).to include('Conversations::Locate.call(user: current_user, id: id, reach: current_token.reach)')
+    expect(door).to include('organisation = conversation_organisations.find { |candidate| candidate.id == wanted }')
     expect(door).not_to match(/\.(?:select|reject|filter|filter_map)\b/)
   end
 end

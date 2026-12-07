@@ -20,6 +20,20 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- A conversation can be started with an access token. `GET
+  /api/v1/organisations/:organisation_id/conversation_recipients` lists whom the token's
+  owner may write to in that organisation (the people the form of a new conversation
+  offers: the members they may see and the account admins, never themselves), by name,
+  with a search (`q`, a part of the name in any case) and pages (`page`, `per_page` up to
+  100, 25 by default); a row has an id and a name only. `POST
+  /api/v1/organisations/:organisation_id/conversations` starts a conversation with
+  `recipient_ids[]`, its first message (`body`, plain text) and optionally `title` and
+  `project_id`, and answers its head as `GET /api/v1/conversations/:id` does. The
+  recipients are notified as from the browser. With an `Idempotency-Key` a retry starts
+  no second conversation. Only where conversations are switched on and for a token that
+  reaches the organisation with all its projects; everything else answers 404, a
+  read-only token may list but not start. Capabilities `conversations.recipients` and
+  `conversations.create`, API version 1.20.0.
 - The people above the organisations can be read with an access token. `GET /api/v1/people`
   lists the people of every organisation of the token's owner as one list, merged the way
   the page `/people` merges them for that person, with a search (`q`), one organisation
