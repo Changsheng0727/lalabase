@@ -496,22 +496,46 @@ de:
       unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     ticket_comment:
       subject: "Neuer Kommentar"
+      headline_html: "%{actor} hat das Ticket %{title} kommentiert."
+      headline: "%{actor} hat das Ticket „%{title}“ kommentiert."
+      previous_html: "<strong>Vorheriger Kommentar</strong> von %{author} am %{date}"
     ticket_assignment:
       subject: "Ticket zugewiesen"
+      headline_html: "%{actor} hat %{assignee} dem Ticket %{title} zugewiesen."
+      headline: "%{actor} hat dich dem Ticket „%{title}“ zugewiesen."
     project_announcement:
       subject: "Projektankündigung"
+      headline_html: "%{actor} hat im Projekt %{project} eine Ankündigung veröffentlicht."
+      headline: "%{actor} hat im Projekt „%{project}“ eine Ankündigung veröffentlicht."
     ticket_status_changed:
       subject: "Ticket-Status geändert"
+      headline_html: "%{actor} hat den Status des Tickets %{title} geändert."
+      headline: "%{actor} hat den Status des Tickets „%{title}“ geändert."
     ticket_blocker:
       subject: "Ticket blockiert"
+      headline_html: "%{actor} hat das Ticket %{title} als blockiert markiert."
+      headline: "%{actor} hat das Ticket „%{title}“ als blockiert markiert."
     ticket_priority_changed:
       subject: "Ticket-Priorität geändert"
+      headline_html: "%{actor} hat die Priorität des Tickets %{title} geändert."
+      headline: "%{actor} hat die Priorität des Tickets „%{title}“ geändert."
     document_added:
       subject: "Neues Dokument hinzugefügt"
+      headline_html: "%{actor} hat ein neues Dokument hinzugefügt: %{name}"
+      headline: "%{actor} hat ein neues Dokument hinzugefügt: „%{name}“"
+      view: "Dokument öffnen"
     mention:
       subject: "Sie wurden erwähnt"
+      headline_html: "%{actor} hat dich erwähnt."
+      in_context_html: "%{actor} hat dich in %{context} erwähnt."
+      headline: "%{actor} hat dich erwähnt."
+      in_ticket: "%{actor} hat dich im Ticket „%{title}“ erwähnt."
+      in_project: "%{actor} hat dich im Projekt „%{title}“ erwähnt."
+      view: "Erwähnung öffnen"
     system_message:
       subject: "Systemnachricht"
+      sender: "System"
+      sent_you_a_message: "hat dir eine Nachricht geschickt"
     index_completed:
       subject: "Code-Index bereit: %{repo}"
       heading: "Code-Index abgeschlossen"
@@ -525,6 +549,34 @@ de:
       cta: "Repository prüfen"
     shared:
       manage_preferences: "E-Mail-Einstellungen verwalten: %{url}"
+      untitled: "ohne Titel"
+      unknown_person: "Unbekannt"
+      ticket: "Ticket"
+      project: "Projekt"
+      status: "Status"
+      priority: "Priorität"
+      description: "Beschreibung"
+      comment: "Kommentar"
+      reason: "Grund"
+      number: "Nummer"
+      title: "Titel"
+      name: "Name"
+      details: "Details"
+      ticket_details: "Ticket-Details"
+      document: "Dokument"
+      size: "Größe"
+      type: "Typ"
+      context: "Kontext"
+      status_changed: "Status geändert"
+      priority_changed: "Priorität geändert"
+      before: "Vorher"
+      after: "Nachher"
+      view_ticket: "Ticket öffnen"
+      view_project: "Projekt öffnen"
+      view_details: "Details öffnen"
+      group_count:
+        one: "Diese Mitteilung fasst %{count} Aktivität zu diesem Ticket zusammen."
+        other: "Diese Mitteilung fasst %{count} Aktivitäten zu diesem Ticket zusammen."
     # The HTML layout of every notification mail (layouts/notification_mailer.html.erb).
     # footer_change_html takes the link as %{link}; the text of that link is footer_settings.
     layout:
@@ -536,6 +588,12 @@ de:
       all_settings: "Alle Einstellungen für Mitteilungen"
     generic_notification:
       subject: "Neue Mitteilung"
+      performed_an_action: "hat eine Aktion ausgeführt"
+      headline: "%{actor} hat etwas getan, das dich interessieren könnte."
+      item: "Betrifft"
+      group_count:
+        one: "Diese Mitteilung fasst %{count} zusammengehörige Aktivität zusammen."
+        other: "Diese Mitteilung fasst %{count} zusammengehörige Aktivitäten zusammen."
   invitation_mailer:
     invite_email:
       subject: "Du bist zu einer Organisation eingeladen"

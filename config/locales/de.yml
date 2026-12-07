@@ -1099,8 +1099,13 @@ de:
           — dein Zugang läuft ganz normal weiter.
         subject: Bestätige deine E-Mail-Adresse
       email_changed:
+        being_changed: Wir möchten dich informieren, dass deine E-Mail-Adresse auf %{email} geändert wird.
+        changed: Wir möchten dich informieren, dass deine E-Mail-Adresse auf %{email} geändert wurde.
+        greeting: Hallo %{email}!
         subject: E-Mail-Adresse geändert
       password_change:
+        changed: Wir möchten dich informieren, dass dein Passwort geändert wurde.
+        greeting: Hallo %{email}!
         subject: Passwort geändert
       reset_password_instructions:
         change_password_link: Mein Passwort ändern
@@ -1113,7 +1118,11 @@ de:
           Link aufrufen und ein neues erstellen.
         subject: Anleitung zum Zurücksetzen deines Passworts
       unlock_instructions:
+        greeting: Hallo %{email}!
+        instruction: 'Über den folgenden Link kannst du dein Konto entsperren:'
+        locked: Dein Konto wurde nach zu vielen fehlgeschlagenen Anmeldeversuchen gesperrt.
         subject: Anleitung zum Entsperren deines Kontos
+        unlock_link: Mein Konto entsperren
     memberships:
       index:
         confirm_delete_invitation: Sind Sie sicher?

@@ -42,7 +42,7 @@ class NotificationMailer < ApplicationMailer
     @ticket = @notification.notifiable
     # GDPR: Resolve assignee from activity.secondary, not from payload PII
     activity = Activity.find_by(id: @notification.payload['activity_id'])
-    @assignee = activity&.secondary&.full_name || 'Unknown'
+    @assignee = activity&.secondary&.full_name || I18n.t('notification_mailer.shared.unknown_person')
     @action_url = ticket_url(@ticket)
 
     mail(

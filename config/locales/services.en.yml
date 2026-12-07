@@ -487,22 +487,46 @@ en:
       unsubscribe: "Unsubscribe from mails for this kind of notification"
     ticket_comment:
       subject: "New comment"
+      headline_html: "%{actor} commented on ticket %{title}."
+      headline: "%{actor} commented on ticket \"%{title}\"."
+      previous_html: "<strong>Previous comment</strong> by %{author} on %{date}"
     ticket_assignment:
       subject: "Ticket assigned"
+      headline_html: "%{actor} assigned %{assignee} to ticket %{title}."
+      headline: "%{actor} assigned you to ticket \"%{title}\"."
     project_announcement:
       subject: "Project announcement"
+      headline_html: "%{actor} made an announcement in project %{project}."
+      headline: "%{actor} made an announcement in project \"%{project}\"."
     ticket_status_changed:
       subject: "Ticket status changed"
+      headline_html: "%{actor} changed the status of ticket %{title}."
+      headline: "%{actor} changed the status of ticket \"%{title}\"."
     ticket_blocker:
       subject: "Ticket blocked"
+      headline_html: "%{actor} marked ticket %{title} as blocked."
+      headline: "%{actor} marked ticket \"%{title}\" as blocked."
     ticket_priority_changed:
       subject: "Ticket priority changed"
+      headline_html: "%{actor} changed the priority of ticket %{title}."
+      headline: "%{actor} changed the priority of ticket \"%{title}\"."
     document_added:
       subject: "New document added"
+      headline_html: "%{actor} added a new document: %{name}"
+      headline: "%{actor} added a new document: \"%{name}\""
+      view: "View document"
     mention:
       subject: "You were mentioned"
+      headline_html: "%{actor} mentioned you."
+      in_context_html: "%{actor} mentioned you in %{context}."
+      headline: "%{actor} mentioned you."
+      in_ticket: "%{actor} mentioned you in ticket \"%{title}\"."
+      in_project: "%{actor} mentioned you in project \"%{title}\"."
+      view: "View mention"
     system_message:
       subject: "System message"
+      sender: "System"
+      sent_you_a_message: "sent you a message"
     index_completed:
       subject: "Code index ready: %{repo}"
       heading: "Code index complete"
@@ -516,6 +540,34 @@ en:
       cta: "Check repository"
     shared:
       manage_preferences: "Manage email preferences: %{url}"
+      untitled: "untitled"
+      unknown_person: "Unknown"
+      ticket: "Ticket"
+      project: "Project"
+      status: "Status"
+      priority: "Priority"
+      description: "Description"
+      comment: "Comment"
+      reason: "Reason"
+      number: "Number"
+      title: "Title"
+      name: "Name"
+      details: "Details"
+      ticket_details: "Ticket details"
+      document: "Document"
+      size: "Size"
+      type: "Type"
+      context: "Context"
+      status_changed: "Status changed"
+      priority_changed: "Priority changed"
+      before: "Before"
+      after: "After"
+      view_ticket: "View ticket"
+      view_project: "View project"
+      view_details: "View details"
+      group_count:
+        one: "This notification includes %{count} activity on this ticket."
+        other: "This notification includes %{count} activities on this ticket."
     # The HTML layout of every notification mail (layouts/notification_mailer.html.erb).
     # footer_change_html takes the link as %{link}; the text of that link is footer_settings.
     layout:
@@ -527,6 +579,12 @@ en:
       all_settings: "All notification settings"
     generic_notification:
       subject: "New notification"
+      performed_an_action: "performed an action"
+      headline: "%{actor} performed an activity that may interest you."
+      item: "Related to"
+      group_count:
+        one: "This notification includes %{count} related activity."
+        other: "This notification includes %{count} related activities."
   invitation_mailer:
     invite_email:
       subject: "You have been invited to an organisation"
