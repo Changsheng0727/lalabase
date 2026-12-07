@@ -2746,6 +2746,15 @@ de:
   stimulus:
     admin_user_form:
       select_organisation_first: Bitte zuerst eine Organisation auswählen.
+    customer_description:
+      network_error: Netzwerkfehler beim Speichern
+      save: Speichern
+      save_failed: Fehler beim Speichern
+      saved: Gespeichert
+      saving: Speichern …
+      too_long: Beschreibung zu lang (max. 160 Zeichen)
+    file_upload:
+      failed: Fehler
     attribute_form:
       choose_color: Farbe wählen
       move_down: Nach unten

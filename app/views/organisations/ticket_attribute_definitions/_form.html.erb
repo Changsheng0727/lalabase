@@ -181,7 +181,7 @@
                 data-action="click->attribute-form#toggleSystemFunctions"
                 data-attribute-form-target="systemFunctionsToggle"
                 class="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-cream-500 hover:text-cream-900 rounded hover:bg-cream-100 transition-colors"
-                title="System-Funktionen ein-/ausblenden">
+                title="<%= t('views.organisations.ticket_attribute_definitions.form.toggle_system_functions') %>">
           <i class="bi bi-gear"></i>
         </button>
       </div>
@@ -219,7 +219,7 @@
                      value="<%= option_data[:color] %>"
                      autocomplete="off"
                      class="w-12 h-10 border border-cream-300 rounded cursor-pointer"
-                     title="Farbe wählen">
+                     title="<%= t('views.organisations.ticket_attribute_definitions.form.choose_color') %>">
 
               <%= render Neo::Buttons::IconButtonComponent.new(variant: :danger, size: :small, icon: "trash",
                     tag: :button, type: "button", title: t('views.common.remove'),
@@ -304,7 +304,7 @@
                      value="#000000"
                      autocomplete="off"
                      class="w-12 h-10 border border-cream-300 rounded cursor-pointer"
-                     title="Farbe wählen">
+                     title="<%= t('views.organisations.ticket_attribute_definitions.form.choose_color') %>">
 
               <%= render Neo::Buttons::IconButtonComponent.new(variant: :danger, size: :small, icon: "trash",
                     tag: :button, type: "button", title: t('views.common.remove'),

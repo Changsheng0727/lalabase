@@ -158,6 +158,8 @@ de:
       last_active_admin: "%{organisation} braucht mindestens einen aktiven Admin. Ernenne zuerst eine andere Person zum Admin."
       updated: "Mitgliedschaft wurde erfolgreich bearbeitet."
       remove_error: "Fehler beim Entfernen: %{error}"
+      removed: "%{name} wurde aus der Organisation entfernt."
+      deletion_recommended: "Die Person hat keine weiteren Organisationen und sollte möglicherweise gelöscht werden."
     invitations:
       sent: "Einladung gesendet."
       deleted: "Einladung gelöscht."

@@ -91,9 +91,9 @@ class Organisations::MembershipsController < Organisations::BaseController
 
     if service.call
       target_user = @membership.user
-      notice = "#{target_user.full_name} wurde aus der Organisation entfernt."
+      notice = t('flash.memberships.removed', name: target_user.full_name)
 
-      notice += ' Der Benutzer hat keine weiteren Organisationen und sollte möglicherweise gelöscht werden.' if target_user.deletion_recommended?
+      notice += " #{t('flash.memberships.deletion_recommended')}" if target_user.deletion_recommended?
 
       redirect_to organisation_memberships_path(current_organisation), notice: notice
     else

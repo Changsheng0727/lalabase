@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import I18n from "i18n"
 
 /**
  * Manages file upload UX for ActiveStorage direct uploads.
@@ -87,7 +88,7 @@ export default class extends Controller {
     if (item) {
       item.classList.add("text-red-600")
       const pct = item.querySelector(".upload-percent")
-      if (pct) pct.textContent = "Fehler"
+      if (pct) pct.textContent = I18n.t('stimulus.file_upload.failed')
     }
     this.pendingUploads--
     if (this.pendingUploads <= 0) this.enableSubmit()
