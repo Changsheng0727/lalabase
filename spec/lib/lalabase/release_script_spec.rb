@@ -22,7 +22,9 @@ RSpec.describe 'script/release' do
       case "$1 $2" in
         "auth status") [ -f "$state/logged_out" ] && exit 1; exit 0 ;;
         "pr list") cat "$state/prs.json" ;;
-        "pr view") printf '{"title":"viewed %s"}' "$3" ;;
+        "pr view")
+          if [ -f "$state/gone-$3" ]; then echo "Could not resolve to a PullRequest with the number of $3." >&2; exit 1; fi
+          printf '{"title":"viewed %s"}' "$3" ;;
         "release view") [ -f "$state/release-$3" ] ;;
         "release create")
           if [ -f "$state/fail_create" ]; then rm "$state/fail_create"; echo "boom" >&2; exit 1; fi
@@ -177,6 +179,28 @@ RSpec.describe 'script/release' do
 
     expect(ok).to be(true), out
     expect(out).to include('- squashed one (#11)', '- inner (#12)', '- outer (#13)')
+  end
+
+  # 2026.12.2: GitHub removed #348 with the account of its author; the merge
+  # stayed on main, and the draft stopped at `gh pr view`.
+  it 'takes the title from git for a pull request GitHub no longer has' do
+    git('switch', '-q', '-c', 'pr-9')
+    File.write(File.join(work, 'f9.txt'), 'x')
+    git('add', '-A')
+    git('commit', '-q', '-m', 'work')
+    git('switch', '-q', 'main')
+    git('merge', '-q', '--no-ff', 'pr-9', '-m', "Merge pull request #9 from gone/pr-9\n\nstyle: remove redundant interpolations")
+    squash_pull_request(10, 'fix: squashed and gone')
+    git('commit', '-q', '--allow-empty', '-m', 'Merge pull request #14 from gone/pr-14')
+    git('push', '-q', 'origin', 'main')
+    %w[9 10 14].each { |n| FileUtils.touch(File.join(state, "gone-#{n}")) }
+    File.write(File.join(state, 'prs.json'), '[]')
+
+    out, ok = release('draft')
+
+    expect(ok).to be(true), out
+    expect(out).to include('remove redundant interpolations (#9)', '- squashed and gone (#10)',
+                           'pull request #14, no longer on GitHub (#14)')
   end
 
   it 'refuses to draft without the tags of origin' do
