@@ -136,9 +136,9 @@ RSpec.describe Conversations::LastMessages, :ci_guard do
 
   # The newest message of a conversation is one row read through the index of its
   # positions, not a sort of its whole history: a list asks this on every draw. Measured as
-  # the rows the statement reads from conversation_posts (EXPLAIN ANALYZE, sequential scans
-  # off: the question is whether the read is bounded by the conversations, not which plan
-  # the statistics of a small table favour).
+  # the rows the statement reads from conversation_posts (EXPLAIN ANALYZE through QueryPlans,
+  # sequential scans and sorts off, the table analyzed first: the question is whether the read
+  # is bounded by the conversations, not which plan the statistics of a small table favour).
   it 'reads one message of each conversation, not its history' do
     conversations = Array.new(2) { |n| conversation_with(author, reader, title: "Lang #{n}") }
     conversations.each do |conversation|
@@ -180,12 +180,7 @@ RSpec.describe Conversations::LastMessages, :ci_guard do
   end
 
   def rows_read_from_posts(statement)
-    connection = ActiveRecord::Base.connection
-    explained = connection.transaction(requires_new: true) do
-      connection.execute('SET LOCAL enable_seqscan = off')
-      connection.exec_query("EXPLAIN (ANALYZE, FORMAT JSON) #{statement[:sql]}", 'EXPLAIN', statement[:binds]).rows.first.first
-    end
-    plan = explained.is_a?(String) ? JSON.parse(explained) : explained
+    plan = query_plan_run(statement[:sql], analyze: %w[conversation_posts], binds: statement[:binds])
     nodes = ->(node) { [node, *Array(node['Plans']).flat_map { |child| nodes.call(child) }] }
     nodes.call(plan.first['Plan']).select { |node| node['Relation Name'] == 'conversation_posts' }
          .sum { |node| (node['Actual Rows'] + node.fetch('Rows Removed by Filter', 0)) * node['Actual Loops'] }
