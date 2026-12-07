@@ -85,7 +85,7 @@ GEM
     annotaterb (4.26.0)
       activerecord (>= 6.0.0)
       activesupport (>= 6.0.0)
-    anthropic (2.14.0)
+    anthropic (2.17.0)
       base64 (~> 0.1)
       connection_pool (>= 2, < 4)
       opentelemetry-api (>= 1.2.4, < 2)
@@ -192,14 +192,14 @@ GEM
       raabro (~> 1.4)
     globalid (1.4.0)
       activesupport (>= 6.1)
-    google-cloud-env (2.4.1)
+    google-cloud-env (2.4.3)
       base64 (~> 0.2)
       faraday (>= 1.0, < 3.a)
     google-logging-utils (0.2.2)
     google-protobuf (4.36.2)
       bigdecimal
       rake (~> 13.3)
-    googleauth (1.17.8)
+    googleauth (1.17.9)
       faraday (>= 1.0, < 3.a)
       google-cloud-env (~> 2.2)
       google-logging-utils (~> 0.1)
@@ -257,7 +257,7 @@ GEM
       hana (~> 1.3)
       regexp_parser (~> 2.0)
       simpleidn (~> 0.2)
-    jwt (3.3.2)
+    jwt (3.4.0)
       base64
     language_server-protocol (3.17.0.6)
     launchy (3.1.1)
@@ -286,7 +286,7 @@ GEM
       net-smtp
     marcel (1.2.1)
     matrix (0.4.3)
-    mcp (1.11.0)
+    mcp (1.13.0)
       json_schemer (>= 2.4)
     method_source (1.1.0)
     mini_magick (5.4.0)
@@ -396,7 +396,7 @@ GEM
       pry (>= 0.13.0)
     pstore (0.3.0)
     public_suffix (7.1.0)
-    puma (8.1.3)
+    puma (8.1.4)
       nio4r (~> 2.0)
     pundit (2.5.2)
       activesupport (>= 3.0.0)
@@ -583,7 +583,7 @@ GEM
       oppen (~> 1.0)
       sorbet-runtime
       zeitwerk
-    rubyzip (3.7.0)
+    rubyzip (3.7.1)
     securerandom (0.4.1)
     selenium-webdriver (4.54.0)
       base64 (~> 0.2)
@@ -615,7 +615,7 @@ GEM
       actionpack (>= 6.1)
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
-    standardwebhooks (1.3.0)
+    standardwebhooks (1.4.2)
       base64 (~> 0.3.0)
     stimulus-rails (1.3.4)
       railties (>= 6.0.0)
@@ -687,7 +687,7 @@ DEPENDENCIES
   RedCloth (~> 4.3)
   acts_as_tenant (~> 1.0)
   annotaterb
-  anthropic (~> 2.14)
+  anthropic (~> 2.17)
   bootsnap
   brakeman (= 7.0.0)
   capybara (~> 3.40)
@@ -714,7 +714,7 @@ DEPENDENCIES
   json (~> 2.21)
   letter_opener
   lexxy (= 0.9.18)
-  mcp (~> 1.11)
+  mcp (~> 1.13)
   mini_magick
   minitest (~> 6.1)
   mission_control-jobs
