@@ -93,6 +93,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   zero; with none of them, "Nothing is pressing." and the number of their open tickets.
   It stands above every layout, also a saved one. The widgets of the overview now end at
   1230 px instead of running across a wide screen.
+- Where the assistant can answer (the person may use it, and chat has an AI route), the
+  overview offers three questions under that sentence ("What happened since yesterday?",
+  "What should I start with today?", "Summarise my week."), and so does the empty
+  assistant lane. A click opens the lane and asks the question in a new conversation;
+  a draft already in the lane's field is kept and nothing is sent.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

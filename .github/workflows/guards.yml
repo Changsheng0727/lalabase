@@ -787,6 +787,7 @@ jobs:
           spec/jobs/solid_queue_concurrency_spec.rb
           spec/system/assistant_meeting_analyses_spec.rb
           spec/system/assistant_ticket_suggestions_spec.rb
+          spec/system/overview_starter_questions_spec.rb
           spec/services/activities/area_registry_spec.rb
           spec/services/activities/visible_to_spec.rb
           spec/services/assistant/panel_registry_spec.rb

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { FULL_PAGE_BELOW_PX } from "list_row/address"
+import { starterStep } from "assistant_starter"
 
 // How often the panel re-fetches the transcript for ONE outstanding answer
 // after a Turbo transplant dropped its cable subscription. See claimResync.
@@ -83,6 +84,7 @@ export default class extends Controller {
       this.mobileQuery.addEventListener('change', this.onMobileChange)
       this.onToggleRequest = () => this.toggle()
       this.onAdoptRequest = (event) => this.adoptContext(event)
+      this.onAskRequest = (event) => this.askQuestion(event)
       this.onKeydown = (event) => this.handleKeydown(event)
       // Scroll events do not bubble, so capture:true on the document is what
       // catches scrolling of ANY container — the window as well as the inner
@@ -124,6 +126,7 @@ export default class extends Controller {
       document.addEventListener("scroll", this.onScroll, true)
       window.addEventListener("assistant-panel:toggle", this.onToggleRequest)
       window.addEventListener("assistant-panel:adopt", this.onAdoptRequest)
+      window.addEventListener("assistant-panel:ask", this.onAskRequest)
       // The offer's SECOND hook (step 5b). connect() alone would miss most
       // navigations that matter: the ticket detail is loaded into
       // #ticket_display_frame, so going from one ticket to the next in the list
@@ -369,6 +372,63 @@ export default class extends Controller {
       field.dispatchEvent(new Event("input", { bubbles: true }))
       if (!hadDraft) field.form?.requestSubmit()
     })
+  }
+
+  // A starter question (the overview, the lane's empty state) asks it as the first message of
+  // a thread of its own: the capsule's way of sending (fill the field, submit its form), only
+  // never into the thread that happens to be open. A draft wins: with text or a reference in
+  // the field, or a message on its way, the click only opens the lane
+  // (lib/assistant_starter.js). The question is text the server rendered; nothing here
+  // decides whether the person may ask, the form's own door does.
+  askQuestion(event) {
+    const question = (event.detail?.question || "").trim()
+    if (!question || !this.canOpen()) return
+
+    const field = this.composerField()
+    const step = starterStep({
+      fieldText: field?.value || "",
+      referenceCount: this.hasDraftReferencesTarget ? this.draftReferencesTarget.querySelectorAll("input").length : 0,
+      submitting: this.draftSubmitting(),
+      composerIsNewChat: this.isNewChatComposer(field),
+    })
+    if (step === "send") {
+      this.open()
+      return this.sendStarter(field, question)
+    }
+    if (step === "open") return this.open()
+
+    // Armed before open(), so loadFrame finds a src and does not fetch the default thread
+    // first; and its load, not any load in the panel (the history lane has frames too).
+    const onLoad = (loaded) => {
+      if (loaded.target !== this.frameTarget) return
+      this.frameTarget.removeEventListener("turbo:frame-load", onLoad)
+      const fresh = this.composerField()
+      // No form of a new thread (no AI route: the lane says why instead): nothing to send.
+      if (this.isNewChatComposer(fresh)) this.sendStarter(fresh, question)
+    }
+    this.frameTarget.addEventListener("turbo:frame-load", onLoad)
+    const url = new URL(this.srcValue, window.location.origin)
+    url.searchParams.set("new", "1")
+    if (this.frameTarget.getAttribute("src") === url.toString()) this.frameTarget.reload()
+    else this.frameTarget.setAttribute("src", url.toString())
+    this.open()
+  }
+
+  // The first message of a thread posts to the collection (assistant_chats#create), a reply
+  // to one thread below it: the form's address tells them apart.
+  isNewChatComposer(field) {
+    const action = field?.form?.getAttribute("action")
+    if (!action || !this.threadUrlValue) return false
+
+    const path = (address) => new URL(address, window.location.origin).pathname.replace(/\/$/, "")
+    return path(action) === path(this.threadUrlValue)
+  }
+
+  sendStarter(field, question) {
+    field.value = question
+    field.focus()
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    field.form?.requestSubmit()
   }
 
   openFromMini() {
@@ -1044,6 +1104,7 @@ export default class extends Controller {
       document.removeEventListener("scroll", this.onScroll, true)
       window.removeEventListener("assistant-panel:toggle", this.onToggleRequest)
       window.removeEventListener("assistant-panel:adopt", this.onAdoptRequest)
+      window.removeEventListener("assistant-panel:ask", this.onAskRequest)
       window.removeEventListener("keydown", this.onKeydown)
       this.mobileQuery.removeEventListener("change", this.onMobileChange)
       this.pageObserver.disconnect()
