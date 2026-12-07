@@ -267,7 +267,7 @@ RSpec.describe 'Organisations::Briefings', type: :request do
     # filter — see DailyBriefing#projects_overview). The drill-down links into "Zeiten" must
     # therefore carry date_range=all, otherwise the controller defaults to 'this_month' and the
     # drilled-down total no longer matches the figure the widget showed.
-    it 'drills the billing-hours columns down to ALL times so the destination matches the widget figure' do
+    it 'drills the not-billed column down to ALL times so the destination matches the widget figure' do
       ActsAsTenant.with_tenant(organisation) do
         group = create(:time_session_group, organisation: organisation, creator: admin)
         # in_billing: billed=false, group set; occurred two months ago -> outside the old 'this_month' default.
