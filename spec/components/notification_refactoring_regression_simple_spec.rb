@@ -67,29 +67,6 @@ RSpec.describe 'Notification Refactoring Regression Simple', type: :component do
       end
     end
 
-    context 'NeoNotificationComponent' do
-      let(:notification) { create(:notification, organisation: organisation) }
-
-      it 'does not call removed action_url method' do
-        component = NeoNotificationComponent.new(notification: notification)
-
-        # Mock helpers
-        allow(component).to receive(:helpers).and_return(double(
-                                                           organisation_project_ticket_path: '/test/path',
-                                                           notification_deeplink_path: '#'
-                                                         ))
-
-        # Should generate URL without calling notification.action_url
-        expect { component.send(:action_url) }.not_to raise_error
-      end
-
-      it 'generates message with presenter logic' do
-        component = NeoNotificationComponent.new(notification: notification)
-
-        expect { component.send(:notification_message) }.not_to raise_error
-      end
-    end
-
     context 'NotificationPresenter' do
       let(:notification) { create(:notification, organisation: organisation) }
 

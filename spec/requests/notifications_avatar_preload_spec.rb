@@ -9,8 +9,8 @@ require 'rails_helper'
 # names, and the one both notification scopes walked into when the
 # ui-avatars.com helper (a pure string build, no query at all) was replaced.
 #
-# The bell dropdown is the expensive one: it sits in the layout, so without the
-# preload EVERY page in the app pays one attachment query per actor shown in it.
+# (The bell dropdown, which drew them in the layout of every page, was removed
+# unused on 2026-12-07; the inbox list is the reader left.)
 RSpec.describe 'Notification actor avatars are preloaded', type: :request do
   let(:organisation) { create(:organisation) }
   let(:user) { create(:user) }
@@ -61,37 +61,9 @@ RSpec.describe 'Notification actor avatars are preloaded', type: :request do
     Prosopite.resume
   end
 
-  def attachment_queries_during
-    seen = []
-    subscription = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
-      seen << payload[:sql] if payload[:sql]&.include?('active_storage_attachments')
-    end
-    yield
-    seen
-  ensure
-    ActiveSupport::Notifications.unsubscribe(subscription)
-  end
-
-  # Counted, not sampled: with the preload the page issues the two batched loads
-  # (attachments IN (...), then their blobs) and nothing per actor. Take the
-  # dropdown's preload away and this is 3 — one LIMIT 1 lookup per actor, on
-  # every page that renders the layout.
-  it 'pays no per-actor attachment query for the bell dropdown' do
-    seed_notifications_with_avatars
-
-    queries = attachment_queries_during do
-      get organisation_notifications_path(organisation, state_filters: %w[unread delivered])
-    end
-
-    expect(response).to have_http_status(:ok)
-    expect(response.body.scan(%r{rails/active_storage}).size).to be >= 3
-    expect(queries.size).to be <= 2
-  end
-
-  # The inbox list scope carries its own preload, and this page is not its only
-  # reader (the turbo refresh renders notifications/_list, which renders the row
-  # partial with the circle). Assert the mechanism directly rather than through
-  # one route's markup.
+  # The inbox list scope carries its own preload (Inbox::MasterListPresenter reads
+  # through it). Assert the mechanism directly rather than through one route's
+  # markup.
   it 'hands for_notification_center actors whose attachment and blob are loaded' do
     seed_notifications_with_avatars
 

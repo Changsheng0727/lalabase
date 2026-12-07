@@ -114,7 +114,6 @@
   .mobile-project-tabs { scrollbar-width: none; }
   .mobile-project-tabs::-webkit-scrollbar { display: none; }
   .mobile-app-screen > main { background: rgb(var(--cream-50)); }
-  #test-notification-dropdown-mount { display: none; }
 }
 @media screen and (width < 1024px) {
   .mobile-ticket-list [data-fb-add] { width: auto; padding: 0 12px; border: 1px dashed rgb(var(--cream-400)); border-radius: 24px; }
