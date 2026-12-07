@@ -300,6 +300,58 @@ RSpec.describe 'People above the organisations, the card', type: :system, inbox_
     expect(find("turbo-frame##{Organisations::PeopleController::DETAIL_FRAME_ID}")).to have_text('Vertrieb')
   end
 
+  # Opened, the chips come in one after another, and folded again they leave before the
+  # <details> closes. When they wrap to a second row, the picture beside the name stays
+  # where it was: centred, it moved down with every opening (until 2026-12-07).
+  it 'brings the chips of "+N" in one after another without moving the picture' do
+    %w[Westwind Ostsee Suedhang Bergland].each do |place|
+      organisation = create(:organisation, name: "#{place} Beratung und Vertrieb GmbH")
+      join_organisation(user, organisation, admin: true)
+      kai = person_in(organisation, name: 'Kai Kontakt', function: 'Vertrieb', company: 'Nordlicht AG',
+                                    email: 'kai@example.com', phone: nil)
+      create(:person_group_entry, person_group: merge, organisation: organisation, person_id: kai.id)
+    end
+    visit_list
+    open_card('Kai Kontakt')
+    wait_for_stimulus('[data-all-people-card] [data-card-where]', 'card-more-chips')
+
+    measure = <<~JS
+      (() => {
+        const card = document.querySelector('[data-all-people-card]')
+        const box = (node) => node.getBoundingClientRect()
+        return { avatar: box(card.querySelector('.people-avatar')).top, line: box(card.querySelector('[data-card-where]')).height }
+      })()
+    JS
+    closed = page.evaluate_script(measure)
+
+    lane.find('[data-card-more] summary', text: '+5').click
+    expect(lane).to have_css('[data-card-more][open]')
+    delays = page.evaluate_script(<<~JS)
+      [...document.querySelectorAll('[data-all-people-card] [data-card-more-chips] > *')]
+        .map((chip) => [getComputedStyle(chip).animationName, getComputedStyle(chip).animationDelay])
+    JS
+    expect(delays.map(&:first)).to all(eq('card-chip-in'))
+    expect(delays.map { |_, delay| delay.to_f }).to eq(delays.map { |_, delay| delay.to_f }.sort)
+    expect(delays.map(&:last).uniq.size).to eq(delays.size)
+
+    opened = page.evaluate_script(measure)
+    expect(opened['line']).to be > closed['line'] + 10
+    expect(opened['avatar']).to be_within(0.5).of(closed['avatar'])
+
+    # Folding marks the line as closing first and closes the <details> once the chips left.
+    state = page.evaluate_script(<<~JS)
+      (() => {
+        const where = document.querySelector('[data-all-people-card] [data-card-where]')
+        where.querySelector('[data-card-more] summary').click()
+        return { open: where.querySelector('[data-card-more]').open, closing: where.hasAttribute('data-closing') }
+      })()
+    JS
+    expect(state).to eq('open' => true, 'closing' => true)
+    expect(lane).to have_no_css('[data-card-more][open]')
+    expect(lane).to have_no_css('[data-card-where][data-closing]')
+    expect(lane.find('[data-card-more] summary')).to have_text('+5')
+  end
+
   it 'lands in the form of that row on the people page of its organisation through a pencil, and Back returns to the card' do
     visit_list
     open_card('Kai Kontakt')
