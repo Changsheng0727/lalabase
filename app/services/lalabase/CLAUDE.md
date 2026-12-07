@@ -1,4 +1,4 @@
-# Map: app/services/lalabase (as of 2026-12-04)
+# Map: app/services/lalabase (as of 2026-12-07)
 
 AI/RAG domain (product name “Lalabase”): everything related to LLM calls, embeddings and
 codebase understanding.
@@ -35,12 +35,19 @@ codebase understanding.
   `Meetings::Readable`, the one `GET /api/v1/meetings/:id` asks (moved there from the REST
   controller when this second door came): missing, malformed, beyond the token, foreign or
   unreadable all answer `kind: empty` with one text, word for word. Unlike the assistant's
-  capped read it carries the generated summary and gives summary, notes and transcript whole,
-  in pages (`Meetings::TextPage`, 40,000 characters, cut at a line break near the end):
-  Claude Code cuts a tool answer above about 25,000 tokens without saying so. Without `part`
-  each part's first page is a third of a page, so the three stay within one; `part` and
+  read it carries the generated summary and has no search. It gives summary, notes and
+  transcript whole, in pages (`Meetings::TextPage`, 40,000 characters, cut at a line break near
+  the end): Claude Code cuts a tool answer above about 25,000 tokens without saying so. Without
+  `part` each part's first page is a third of a page, so the three stay within one; `part` and
   `offset` read on, `next_offset` is null at the end. Offsets count code points, as Ruby's
   String does; a page may end inside a grapheme cluster, which the next one continues.
+  The assistant's `get_meeting` (since 2026-12-07) pages the same way, in the same shape
+  (`TextPage.part`), over notes and transcript only (half a page each without `part`), and
+  searches with `query` (`Meetings::TextSearch`: words and word starts, `ä`/`ae` and `ß`/`ss`
+  alike, the best passages with their offsets). Until then it cut each text at 8,000
+  characters and no call reached the rest; what bounds a long read now is the Runner's budget
+  per answer. Its arguments are checked before the meeting is looked up. The ticket suggestion
+  runs keep the 8,000 cut (`Meetings::AssistantSource`).
   `get_glossary` (K4c, MCP 0.18.0, `:mcp` only, the last tool, no assistant twin) reads an
   organisation's glossary through `Glossary::Lookup`, the reader of
   `GET /api/v1/organisations/:id/terms`. `scope_mode :token`; `Glossary::Lookup.for_token` is its

@@ -13,10 +13,18 @@ module Meetings
   # so no page ends inside a code point; one may end inside a grapheme cluster (an emoji with
   # a skin tone), which the next page continues.
   #
-  # Entry point: call
+  # `part` is the shape both readers of a meeting hand out for one part (the MCP twin and the
+  # assistant's get_meeting): the page plus whether the part has text and how long it is.
+  #
+  # Entry point: call, part
   class TextPage
     MAX_CHARS = 40_000
     LINE_WINDOW = 2_000
+
+    def self.part(text:, offset:, max: MAX_CHARS)
+      text = text.to_s
+      { text_status: text.empty? ? 'empty' : 'available', text_length: text.length }.merge(call(text: text, offset: offset, max: max))
+    end
 
     def self.call(text:, offset:, max: MAX_CHARS, window: LINE_WINDOW)
       text = text.to_s
