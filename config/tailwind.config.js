@@ -256,6 +256,22 @@ module.exports = {
     require('@tailwindcss/forms'),
     require('@tailwindcss/typography'),
     require('@tailwindcss/container-queries'),
+    // `can-hover:` for what a mouse finds by hovering: hidden only where a pointer
+    // can hover (`can-hover:opacity-0 group-hover:opacity-100`), so a touch screen
+    // shows it from the start. The same query as `hover:` below.
+    function ({ addVariant }) {
+      addVariant('can-hover', '@media (hover: hover) and (pointer: fine)')
+    },
   ],
+  // Every hover: variant (also group-hover:, peer-hover:, and inside @apply) is
+  // written under @media (hover: hover) and (pointer: fine). A touch browser keeps
+  // a tapped element in :hover until the next tap elsewhere, so without the query
+  // a tapped row kept its hover tint (until 2026-12-07). Tailwind 4 has a hover
+  // query by default; this project stays on 3. Stylesheets write the same query
+  // by hand.
+  // Guard: spec/architecture/hover_only_with_a_mouse_guard_spec.rb.
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
   darkMode: 'class'
 }

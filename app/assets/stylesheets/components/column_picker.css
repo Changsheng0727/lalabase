@@ -68,10 +68,14 @@
   cursor: grab;
 }
 
-.column-picker__row:hover,
 .column-picker__row--chosen,
 .column-picker__row--ghost {
   background: rgb(var(--cream-200));
+}
+@media (hover: hover) and (pointer: fine) {
+  .column-picker__row:hover {
+    background: rgb(var(--cream-200));
+  }
 }
 
 .column-picker__row--chosen {
@@ -98,8 +102,10 @@
   border-radius: 8px 0 0 8px;
 }
 
-.column-picker__row:hover .column-picker__zone {
-  background: rgb(var(--white) / 0.55);
+@media (hover: hover) and (pointer: fine) {
+  .column-picker__row:hover .column-picker__zone {
+    background: rgb(var(--white) / 0.55);
+  }
 }
 
 .column-picker__pin {
@@ -120,11 +126,17 @@
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
-.column-picker__pin:hover,
 .column-picker__pin:focus-visible {
   color: rgb(var(--cream-900));
   background: rgb(var(--white) / 0.55);
   outline: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .column-picker__pin:hover {
+    color: rgb(var(--cream-900));
+    background: rgb(var(--white) / 0.55);
+    outline: none;
+  }
 }
 
 .column-picker__pin[aria-pressed="true"] {
@@ -209,8 +221,10 @@
   cursor: default;
 }
 
-.column-picker__row--fixed:hover {
-  background: transparent;
+@media (hover: hover) and (pointer: fine) {
+  .column-picker__row--fixed:hover {
+    background: transparent;
+  }
 }
 
 .column-picker__always {

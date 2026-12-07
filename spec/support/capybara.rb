@@ -78,6 +78,18 @@ module LocalChrome
     options.add_argument(MOUSE)
     options
   end
+
+  # The other way round: a touch screen, no hover and a coarse pointer (hover 1
+  # is "none", pointer 2 is "coarse"). Only the media queries change. WebDriver
+  # still moves a mouse underneath, and the element it moves onto is in :hover,
+  # the way a tapped element is on a phone. Used by
+  # spec/system/hover_on_touch_screens_spec.rb.
+  TOUCH = '--blink-settings=primaryHoverType=1,availableHoverTypes=1,primaryPointerType=2,availablePointerTypes=2'
+
+  def self.with_touch(options)
+    options.add_argument(TOUCH)
+    options
+  end
 end
 
 # The window a driver's browser opens with, and goes back to after every example.
@@ -98,7 +110,9 @@ module BrowserWindow
   SIZES = {
     selenium_chrome_headless: [1920, 1080],
     selenium_chrome: [1920, 1080],
-    selenium_chrome_headless_full: [1440, 900]
+    selenium_chrome_headless_full: [1440, 900],
+    # A tablet held sideways: wide enough for the desktop page.
+    selenium_chrome_headless_touch: [1366, 1024]
   }.freeze
 
   def self.size_argument(driver)
@@ -456,6 +470,18 @@ Capybara.register_driver :selenium_chrome_headless_full do |app|
   options.add_argument('--disable-gpu')
   options.add_argument(BrowserWindow.size_argument(:selenium_chrome_headless_full))
   LocalChrome.with_mouse(options)
+  Capybara::Selenium::Driver.new(app, browser: :chrome, options: LocalChrome.apply_binary(options))
+end
+
+# The faithful driver on a touch screen (LocalChrome.with_touch), CSS on.
+Capybara.register_driver :selenium_chrome_headless_touch do |app|
+  options = Selenium::WebDriver::Chrome::Options.new
+  options.add_argument('--headless=new')
+  options.add_argument('--no-sandbox')
+  options.add_argument('--disable-dev-shm-usage')
+  options.add_argument('--disable-gpu')
+  options.add_argument(BrowserWindow.size_argument(:selenium_chrome_headless_touch))
+  LocalChrome.with_touch(options)
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: LocalChrome.apply_binary(options))
 end
 

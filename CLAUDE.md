@@ -1100,6 +1100,35 @@ stands apart by tone and edge (rule 5 in `doc/belegungstabelle_oberflaeche.md`, 
 * Menus, modals and drawers get a soft shadow in a later slice. `shadow-layer` and `shadow-modal`
   do not exist yet: `--ink` is light in the dark theme, and a soft shadow from it would glow.
 
+### Hover only with a mouse
+
+**Binding** (guard spec: `spec/architecture/hover_only_with_a_mouse_guard_spec.rb`; runs through
+the directory entry `spec/architecture/` in the CI guard list; the browser half,
+`spec/system/hover_on_touch_screens_spec.rb`, has an entry of its own):
+
+A hover style applies only where a pointer can hover: `@media (hover: hover) and (pointer: fine)`.
+A touch browser keeps the element a finger tapped in `:hover` until the next tap elsewhere. Until
+2026-12-07 a tapped row kept its hover tint and read as selected, and the actions of a time
+booking (hidden until `group-hover`) showed only after a tap on their row.
+
+| Where | How |
+|---|---|
+| a Tailwind class | `hover:`, `group-hover:` as always: `future.hoverOnlyWhenSupported` in `config/tailwind.config.js` writes them under the query (also inside `@apply`) |
+| something a mouse finds by hovering | `can-hover:opacity-0 group-hover:opacity-100 focus-within:opacity-100`: hidden only where a pointer can find it, so a touch screen shows it |
+| a stylesheet | the rule inside `@media (hover: hover) and (pointer: fine)`; a selector list that also names `:focus-visible` or a state class is split, the hover half inside |
+| the touch layout of a stylesheet | `@media not all and (hover: hover) and (pointer: fine)`, exactly where the hover does not apply |
+
+* One query everywhere, also in `hover_reveal.css`. A device with hover and a coarse pointer
+  (a tablet with a trackpad) counts as touch. `(hover: none)` or `(pointer: coarse)` alone
+  leaves that device with neither layout.
+* Not read: the mirrors of the website (`auth.css`, `lp_base.css`, `landing_tokens.css`) and
+  Bootstrap Icons. `:not(:hover)` styles the rest of an element and is no hover style. Two rules
+  of `@tailwindcss/forms` stay outside the query in the build (a checked box keeps its colour
+  on hover); they change nothing.
+* ⚠️ A tripwire, not a proof. Not seen: a class list put together at run time; a stylesheet
+  that hides something outside the query and shows it on `:hover` inside it (hide inside the
+  query, as `hover_reveal.css` does); a hover handled in a script (`mouseenter`).
+
 ### CSS Convention: NO `<style>` Blocks in Views
 **Binding** (otherwise guard spec `spec/views/no_style_blocks_guard_spec.rb` fails):
 * CSS belongs in `app/assets/stylesheets/*`, never in a `<style>` block inside a view:

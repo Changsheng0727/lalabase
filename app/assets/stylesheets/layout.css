@@ -306,17 +306,10 @@
     padding: 5px 10px;
   }
 
-  .hover-arrow:hover {
-    color: #4b5563; /* gray-600 */
-  }
-
-  /* Ticket Action Button Styles */
-  .ticket-card:hover .ticket-action-button {
-    opacity: 1;
-  }
-
-  .ticket-header-section:hover .ticket-action-button {
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .hover-arrow:hover {
+      color: #4b5563; /* gray-600 */
+    }
   }
 
   /* The toggle-active/-inactive pair (strikethrough switch buttons) is gone:
@@ -324,10 +317,14 @@
      ticket detail redesign, and no other surface used the classes. */
 
   /* Post Card Styles */
-  .post-card:hover .post-tool,
   .post-card:focus-within .post-tool,
   .post-tool.dropdown--open {
     opacity: 1;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .post-card:hover .post-tool {
+      opacity: 1;
+    }
   }
 
   .post-head { min-height: 24px; }
@@ -356,16 +353,18 @@
     display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center;
     border: 0; border-radius: 6px; background: transparent; color: rgb(var(--cream-600));
   }
-  .post-reaction-trigger:hover, .post-reaction-trigger:focus-visible,
+  .post-reaction-trigger:focus-visible,
   .post-reaction-trigger[aria-expanded="true"] { background: rgb(var(--selected-row)); }
+  @media (hover: hover) and (pointer: fine) { .post-reaction-trigger:hover { background: rgb(var(--selected-row)); } }
   .post-reaction-trigger:focus-visible { outline: 1px solid rgb(var(--cream-600)); }
   .post-reaction-menu[popover] { position: fixed; margin: 0; width: max-content; }
   .post-reaction-option {
     display: inline-flex; height: 36px; width: 36px; align-items: center; justify-content: center;
     border-radius: 6px; font-size: 20px;
   }
-  .post-reaction-option:hover, .post-reaction-option:focus-visible,
+  .post-reaction-option:focus-visible,
   .post-reaction-option--selected { background: rgb(var(--selected-row)); }
+  @media (hover: hover) and (pointer: fine) { .post-reaction-option:hover { background: rgb(var(--selected-row)); } }
   .post-reaction-option:focus-visible { outline: 1px solid rgb(var(--cream-600)); }
   .post-reaction-tooltip {
     position: fixed; inset: auto; margin: 0; max-width: min(320px, calc(100vw - 16px));
@@ -448,10 +447,12 @@
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
-  .content .content-close-text-btn:hover {
-    background: #e8e8e8;
-    color: #000;
-    border-color: #bbb;
+  @media (hover: hover) and (pointer: fine) {
+    .content .content-close-text-btn:hover {
+      background: #e8e8e8;
+      color: #000;
+      border-color: #bbb;
+    }
   }
   .content .content-close-text-btn i {
     font-size: 11px;
@@ -668,9 +669,13 @@
   }
 
   .list table th.column-highlight,
-  .list table td.column-highlight,
-  .ticket-row:hover td.column-highlight {
+  .list table td.column-highlight {
     background-color: rgb(var(--cream-200));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ticket-row:hover td.column-highlight {
+      background-color: rgb(var(--cream-200));
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1177,13 +1182,15 @@
     transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
 
-  .ticket-row:hover {
-    transform: translateX(2px);
-    background-color: rgb(var(--cream-100)); /* warm (cream-100) instead of cool #fafafa */
-  }
+  @media (hover: hover) and (pointer: fine) {
+    .ticket-row:hover {
+      transform: translateX(2px);
+      background-color: rgb(var(--cream-100)); /* warm (cream-100) instead of cool #fafafa */
+    }
 
-  .ticket-row:hover td {
-    background-color: inherit;
+    .ticket-row:hover td {
+      background-color: inherit;
+    }
   }
 
   /* The open row, on every list page with a lane (tickets, knowledge): ONE
@@ -1195,8 +1202,10 @@
     background-color: rgb(var(--selected-row));
   }
 
-  .selected-row:hover {
-    background-color: rgb(var(--selected-row-hover));
+  @media (hover: hover) and (pointer: fine) {
+    .selected-row:hover {
+      background-color: rgb(var(--selected-row-hover));
+    }
   }
 
 
@@ -1369,11 +1378,16 @@ main:has(.layout) > div {
   transition: background 0.15s ease, box-shadow 0.15s ease;
 }
 
-.lane-split:hover::after,
 .lane-split:focus-visible::after,
 .layout--resizing .lane-split::after {
   background: rgb(var(--cream-400));
   box-shadow: 0 0 0 1px rgb(var(--cream-400) / 0.35);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lane-split:hover::after {
+    background: rgb(var(--cream-400));
+    box-shadow: 0 0 0 1px rgb(var(--cream-400) / 0.35);
+  }
 }
 
 .lane-split:focus-visible {
@@ -1684,8 +1698,10 @@ main:has(.layout) > div {
   font-size: 14px;
   transition: background-color 0.15s, opacity 0.15s;
 }
-.kanban-nav-btn:hover:not(:disabled) {
-  background: rgb(var(--cream-100));
+@media (hover: hover) and (pointer: fine) {
+  .kanban-nav-btn:hover:not(:disabled) {
+    background: rgb(var(--cream-100));
+  }
 }
 .kanban-nav-btn:disabled {
   opacity: 0.3;
@@ -1732,8 +1748,10 @@ main:has(.layout) > div {
   background: rgb(var(--cream-300));
   border-radius: 4px;
 }
-.kanban-board::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--cream-400));
+@media (hover: hover) and (pointer: fine) {
+  .kanban-board::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--cream-400));
+  }
 }
 
 /* Columns narrower, not fewer (rule 4): with the lane open the board keeps
@@ -1874,9 +1892,11 @@ main:has(.layout) > div {
   transition: box-shadow 0.15s, transform 0.15s;
 }
 
-.kanban-card:hover {
-  box-shadow: 0 2px 4px rgb(var(--stroke) / 0.07), 0 6px 16px rgb(var(--stroke) / 0.09);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .kanban-card:hover {
+    box-shadow: 0 2px 4px rgb(var(--stroke) / 0.07), 0 6px 16px rgb(var(--stroke) / 0.09);
+    transform: translateY(-1px);
+  }
 }
 
 /* The chosen card (rule 2 of doc/kanban_ticket_als_bahn_plan.md): the row's
@@ -1891,8 +1911,10 @@ main:has(.layout) > div {
   border-color: rgb(var(--cream-600)); /* muted: the open card's edge (37a) */
 }
 
-.kanban-card.selected-row:hover {
-  background: rgb(var(--selected-row-hover));
+@media (hover: hover) and (pointer: fine) {
+  .kanban-card.selected-row:hover {
+    background: rgb(var(--selected-row-hover));
+  }
 }
 
 /* Focus is a ring, not a colour (designer, 10.09.2026,
@@ -1952,9 +1974,11 @@ main:has(.layout) > div {
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
 }
-.kanban-add-ticket:hover {
-  background: rgb(var(--white) / 0.7);
-  color: rgb(var(--ink));
+@media (hover: hover) and (pointer: fine) {
+  .kanban-add-ticket:hover {
+    background: rgb(var(--white) / 0.7);
+    color: rgb(var(--ink));
+  }
 }
 /* Its focus ring stands with the card's, above. */
 
@@ -1962,10 +1986,15 @@ main:has(.layout) > div {
    The reveal passes "auto" itself (kanban_board_controller#reveal). */
 @media (prefers-reduced-motion: reduce) {
   .kanban-card,
-  .kanban-card:hover,
   .kanban-card.kanban-carried {
     transition: none;
     transform: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .kanban-card:hover {
+      transition: none;
+      transform: none;
+    }
   }
 }
 
@@ -2001,9 +2030,11 @@ main:has(.layout) > div {
   color: rgb(var(--ink) / 0.6);
   cursor: grab;
 }
-.dashboard-edit-handle:hover {
-  color: rgb(var(--ink));
-  background-color: rgb(var(--cream-50));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-handle:hover {
+    color: rgb(var(--ink));
+    background-color: rgb(var(--cream-50));
+  }
 }
 
 .dashboard-edit-menu-btn,
@@ -2015,10 +2046,12 @@ main:has(.layout) > div {
   border-radius: 0.25rem;
   color: rgb(var(--ink) / 0.7);
 }
-.dashboard-edit-menu-btn:hover,
-.dashboard-edit-row-btn:hover {
-  color: rgb(var(--ink));
-  background-color: rgb(var(--cream-50));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-menu-btn:hover,
+  .dashboard-edit-row-btn:hover {
+    color: rgb(var(--ink));
+    background-color: rgb(var(--cream-50));
+  }
 }
 
 /* Themed focus ring (§19.7: --ink, not a fixed ring-blue/gray). */
@@ -2078,9 +2111,11 @@ main:has(.layout) > div {
   padding: 0.4rem 0.6rem;
   min-height: 2.75rem;
 }
-.dashboard-edit-menu-item:hover,
-.dashboard-edit-pick:hover {
-  background-color: rgb(var(--cream-50));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-menu-item:hover,
+  .dashboard-edit-pick:hover {
+    background-color: rgb(var(--cream-50));
+  }
 }
 .dashboard-edit-menu-danger {
   color: rgb(220 38 38); /* red-600 — semantic delete, identical across themes */
@@ -2117,10 +2152,12 @@ main:has(.layout) > div {
   color: rgb(var(--ink) / 0.85);
   background-color: transparent;
 }
-.dashboard-edit-chip:hover {
-  background-color: rgb(var(--cream-50));
-  border-color: rgb(var(--stroke) / 0.45);
-  color: rgb(var(--ink));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-chip:hover {
+    background-color: rgb(var(--cream-50));
+    border-color: rgb(var(--stroke) / 0.45);
+    color: rgb(var(--ink));
+  }
 }
 .dashboard-edit-chip:focus-visible {
   outline: none;
@@ -2130,10 +2167,12 @@ main:has(.layout) > div {
   opacity: 0.35;
   cursor: not-allowed;
 }
-.dashboard-edit-chip:disabled:hover {
-  background-color: transparent;
-  border-color: rgb(var(--stroke) / 0.25);
-  color: rgb(var(--ink) / 0.85);
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-chip:disabled:hover {
+    background-color: transparent;
+    border-color: rgb(var(--stroke) / 0.25);
+    color: rgb(var(--ink) / 0.85);
+  }
 }
 
 .dashboard-edit-pick {
@@ -2200,11 +2239,17 @@ main:has(.layout) > div {
   line-height: 1;
   transition: border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
-.dashboard-edit-resize:hover .dashboard-edit-resize-grip,
 .dashboard-edit-resize:focus-visible .dashboard-edit-resize-grip {
   border-color: rgb(var(--info));
   color: rgb(var(--info));
   box-shadow: 0 2px 6px rgb(var(--info) / 0.35);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-resize:hover .dashboard-edit-resize-grip {
+    border-color: rgb(var(--info));
+    color: rgb(var(--info));
+    box-shadow: 0 2px 6px rgb(var(--info) / 0.35);
+  }
 }
 
 /* "+ widget" column at the end of a row's flex track: a full-width add bar on mobile, a narrow
@@ -2226,18 +2271,22 @@ main:has(.layout) > div {
   opacity: 0.4;
   cursor: not-allowed;
 }
-.dashboard-edit-add-col.is-full .dashboard-edit-add-widget-col:hover {
-  border-color: rgb(var(--stroke) / 0.5);
-  color: rgb(var(--ink) / 0.5);
-  background-color: transparent;
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-add-col.is-full .dashboard-edit-add-widget-col:hover {
+    border-color: rgb(var(--stroke) / 0.5);
+    color: rgb(var(--ink) / 0.5);
+    background-color: transparent;
+  }
 }
 /* The "row full" hint is itself the dismiss target (no close button) — signal that it is clickable. */
 .dashboard-edit-row-full {
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
-.dashboard-edit-row-full:hover {
-  background-color: rgb(var(--cream-50));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-row-full:hover {
+    background-color: rgb(var(--cream-50));
+  }
 }
 .dashboard-edit-add-widget-col {
   display: inline-flex;
@@ -2250,10 +2299,12 @@ main:has(.layout) > div {
   color: rgb(var(--ink) / 0.5);
   background-color: transparent;
 }
-.dashboard-edit-add-widget-col:hover {
-  border-color: rgb(var(--stroke));
-  color: rgb(var(--ink));
-  background-color: rgb(var(--cream-50));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-add-widget-col:hover {
+    border-color: rgb(var(--stroke));
+    color: rgb(var(--ink));
+    background-color: rgb(var(--cream-50));
+  }
 }
 
 /* "Add row" zone: a full-width dashed bar mirroring the per-row "+" add-widget zones, so adding a
@@ -2272,10 +2323,12 @@ main:has(.layout) > div {
   background-color: transparent;
   font-weight: 600;
 }
-.dashboard-edit-add-row:hover {
-  border-color: rgb(var(--stroke));
-  color: rgb(var(--ink));
-  background-color: rgb(var(--cream-50));
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-add-row:hover {
+    border-color: rgb(var(--stroke));
+    color: rgb(var(--ink));
+    background-color: rgb(var(--cream-50));
+  }
 }
 
 /* The widget picker opens as a popover anchored to the "+" column (right-aligned, from its top), so
@@ -2347,8 +2400,10 @@ main:has(.layout) > div {
   opacity: 0.55;
   transition: opacity 0.15s ease;
 }
-.dashboard-edit-slot:hover .dashboard-edit-flip-front [data-preview] {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-edit-slot:hover .dashboard-edit-flip-front [data-preview] {
+    opacity: 1;
+  }
 }
 
 /* Compact edit mode: crop each preview so rows stay short and a far-away target row is reachable
