@@ -272,6 +272,9 @@ Rails.application.routes.draw do
   # global, ambiguous `account_path` helper comes into existence.
   resources :billing_accounts, path: 'billing', only: %i[index show edit update] do
     member { post :claim }
+    # The app seats of the account. `:id` of a release is the PERSON whose
+    # seat goes, never the id of a seat row: the page knows people.
+    resources :app_seats, only: %i[index create destroy], controller: 'billing_accounts/app_seats'
   end
 
   # In-app help (HELP surface of the docs engine, doc/in_app_hilfe_plan.md):

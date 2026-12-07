@@ -188,9 +188,10 @@ module NavigationHelper
     { key: :profile,          label_key: 'navigation.profile',             path_helper: :edit_user_registration_path,
       icon: 'bi bi-person-fill', controller_names: %w[registrations account_deletions cancel_account_deletions] },
     # Billing accounts hang on the account, not on an organisation (K1 revised): an owner
-    # without any membership reaches them too.
+    # without any membership reaches them too. The app seats of an account
+    # (BillingAccounts::AppSeatsController) are a page below it.
     { key: :billing_accounts, label_key: 'navigation.billing_accounts',    path_helper: :billing_accounts_path,
-      icon: 'bi bi-receipt', controller_names: %w[billing_accounts] },
+      icon: 'bi bi-receipt', controller_names: %w[billing_accounts app_seats] },
     { key: :data_export,      label_key: 'navigation.data_export',         path_helper: :user_data_export_path,
       icon: 'bi bi-download', controller_names: %w[user_data_exports] },
     { key: :api_tokens,       label_key: 'navigation.settings_api_tokens', path_helper: :users_personal_access_tokens_path,

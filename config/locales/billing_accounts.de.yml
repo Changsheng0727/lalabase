@@ -19,6 +19,9 @@ de:
       claim:
         claimed: Du bist jetzt für dieses Rechnungskonto verantwortlich.
         already_claimed: Dieses Rechnungskonto hat inzwischen jemand anderes übernommen.
+      app_seats:
+        assigned: "%{name} hat jetzt einen App-Platz."
+        released: "Der App-Platz von %{name} ist frei. Die App kann bei dieser Person noch bis zu %{days} Tage weiter arbeiten."
   views:
     billing_accounts:
       cockpit:
@@ -86,6 +89,37 @@ de:
         incomplete_badge: Rechnungsdaten unvollständig
         incomplete_hint: Solange Angaben fehlen, können wir keine Rechnung ausstellen.
           Ergänze sie über „Bearbeiten“.
+        app_seats_heading: Mobile App
+        app_seats_link: App-Plätze verwalten
+        app_seats_summary: "App-Plätze: %{count}, %{period}."
+      app_seats:
+        title: App-Plätze
+        back: Zurück zum Rechnungskonto
+        intro: Dieses Konto hat Plätze für die mobile App gebucht. Hier legst du fest, wer einen
+          Platz bekommt. Einen Platz kann bekommen, wer in einer Organisation dieses Kontos ein
+          bezahlter Nutzer ist.
+        count: "%{taken} von %{booked} vergeben"
+        period:
+          open_end: bis auf Weiteres
+          until: "bis %{until}"
+          from: "ab %{from}"
+          from_until: "ab %{from} bis %{until}"
+        hidden:
+          one: 1 Platz ist in einer anderen Organisation vergeben.
+          other: "%{count} Plätze sind in anderen Organisationen vergeben."
+        over_limit: "Vergeben: %{taken}. Gebucht: %{booked}. Einen neuen Platz kannst du erst wieder
+          geben, wenn weniger als %{booked} vergeben sind. Wer einen Platz hat, behält die App."
+        empty: Es gibt noch niemanden, dem du einen Platz geben kannst.
+        release_note: "Nach dem Freigeben kann die App bei dieser Person noch bis zu %{days} Tage weiter arbeiten."
+        apple_note: Wer ein eigenes Abo über Apple hat, sieht in der App, dass sein Konto die App
+          einschließt, und kann sein Abo dort selbst kündigen.
+        row:
+          switch: App-Platz
+          switch_for: "App-Platz für %{name}"
+          full: Alle Plätze sind vergeben.
+          last_sign_in: "In der App angemeldet: zuletzt am %{date}"
+          never_signed_in: Noch nicht in der App angemeldet
+          not_paid: "Zählt nicht: kein bezahlter Nutzer mehr. Der Platz bleibt belegt, bis du ihn freigibst."
       edit:
         title: Rechnungsdaten bearbeiten
         back: Zurück zum Rechnungskonto

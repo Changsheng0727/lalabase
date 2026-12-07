@@ -347,8 +347,8 @@ RSpec.describe NavigationHelper, type: :helper do
     it 'answers :account on every controller of ACCOUNT_PAGES and :level on every other, without an organisation' do
       account = described_class::ACCOUNT_PAGES.flat_map { |page| page[:controller_names] }
       expect(account).to contain_exactly('registrations', 'account_deletions', 'cancel_account_deletions',
-                                         'billing_accounts', 'user_data_exports', 'personal_access_tokens',
-                                         'user_preferences')
+                                         'billing_accounts', 'app_seats', 'user_data_exports',
+                                         'personal_access_tokens', 'user_preferences')
       controllers.each do |name|
         expect(mode(name)).to eq(account.include?(name) ? :account : :level), "#{name} without an organisation"
       end

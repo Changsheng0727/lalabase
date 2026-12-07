@@ -9,6 +9,9 @@ en:
       claim:
         claimed: You are now responsible for this billing account.
         already_claimed: Someone else has taken over this billing account in the meantime.
+      app_seats:
+        assigned: "%{name} now has an app seat."
+        released: "The app seat of %{name} is free. The app may go on working for this person for up to %{days} more days."
   views:
     billing_accounts:
       cockpit:
@@ -73,6 +76,36 @@ en:
         incomplete_badge: Billing details incomplete
         incomplete_hint: We cannot issue an invoice while details are missing. Add them
           via “Edit”.
+        app_seats_heading: Mobile app
+        app_seats_link: Manage app seats
+        app_seats_summary: "App seats: %{count}, %{period}."
+      app_seats:
+        title: App seats
+        back: Back to the billing account
+        intro: This account has booked seats for the mobile app. Here you decide who gets a seat.
+          A seat can go to anybody who is a paid user in an organisation of this account.
+        count: "%{taken} of %{booked} assigned"
+        period:
+          open_end: until further notice
+          until: "until %{until}"
+          from: "from %{from}"
+          from_until: "from %{from} until %{until}"
+        hidden:
+          one: 1 seat is assigned in another organisation.
+          other: "%{count} seats are assigned in other organisations."
+        over_limit: "Assigned: %{taken}. Booked: %{booked}. You can give a new seat only once fewer
+          than %{booked} are assigned. Everybody who has a seat keeps the app."
+        empty: There is nobody yet you could give a seat.
+        release_note: "After a seat is released, the app may go on working for that person for up to %{days} more days."
+        apple_note: Somebody who has a subscription of their own from Apple sees in the app that
+          their account includes the app, and can cancel that subscription there.
+        row:
+          switch: App seat
+          switch_for: "App seat for %{name}"
+          full: All seats are assigned.
+          last_sign_in: "Signed in to the app: last on %{date}"
+          never_signed_in: Not signed in to the app yet
+          not_paid: "Does not count: no longer a paid user. The seat stays taken until you release it."
       edit:
         title: Edit billing details
         back: Back to the billing account

@@ -16,6 +16,12 @@
 #
 # Tenant-free like Account.
 class AppSeat < ApplicationRecord
+  # How long the app may go on working for somebody whose seat was released:
+  # the longest a proof that was handed out before the release stays valid.
+  # The page says this number when a seat is released. The proof itself is not
+  # issued by the core; whoever issues it holds the same number.
+  RELEASE_GRACE_DAYS = 7
+
   belongs_to :account, inverse_of: :app_seats
   belongs_to :user
   # Who assigned it. Kept when that person's account goes: the trail

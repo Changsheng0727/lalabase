@@ -1,0 +1,83 @@
+# frozen_string_literal: true
+
+module BillingAccounts
+  # The app seats of one billing account, for its customer: how many are booked
+  # and taken, and who holds one (/billing/:billing_account_id/app_seats).
+  #
+  # Outside the organisations and without a tenant, like
+  # BillingAccountsController: the seats are a statement about the account.
+  #
+  # Three questions, in this order, for every action:
+  # 1. May this person see the seats of the account at all
+  #    (AccountPolicy#show_app_seats?: the owner and its account admins)?
+  #    Anybody else is answered as on the account page itself.
+  # 2. Has the account booked seats (a contract in force or agreed for later)?
+  #    Without one there is no page: 404, for the owner as well. Asked after
+  #    the first question, so the answer tells a stranger nothing.
+  # 3. For a write: the person named in the request is looked up among the
+  #    people this viewer is shown (AppSeatPolicy::Scope, which is
+  #    AppSeats::Reach). An id outside it is answered like one that names
+  #    nobody: 404. The actors ask the reach again under the account's lock.
+  class AppSeatsController < ApplicationController
+    skip_before_action :load_tenant_from_session
+
+    after_action :verify_authorized
+
+    before_action :set_account
+    before_action :require_contract
+
+    def index
+      @roster = roster
+    end
+
+    def create
+      person = listed_person(params[:user_id])
+      result = Actors::AssignAppSeat.call(account: @account, person: person, current_user: current_user)
+      answer(result, person, notice: t('controllers.billing_accounts.app_seats.assigned', name: person.display_name))
+    end
+
+    def destroy
+      person = listed_person(params[:id])
+      result = Actors::ReleaseAppSeat.call(account: @account, person: person, current_user: current_user)
+      answer(result, person, notice: t('controllers.billing_accounts.app_seats.released',
+                                       name: person.display_name, days: AppSeat::RELEASE_GRACE_DAYS))
+    end
+
+    private
+
+    # Account is not tenant-scoped, so a plain find is correct; the guard
+    # against a stranger's account is the policy call right behind it.
+    def set_account
+      @account = Account.find(params[:billing_account_id])
+      authorize @account, :show_app_seats?
+    end
+
+    def require_contract
+      raise ActiveRecord::RecordNotFound if AppSeats::Contract.standing_for(@account).nil?
+    end
+
+    def listed_person(id)
+      policy_scope(@account, policy_scope_class: AppSeatPolicy::Scope).find(id)
+    end
+
+    def roster
+      AppSeats::Roster.call(account: @account, viewer: current_user)
+    end
+
+    # The answer draws the whole list again, not one row: a seat that was given
+    # or released changes what every other row may do (the last seat taken
+    # switches the others off).
+    def answer(result, person, notice:)
+      message = result.success? ? { notice: notice } : { alert: result.errors.to_sentence }
+      respond_to do |format|
+        format.turbo_stream do
+          render turbo_stream: turbo_stream.replace(
+            'app_seats_roster', partial: 'billing_accounts/app_seats/roster',
+                                locals: { account: @account, roster: roster, focus_person_id: person.id, **message }
+          ), status: (result.success? ? :ok : :unprocessable_content)
+        end
+        format.html { redirect_to billing_account_app_seats_path(@account), **message }
+      end
+    end
+  end
+end

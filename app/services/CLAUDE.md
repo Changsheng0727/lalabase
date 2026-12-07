@@ -621,6 +621,24 @@ Directory overview (selection):
   project” rule: closed to non-admins at every entry point (since 27 September 2026); the only
   exception is their own hours (readable through `time_sessions/viewing_scope.rb`). Guard:
   `spec/requests/organisations/archived_project_access_spec.rb`
+* `app_seats/` (2026-12-07) — the app seats of a billing account, above the organisations.
+  `reach.rb` (`AppSeats::Reach.call(account:, viewer:)`) is the ONE owner of whose seats a person
+  sees and whom they may give one: the owner reaches every paid user of the account and everybody
+  with a seat; an active account admin reaches the people of the organisations they are account
+  admin of (`Account#organisations_administered_by`) and gets seats elsewhere as a number, never a
+  name. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy`
+  (and its scope, where the "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
+  `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
+  (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row
+  per person, in a fixed number of statements. ⚠️ Of a person's device tokens it reads ONE date
+  (the newest `last_used_at` of the active `app_session` tokens, only for somebody with a seat):
+  no device name and no number of devices leave it. Both actors take the account's row lock
+  first, so two people cannot both hand out the last seat. An id from a request is looked up
+  through `AppSeatPolicy::Scope`; outside it the answer is the 404 of nobody. Without a contract
+  in force or agreed there is no page (404, after the rights question). Guards:
+  `spec/requests/billing_accounts/app_seats_spec.rb` and
+  `spec/services/actors/assign_app_seat_concurrency_spec.rb` (both `:ci_guard`),
+  `spec/services/app_seats/reach_spec.rb`.
 * `subscriptions/` — subscription/pricing domain at account level (ABOVE orgs, tenant-free):
   `seat_counter` (deduplicated billable users per account; raises loudly on counting errors instead of silently
   undercounting), `guest_ceiling` (detection only, never blocks a write),
