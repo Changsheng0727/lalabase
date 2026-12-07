@@ -222,34 +222,16 @@ class Overview::MyOpenTicketsComponent < ViewComponent::Base
     @deduplicate && !tabs?
   end
 
-  # The viewer's assigned, OPEN tickets across their projects — without order/limit, so each bucket can
-  # layer its own filter + ordering on top. Built once and shared across buckets.
+  # The viewer's assigned, OPEN tickets across their projects (Tickets::OpenWork, the one owner of
+  # "assigned, open, readable") — without order/limit, so each bucket can layer its own filter +
+  # ordering on top. Built once and shared across buckets.
   def base_scope
-    @base_scope ||= if project_ids.empty?
-                      Ticket.none
-                    else
-                      TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
-                                         .resolve
-                                         .assigned_to(user)
-                                         .excluding_status_values(inactive_status_values)
-                                         .includes(:project)
-                    end
+    @base_scope ||= Tickets::OpenWork.new(user: user, organisation: organisation).assigned.includes(:project)
   end
 
   # Reuses the shared sanitise-or-default helper so the limit behaves exactly like the other list
   # widgets (whitelisted values, default of DEFAULT_ITEM_LIMIT).
   def effective_limit
     Dashboards::LayoutEngine.effective_item_limit('limit' => @limit)
-  end
-
-  # "Open" = active work: not closed AND not backlog (the project dashboard's open-ticket definition).
-  # #126 generalised excluding_closed -> excluding_status_values and added the backlog dimension.
-  def inactive_status_values
-    TicketAttributeDefinition.closed_status_values_for(project_ids) |
-      TicketAttributeDefinition.backlog_status_values_for(project_ids)
-  end
-
-  def project_ids
-    @project_ids ||= ProjectPolicy::Scope.new(user, organisation.projects.active).resolve.pluck(:id)
   end
 end

@@ -24,18 +24,11 @@ module Overview
       permitted_projects.size
     end
 
-    # org_stats_cards: open tickets across all the viewer's projects. "Open" = active work — not in a
-    # status a project's System Functions mark as closed/completed OR parked in a backlog. Mirrors the
-    # project dashboard's open-ticket definition (StatsCardsComponent#inactive_status_values) so "open"
-    # counts the same on both surfaces, via the System-Function-driven status values (not a hardcoded
-    # "done").
+    # org_stats_cards: open tickets across all the viewer's projects, everybody's: open and readable
+    # by the one owner of that rule (Tickets::OpenWork), which also feeds "my open tickets" and the
+    # cockpit, so "open" counts the same on every surface of the overview.
     def open_tickets_count
-      return 0 if project_ids.empty?
-
-      TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
-                         .resolve
-                         .excluding_status_values(inactive_status_values)
-                         .count
+      Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).open.count
     end
 
     # org_stats_cards: tickets past their due date and not yet closed/completed, across the viewer's
@@ -85,15 +78,6 @@ module Overview
 
     def project_ids
       @project_ids ||= permitted_projects.map(&:id)
-    end
-
-    # "Not active work" = closed (is_closed/is_completed) + backlog (is_backlog), per the status
-    # attribute's System Functions. Same union the project dashboard uses
-    # (StatsCardsComponent#inactive_status_values). #126 generalised excluding_closed ->
-    # excluding_status_values and added the backlog dimension; this is the overview's counterpart.
-    def inactive_status_values
-      @inactive_status_values ||= TicketAttributeDefinition.closed_status_values_for(project_ids) |
-                                  TicketAttributeDefinition.backlog_status_values_for(project_ids)
     end
 
     # Time sessions the viewer may see across their projects (TimeSessionPolicy handles the

@@ -88,6 +88,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Fixed
 
+- The overview (the open tickets, "my open tickets") and the cockpit above the
+  organisations decide whether a ticket is open by the statuses of its own project. They
+  pooled the statuses of every project: a status that means done in one project hid the
+  tickets in the same status of another project, where it means in progress.
 - On the page `/people`, a row and the card of the same person could name different
   organisations first, for instance when one organisation held a detail twice, once with a
   label and once without. Both now count the values the card shows, each field by one rule
