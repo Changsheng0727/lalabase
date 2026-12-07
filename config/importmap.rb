@@ -134,6 +134,9 @@ pin 'custom_period', to: 'lib/custom_period.js'
 # could see it (review of #693).
 pin 'filter_menu_search', to: 'lib/filter_menu_search.js'
 pin 'menu_fit', to: 'lib/menu_fit.js'
+# A jump within the page that keeps below the fixed head of a phone and takes the focus
+# (scroll_into_view_controller, conversation_live_controller). node:test.
+pin 'jump_to', to: 'lib/jump_to.js'
 # What the button over a mark in the transcript sends (K4b): the mark, its context and
 # offset in characters, and the fields the dialog counts with. Pure, node:test.
 pin 'transcript_mark', to: 'lib/transcript_mark.js'
