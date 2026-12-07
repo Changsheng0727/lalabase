@@ -175,9 +175,6 @@ export default class extends Controller {
       }, 200)
     }
 
-    // Update badge counter
-    this.updateBadgeCount(-1)
-    
     // Dispatch custom event for notification manager
     this.dispatch('mark-read', { 
       detail: { 
@@ -201,22 +198,6 @@ export default class extends Controller {
     setTimeout(() => {
       this.element.classList.remove('notification-item--error')
     }, 2000)
-  }
-
-  // Update notification badge count
-  updateBadgeCount(delta) {
-    const badge = document.querySelector('#notification_badge .notification-badge')
-    if (badge) {
-      const currentCount = parseInt(badge.textContent.replace('+', '')) || 0
-      const newCount = Math.max(0, currentCount + delta)
-      
-      if (newCount === 0) {
-        badge.parentElement.style.display = 'none'
-      } else {
-        badge.textContent = newCount > 99 ? '99+' : newCount.toString()
-        badge.parentElement.style.display = 'block'
-      }
-    }
   }
 
   // Archive notification
@@ -267,9 +248,6 @@ export default class extends Controller {
         this.element.remove()
       }
     }, 300)
-    
-    // Update badge counter
-    this.updateBadgeCount(-1)
     
     // Dispatch event
     this.dispatch('archived', { 

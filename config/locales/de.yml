@@ -1632,27 +1632,10 @@ de:
     activities:
       index:
         title: Aktivitäten
-    bulk:
-      all_marked: Alle markiert
-      done: Fertig
-      error: Fehler
-      processing: Verarbeitung...
     chatposts:
       chatpost:
         delete: Löschen
         time_ago: "%{time} vor"
-    dropdown:
-      bulk_error: Fehler bei der Massenverarbeitung
-      bulk_success: Massenverarbeitung erfolgreich
-      empty_sub: Sie erhalten Mitteilungen, wenn etwas Wichtiges passiert
-      empty_title: Keine neuen Mitteilungen
-      mark_all_read: Alle als gelesen markieren
-      menu_aria: Menü der Mitteilungen
-      open_aria: Mitteilungen öffnen
-      open_menu_aria: Menü der Mitteilungen öffnen
-      preferences: Einstellungen
-      shortcut_hint: Drücken Sie N für neue Mitteilungen
-      view_all: Alle anzeigen
     fallback_message: "%{actor} hat eine Aktion zu %{subject} durchgeführt"
     index:
       all_notifications_loaded: Alle Mitteilungen geladen
@@ -1686,14 +1669,6 @@ de:
     item:
       archive: Archivieren
       archived: Archiviert
-      in_project: in %{project}
-      mark_as_read: Als gelesen markieren
-      mark_this_as_read: Diese als gelesen markieren
-      time_ago: vor %{time}
-      updates:
-        one: '%{count} Update'
-        other: '%{count} Updates'
-      view: Anzeigen
     memberships:
       index:
         activate: Aktivieren

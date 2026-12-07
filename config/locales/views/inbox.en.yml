@@ -199,9 +199,6 @@ en:
           unfollow: Unfollow
           no_exceptions: No Exceptions
           all_default: All tickets use your default settings.
-        list:
-          no_notifications: No notifications
-          all_caught_up: You're all caught up! New notifications will appear here.
         update:
           notification_archived: Notification archived
           marked_as_read: Marked as read

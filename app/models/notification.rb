@@ -312,7 +312,7 @@ class Notification < ApplicationRecord
 
   # What the inbox of `organisation` counts as unread for `user`: the ONE rule
   # behind the cockpit tile, the nav badge (User#unread_notifications_count),
-  # the mobile nav, the bell dropdown and the org switcher
+  # the mobile nav and the org switcher
   # (Notifications::UnreadSignals). They once differed, and the switcher showed
   # a smaller number than the inbox it led to.
   scope :inbox_unread, lambda { |user, organisation|

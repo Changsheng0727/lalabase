@@ -246,7 +246,6 @@ else
   pin 'controllers/neo_inline_popover_controller', to: 'controllers/neo_inline_popover_controller.js'
   pin 'controllers/neo_lane_expand_controller', to: 'controllers/neo_lane_expand_controller.js'
   pin 'controllers/neo_mobile_nav_controller', to: 'controllers/neo_mobile_nav_controller.js'
-  pin 'controllers/neo_notification_bulk_action_controller', to: 'controllers/neo_notification_bulk_action_controller.js'
   pin 'controllers/neo_notification_controller', to: 'controllers/neo_notification_controller.js'
   pin 'controllers/neo_pagination_controller', to: 'controllers/neo_pagination_controller.js'
   pin 'controllers/neo_personal_access_token_form_controller', to: 'controllers/neo_personal_access_token_form_controller.js'

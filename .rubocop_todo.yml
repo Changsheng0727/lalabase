@@ -82,14 +82,10 @@ Lint/MissingSuper:
     - 'app/components/neo_info_tag_component.rb'
     - 'app/components/neo_mobile_nav_component.rb'
     - 'app/components/neo_mobile_ticket_view_component.rb'
-    - 'app/components/neo_notification_badge_component.rb'
     - 'app/components/neo_notification_card_component.rb'
-    - 'app/components/neo_notification_component.rb'
-    - 'app/components/neo_notification_dropdown_component.rb'
     - 'app/components/neo_notification_filter_component.rb'
     - 'app/components/neo_post_component.rb'
     - 'app/components/neo_project_layout_header_component.rb'
-    - 'app/components/neo_project_navigation_component.rb'
     - 'app/components/neo_segmented_radio_component.rb'
     - 'app/components/neo_select_component.rb'
     - 'app/components/neo_sidebar_project_item_component.rb'
@@ -125,7 +121,6 @@ Lint/NonLocalExitFromIterator:
 Lint/RescueException:
   Exclude:
     - 'app/components/neo_notification_card_component.rb'
-    - 'app/components/neo_notification_component.rb'
 
 # Offense count: 1
 Lint/ShadowedException:
@@ -208,7 +203,6 @@ Naming/PredicatePrefix:
     - 'app/components/neo_filter_bar_component.rb'
     - 'app/components/neo_notification_filter_component.rb'
     - 'app/components/neo_post_component.rb'
-    - 'app/components/neo_project_navigation_component.rb'
     - 'app/components/neo_sidebar_project_item_component.rb'
     - 'app/controllers/concerns/sortable.rb'
     - 'app/helpers/application_helper.rb'
@@ -548,8 +542,6 @@ Style/MultilineBlockChain:
 # SupportedStyles: predicate, comparison
 Style/NumericPredicate:
   Exclude:
-    - 'app/components/neo_notification_badge_component.rb'
-    - 'app/components/neo_notification_dropdown_component.rb'
     - 'app/components/neo_time_session_component.rb'
     - 'app/controllers/account_deletions_controller.rb'
     - 'app/controllers/admin/email_logs_controller.rb'

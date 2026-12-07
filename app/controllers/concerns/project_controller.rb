@@ -33,7 +33,7 @@ module ProjectController
   private
 
   def set_project
-    # Eager load organization for NeoProjectNavigationComponent permissions
+    # Eager load the organisation for the permission checks of the project pages
     @project = Project.includes(:organisation).find(params[:project_id])
     @current_project = @project
     touch_project_last_accessed(@project)

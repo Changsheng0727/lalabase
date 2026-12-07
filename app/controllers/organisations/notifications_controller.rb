@@ -52,20 +52,11 @@ class Organisations::NotificationsController < Organisations::BaseController
 
     respond_to do |format|
       format.html do
-        case params[:partial]
-        when 'badge'
-          # Instance variable is already set above, render template directly
-          render 'notifications/badge'
-        when 'list'
-          @notifications = @notifications.limit(params[:limit] || 10)
-          render 'notifications/list'
+        # Turbo Frame request for the pane: render only the pane content.
+        if turbo_frame_request? && request.headers['Turbo-Frame'] == 'ticket_pane'
+          render partial: inbox_pane_partial, layout: false
         else
-          # Turbo Frame request for the pane: render only the pane content.
-          if turbo_frame_request? && request.headers['Turbo-Frame'] == 'ticket_pane'
-            render partial: inbox_pane_partial, layout: false
-          else
-            render :index
-          end
+          render :index
         end
       end
       format.json { render json: @notifications }

@@ -1558,27 +1558,10 @@ en:
     activities:
       index:
         title: Activities
-    bulk:
-      all_marked: All notifications marked as read
-      done: Done!
-      error: Error
-      processing: Processing...
     chatposts:
       chatpost:
         delete: Delete
         time_ago: "%{time} ago"
-    dropdown:
-      bulk_error: Failed to mark as read
-      bulk_success: All marked as read
-      empty_sub: We'll notify you when something happens
-      empty_title: No notifications yet
-      mark_all_read: Mark all read
-      menu_aria: Notifications menu
-      open_aria: Open notifications
-      open_menu_aria: Open notifications menu
-      preferences: Notification settings
-      shortcut_hint: to open notifications
-      view_all: View all notifications
     fallback_message: "%{actor} performed an action on %{subject}"
     index:
       all_notifications_loaded: All notifications loaded
@@ -1610,14 +1593,6 @@ en:
     item:
       archive: Archive
       archived: Notification archived
-      in_project: in %{project}
-      mark_as_read: Mark as read
-      mark_this_as_read: Mark this notification as read
-      time_ago: "%{time} ago"
-      updates:
-        one: "%{count} update"
-        other: "%{count} updates"
-      view: View %{title}
     memberships:
       index:
         activate: Activate

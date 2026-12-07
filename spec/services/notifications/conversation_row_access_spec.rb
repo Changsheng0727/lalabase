@@ -45,13 +45,6 @@ module ConversationRowSurfaces
       in_org { %i[show? open? mark_read? archive?].map { |ask| Pundit.policy!(user, row).public_send(ask) } }
         .then { |answers| answers.uniq.size == 1 ? answers.first : raise("the policy disagrees with itself: #{answers}") }
     },
-    'the bell: its count and its list (NeoNotificationDropdownComponent)' => lambda { |user, row|
-      answers = in_org do
-        bell = NeoNotificationDropdownComponent.new(user: user, organisation: organisation)
-        [bell.send(:unread_count) == 1, bell.send(:recent_notifications).map(&:id).include?(row.id)]
-      end
-      answers.uniq.size == 1 ? answers.first : raise("count and list disagree: #{answers}")
-    },
     'the bottom bar of a phone (NeoMobileNavComponent)' => lambda { |user, _row|
       in_org { NeoMobileNavComponent.new(user: user, organisation: organisation).send(:unread_count) } == 1
     },
@@ -299,11 +292,13 @@ RSpec.describe 'Inbox rows about a conversation by the read rule of the conversa
     # or more while the inbox of an organisation, the bell and the briefing counted
     # through this method; they count the notifications of the navigation now
     # (Notifications::UnreadSplit, whose organisation is a required keyword). The
-    # caller that is left is named, so the scan is held by a file and not by a number.
+    # last caller on a user, the unused badge partial, went on 2026-12-07; the
+    # briefing's method of the same name is what proves the scan still reads calls.
     it 'is asked by no caller: every call names an organisation' do
-      on_a_user = calls.reject { |_file, receiver, _arguments| receiver == 'briefing' }
+      expect(calls.map { |file, receiver, _arguments| [file, receiver] })
+        .to include(['app/components/overview/unread_summary_component.rb', 'briefing'])
 
-      expect(on_a_user.map(&:first)).to include('app/views/notifications/_badge.html.erb')
+      on_a_user = calls.reject { |_file, receiver, _arguments| receiver == 'briefing' }
       expect(on_a_user.select { |_file, _receiver, arguments| arguments.to_s.strip.empty? }).to eq([])
     end
   end

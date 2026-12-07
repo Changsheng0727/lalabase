@@ -44,8 +44,7 @@ RSpec.describe 'Stimulus controller wiring', type: :model do
   KNOWN_EXTERNAL_OR_DANGLING = {
     'nested-form' => 'erwartet Gem stimulus-rails-nested-form (nicht installiert); dangling, smart-folder-form übernimmt die echte Arbeit',
     'mobile-ticket-view' => 'neo_mobile_ticket_view_component rendert Mount, Controller-Datei fehlt (vorbestehend, _index_mobile.html.erb)',
-    'neo-repository-connect' => 'neo/repository/connect_component rendert Mount, Controller-Datei fehlt (vorbestehend/WIP, project_repositories)',
-    'neo-notification-action' => 'neo_notification_component Mark-Read-Button mountet Controller, der fehlt; Funktion läuft über remote:true (vorbestehend)'
+    'neo-repository-connect' => 'neo/repository/connect_component rendert Mount, Controller-Datei fehlt (vorbestehend/WIP, project_repositories)'
   }.freeze
 
   # Controllers without a detectable mount. Every entry deliberately noted.

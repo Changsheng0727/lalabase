@@ -275,14 +275,6 @@ describe('NeoNotificationController', () => {
         }
       })
     })
-
-    it('updates badge count', () => {
-      const updateBadgeCountSpy = jest.spyOn(controller, 'updateBadgeCount')
-      
-      controller.markAsReadLocally()
-      
-      expect(updateBadgeCountSpy).toHaveBeenCalledWith(-1)
-    })
   })
 
   describe('setLoadingState', () => {
@@ -312,60 +304,6 @@ describe('NeoNotificationController', () => {
         expect(element.classList.contains('notification-item--error')).toBe(false)
         done()
       }, 2100)
-    })
-  })
-
-  describe('updateBadgeCount', () => {
-    let badge
-
-    beforeEach(() => {
-      badge = document.createElement('span')
-      badge.classList.add('notification-badge')
-      badge.textContent = '5'
-      
-      const wrapper = document.createElement('div')
-      wrapper.id = 'notification_badge'
-      wrapper.appendChild(badge)
-      
-      document.body.appendChild(wrapper)
-    })
-
-    afterEach(() => {
-      const wrapper = document.getElementById('notification_badge')
-      if (wrapper) {
-        document.body.removeChild(wrapper)
-      }
-    })
-
-    it('decrements badge count', () => {
-      controller.updateBadgeCount(-1)
-      
-      expect(badge.textContent).toBe('4')
-      expect(badge.parentElement.style.display).toBe('block')
-    })
-
-    it('hides badge when count reaches zero', () => {
-      badge.textContent = '1'
-      
-      controller.updateBadgeCount(-1)
-      
-      expect(badge.parentElement.style.display).toBe('none')
-    })
-
-    it('shows 99+ for counts over 99', () => {
-      badge.textContent = '98'
-      
-      controller.updateBadgeCount(2)
-      
-      expect(badge.textContent).toBe('99+')
-    })
-
-    it('prevents negative counts', () => {
-      badge.textContent = '1'
-      
-      controller.updateBadgeCount(-5)
-      
-      expect(badge.parentElement.style.display).toBe('none')
     })
   })
 

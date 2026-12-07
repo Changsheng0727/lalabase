@@ -213,7 +213,6 @@ jobs:
           spec/services/lalabase/llm/public_endpoint_adapter_spec.rb
           spec/services/lalabase/llm/address_race_spec.rb
           spec/components/neo_notification_card_component_spec.rb
-          spec/components/neo_notification_component_spec.rb
           spec/components/neo_time_share_bar_component_spec.rb
           spec/components/overview/recent_notifications_component_spec.rb
           spec/components/organisations/team/member_row_component_spec.rb
@@ -483,7 +482,6 @@ jobs:
           spec/requests/all_inboxes_entry_points_spec.rb
           spec/presenters/inbox/master_list_presenter_spec.rb
           spec/components/neo_inbox_master_item_component_spec.rb
-          spec/components/neo_notification_dropdown_component_spec.rb
           spec/components/dashboard/notifications_component_spec.rb
           spec/components/overview/my_mentions_component_spec.rb
           spec/components/overview/my_open_tickets_component_spec.rb
@@ -910,7 +908,6 @@ jobs:
           spec/requests/conversation_rows_after_leaving_spec.rb
           spec/models/notification_label_project_spec.rb
           spec/models/notification_readable_conversation_plan_spec.rb
-          spec/views/notifications/_notification.html.erb_spec.rb
           spec/services/posts/read_fanout_concurrency_spec.rb
           spec/services/notifications/fanout_service_ticket_simple_spec.rb
           spec/services/posts/mark_read_spec.rb

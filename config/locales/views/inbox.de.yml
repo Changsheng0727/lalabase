@@ -199,9 +199,6 @@ de:
           unfollow: Entfolgen
           no_exceptions: Keine Ausnahmen
           all_default: Alle Tickets verwenden deine Standard-Einstellungen.
-        list:
-          no_notifications: Keine Mitteilungen
-          all_caught_up: Alles erledigt! Neue Mitteilungen erscheinen hier.
         update:
           notification_archived: Mitteilung archiviert
           marked_as_read: Als gelesen markiert
