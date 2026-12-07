@@ -415,10 +415,11 @@ class Ticket < ApplicationRecord
     end
   end
 
-  # Apply a relative due-date preset to a ticket relation (overdue → the overdue scope, otherwise the
-  # range scope). Shared by both filter surfaces so a preset filters identically in each.
-  scope :matching_due_preset, lambda { |preset|
-    preset == 'overdue' ? overdue : due_within(*Ticket.due_date_preset_range(preset))
+  # OpenWork has already checked status per project. Its callers only need the date predicate.
+  scope :matching_due_preset, lambda { |preset, already_open: false|
+    next due_within(*Ticket.due_date_preset_range(preset)) unless preset == 'overdue'
+
+    already_open ? due_in_past : overdue
   }
 
   # Order by due date (default ascending = most urgent first), blanks/no-date last. Reuses the one

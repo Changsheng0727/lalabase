@@ -113,7 +113,7 @@ module Overview
       mine = open_work.assigned.includes(:project)
       case key
       when 'high_priority' then mine.high_priority.order(updated_at: :desc)
-      else mine.matching_due_preset(key).order_by_due_date
+      else mine.matching_due_preset(key, already_open: true).order_by_due_date
       end
     end
 

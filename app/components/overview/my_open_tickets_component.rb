@@ -7,10 +7,8 @@
 #
 # Configurable as a mini triage board: a checkbox picker (group_keys) selects which BUCKETS to show
 # as labeled sections: the due-date buckets (overdue / due today / this week / next 7 days) plus
-# "Alle offenen". Each bucket reuses the ONE due-date primitive Ticket.matching_due_preset, so a bucket
-# means exactly the same here as in the FilterBar and SmartFolder. Default = just "all open" (the
-# widget's original behavior, so a stored overview that names the widget without settings is
-# unchanged). The default overview sets the buckets in its own entry (Overview::WidgetRegistry).
+# "Alle offenen". The due buckets use Ticket's shared past-due and date-range scopes. A stored widget
+# without settings shows just "all open".
 #
 # Because the buckets overlap (an overdue ticket is also "open"; a due-today ticket is also "due this
 # week"), an opt-in `deduplicate` setting shows each ticket only ONCE — in its narrowest matching
@@ -211,7 +209,7 @@ class Overview::MyOpenTicketsComponent < ViewComponent::Base
     if key == CATCH_ALL_KEY
       base_scope.order(updated_at: :desc)
     else
-      base_scope.matching_due_preset(key).order_by_due_date
+      base_scope.matching_due_preset(key, already_open: true).order_by_due_date
     end
   end
 

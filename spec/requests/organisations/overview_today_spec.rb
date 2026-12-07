@@ -27,11 +27,12 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation, name: name) }
   end
 
-  def ticket(title, assignee: reader, due_date: nil, priority: nil, in_project: project)
+  def ticket(title, assignee: reader, due_date: nil, priority: nil, status: nil, in_project: project)
     Prosopite.pause do
       created = create(:ticket, project: in_project, organisation: organisation, creator: colleague, title: title)
       created.assignees << assignee if assignee
       attributes = created.custom_attributes.merge('due_date' => due_date&.iso8601, 'priority' => priority).compact
+      attributes['status'] = status if status
       created.update_columns(custom_attributes: attributes)
       created
     end
@@ -96,6 +97,20 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
                                                          a_string_including('Wartet auf Zulieferung')])
     expect(rows.last.css('.ticket-waiting-mark')).to be_present
     expect(rows.first.css('.ticket-waiting-mark')).to be_empty
+  end
+
+  it 'shows a past-due ticket even when its status closes tickets in another project' do
+    other = new_project('Projekt Beta')
+    make_token_owner_a_member(reader, organisation, projects: [other])
+    option = { 'value' => 'review', 'system_functions' => ['is_closed'] }
+    create(:ticket_attribute_definition, :select, project: other, name: 'status', options: { 'allowed_values' => [option] })
+    ticket('Ohne Termin', in_project: other)
+    ticket('Abgeschlossen', due_date: Date.yesterday, status: 'review', in_project: other)
+    ticket('Zur Prüfung', due_date: Date.yesterday, status: 'review')
+
+    widget = today_widget
+    expect(group_names(widget)).to eq([label('overdue')])
+    expect(widget.css('section li').map { |row| row.text.squish }).to match([a_string_including('Zur Prüfung')])
   end
 
   it 'reads no ticket of a project the reader may not open, even one assigned to them' do
