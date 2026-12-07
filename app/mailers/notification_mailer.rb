@@ -43,7 +43,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.ticket_comment.subject'))
+      subject: options[:subject] || titled_subject('ticket_comment')
     )
   end
 
@@ -58,7 +58,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.ticket_assignment.subject'))
+      subject: options[:subject] || titled_subject('ticket_assignment')
     )
   end
 
@@ -71,7 +71,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.project_announcement.subject'))
+      subject: options[:subject] || titled_subject('project_announcement')
     )
   end
 
@@ -85,7 +85,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.ticket_status_changed.subject'))
+      subject: options[:subject] || titled_subject('ticket_status_changed')
     )
   end
 
@@ -97,7 +97,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.ticket_blocker.subject'))
+      subject: options[:subject] || titled_subject('ticket_blocker')
     )
   end
 
@@ -111,7 +111,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.ticket_priority_changed.subject'))
+      subject: options[:subject] || titled_subject('ticket_priority_changed')
     )
   end
 
@@ -123,7 +123,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.document_added.subject'))
+      subject: options[:subject] || titled_subject('document_added')
     )
   end
 
@@ -136,7 +136,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.mention.subject'))
+      subject: options[:subject] || titled_subject('mention')
     )
   end
 
@@ -164,7 +164,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.system_message.subject'))
+      subject: options[:subject] || titled_subject('system_message')
     )
   end
 
@@ -204,7 +204,7 @@ class NotificationMailer < ApplicationMailer
 
     mail(
       to: @recipient_email,
-      subject: options[:subject] || default_subject(I18n.t('notification_mailer.generic_notification.subject'))
+      subject: options[:subject] || titled_subject('generic_notification')
     )
   end
 
@@ -236,6 +236,32 @@ class NotificationMailer < ApplicationMailer
       smtp_username = ENV['SMTP_USERNAME'] || Rails.application.config.action_mailer.smtp_settings&.dig(:user_name)
       smtp_username || Rails.application.config.action_mailer.default_options&.dig(:from) ||
         "noreply@#{Rails.application.config.action_mailer.default_url_options&.dig(:host) || 'localhost'}"
+    end
+  end
+
+  # The subject of a mail about one record names it: "New comment on <ticket title>". This is
+  # the one place a subject is written; until 2026-12-07 EmailDeliveryJob wrote English ones
+  # over it. Without a title the plain subject stands alone.
+  def titled_subject(action)
+    title = subject_title(@notification.notifiable)
+    default_subject(
+      if title.present?
+        I18n.t("notification_mailer.#{action}.subject_titled", title: title)
+      else
+        I18n.t("notification_mailer.#{action}.subject")
+      end
+    )
+  end
+
+  # Only records whose name every recipient of such a mail may read. A conversation is never
+  # named (its title is for the people in it), nor anything else the mail is not about.
+  def subject_title(notifiable)
+    case notifiable
+    when Ticket, Note then notifiable.title
+    when Project then notifiable.name
+    when Document then notifiable.try(:name) || notifiable.try(:title)
+    when ProjectRepository then notifiable.try(:full_name)
+    when Notification then subject_title(notifiable.notifiable)
     end
   end
 

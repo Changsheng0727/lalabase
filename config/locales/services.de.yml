@@ -496,36 +496,44 @@ de:
       unsubscribe: "Mitteilungen dieser Art per Mail abbestellen"
     ticket_comment:
       subject: "Neuer Kommentar"
+      subject_titled: "Neuer Kommentar zu %{title}"
       headline_html: "%{actor} hat das Ticket %{title} kommentiert."
       headline: "%{actor} hat das Ticket „%{title}“ kommentiert."
       previous_html: "<strong>Vorheriger Kommentar</strong> von %{author} am %{date}"
     ticket_assignment:
       subject: "Ticket zugewiesen"
+      subject_titled: "Ticket zugewiesen: %{title}"
       headline_html: "%{actor} hat %{assignee} dem Ticket %{title} zugewiesen."
       headline: "%{actor} hat dich dem Ticket „%{title}“ zugewiesen."
     project_announcement:
       subject: "Projektankündigung"
+      subject_titled: "Ankündigung in %{title}"
       headline_html: "%{actor} hat im Projekt %{project} eine Ankündigung veröffentlicht."
       headline: "%{actor} hat im Projekt „%{project}“ eine Ankündigung veröffentlicht."
     ticket_status_changed:
       subject: "Ticket-Status geändert"
+      subject_titled: "Status geändert: %{title}"
       headline_html: "%{actor} hat den Status des Tickets %{title} geändert."
       headline: "%{actor} hat den Status des Tickets „%{title}“ geändert."
     ticket_blocker:
       subject: "Ticket blockiert"
+      subject_titled: "Ticket blockiert: %{title}"
       headline_html: "%{actor} hat das Ticket %{title} als blockiert markiert."
       headline: "%{actor} hat das Ticket „%{title}“ als blockiert markiert."
     ticket_priority_changed:
       subject: "Ticket-Priorität geändert"
+      subject_titled: "Priorität geändert: %{title}"
       headline_html: "%{actor} hat die Priorität des Tickets %{title} geändert."
       headline: "%{actor} hat die Priorität des Tickets „%{title}“ geändert."
     document_added:
       subject: "Neues Dokument hinzugefügt"
+      subject_titled: "Neues Dokument: %{title}"
       headline_html: "%{actor} hat ein neues Dokument hinzugefügt: %{name}"
       headline: "%{actor} hat ein neues Dokument hinzugefügt: „%{name}“"
       view: "Dokument öffnen"
     mention:
-      subject: "Sie wurden erwähnt"
+      subject: "Du wurdest erwähnt"
+      subject_titled: "Du wurdest in %{title} erwähnt"
       headline_html: "%{actor} hat dich erwähnt."
       in_context_html: "%{actor} hat dich in %{context} erwähnt."
       headline: "%{actor} hat dich erwähnt."
@@ -534,6 +542,7 @@ de:
       view: "Erwähnung öffnen"
     system_message:
       subject: "Systemnachricht"
+      subject_titled: "Systemnachricht: %{title}"
       sender: "System"
       sent_you_a_message: "hat dir eine Nachricht geschickt"
     index_completed:
@@ -588,6 +597,7 @@ de:
       all_settings: "Alle Einstellungen für Mitteilungen"
     generic_notification:
       subject: "Neue Mitteilung"
+      subject_titled: "Neue Mitteilung: %{title}"
       performed_an_action: "hat eine Aktion ausgeführt"
       headline: "%{actor} hat etwas getan, das dich interessieren könnte."
       item: "Betrifft"

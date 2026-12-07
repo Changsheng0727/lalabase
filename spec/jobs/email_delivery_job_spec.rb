@@ -45,7 +45,8 @@ RSpec.describe EmailDeliveryJob, type: :job do
           # Tenant should already be set before entering mailer
           expect(ActsAsTenant.current_tenant).to eq(organisation)
           expect(notif).to eq(notification)
-          expect(options).to include(:to, :from, :subject)
+          expect(options).to include(:to, :from)
+          expect(options).not_to include(:subject) # the mailer writes it, in the recipient's language
           mail_double = double(deliver_now: true, message_id: 'test-123', multipart?: false)
           allow(mail_double).to receive(:html_part).and_return(nil)
           allow(mail_double).to receive(:text_part).and_return(nil)
@@ -67,87 +68,6 @@ RSpec.describe EmailDeliveryJob, type: :job do
 
         # Notification state transitions to sent
         expect(notification.reload.state).to eq('sent')
-      end
-    end
-  end
-
-  describe 'extract_notifiable_title' do
-    let(:job) { described_class.new }
-
-    it 'returns ticket.title when present' do
-      expect(job.send(:extract_notifiable_title, ticket)).to eq('Fix login bug')
-    end
-
-    it "returns 'ticket' when ticket title is missing" do
-      allow(ticket).to receive(:title).and_return(nil)
-      expect(job.send(:extract_notifiable_title, ticket)).to eq('ticket')
-    end
-
-    it 'returns project.name when present' do
-      project.update!(name: 'Website Redesign')
-      expect(job.send(:extract_notifiable_title, project)).to eq('Website Redesign')
-    end
-
-    it 'returns document/note title when available' do
-      ActsAsTenant.with_tenant(organisation) do
-        note = create(:note, project: project, organisation: organisation, creator: actor, title: 'Kickoff Notes', content: 'Hello')
-        expect(job.send(:extract_notifiable_title, note)).to eq('Kickoff Notes')
-
-        # For Document, test the logic directly without creating actual record
-        document = Document.new
-        expect(job.send(:extract_notifiable_title, document)).to eq('document')
-      end
-    end
-
-    it 'handles Notification by extracting from nested notifiable' do
-      ActsAsTenant.with_tenant(organisation) do
-        nested = create(:notification, recipient: recipient, organisation: organisation,
-                                       notifiable: ticket, event_type: Notifications::Constants::EVENT_TYPE_TICKET_ASSIGNED)
-        expect(job.send(:extract_notifiable_title, nested)).to eq('Fix login bug')
-      end
-    end
-
-    it "returns 'unknown' for nil" do
-      expect(job.send(:extract_notifiable_title, nil)).to eq('unknown')
-    end
-
-    it "returns 'item' for unknown objects" do
-      unknown = Object.new
-      expect(job.send(:extract_notifiable_title, unknown)).to eq('item')
-    end
-  end
-
-  describe 'generate_email_subject' do
-    let(:job) { described_class.new }
-
-    it 'uses event-specific template and organization prefix' do
-      ActsAsTenant.with_tenant(organisation) do
-        n = create(:notification, recipient: recipient, organisation: organisation,
-                                  notifiable: ticket, event_type: Notifications::Constants::EVENT_TYPE_TICKET_ASSIGNED)
-        subject = job.send(:generate_email_subject, n)
-        expect(subject).to eq('[ACME] Ticket assigned: Fix login bug')
-      end
-    end
-
-    it 'omits prefix when not configured' do
-      ActsAsTenant.with_tenant(organisation) do
-        organisation.update!(email_subject_prefix: nil)
-        n = create(:notification, recipient: recipient, organisation: organisation,
-                                  notifiable: ticket, event_type: Notifications::Constants::EVENT_TYPE_TICKET_COMMENTED)
-        subject = job.send(:generate_email_subject, n)
-        expect(subject).to eq('New comment on Fix login bug')
-      end
-    end
-
-    it "handles missing notifiable title and falls back to 'unknown'" do
-      ActsAsTenant.with_tenant(organisation) do
-        # Create a notification and mock the notifiable as nil for testing
-        n = create(:notification, recipient: recipient, organisation: organisation,
-                                  notifiable: ticket, event_type: Notifications::Constants::EVENT_TYPE_TICKET_ASSIGNED)
-        # Mock notifiable to return nil without violating DB constraints
-        allow(n).to receive(:notifiable).and_return(nil)
-        subject = job.send(:generate_email_subject, n)
-        expect(subject).to eq('[ACME] Ticket assigned: unknown')
       end
     end
   end

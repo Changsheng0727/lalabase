@@ -487,36 +487,44 @@ en:
       unsubscribe: "Unsubscribe from mails for this kind of notification"
     ticket_comment:
       subject: "New comment"
+      subject_titled: "New comment on %{title}"
       headline_html: "%{actor} commented on ticket %{title}."
       headline: "%{actor} commented on ticket \"%{title}\"."
       previous_html: "<strong>Previous comment</strong> by %{author} on %{date}"
     ticket_assignment:
       subject: "Ticket assigned"
+      subject_titled: "Ticket assigned: %{title}"
       headline_html: "%{actor} assigned %{assignee} to ticket %{title}."
       headline: "%{actor} assigned you to ticket \"%{title}\"."
     project_announcement:
       subject: "Project announcement"
+      subject_titled: "Announcement in %{title}"
       headline_html: "%{actor} made an announcement in project %{project}."
       headline: "%{actor} made an announcement in project \"%{project}\"."
     ticket_status_changed:
       subject: "Ticket status changed"
+      subject_titled: "Status changed: %{title}"
       headline_html: "%{actor} changed the status of ticket %{title}."
       headline: "%{actor} changed the status of ticket \"%{title}\"."
     ticket_blocker:
       subject: "Ticket blocked"
+      subject_titled: "Ticket blocked: %{title}"
       headline_html: "%{actor} marked ticket %{title} as blocked."
       headline: "%{actor} marked ticket \"%{title}\" as blocked."
     ticket_priority_changed:
       subject: "Ticket priority changed"
+      subject_titled: "Priority changed: %{title}"
       headline_html: "%{actor} changed the priority of ticket %{title}."
       headline: "%{actor} changed the priority of ticket \"%{title}\"."
     document_added:
       subject: "New document added"
+      subject_titled: "New document: %{title}"
       headline_html: "%{actor} added a new document: %{name}"
       headline: "%{actor} added a new document: \"%{name}\""
       view: "View document"
     mention:
       subject: "You were mentioned"
+      subject_titled: "You were mentioned in %{title}"
       headline_html: "%{actor} mentioned you."
       in_context_html: "%{actor} mentioned you in %{context}."
       headline: "%{actor} mentioned you."
@@ -525,6 +533,7 @@ en:
       view: "View mention"
     system_message:
       subject: "System message"
+      subject_titled: "System message: %{title}"
       sender: "System"
       sent_you_a_message: "sent you a message"
     index_completed:
@@ -579,6 +588,7 @@ en:
       all_settings: "All notification settings"
     generic_notification:
       subject: "New notification"
+      subject_titled: "New notification: %{title}"
       performed_an_action: "performed an action"
       headline: "%{actor} performed an activity that may interest you."
       item: "Related to"
