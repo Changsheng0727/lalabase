@@ -903,6 +903,19 @@ de:
       group_due_today: Heute fällig
       group_due_this_week: Diese Woche fällig
       group_due_next_7_days: Nächste 7 Tage
+    sentence:
+      overdue:
+        one: 1 Ticket überfällig
+        other: "%{count} Tickets überfällig"
+      unread:
+        one: 1 ungelesen an dich
+        other: "%{count} ungelesen an dich"
+      hours: "%{hours} h diese Woche"
+      calm: Nichts drängt.
+      open_tickets:
+        zero: Keine offenen Tickets bei dir.
+        one: 1 offenes Ticket bei dir.
+        other: "%{count} offene Tickets bei dir."
     today:
       empty: Nichts steht an. Keine offenen Tickets und nichts Ungelesenes an dich.
       group_overdue: Überfällig

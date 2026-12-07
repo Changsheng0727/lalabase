@@ -16,7 +16,8 @@ module Overview
       super()
       @organisation = organisation
       @user = user
-      # Part of the overview base_params contract; this widget reads through Overview::Today.
+      # Part of the overview base_params contract: the briefing hands out the request's one
+      # Overview::Today, which the sentence above the rows reads as well.
       @briefing = briefing
       @limit = limit
     end
@@ -45,8 +46,7 @@ module Overview
     attr_reader :organisation, :user
 
     def today
-      @today ||= Overview::Today.new(organisation: organisation, user: user,
-                                     limit: Dashboards::LayoutEngine.effective_item_limit('limit' => @limit))
+      @today ||= @briefing.today(limit: Dashboards::LayoutEngine.effective_item_limit('limit' => @limit))
     end
   end
 end

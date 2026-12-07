@@ -24,12 +24,22 @@ module Dashboard
       end
     end
 
+    # By the clock of the person (User#time_zone), not of the server: the app runs in UTC, and
+    # 19:30 in Berlin was "Hallo" there.
     def greeting_phrase
-      if now.hour < 11 then I18n.t('dashboard.briefing.greeting.morning')
-      elsif now.hour < 18 then I18n.t('dashboard.briefing.greeting.afternoon')
+      hour = now.in_time_zone(user.time_zone).hour
+      if hour < 11 then I18n.t('dashboard.briefing.greeting.morning')
+      elsif hour < 18 then I18n.t('dashboard.briefing.greeting.afternoon')
       else
         I18n.t('dashboard.briefing.greeting.evening')
       end
+    end
+
+    # One Overview::Today per limit and request: the widget "Heute" and the sentence above the rows
+    # read the same instance, so they share its queries and cannot tell two numbers.
+    def today(limit: Dashboards::LayoutEngine::DEFAULT_ITEM_LIMIT)
+      @today ||= {}
+      @today[limit] ||= Overview::Today.new(organisation: organisation, user: user, limit: limit)
     end
 
     def project_ids

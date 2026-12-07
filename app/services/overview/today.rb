@@ -23,10 +23,11 @@
 # names none of the three conversation models. A ticket that waits (Tickets::Waiting) sorts to
 # the end of its group: it is mine, and I cannot work on it now.
 #
-# Every read is memoised, so the widget and a later sentence above it (slice 3) share one set
-# of queries per request.
+# Every read is memoised, and Dashboard::DailyBriefing#today hands one instance per request to
+# both the widget and the sentence above the rows (Overview::FocusSentenceComponent), so they
+# share one set of queries and cannot tell two numbers.
 #
-# Entry point: groups
+# Entry point: groups, overdue_count, unread_count, assigned_open_count
 module Overview
   class Today
     TICKET_GROUP_KEYS = %w[overdue due_today due_this_week high_priority].freeze
@@ -68,6 +69,21 @@ module Overview
       TICKET_GROUP_KEYS.include?(key) || key == 'other_open'
     end
 
+    # My overdue open tickets, all of them (the group's total, not the rows the limit left).
+    def overdue_count
+      claimed_tickets.fetch('overdue').size
+    end
+
+    # The rows of the unread group, all of them.
+    def unread_count
+      @unread_count ||= unread_rows.count
+    end
+
+    # Every open ticket assigned to me, whatever group holds it or none.
+    def assigned_open_count
+      @assigned_open_count ||= open_work.assigned.count
+    end
+
     private
 
     attr_reader :organisation, :user, :limit
@@ -80,12 +96,8 @@ module Overview
     # bounded set, so the groups are read whole and cut after claiming, and a group's total is
     # what it claimed.
     def ticket_groups
-      seen = Set.new
-      claimed = TICKET_GROUP_KEYS.index_with do |key|
-        read_today_group(key, &:to_a).select { |ticket| seen.add?(ticket.id) }
-      end
-      waiting = waiting_ids(seen.to_a)
-      claimed.filter_map do |key, tickets|
+      waiting = waiting_ids(claimed_tickets.values.flatten.map(&:id))
+      claimed_tickets.filter_map do |key, tickets|
         next if tickets.empty?
 
         # A stable partition: waiting tickets keep their order among themselves, at the end.
@@ -94,8 +106,18 @@ module Overview
       end
     end
 
+    # key => the tickets that group claimed, in TICKET_GROUP_KEYS order.
+    def claimed_tickets
+      @claimed_tickets ||= begin
+        seen = Set.new
+        TICKET_GROUP_KEYS.index_with do |key|
+          read_today_group(key, &:to_a).select { |ticket| seen.add?(ticket.id) }
+        end
+      end
+    end
+
     def unread_group
-      total = unread_rows.count
+      total = unread_count
       return if total.zero?
 
       Group.new(key: 'unread', rows: unread_rows.recent.includes(:actor, :project).limit(limit).to_a, total: total)

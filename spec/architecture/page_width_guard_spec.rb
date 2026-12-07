@@ -15,7 +15,8 @@ require 'rails_helper'
 # five capped pages carried five widths (672, 680, 768, 896, and 896 centred), two of
 # them set that same day, while the activity feed had none and ran to 2200 px. So the
 # three values live once in layout.css, and a view names the class: .width-capped,
-# .width-capped--wide, .width-text.
+# .width-capped--wide, .width-text. A fourth, .width-overview (1230 px, 07.12.2026), ends
+# the overview's rows of widgets, whose wide slot then comes out near the wide cap.
 #
 # What this holds, structurally. Nothing here can measure a pixel (system specs do not
 # run in CI, and a view is classes, not geometry):
@@ -35,7 +36,10 @@ require 'rails_helper'
 RSpec.describe 'page width guard' do
   let(:stylesheets) { Rails.root.join('app/assets/stylesheets') }
   let(:layout_css) { File.read(stylesheets.join('layout.css')) }
-  let(:values) { { '--width-capped' => '620px', '--width-capped-wide' => '820px', '--width-text' => '70ch' } }
+  let(:values) do
+    { '--width-capped' => '620px', '--width-capped-wide' => '820px', '--width-text' => '70ch',
+      '--width-overview' => '1230px' }
+  end
 
   # A max-w-* that sets a width: the named scale, prose, screen sizes and arbitrary
   # values. max-w-full, max-w-none and max-w-min/max/fit do not cap a page.
@@ -184,7 +188,7 @@ RSpec.describe 'page width guard' do
     it 'is never centred' do
       offenders = Dir[Rails.root.join('app/views/**/*.erb')].filter_map do |path|
         classes = strip_erb_comments(File.read(path)).scan(/class=["']([^"']*)["']/).flatten
-        centred = classes.select { |list| list.match?(/\bwidth-(?:capped|text)/) && list.match?(/\bmx-auto\b/) }
+        centred = classes.select { |list| list.match?(/\bwidth-(?:capped|text|overview)/) && list.match?(/\bmx-auto\b/) }
         "  #{relative(path)}: #{centred.join(' | ')}" if centred.any?
       end
 

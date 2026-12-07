@@ -148,4 +148,30 @@ RSpec.describe Dashboard::DailyBriefing do
       expect(widget[:tracked]).to eq(3.0)
     end
   end
+
+  describe '#greeting_phrase' do
+    def greeting_at(utc, timezone:)
+      user.update!(timezone: timezone)
+      described_class.new(user: user, organisation: organisation, now: Time.utc(*utc)).greeting_phrase
+    end
+
+    # 17:30 UTC on a winter day is 18:30 in Berlin: evening there, afternoon on the server's clock.
+    it 'goes by the clock of the person, not of the server' do
+      expect(greeting_at([2026, 12, 7, 17, 30], timezone: 'Europe/Berlin'))
+        .to eq(I18n.t('dashboard.briefing.greeting.evening'))
+      expect(greeting_at([2026, 12, 7, 17, 30], timezone: 'America/New_York'))
+        .to eq(I18n.t('dashboard.briefing.greeting.afternoon'))
+      expect(greeting_at([2026, 12, 7, 9, 30], timezone: 'Europe/Berlin'))
+        .to eq(I18n.t('dashboard.briefing.greeting.morning'))
+    end
+  end
+
+  describe '#today' do
+    it 'hands out one Overview::Today per limit, so the widget and the sentence share its reads' do
+      briefing = described_class.new(user: user, organisation: organisation)
+
+      expect(briefing.today).to be(briefing.today(limit: Dashboards::LayoutEngine::DEFAULT_ITEM_LIMIT))
+      expect(briefing.today(limit: 3)).not_to be(briefing.today)
+    end
+  end
 end
