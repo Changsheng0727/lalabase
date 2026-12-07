@@ -1,0 +1,133 @@
+# frozen_string_literal: true
+
+# What needs the viewer today, in one organisation, for the overview widget "Heute"
+# (Overview::TodayComponent; plan of the overview, slice 2, section 5.2). One list in groups,
+# in this order, each ticket in exactly one group:
+#
+#   overdue        my open tickets due before today
+#   due_today      my open tickets due today
+#   due_this_week  my open tickets due later this week
+#   high_priority  my open tickets of high priority that no group above holds
+#   unread         unread mentions of me, and unread conversation rows where conversations are
+#                  off (where they are on, Inbox::ListedElsewhere lists them under "Nachrichten")
+#   other_open     open tickets of the organisation that are not mine, only while the groups
+#                  above hold fewer than OTHER_OPEN_BELOW rows
+#
+# "Open, readable, mine" is Tickets::OpenWork's, never written out here. A row about a
+# conversation is named by its event, never by the conversation (root CLAUDE.md), and this file
+# names none of the three conversation models. A ticket that waits (Tickets::Waiting) sorts to
+# the end of its group: it is mine, and I cannot work on it now.
+#
+# Every read is memoised, so the widget and a later sentence above it (slice 3) share one set
+# of queries per request.
+#
+# Entry point: groups
+module Overview
+  class Today
+    TICKET_GROUP_KEYS = %w[overdue due_today due_this_week high_priority].freeze
+    GROUP_KEYS = (TICKET_GROUP_KEYS + %w[unread other_open]).freeze
+    UNREAD_EVENT_TYPES = [
+      Notifications::Constants::EVENT_TYPE_MENTION,
+      Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED
+    ].freeze
+    # The organisation's other open tickets fill a quiet list, never a busy one.
+    OTHER_OPEN_BELOW = 5
+
+    # One group: its key, the rows the limit left, and how many it holds in all.
+    Group = Data.define(:key, :rows, :total)
+
+    def initialize(organisation:, user:, limit:)
+      @organisation = organisation
+      @user = user
+      @limit = limit
+    end
+
+    # The groups that hold a row, in GROUP_KEYS order.
+    def groups
+      @groups ||= begin
+        mine = ticket_groups + [unread_group].compact
+        mine + [other_open_group(mine)].compact
+      end
+    end
+
+    # Every ticket shown, for the waiting marks of the rows (one count for all of them).
+    def tickets
+      groups.select { |group| ticket_group?(group.key) }.flat_map(&:rows)
+    end
+
+    def ticket_group?(key)
+      key != 'unread'
+    end
+
+    private
+
+    attr_reader :organisation, :user, :limit
+
+    def open_work
+      @open_work ||= Tickets::OpenWork.new(user: user, organisation: organisation)
+    end
+
+    # Each of my open tickets lands in the first group that matches it. My open tickets are a
+    # bounded set, so the groups are read whole and cut after claiming, and a group's total is
+    # what it claimed.
+    def ticket_groups
+      seen = Set.new
+      claimed = TICKET_GROUP_KEYS.index_with do |key|
+        read_today_group(key, &:to_a).select { |ticket| seen.add?(ticket.id) }
+      end
+      waiting = waiting_ids(seen.to_a)
+      claimed.filter_map do |key, tickets|
+        next if tickets.empty?
+
+        # A stable partition: waiting tickets keep their order among themselves, at the end.
+        ordered = tickets.partition { |ticket| !waiting.include?(ticket.id) }.flatten
+        Group.new(key: key, rows: ordered.first(limit), total: tickets.size)
+      end
+    end
+
+    def unread_group
+      total = unread_rows.count
+      return if total.zero?
+
+      Group.new(key: 'unread', rows: unread_rows.recent.includes(:actor, :project).limit(limit).to_a, total: total)
+    end
+
+    def other_open_group(mine)
+      return unless mine.sum { |group| group.rows.size } < OTHER_OPEN_BELOW
+
+      others = open_work.open.where.not(id: Ticket.assigned_to(user).select(:id))
+      rows = others.includes(:project).order(updated_at: :desc).limit(limit).to_a
+      return if rows.empty?
+
+      Group.new(key: 'other_open', rows: rows, total: others.count)
+    end
+
+    # Every read of a ticket group runs inside this frame: two due groups differ in nothing but
+    # their dates, which the detector of repeated queries takes for a loop over records. Named
+    # for its allow list (spec/support/prosopite.rb), like the bucket frame of "my open tickets".
+    def read_today_group(key)
+      yield ticket_scope(key)
+    end
+
+    def ticket_scope(key)
+      mine = open_work.assigned.includes(:project)
+      case key
+      when 'high_priority' then mine.high_priority.order(updated_at: :desc)
+      else mine.matching_due_preset(key, already_open: true).order_by_due_date
+      end
+    end
+
+    # The ids among `ticket_ids` that wait on an open ticket, in one count for all groups.
+    def waiting_ids(ticket_ids)
+      Tickets::Waiting.counts_for(ticket_ids).select { |_id, counts| counts[:waiting_on].positive? }.keys.to_set
+    end
+
+    def unread_rows
+      @unread_rows ||= Inbox::ListedElsewhere.without(
+        user.notifications.channel_in_app.unread.where(organisation: organisation, event_type: UNREAD_EVENT_TYPES)
+            .accessible_for(user, organisation),
+        organisation_ids: Inbox::ListedElsewhere.organisation_ids(organisations: [organisation])
+      )
+    end
+  end
+end

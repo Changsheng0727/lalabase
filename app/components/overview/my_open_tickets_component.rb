@@ -7,10 +7,8 @@
 #
 # Configurable as a mini triage board: a checkbox picker (group_keys) selects which BUCKETS to show
 # as labeled sections: the due-date buckets (overdue / due today / this week / next 7 days) plus
-# "Alle offenen". Each bucket reuses the ONE due-date primitive Ticket.matching_due_preset, so a bucket
-# means exactly the same here as in the FilterBar and SmartFolder. Default = just "all open" (the
-# widget's original behavior, so a stored overview that names the widget without settings is
-# unchanged). The default overview sets the buckets in its own entry (Overview::WidgetRegistry).
+# "Alle offenen". The due buckets use Ticket's shared past-due and date-range scopes. A stored widget
+# without settings shows just "all open".
 #
 # Because the buckets overlap (an overdue ticket is also "open"; a due-today ticket is also "due this
 # week"), an opt-in `deduplicate` setting shows each ticket only ONCE — in its narrowest matching
@@ -64,6 +62,11 @@ class Overview::MyOpenTicketsComponent < ViewComponent::Base
 
   def should_render?
     Current.area_access_anywhere?(user, organisation, :tickets, :read)
+  end
+
+  # One count of the waiting marks for every row the widget draws, not one per row.
+  def before_render
+    helpers.ticket_waiting_counts_cache.preload(groups.flat_map { |group| group[:tickets] }.uniq)
   end
 
   # The selected buckets, each as { key:, tickets: }, in display (GROUP_KEYS) order. The pills of the
@@ -206,7 +209,7 @@ class Overview::MyOpenTicketsComponent < ViewComponent::Base
     if key == CATCH_ALL_KEY
       base_scope.order(updated_at: :desc)
     else
-      base_scope.matching_due_preset(key).order_by_due_date
+      base_scope.matching_due_preset(key, already_open: true).order_by_due_date
     end
   end
 
@@ -222,34 +225,16 @@ class Overview::MyOpenTicketsComponent < ViewComponent::Base
     @deduplicate && !tabs?
   end
 
-  # The viewer's assigned, OPEN tickets across their projects — without order/limit, so each bucket can
-  # layer its own filter + ordering on top. Built once and shared across buckets.
+  # The viewer's assigned, OPEN tickets across their projects (Tickets::OpenWork, the one owner of
+  # "assigned, open, readable") — without order/limit, so each bucket can layer its own filter +
+  # ordering on top. Built once and shared across buckets.
   def base_scope
-    @base_scope ||= if project_ids.empty?
-                      Ticket.none
-                    else
-                      TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
-                                         .resolve
-                                         .assigned_to(user)
-                                         .excluding_status_values(inactive_status_values)
-                                         .includes(:project)
-                    end
+    @base_scope ||= Tickets::OpenWork.new(user: user, organisation: organisation).assigned.includes(:project)
   end
 
   # Reuses the shared sanitise-or-default helper so the limit behaves exactly like the other list
   # widgets (whitelisted values, default of DEFAULT_ITEM_LIMIT).
   def effective_limit
     Dashboards::LayoutEngine.effective_item_limit('limit' => @limit)
-  end
-
-  # "Open" = active work: not closed AND not backlog (the project dashboard's open-ticket definition).
-  # #126 generalised excluding_closed -> excluding_status_values and added the backlog dimension.
-  def inactive_status_values
-    TicketAttributeDefinition.closed_status_values_for(project_ids) |
-      TicketAttributeDefinition.backlog_status_values_for(project_ids)
-  end
-
-  def project_ids
-    @project_ids ||= ProjectPolicy::Scope.new(user, organisation.projects.active).resolve.pluck(:id)
   end
 end
