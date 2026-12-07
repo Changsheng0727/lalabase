@@ -990,6 +990,8 @@ Known split locations (legacy; Boy Scout rule: consolidate when touched):
   judged per project. The cockpit (`dashboard/cross_org_action_summary.rb`), the overview's key
   figures (`overview/portfolio_stats.rb`) and "my open tickets" ask it; a new reader of that set
   asks it too, never `assigned_to` plus `excluding_status_values` by hand.
+  `overview/today.rb` (7 December 2026) reads the groups of the overview widget "Heute" through
+  it, and through `Inbox::ListedElsewhere` for its unread rows (a conversation row by its event).
 * Embeddings: `embedding_processing_service.rb`/`embedding_reprocessing_service.rb` (flat) + `embeddings/`
 * SmartFolders: reads = 5 flat `smart_folder_*` files + `projects/default_smart_folder_service.rb`;
   writes under `actors/` (`clone_smart_folder`, `save_smart_folder_from_filters`, `share_smart_folder`);

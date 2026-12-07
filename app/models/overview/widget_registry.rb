@@ -17,6 +17,16 @@ module Overview
   # are declarative intent; the render path maps them through the org primitive.
   module WidgetRegistry
     WIDGETS = {
+      # What needs the viewer today, in groups (Overview::Today). Always renders: its unread group
+      # needs no area, and its ticket groups are empty without the ticket area.
+      'today' => {
+        label_key: 'overview.widgets.today',
+        component: 'Overview::TodayComponent',
+        units: 4,
+        permission: nil,
+        extra_params: ->(data) { { limit: data['limit'] } },
+        parse: ->(w) { (limit = Dashboards::LayoutEngine.sanitized_item_limit(w[:limit])) ? { 'limit' => limit } : {} }
+      },
       'org_activity_feed' => {
         label_key: 'overview.widgets.org_activity_feed',
         component: 'Overview::ActivityFeedComponent',
@@ -144,32 +154,29 @@ module Overview
     }.freeze
 
     # Default overview layout, the page of nearly everybody: the editor is rarely opened. It reads from
-    # the viewer's own work to the organisation: what is due and who asked for me, then the projects and
-    # my hours, then the figures of the organisation, then what happened.
+    # the viewer's own work to the organisation: what needs me today and my hours, then the projects,
+    # then the figures of the organisation, then what happened.
     #
-    # * "My open tickets" opens with the due buckets, each ticket once. That is a setting of this ENTRY,
-    #   not the default of the component: a stored layout that names the widget without settings keeps
-    #   its one plain list.
+    # * "Today" (slice 2 of the overview plan) holds what "my open tickets" with its due buckets and
+    #   "mentions" held until 2026-12-07, in one list: a widget of its own for mentions stood empty on
+    #   most days. Both stay in the picker, and a stored layout that names them keeps them.
     # * The key figures are the open and the overdue tickets. The hours stand beside them by stage
     #   (billing_overview); the number of projects and of activities is nothing anybody acts on.
-    # * Not in it: the newest notifications (the inbox, one click away, and "mentions" names the part
-    #   somebody waits on) and the hours as a chart (the same hours a second time).
+    # * Not in it: the newest notifications (the inbox, one click away) and the hours as a chart (the
+    #   same hours a second time).
     #
     # An entry with settings is written in the shape the editor stores (keys in canonical order, a
     # width only above the widget's minimum), so saving the editor without a change changes nothing.
-    # Each row's units sum to <= ROW_UNITS (6). A permission-gated widget simply doesn't render for a
-    # viewer without the right, and the row reflows around it.
+    # Each row's units sum to <= ROW_UNITS (6); a widget alone in its row takes all six. A
+    # permission-gated widget simply doesn't render for a viewer without the right, and the row
+    # reflows around it.
     #
     # Deep-frozen: a new configuration is handed this very object as its layout
     # (OverviewConfiguration.for_user_organisation).
     SYSTEM_DEFAULT_LAYOUT = Ractor.make_shareable(
       [
-        { 'widgets' => [
-          { 'key' => 'my_open_tickets', 'units' => 4,
-            'group_keys' => %w[overdue due_today due_this_week all_open], 'deduplicate' => true },
-          'my_mentions'
-        ] }, # 4 + 2
-        { 'widgets' => %w[projects_table my_week_stats] }, # 4 + 2
+        { 'widgets' => %w[today my_week_stats] }, # 4 + 2
+        { 'widgets' => %w[projects_table] }, # alone in its row, so it takes all six units
         { 'widgets' => [
           { 'key' => 'org_stats_cards', 'card_keys' => %w[open_tickets overdue_tickets] },
           'billing_overview'

@@ -1,6 +1,14 @@
 # frozen_string_literal: true
 
 module NotificationsHelper
+  # "Who + where" of a notification row in an overview widget: the actor and the project, joined by
+  # a dot, each dropped when absent (system events have no actor; some events, a conversation among
+  # them, carry no project: Notification#label_project). Preload :actor and :project.
+  def notification_context_label(notification)
+    actor_name = notification.actor && viewer_display_name(notification.actor)
+    [actor_name, notification.label_project&.name].compact_blank.join(' · ')
+  end
+
   # Generate the target URL for a notification based on its notifiable object
   def notification_target_path(notification)
     return '#' unless notification.notifiable

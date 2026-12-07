@@ -849,6 +849,7 @@ de:
       empty_cards_error: Ein Statistik-Widget braucht mindestens eine Karte. Wähle eine Karte aus oder entferne das Widget.
   overview:
     widgets:
+      today: Heute
       org_activity_feed: Aktivitäten
       projects_table: Projekte
       my_week_stats: Meine Woche
@@ -902,6 +903,14 @@ de:
       group_due_today: Heute fällig
       group_due_this_week: Diese Woche fällig
       group_due_next_7_days: Nächste 7 Tage
+    today:
+      empty: Nichts steht an. Keine offenen Tickets und nichts Ungelesenes an dich.
+      group_overdue: Überfällig
+      group_due_today: Heute fällig
+      group_due_this_week: Diese Woche fällig
+      group_high_priority: Hohe Priorität
+      group_unread: Ungelesen an dich
+      group_other_open: Weitere offene Tickets
     mentions:
       empty: Keine neuen Erwähnungen
     notifications:
