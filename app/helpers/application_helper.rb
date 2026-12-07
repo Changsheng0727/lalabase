@@ -334,11 +334,14 @@ module ApplicationHelper
     return unless status_value.present?
 
     dot_color = resolve_status_dot_color(ticket, status_value)
+    # The label of the project's option ("In Arbeit"), as ticket_priority_info does;
+    # the stored value ("in_progress") only where the option has none.
+    label_text = ticket.display_custom_attribute('status').presence || status_value
 
     content_tag(:span, class: 'inline-flex items-center gap-1 text-xs text-gray-600') do
       content_tag(:span, I18n.t('views.helpers.application.status_label'), class: 'font-medium') +
         content_tag(:span, '', class: "w-2 h-2 rounded-full #{dot_color}") +
-        content_tag(:span, status_value)
+        content_tag(:span, label_text)
     end
   end
 

@@ -148,4 +148,45 @@ RSpec.describe ApplicationHelper, type: :helper do
       expect_no_trace_of_conversation(path, conversation)
     end
   end
+
+  # The status in the info line of a ticket card (the overview's "My open tickets",
+  # the recent tickets and saved filter widgets) is the label of the project's
+  # status option, as the priority beside it is. It printed the stored key
+  # ("in_progress") until 2026-12-07.
+  describe '#ticket_status_info' do
+    let(:organisation) { create(:organisation) }
+    let(:project) { ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) } }
+
+    def ticket_with_status(value)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:ticket, project: project, organisation: organisation, custom_attributes: { 'status' => value })
+      end
+    end
+
+    def status_definition(allowed_values)
+      create(:ticket_attribute_definition, project: project, name: 'status', field_type: 'select', system: true,
+                                           options: { 'allowed_values' => allowed_values })
+    end
+
+    def rendered_status(ticket, locale)
+      I18n.with_locale(locale) { Capybara.string(helper.ticket_status_info(ticket)).text }
+    end
+
+    it 'names the status by its label in the reader\'s language, not by its stored value' do
+      status_definition([{ 'value' => 'in_progress', 'labels' => { 'de' => 'In Arbeit', 'en' => 'In progress' },
+                           'system_functions' => ['is_in_progress'] }])
+      ticket = ticket_with_status('in_progress')
+
+      expect(rendered_status(ticket, :de)).to include('In Arbeit')
+      expect(rendered_status(ticket, :en)).to include('In progress')
+      expect(rendered_status(ticket, :de)).not_to include('in_progress')
+    end
+
+    it 'shows the stored value when its option has no label' do
+      status_definition([{ 'value' => 'waiting' }])
+      ticket = ticket_with_status('waiting')
+
+      expect(rendered_status(ticket, :de)).to include('waiting')
+    end
+  end
 end
