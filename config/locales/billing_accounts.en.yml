@@ -91,8 +91,8 @@ en:
           from: "from %{from}"
           from_until: "from %{from} until %{until}"
         hidden:
-          one: 1 seat is assigned in another organisation.
-          other: "%{count} seats are assigned in other organisations."
+          one: 1 seat is assigned outside your organisations.
+          other: "%{count} seats are assigned outside your organisations."
         over_limit: "Assigned: %{taken}. Booked: %{booked}. You can give a new seat only once fewer
           than %{booked} are assigned. Everybody who has a seat keeps the app."
         empty: There is nobody yet you could give a seat.

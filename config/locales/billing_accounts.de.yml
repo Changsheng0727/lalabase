@@ -105,8 +105,8 @@ de:
           from: "ab %{from}"
           from_until: "ab %{from} bis %{until}"
         hidden:
-          one: 1 Platz ist in einer anderen Organisation vergeben.
-          other: "%{count} Plätze sind in anderen Organisationen vergeben."
+          one: 1 Platz ist außerhalb deiner Organisationen vergeben.
+          other: "%{count} Plätze sind außerhalb deiner Organisationen vergeben."
         over_limit: "Vergeben: %{taken}. Gebucht: %{booked}. Einen neuen Platz kannst du erst wieder
           geben, wenn weniger als %{booked} vergeben sind. Wer einen Platz hat, behält die App."
         empty: Es gibt noch niemanden, dem du einen Platz geben kannst.

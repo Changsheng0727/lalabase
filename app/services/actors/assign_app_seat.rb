@@ -6,7 +6,8 @@ module Actors
   #
   # Everything is decided under the account's row lock, so two people who hand
   # out the last seat at the same moment cannot both pass the count: the second
-  # waits, then finds the seat taken.
+  # waits, then finds the seat taken. In front of it stands the shared erasure
+  # lock of the person: a seat is never given into a running erasure.
   #
   # Refused, each with its own code:
   # * `no_contract`: the account has booked no seats, neither in force nor
@@ -29,6 +30,10 @@ module Actors
     end
 
     def perform
+      # Before every other lock, as the erasure asks of a writer
+      # (PersonalDataErasure): an erasure releases the seats of the account it
+      # erases, and a seat written while it runs would stay taken for good.
+      PersonalDataErasure.lock_account(@person.id, shared: true)
       @account.lock!
       contract = AppSeats::Contract.standing_for(@account, at: @now)
       refuse!(:no_contract) if contract.nil?

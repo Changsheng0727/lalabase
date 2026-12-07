@@ -7,7 +7,7 @@ require 'rails_helper'
 # Why: one account can bundle organisations of different customers. The account admin
 #   of one of them must not read a name of another, and must not hand a seat to
 #   somebody there; the owner pays for all of them and reaches all.
-RSpec.describe AppSeats::Reach, :app_seats do
+RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
   let(:account) { create(:account) }
   let(:org_a) { create(:organisation, account: account, name: 'Alpha') }
   let(:org_b) { create(:organisation, account: account, name: 'Beta') }
@@ -110,6 +110,44 @@ RSpec.describe AppSeats::Reach, :app_seats do
 
       expect(reach).to be_listed(deactivated)
       expect(reach).not_to be_assignable(deactivated)
+    end
+
+    # E2: an account admin gives and takes seats for the people of their own
+    # organisations. Somebody who was deactivated there and uses the seat as a
+    # paid user of another organisation is that organisation's.
+    it 'is not shown a former member of theirs who uses the seat through another organisation' do
+      elsewhere = paid_member(org_b)
+      paid_member(org_a, user: elsewhere, active: false)
+      give_seat(account, elsewhere)
+      reach = reach_of(admin_a)
+
+      expect(reach).not_to be_listed(elsewhere)
+      expect(reach.hidden_seat_count).to eq(1)
+    end
+
+    # A removed member has no row left. Their seat stays taken, and nobody but
+    # the owner could tell an account admin of ONE organisation whose it was.
+    it 'counts the seat of somebody without a row in the account as hidden while other organisations exist' do
+      org_b
+      removed = create(:user)
+      give_seat(account, removed)
+      reach = reach_of(admin_a)
+
+      expect(reach).not_to be_listed(removed)
+      expect(reach.hidden_seat_count).to eq(1)
+    end
+
+    # With every organisation of the account in reach there is no other
+    # organisation the person could have come from: the seat is theirs to release.
+    it 'is shown the seat of somebody without a row in the account once it reaches every organisation' do
+      account_admin(org_b, user: admin_a)
+      removed = create(:user)
+      give_seat(account, removed)
+      reach = reach_of(admin_a)
+
+      expect(reach).to be_listed(removed)
+      expect(reach).not_to be_assignable(removed)
+      expect(reach.hidden_seat_count).to eq(0)
     end
 
     it 'reaches both organisations when account admin of both' do

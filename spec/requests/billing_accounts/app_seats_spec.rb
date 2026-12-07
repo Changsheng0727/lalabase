@@ -80,7 +80,59 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       get seats_page
 
       expect(roster_text).to include('2 von 3 vergeben')
-      expect(roster_text).to include('1 Platz ist in einer anderen Organisation vergeben.')
+      expect(roster_text).to include('1 Platz ist außerhalb deiner Organisationen vergeben.')
+
+      get seats_page, params: { locale: 'en' }
+      expect(roster_text).to include('1 seat is assigned outside your organisations.')
+    end
+
+    # Deactivated here, a paid user there: the seat is used through the other
+    # organisation, and neither the name nor the date of the app is this admin's.
+    it 'does not show an account admin a former member who uses the seat through another organisation' do
+      former = paid_member(sibling, user: person_named('Fenja', 'Frueher'))
+      paid_member(organisation, user: former, active: false)
+      give_seat(account, former, by: owner)
+      create(:personal_access_token, :app_session, user: former, last_used_at: 2.days.ago)
+      sign_in admin
+
+      get seats_page
+
+      expect(response.body).not_to include('Fenja Frueher')
+      expect(response.body).not_to include(former.id)
+      expect(roster_text).to include('1 Platz ist außerhalb deiner Organisationen vergeben.')
+
+      expect { delete billing_account_app_seat_path(account, former.id) }.not_to change(AppSeat, :count)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # A removed member has no row left, and the seat stays taken.
+    it 'shows the seat of a removed member to the owner, marked, and to an account admin as a number' do
+      removed = person_named('Rune', 'Entfernt')
+      give_seat(account, removed, by: owner)
+      sign_in admin
+
+      get seats_page
+      expect(response.body).not_to include('Rune Entfernt')
+      expect(roster_text).to include('1 von 3 vergeben', '1 Platz ist außerhalb deiner Organisationen vergeben.')
+
+      sign_in owner
+      get seats_page
+      expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
+    end
+
+    it 'lets the account admin of the only organisation release the seat of a removed member' do
+      single = create(:account)
+      only = create(:organisation, account: single)
+      only_admin = account_admin(only)
+      book_seats(single, seats: 2)
+      removed = person_named('Rune', 'Entfernt')
+      give_seat(single, removed, by: only_admin)
+      sign_in only_admin
+
+      get billing_account_app_seats_path(single)
+      expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
+
+      expect { delete billing_account_app_seat_path(single, removed.id) }.to change(AppSeat, :count).by(-1)
     end
 
     it 'does not name a person of another organisation to an account admin who asks by id' do
@@ -101,6 +153,24 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       post seats_page, params: { user_id: SecureRandom.uuid }
 
       expect(response).to have_http_status(:not_found)
+    end
+
+    it 'answers a list where one id belongs like an id that names nobody' do
+      sign_in owner
+
+      expect { post seats_page, params: { user_id: [alpha_person.id] } }.not_to change(AppSeat, :count)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'answers a stranger the same for a release' do
+      give_seat(account, alpha_person, by: owner)
+      sign_in person_named('Fred', 'Fremd')
+
+      expect { delete billing_account_app_seat_path(account, alpha_person.id) }.not_to change(AppSeat, :count)
+
+      expect(response).to have_http_status(:redirect)
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized', locale: :de))
     end
 
     it 'answers a guest of the account like nobody, for the owner as well' do

@@ -194,6 +194,20 @@ RSpec.describe AppSeats::Contract do
     end
   end
 
+  # A contract that was revoked before its first day covers no time at all.
+  describe 'a contract revoked before it began' do
+    before do
+      create(:app_seat_contract, account: account, starts_at: start + 1.month,
+                                 revoked_at: start + 10.hours, revoked_by_email: operator_email)
+    end
+
+    it 'does not stand in the way of one that begins before the revocation' do
+      replacement = described_class.new(account: account, seats: 2, starts_at: start, granted_by_email: operator_email)
+
+      expect(replacement).to be_valid
+    end
+  end
+
   describe AppSeats::ContractEvent do
     let(:contract) { create(:app_seat_contract, account: account) }
     let(:event) { described_class.record!(contract: contract, action: described_class::GRANTED, operator_email: operator_email) }

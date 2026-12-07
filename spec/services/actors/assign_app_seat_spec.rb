@@ -5,7 +5,7 @@ require 'rails_helper'
 # What: giving one person an app seat of a billing account (Actors::AssignAppSeat).
 # Why: seats are booked and paid for by number. Each refusal below is a way to hand out
 #   more than was booked, to somebody who cannot have one, or by somebody who may not.
-RSpec.describe Actors::AssignAppSeat, :app_seats do
+RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
   let(:account) { create(:account) }
   let(:organisation) { create(:organisation, account: account) }
   let(:owner) { owner_of(account) }
@@ -122,6 +122,26 @@ RSpec.describe Actors::AssignAppSeat, :app_seats do
       Actors::ReleaseAppSeat.call(account: account, person: first, current_user: owner)
 
       expect(assign(person)).to be_success
+    end
+  end
+
+  # An erasure releases the seats of the account it erases, under the exclusive
+  # lock of that account. A seat given in between would stay taken for good, so
+  # the assignment waits for it: the person's lock first, then the account's row.
+  describe 'against the erasure of the person' do
+    it "takes the person's shared erasure lock before the row lock of the account" do
+      book_seats(account, seats: 1)
+      expect(PersonalDataErasure).to receive(:lock_account).with(person.id, shared: true).ordered.and_call_original
+      expect(account).to receive(:lock!).ordered.and_call_original
+
+      expect(assign(person)).to be_success
+    end
+
+    it 'refuses a person whose account was erased' do
+      book_seats(account, seats: 1)
+      person.soft_delete_and_anonymize!
+
+      expect { expect(assign(person)).not_to be_success }.not_to change(AppSeat, :count)
     end
   end
 

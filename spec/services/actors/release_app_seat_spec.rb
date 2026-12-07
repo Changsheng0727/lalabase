@@ -6,7 +6,7 @@ require 'rails_helper'
 # Why: releasing is the only way a seat becomes free again, and the way back below
 #   the booked number after it was lowered. A seat that cannot be released is paid
 #   for and used by nobody.
-RSpec.describe Actors::ReleaseAppSeat, :app_seats do
+RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
   let(:account) { create(:account) }
   let(:organisation) { create(:organisation, account: account) }
   let(:owner) { owner_of(account) }
@@ -84,6 +84,16 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats do
       give_seat(account, deactivated)
 
       expect(release(deactivated, by: admin)).to be_success
+    end
+
+    it 'refuses an account admin for a former member who uses the seat through another organisation' do
+      elsewhere = paid_member(other_organisation)
+      paid_member(organisation, user: elsewhere, active: false)
+      give_seat(account, elsewhere)
+      result = nil
+
+      expect { result = release(elsewhere, by: admin) }.not_to change(AppSeat, :count)
+      expect(result.code).to eq(:forbidden)
     end
 
     it 'refuses an account admin for a person outside their organisations' do

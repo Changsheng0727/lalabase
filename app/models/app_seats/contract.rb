@@ -75,6 +75,11 @@ module AppSeats
       [ends_at, revoked_at].compact.min
     end
 
+    # Revoked before its first day: it never held, and stands in nobody's way.
+    def covers_no_time?
+      effective_end.present? && starts_at.present? && effective_end <= starts_at
+    end
+
     # The last day the contract holds, nil when it runs on. `ends_at` is the
     # first moment it no longer does.
     def last_day
@@ -97,9 +102,12 @@ module AppSeats
     def no_overlap_within_account
       return if starts_at.blank? || account_id.blank?
 
+      return if covers_no_time?
+
       others = self.class.where(account_id: account_id).where.not(id: id)
       overlapping = others.any? do |other|
-        begins_before_end?(starts_at, other.effective_end) && begins_before_end?(other.starts_at, effective_end)
+        !other.covers_no_time? &&
+          begins_before_end?(starts_at, other.effective_end) && begins_before_end?(other.starts_at, effective_end)
       end
       errors.add(:starts_at, :overlaps_another_contract) if overlapping
     end

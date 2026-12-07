@@ -69,10 +69,20 @@ module AppSeats
       paid_user_ids.include?(person.id)
     end
 
-    # Shown to the viewer, by name: whom they could give a seat, and who holds
-    # one among the people they reach. For an account admin that includes a
-    # member of their organisation who was deactivated since (the seat is
-    # theirs to release), and never somebody without a row in it.
+    # Shown to the viewer, by name: whom they could give a seat, and whose seat
+    # is theirs to release. The owner is shown every paid user and every seat.
+    #
+    # An account admin is shown the paid users who are active members of their
+    # organisations, and the seats that open nothing any more (the holder is no
+    # paid user of the account) and can have come from nowhere else:
+    # * the holder still has a row in one of their organisations (a member who
+    #   was deactivated, or became a guest);
+    # * the holder has no row left in the account at all (a removed member),
+    #   and the admin reaches EVERY organisation of the account. With another
+    #   organisation in the account nobody can tell where the person came from,
+    #   so the seat is a number there and the owner's to release.
+    # Never a seat that is in use through another organisation: somebody
+    # deactivated here and a paid user there is that organisation's.
     def listed?(person)
       listed_user_ids.include?(person.id)
     end
@@ -81,7 +91,7 @@ module AppSeats
       @listed_user_ids ||= if whole_account?
                              paid_user_ids | seat_user_ids
                            else
-                             (paid_user_ids & active_member_ids) | (seat_user_ids & member_ids)
+                             (paid_user_ids & active_member_ids) | unused_seat_user_ids
                            end
     end
 
@@ -121,6 +131,17 @@ module AppSeats
 
     def seat_user_ids
       @seat_user_ids ||= @account.app_seats.pluck(:user_id).to_set
+    end
+
+    # The seats of people who are no paid users of the account, as far as an
+    # account admin is shown them (see #listed?).
+    def unused_seat_user_ids
+      unused = seat_user_ids - paid_user_ids
+      reaches_every_organisation? ? unused : unused & member_ids
+    end
+
+    def reaches_every_organisation?
+      organisations.size == @account.organisations.size
     end
 
     # Membership is not a tenant's (Role is), so the rows of the reached

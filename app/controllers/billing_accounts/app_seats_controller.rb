@@ -56,8 +56,10 @@ module BillingAccounts
       raise ActiveRecord::RecordNotFound if AppSeats::Contract.standing_for(@account).nil?
     end
 
+    # `to_s`: a list where one id belongs names nobody, like any other text
+    # that is no id.
     def listed_person(id)
-      policy_scope(@account, policy_scope_class: AppSeatPolicy::Scope).find(id)
+      policy_scope(@account, policy_scope_class: AppSeatPolicy::Scope).find_by!(id: id.to_s)
     end
 
     def roster

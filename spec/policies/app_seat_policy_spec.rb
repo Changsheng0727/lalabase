@@ -6,7 +6,7 @@ require 'rails_helper'
 # Why: a raw person id from a request is resolved through it. Somebody outside the
 #   relation has to be answered like nobody, and the account bundles organisations
 #   of different customers.
-RSpec.describe AppSeatPolicy, :app_seats, type: :policy do
+RSpec.describe AppSeatPolicy, :app_seats, :ci_guard, type: :policy do
   let(:account) { create(:account) }
   let(:organisation) { create(:organisation, account: account) }
   let(:sibling) { create(:organisation, account: account) }
