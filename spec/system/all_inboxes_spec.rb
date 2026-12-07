@@ -272,7 +272,12 @@ RSpec.describe 'Inbox above the organisations (System)', type: :system do
 
     # Read the response fully, then hold its delivery even if the request is
     # aborted. This exercises the context guard as well as cancellation.
+    # It waits for the redraws the page runs by itself first (InboxLiveHelpers):
+    # a counts redraw started when the cable subscription connects aborted the held
+    # request before its response was read, the attribute never came, and the next
+    # request was no longer held (red on the CI runner, 2026-12-07).
     def hold_counts_response
+      wait_for_inbox_live_at_rest
       page.execute_script <<~JS
         const original = window.fetch;
         let holdNext = true;
