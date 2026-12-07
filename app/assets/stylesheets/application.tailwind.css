@@ -616,6 +616,23 @@
   .all-people-card__where { @apply flex flex-wrap items-center gap-x-1.5 gap-y-1.5; }
   .all-people-card__more-chips { @apply hidden; }
   .all-people-card__where:has(> .all-people-card__more[open]) > .all-people-card__more-chips { @apply contents; }
+  /* Opened, the chips come in one after another; folded again, they leave
+     together before the <details> closes (card-more-chips controller). They
+     fade and grow from their own centre and never move: the line keeps its
+     place while they arrive. Without motion they simply stand there. */
+  .all-people-card__more-chips > * { animation: card-chip-in 180ms ease-out both; }
+  .all-people-card__more-chips > :nth-child(2) { animation-delay: 45ms; }
+  .all-people-card__more-chips > :nth-child(3) { animation-delay: 90ms; }
+  .all-people-card__more-chips > :nth-child(4) { animation-delay: 135ms; }
+  .all-people-card__more-chips > :nth-child(5) { animation-delay: 180ms; }
+  .all-people-card__more-chips > :nth-child(6) { animation-delay: 225ms; }
+  .all-people-card__more-chips > :nth-child(7) { animation-delay: 270ms; }
+  .all-people-card__more-chips > :nth-child(n+8) { animation-delay: 315ms; }
+  .all-people-card__where[data-closing] > .all-people-card__more-chips > * { animation: card-chip-out 120ms ease-in both; animation-delay: 0ms; }
+  @media (prefers-reduced-motion: reduce) {
+    .all-people-card__more-chips > *,
+    .all-people-card__where[data-closing] > .all-people-card__more-chips > * { animation: none; }
+  }
   .all-people-card__more-toggle { @apply inline-flex h-[22px] cursor-pointer list-none items-center gap-1 rounded-full border border-cream-300 px-1.5 hover:border-cream-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink; }
   .all-people-card__more-toggle::-webkit-details-marker { display: none; }
   .all-people-card__more-chevron { @apply text-[9px] transition-transform; }
@@ -644,6 +661,10 @@
   .people-lane__head { @apply flex items-center justify-end gap-1; }
   .people-lane__divider { @apply mx-1 h-4 w-px bg-cream-200; }
   .people-identity { @apply flex items-center gap-3.5; }
+  /* The card above the organisations: its line of chips can wrap to a second
+     row when "+N" opens. Centred, the picture would move down with it, so it
+     keeps to the top there (52 px, about the height of name and one line). */
+  .people-identity:has(.all-people-card__where) { @apply items-start; }
   .people-identity__text { @apply flex min-w-0 flex-col gap-1; }
   .people-identity__name { @apply text-[22px] font-semibold leading-tight tracking-tight text-heading; }
   .people-identity__line { @apply text-[13px] text-muted; }
@@ -697,6 +718,16 @@
   .people-form__add-detail[hidden], .people-form__hint[hidden] { display: none; }
   .people-form__hint { @apply text-xs text-muted; }
   .people-page :is(a, button, input, select, textarea, li[tabindex]):focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 2px; }
+}
+
+/* The chips behind "+N" on the card above the organisations (all_people/_card). */
+@keyframes card-chip-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes card-chip-out {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(0.9); }
 }
 
 /* Inbox (organisations/notifications): the people page's list head, list

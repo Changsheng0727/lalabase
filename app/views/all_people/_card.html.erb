@@ -55,7 +55,7 @@
       <% lead = sources.fetch(card.lead) %>
       <% others = card.sources.reject { |source| source.equal?(lead) } %>
       <% where = capture do %>
-        <div class="people-identity__line all-people-card__where" data-card-where>
+        <div class="people-identity__line all-people-card__where" data-card-where data-controller="card-more-chips">
           <span><%= t('views.all_people.card.line', kind: t("views.organisations.people.show.kind.#{lead.kind}")) %></span>
           <%= all_people_source_chip(lead) %>
           <% if others.any? %>
@@ -65,8 +65,8 @@
                 <%= all_people_source_chip(source) %>
               <% end %>
             </span>
-            <details class="all-people-card__more" data-card-more>
-              <summary class="all-people-more all-people-card__more-toggle" title="<%= names %>">
+            <details class="all-people-card__more" data-card-more data-card-more-chips-target="details">
+              <summary class="all-people-more all-people-card__more-toggle" title="<%= names %>" data-action="click->card-more-chips#toggle">
                 <span class="all-people-card__more-count" aria-hidden="true"><%= t('views.all_people.more.count', count: others.size) %></span>
                 <span class="sr-only all-people-card__more-count"><%= t('views.all_people.more.names', count: others.size, names: names) %></span>
                 <span class="sr-only all-people-card__more-less"><%= t('views.all_people.more.less') %></span>
