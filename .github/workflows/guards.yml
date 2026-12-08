@@ -398,6 +398,7 @@ jobs:
           spec/requests/api/v1/notifications_mark_as_unread_spec.rb
           spec/requests/api/v1/notifications_filters_spec.rb
           spec/requests/api/v1/notifications_listed_elsewhere_spec.rb
+          spec/requests/api/v1/notifications_bundles_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb

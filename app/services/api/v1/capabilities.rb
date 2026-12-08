@@ -65,7 +65,12 @@ module Api
       # form, q and pages), and conversations.create, a conversation with its
       # first message, origin `token`, behind the doors of the conversations and
       # with the same-key lock of conversations.post.
-      API_VERSION = '1.20.0'
+      # 1.22.0 adds notifications.bundles: bundle=subject on notifications.list
+      # answers one row per subject with the counts of its bundle, the list the
+      # web inbox shows (Notifications::SubjectBundle), and on the three row
+      # actions lets the row stand for its subject. Without it every answer is
+      # as before.
+      API_VERSION = '1.22.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -129,10 +134,14 @@ module Api
       # and q, Notifications::InboxQuery and Notifications::Kinds), and
       # `notifications.listed_elsewhere` (notifications.list takes
       # listed_elsewhere=exclude, Inbox::ListedElsewhere: a client that shows
-      # conversations in a place of their own lists and counts them there only).
+      # conversations in a place of their own lists and counts them there only),
+      # and `notifications.bundles` (notifications.list takes bundle=subject and
+      # answers one row per subject with `bundle` on every row; mark_as_read,
+      # archive and mark_as_unread take it and answer `bundle` too,
+      # Notifications::SubjectBundle).
       FEATURES = %w[idempotency error_codes tickets.paging time_sessions.book posts.plain
                     meetings.glossary_replacements app_sessions notifications.arrival
-                    notifications.filters notifications.listed_elsewhere].freeze
+                    notifications.filters notifications.listed_elsewhere notifications.bundles].freeze
 
       def self.names
         (ENDPOINTS.keys + FEATURES).sort
