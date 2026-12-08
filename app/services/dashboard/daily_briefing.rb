@@ -3,7 +3,11 @@
 # Aggregates the "what's new since the daily cutoff" briefing for a user
 # within an organisation. Cutoff is today at 06:00 local; if it's currently
 # before 06:00, the cutoff is yesterday at 06:00 (so early-morning users still
-# see the previous day's activity).
+# see the previous day's activity). One instance per request, handed to every widget the
+# request draws, so the figures two widgets share are read once.
+#
+# Entry point: greeting_phrase, today, projects_overview, period_hours, new_activities_by_project,
+# recent_activities_others, unread_notifications_count, last_active_project
 module Dashboard
   class DailyBriefing
     DAILY_CUTOFF_HOUR = 6
@@ -35,11 +39,11 @@ module Dashboard
       end
     end
 
-    # One Overview::Today per limit and request: the widget "Heute" and the sentence above the rows
-    # read the same instance, so they share its queries and cannot tell two numbers.
-    def today(limit: Dashboards::LayoutEngine::DEFAULT_ITEM_LIMIT)
-      @today ||= {}
-      @today[limit] ||= Overview::Today.new(organisation: organisation, user: user, limit: limit)
+    # One Overview::Today per request: the widget "Heute" and the sentence above the rows read the
+    # same instance, so they share its queries and cannot tell two numbers. The widget's limit
+    # cuts its rows (Overview::Today#groups), not the instance.
+    def today
+      @today ||= Overview::Today.new(organisation: organisation, user: user)
     end
 
     def project_ids
@@ -167,6 +171,8 @@ module Dashboard
     #   unread_count   unread rows of the inbox rule (areas, active projects); the table shows no
     #                  column for it any more, "with entries" still counts it
     #   last_activity_at the last change of a ticket the viewer may read
+    #   open_moved_at  the last change of one of its open tickets (the rule of the stale mark: a
+    #                  done ticket edited yesterday does not make the open ones move)
     #
     # Each figure is one grouped query for all projects. Sorted by overdue tickets, then by name.
     def projects_overview
@@ -179,6 +185,7 @@ module Dashboard
 
       open_tickets = Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).open
       open_counts = open_tickets.group(:project_id).count
+      open_moved = open_tickets.group(:project_id).maximum(:updated_at)
       overdue_counts = open_tickets.due_in_past.group(:project_id).count
 
       unbilled = TimeSessionPolicy::Scope.new(
@@ -195,7 +202,8 @@ module Dashboard
           overdue_count: overdue_counts[project.id] || 0,
           unbilled_hours: ((unbilled[project.id] || 0) / 60.0).round(1),
           unread_count: unread[project.id] || 0,
-          last_activity_at: last_activity[project.id]
+          last_activity_at: last_activity[project.id],
+          open_moved_at: open_moved[project.id]
         }
       end.sort_by { |e| [-e[:overdue_count], e[:project].name.to_s.downcase] }
     end

@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { FULL_PAGE_BELOW_PX } from "list_row/address"
-import { starterStep } from "assistant_starter"
+import { starterStep, StarterLoad } from "assistant_starter"
 
 // How often the panel re-fetches the transcript for ONE outstanding answer
 // after a Turbo transplant dropped its cable subscription. See claimResync.
@@ -208,6 +208,23 @@ export default class extends Controller {
         this.settleAfterScopeWrite({ ours: ours, key: key, refused: refused })
       }
       this.element.addEventListener("turbo:submit-end", this.onContextSubmitEnd)
+      // A starter question waiting for the form of a new thread (askQuestion) waits for the
+      // load of the chat frame its click started, and for no other (lib/assistant_starter.js).
+      // Only the frame's own requests count: a form inside it is a request of the form.
+      this.starterLoad = new StarterLoad()
+      this.onStarterFrameEvent = (event) => {
+        if (event.target !== this.frameTarget || !this.starterLoad.pending) return
+        if (event.type === "turbo:before-fetch-request") return this.starterLoad.started(event.detail.url)
+        if (event.type !== "turbo:frame-load") return this.starterLoad.forget()
+
+        const question = this.starterLoad.loaded()
+        const fresh = this.composerField()
+        // No form of a new thread (no AI route: the lane says why instead): nothing to send.
+        if (question && this.isNewChatComposer(fresh)) this.sendStarter(fresh, question)
+      }
+      for (const type of ["turbo:before-fetch-request", "turbo:fetch-request-error", "turbo:frame-missing", "turbo:frame-load"]) {
+        this.element.addEventListener(type, this.onStarterFrameEvent)
+      }
       this.onPendingMeetingIntentSubmit = (event) => this.guardPendingMeetingIntentSubmit(event)
       this.element.addEventListener("submit", this.onPendingMeetingIntentSubmit, true)
       window.addEventListener("keydown", this.onKeydown)
@@ -392,23 +409,22 @@ export default class extends Controller {
       composerIsNewChat: this.isNewChatComposer(field),
     })
     if (step === "send") {
+      this.starterLoad.forget()
       this.open()
       return this.sendStarter(field, question)
     }
-    if (step === "open") return this.open()
-
-    // Armed before open(), so loadFrame finds a src and does not fetch the default thread
-    // first; and its load, not any load in the panel (the history lane has frames too).
-    const onLoad = (loaded) => {
-      if (loaded.target !== this.frameTarget) return
-      this.frameTarget.removeEventListener("turbo:frame-load", onLoad)
-      const fresh = this.composerField()
-      // No form of a new thread (no AI route: the lane says why instead): nothing to send.
-      if (this.isNewChatComposer(fresh)) this.sendStarter(fresh, question)
+    if (step === "open") {
+      // A question an earlier click left waiting is not this click's either.
+      this.starterLoad.forget()
+      return this.open()
     }
-    this.frameTarget.addEventListener("turbo:frame-load", onLoad)
+
+    // The src is set before open(), so loadFrame finds one and does not fetch the default
+    // thread first. The question goes with the load this sets off, and with no other: one that
+    // fails forgets it, and so does any other load of the chat frame (onStarterFrameEvent).
     const url = new URL(this.srcValue, window.location.origin)
     url.searchParams.set("new", "1")
+    this.starterLoad.arm(question, url)
     if (this.frameTarget.getAttribute("src") === url.toString()) this.frameTarget.reload()
     else this.frameTarget.setAttribute("src", url.toString())
     this.open()

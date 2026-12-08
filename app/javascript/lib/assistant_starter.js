@@ -14,3 +14,62 @@ export function starterStep({ fieldText = "", referenceCount = 0, submitting = f
 
   return composerIsNewChat ? "send" : "new_thread"
 }
+
+// The question of a "new_thread" step waits for ONE load of the lane: the load the click
+// started (askQuestion arms it, then points the frame at the form of a new thread). Any other
+// outcome forgets it, never keeps it for a later load:
+//
+//   * another load of the lane starts, before or after the click's own has begun (the person
+//     clicked "Neuer Chat", a thread of the history, or asked another question),
+//   * the click's load fails: no network (turbo:fetch-request-error) or an answer without the
+//     lane (turbo:frame-missing, a sign-in or an error page), and the controller calls forget(),
+//   * the lane loads without the click's request having started.
+//
+// Until 2026-12-08 the question waited for whichever load came next, so after a load that failed
+// a click on "Neuer Chat" sent it without anybody asking.
+export class StarterLoad {
+  #question = null
+  #address = null
+  #started = false
+
+  // The question waits for a load of `address`.
+  arm(question, address) {
+    this.#question = question
+    this.#address = String(address)
+    this.#started = false
+  }
+
+  get pending() {
+    return this.#question !== null
+  }
+
+  // A request of the lane's frame begins (turbo:before-fetch-request), for `address`.
+  started(address) {
+    if (!this.pending) return
+    if (!this.#started && sameAddress(address, this.#address)) this.#started = true
+    else this.forget()
+  }
+
+  // The lane loaded (turbo:frame-load): the question to send, or null. Spent either way.
+  loaded() {
+    const question = this.#started ? this.#question : null
+    this.forget()
+    return question
+  }
+
+  forget() {
+    this.#question = null
+    this.#address = null
+    this.#started = false
+  }
+}
+
+// Turbo rebuilds the query of a frame's request, so the parameters are compared, not the text.
+function sameAddress(one, other) {
+  const [a, b] = [one, other].map((address) => {
+    const url = new URL(String(address), "http://localhost")
+    url.searchParams.sort()
+    return url
+  })
+  return a.origin === b.origin && a.pathname === b.pathname && a.search === b.search
+}

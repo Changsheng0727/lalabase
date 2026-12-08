@@ -67,6 +67,48 @@ RSpec.describe 'Starter questions on the overview', type: :system do
     expect(ActsAsTenant.with_tenant(organisation) { earlier.chatposts.count }).to eq(1)
   end
 
+  # The question waits for the load its click started, and for no other. Until 2026-12-08 it
+  # waited for whichever load of the lane came next: after a load that failed, a click on
+  # "Neuer Chat" sent the question without anybody asking.
+  it 'forgets the question when its new thread could not be loaded' do
+    ActsAsTenant.with_tenant(organisation) do
+      create(:chat, :org_thread, organisation: organisation, user: user).tap do |chat|
+        chat.chatposts.first.update!(user: user, content: 'Eine fruehere Frage')
+      end
+    end
+    visit organisation_root_path(organisation)
+    find('#assistant-panel-trigger').click
+    expect(page).to have_css('#assistant_panel [data-chat-role]', text: 'Eine fruehere Frage')
+    page.execute_script(<<~JS)
+      document.addEventListener("turbo:fetch-request-error", () => document.documentElement.dataset.laneFailed = "")
+    JS
+    browser = page.driver.browser
+    browser.execute_cdp('Network.enable')
+    browser.execute_cdp('Network.setBlockedURLs', urls: ['*new=1*'])
+
+    ask
+    expect(page).to have_css('html[data-lane-failed]', visible: :all)
+    browser.execute_cdp('Network.setBlockedURLs', urls: [])
+    # A form sent from the lane says so before the lane's own load has ended: the starter
+    # sends in the frame's own listener, which runs before this one on the document.
+    page.execute_script(<<~JS)
+      document.addEventListener("submit", (event) => {
+        if (event.target.closest("#assistant_panel")) document.documentElement.dataset.laneSent = ""
+      }, true)
+      document.addEventListener("turbo:frame-load", (event) => {
+        if (event.target.id === "assistant_panel_body") document.documentElement.dataset.laneLoaded = ""
+      })
+    JS
+    within('#assistant_panel') { find("a[aria-label='#{I18n.t('views.organisations.assistant_panels.shell.new_chat')}']").click }
+
+    expect(page).to have_css('html[data-lane-loaded]', visible: :all)
+    expect(page).to have_no_css('html[data-lane-sent]', visible: :all)
+    expect(find('#assistant_panel textarea').value).to eq('')
+    expect(threads.size).to eq(1)
+  ensure
+    page.driver.browser.execute_cdp('Network.setBlockedURLs', urls: []) if page.driver.respond_to?(:browser)
+  end
+
   it 'keeps a draft standing in the field and sends nothing' do
     visit organisation_root_path(organisation)
     find('#assistant-panel-trigger').click

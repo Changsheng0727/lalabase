@@ -126,6 +126,35 @@ RSpec.describe 'Overview widget "Projekte"', :ci_guard, type: :request do
     expect(cell(table, project_y, 'last_activity')['data-stale']).to be_nil
   end
 
+  # The rule is the open tickets': a done ticket edited yesterday does not make the open ones move.
+  it 'marks a project whose open tickets did not move, whatever its closed tickets did' do
+    stale_days = Overview::ProjectsTableComponent::STALE_DAYS
+    ticket(project_x, 'Open', updated_at: (stale_days + 20).days.ago)
+    ticket(project_x, 'Closed', updated_at: 1.day.ago)
+
+    stale = cell(overview, project_x, 'last_activity')
+
+    expect(stale['data-stale']).not_to be_nil
+  end
+
+  # Two options whose values differ only in case are one value (the reader of the options), and
+  # the function of one is the function of both: the count leaves out tickets of either spelling,
+  # and so must the list its link opens.
+  it 'leaves out every spelling of a done value, in the count and in the list' do
+    definition = TicketAttributeDefinition.find_by!(project: project_y, name: 'status')
+    options = definition.options.deep_dup
+    options['allowed_values'] << { 'value' => 'done', 'labels' => { 'de' => 'done' }, 'system_functions' => [] }
+    definition.update_columns(options: options)
+    open_y = ticket(project_y, 'Open')
+    ticket(project_y, 'Done')
+    ticket(project_y, 'done')
+
+    link = link_of(overview, project_y, 'open')
+
+    expect(link.text.strip).to eq('1')
+    expect(listed_ids(link['href'])).to contain_exactly(open_y.id)
+  end
+
   describe 'the hours not billed yet' do
     def book(minutes, group: nil)
       Prosopite.pause do
@@ -147,10 +176,25 @@ RSpec.describe 'Overview widget "Projekte"', :ci_guard, type: :request do
 
       link = link_of(overview, project_x, 'unbilled')
 
-      expect(link.text.strip).to eq('2.0 h')
+      # In the reader's language, as the sentence above the widgets writes hours.
+      expect(link.text.strip).to eq('2,0 h')
       query = Rack::Utils.parse_nested_query(URI.parse(link['href']).query)
       expect(query).to include('project_id_filter' => project_x.id, 'date_range' => 'all',
                                'status_filters' => %w[in_billing without_billing])
+    end
+
+    # The total sums the rows the table shows, and no list shows exactly those: the time list
+    # filters one project, or none and then shows the archived and the left-out projects too.
+    # The widget "Zeit und Abrechnung" links every hour not billed yet.
+    it 'writes the total in the reader\'s language and links it nowhere' do
+      Membership.find_by!(user: reader, organisation: organisation)
+                .update!(role: create(:role, organisation: organisation, title: 'account_admin'))
+      book(90)
+
+      total = overview.at_css('tfoot').css('td')[3]
+
+      expect(total.text.squish).to eq('1,5 h')
+      expect(total.at_css('a')).to be_nil
     end
 
     it 'has no column for a reader without time access' do

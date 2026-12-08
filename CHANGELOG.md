@@ -100,10 +100,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   a draft already in the lane's field is kept and nothing is sent.
 - The project table of the overview shows per project its open tickets, its overdue
   tickets (in red), the hours not invoiced yet (one column for both kinds, with time
-  access only) and the last activity. Each number opens the list of exactly those tickets
-  or hours. The last activity is marked when a project has open tickets and none of them
-  moved for 10 days. The project with the most overdue tickets comes first. The unread
-  column is gone; "with entries" now also keeps a project with open tickets.
+  access only) and the last activity. Each number of a project opens the list of exactly
+  those tickets or hours. The last activity is marked when a project has open tickets and
+  none of them moved for 10 days. The project with the most overdue tickets comes first.
+  The unread column is gone; "with entries" now also keeps a project with open tickets.
 - The default overview shows "Time and billing" beside "Today" (with time access only),
   in place of "My week" and "Billing". It holds the person's hours this week with the
   average of the four full weeks before and, for somebody who books on most weekdays, one

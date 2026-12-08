@@ -22,7 +22,9 @@ module Overview
       @limit = limit
     end
 
-    delegate :groups, to: :today
+    def groups
+      today.groups(limit: limit)
+    end
 
     def should_render?
       true
@@ -30,7 +32,7 @@ module Overview
 
     def before_render
       # One count of the waiting marks for every ticket row, not one per row.
-      helpers.ticket_waiting_counts_cache.preload(today.tickets)
+      helpers.ticket_waiting_counts_cache.preload(today.tickets(limit: limit))
     end
 
     def ticket_group?(group)
@@ -46,7 +48,11 @@ module Overview
     attr_reader :organisation, :user
 
     def today
-      @today ||= @briefing.today(limit: Dashboards::LayoutEngine.effective_item_limit('limit' => @limit))
+      @briefing.today
+    end
+
+    def limit
+      Dashboards::LayoutEngine.effective_item_limit('limit' => @limit)
     end
   end
 end

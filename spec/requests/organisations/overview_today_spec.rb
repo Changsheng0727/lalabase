@@ -197,6 +197,42 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
         .to include(organisation_project_meeting_path(organisation, project, mine))
     end
 
+    # The rows are read after the counts. A suggestion run that commits in between must not turn
+    # the page into an error: until 2026-12-08 the rows were read through the same join again, and
+    # a meeting the counts had not seen raised a KeyError.
+    it 'draws the meetings it counted when another one gains open suggestions meanwhile' do
+      meeting('Kickoff Kunde')
+      late = meeting('Gerade analysiert', suggestions: [])
+      injected = false
+      inject = lambda do |*, payload|
+        next if injected || !payload[:sql].match?(/COUNT\(\*\).*meeting_ticket_suggestions/m)
+
+        injected = true
+        Prosopite.pause { create(:meeting_ticket_suggestion, meeting: late, status: :open) }
+      end
+
+      widget = ActiveSupport::Notifications.subscribed(inject, 'sql.active_record') { today_widget }
+
+      expect(injected).to be(true)
+      section = widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+      expect(section.css('li').map { |row| row.text.squish })
+        .to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 1)))
+    end
+
+    # A row shows a title and a project. The transcript and the notes of a meeting are long, and
+    # a DISTINCT over whole rows compared every one of them.
+    it 'reads the rows without the texts of the meetings' do
+      meeting('Kickoff Kunde')
+      statements = []
+      collect = ->(*, payload) { statements << payload[:sql] if payload[:sql].match?(/FROM "meetings"/) }
+
+      ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') { today_widget }
+
+      rows = statements.grep(/ORDER BY "meetings"."occurred_at" DESC/)
+      expect(rows.size).to eq(1)
+      expect(rows.first).not_to include('DISTINCT', '"meetings".*')
+    end
+
     it 'leaves out a meeting in a project where the reader may not write meetings' do
       Prosopite.pause { ProjectPermission.find_by!(user: reader, project: project).update!(meetings_access: 'read_only') }
       meeting('Nur lesbar')
@@ -273,6 +309,19 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     end
 
     it 'reads them from the same Overview::Today as the widget, once per request' do
+      allow(Overview::Today).to receive(:new).and_call_original
+      ticket('Gestern faellig', due_date: Date.current - 1)
+
+      sentence
+
+      expect(Overview::Today).to have_received(:new).once
+    end
+
+    it 'shares that one Overview::Today with a widget that shows more rows than the default' do
+      Prosopite.pause do
+        create(:overview_configuration, user: reader, organisation: organisation,
+                                        layout: [{ 'widgets' => [{ 'key' => 'today', 'limit' => 10 }] }])
+      end
       allow(Overview::Today).to receive(:new).and_call_original
       ticket('Gestern faellig', due_date: Date.current - 1)
 
