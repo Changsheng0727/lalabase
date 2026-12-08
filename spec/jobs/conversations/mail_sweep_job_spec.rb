@@ -160,6 +160,38 @@ RSpec.describe Conversations::MailSweepJob, :ci_guard, :conversations_on, type: 
       expect(jobs(EmailDeliveryJob)).to be_empty
     end
 
+    # Rows the job leaves queued on purpose stay in the window for a day. Read
+    # first and asked one by one, a run's worth of them hid every lost row
+    # behind them until it was given up.
+    it 'is reached behind more rows EmailDeliveryJob would not send than one run takes' do
+      stub_const("#{described_class.name}::BATCH", 2)
+      row = lost_row
+      outsider = member_of(organisation)
+      Array.new(3) do
+        create(:notification, recipient: outsider, organisation: organisation, actor: author,
+                              notifiable: conversation, created_at: start, updated_at: start,
+                              event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                              channel: Notifications::Constants::CHANNEL_EMAIL, state: 'queued')
+      end
+
+      sweep(at: row.created_at + lost_after + 1.second)
+
+      expect(jobs(EmailDeliveryJob).map { |job| job[:args] }).to eq([[row.id]])
+    end
+
+    it 'hands over no more than one run takes' do
+      stub_const("#{described_class.name}::BATCH", 1)
+      row = lost_row
+      other = create(:notification, recipient: reader, organisation: organisation, actor: author,
+                                    notifiable: conversation, created_at: row.created_at + 1.second,
+                                    updated_at: row.created_at + 1.second,
+                                    event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                                    channel: Notifications::Constants::CHANNEL_EMAIL, state: 'queued')
+
+      sweep(at: other.created_at + lost_after + 1.second)
+      expect(jobs(EmailDeliveryJob).map { |job| job[:args] }).to eq([[row.id]])
+    end
+
     it 'is not handed over once EmailDeliveryJob picked it up (its mail log stands)' do
       row = lost_row
       EmailLog.create_for_notification!(row, initial_status: :queued)

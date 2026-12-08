@@ -24,10 +24,14 @@ module Conversations
   #   older than HAND_OVER_GIVEN_UP_AFTER is not: a day late, the mail tells of
   #   messages the person met in Lalabase long since.
   #
-  # Every run takes at most BATCH of each, the oldest first; the next run takes
-  # the rest. A job enqueued twice (a queue that runs later than the margin)
-  # does no harm: MailJob runs under the lock of the conversation and stops
-  # once the clock is closed, and EmailDeliveryJob skips a row that was sent.
+  # Every run gives at most BATCH clocks a job and hands at most BATCH rows over,
+  # the oldest first; the next run takes the rest. The rows are read a page at a
+  # time until BATCH went or none is left: a row the job leaves queued on purpose
+  # stays in the window for a day, and a run that read only the oldest BATCH and
+  # then asked them would find nothing behind as many of them. A job enqueued
+  # twice (a queue that runs later than the margin) does no harm: MailJob runs
+  # under the lock of the conversation and stops once the clock is closed, and
+  # EmailDeliveryJob skips a row that was sent.
   # An enqueue that fails here is reported and left for the next run.
   class MailSweepJob < ApplicationJob
     include Notifications::Constants
@@ -58,29 +62,48 @@ module Conversations
     end
 
     def hand_lost_rows_over_again
-      lost_rows.each { |row| hand_over_again(row) }
-    end
-
-    # Queued email rows of the mail about new messages that no EmailDeliveryJob
-    # has picked up: it writes the mail log before it sends.
-    def lost_rows
       now = Time.current
-      ActsAsTenant.without_tenant do
-        Notification.where(event_type: EVENT_TYPE_CONVERSATION_POSTED, channel: CHANNEL_EMAIL, state: :queued,
-                           created_at: (now - HAND_OVER_GIVEN_UP_AFTER)..(now - HAND_OVER_LOST_AFTER))
-                    .where.not(id: EmailLog.where.not(notification_id: nil).select(:notification_id))
-                    .includes(:organisation, :recipient, :notifiable)
-                    .order(:created_at, :id).limit(BATCH).to_a
+      handed = 0
+      each_lost_row(now) do |row|
+        handed += 1 if hand_over_again(row)
+        break if handed >= BATCH
       end
     end
 
+    # Queued email rows of the mail about new messages that no EmailDeliveryJob
+    # has picked up (it writes the mail log before it sends), the oldest first,
+    # a page of BATCH at a time.
+    def each_lost_row(now, &)
+      after = nil
+      loop do
+        page = lost_rows(now, after: after)
+        page.each(&)
+        break if page.size < BATCH
+
+        after = page.last
+      end
+    end
+
+    def lost_rows(now, after:)
+      ActsAsTenant.without_tenant do
+        rows = Notification.where(event_type: EVENT_TYPE_CONVERSATION_POSTED, channel: CHANNEL_EMAIL, state: :queued,
+                                  created_at: (now - HAND_OVER_GIVEN_UP_AFTER)..(now - HAND_OVER_LOST_AFTER))
+                           .where.not(id: EmailLog.where.not(notification_id: nil).select(:notification_id))
+        rows = rows.where('(notifications.created_at, notifications.id) > (?, ?)', after.created_at, after.id) if after
+        rows.includes(:organisation, :recipient, :notifiable).order(:created_at, :id).limit(BATCH).to_a
+      end
+    end
+
+    # Whether the row was handed over.
     def hand_over_again(row)
-      return unless EmailDeliveryJob.deliverable?(row)
+      return false unless EmailDeliveryJob.deliverable?(row)
 
       ActsAsTenant.with_tenant(row.organisation) { EmailDeliveryJob.perform_later(row.id) }
+      true
     rescue *MailJob::UNREACHABLE, ActiveJob::EnqueueError => e
       Rails.error.report(e, handled: true, severity: :warning, source: 'conversations.mail_sweep_job',
                             context: { notification_id: row.id })
+      false
     end
   end
 end
