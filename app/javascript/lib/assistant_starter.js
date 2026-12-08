@@ -36,10 +36,13 @@ export class StarterLoad {
     return this.#question !== null
   }
 
-  // A request of the lane's frame begins (turbo:before-fetch-request), for `address`.
+  // A request of the lane's frame begins (turbo:before-fetch-request), for `address`. The same
+  // address again is still this click's load: a page visit moves the lane, and Turbo cancels the
+  // frame's request on the way out and asks its src again on the way in. Until 2026-12-08 that
+  // second start dropped the question, and the lane showed an empty new thread.
   started(address) {
     if (!this.pending) return
-    if (!this.#started && this.#matches(address)) this.#started = true
+    if (this.#matches(address)) this.#started = true
     else this.forget()
   }
 

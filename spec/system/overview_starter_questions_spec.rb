@@ -89,6 +89,37 @@ RSpec.describe 'Starter questions on the overview', type: :system do
     expect(first_question(threads.last)).to include(question)
   end
 
+  # A page visit moves the lane into the next page: Turbo cancels the frame's request on the way
+  # out and asks the same address again on the way in. That is still the load the click started,
+  # so the question goes with it.
+  it 'sends the question when a page visit starts its load again' do
+    visit organisation_root_path(organisation)
+    page.execute_script(<<~JS)
+      const send = window.fetch
+      window.starterGate = new Promise((resolve) => { window.releaseStarter = resolve })
+      window.starterRequests = 0
+      window.fetch = function (input, init) {
+        if (!String(input instanceof Request ? input.url : input).includes("starter=")) return send.call(this, input, init)
+        window.starterRequests += 1
+        return window.starterGate.then(() => send.call(this, input, init))
+      }
+      document.body.dataset.before = ""
+    JS
+
+    ask
+    expect(page).to have_css('#assistant_panel', visible: true)
+    expect(page.evaluate_script('window.starterRequests')).to eq(1)
+    page.execute_script("Turbo.visit(#{organisation_root_path(organisation).to_json})")
+    expect(page).to have_no_css('body[data-before]')
+    expect(page).to have_css('#overview nav[data-starter-questions]')
+    expect(page.evaluate_script('window.starterRequests')).to be >= 2
+    page.execute_script('window.releaseStarter()')
+
+    expect(page).to have_css('#assistant_panel [data-chat-role]', text: question)
+    expect(threads.size).to eq(1)
+    expect(first_question(threads.first)).to include(question)
+  end
+
   # The question waits for the load its click started, and for no other. Until 2026-12-08 it
   # waited for whichever load of the lane came next: after a load that failed, a click on
   # "Neuer Chat" sent the question without anybody asking.

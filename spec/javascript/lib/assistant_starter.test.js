@@ -61,10 +61,20 @@ test("a failed request cannot send on a later navigation", () => {
   assert.equal(load.rendered(NEW_THREAD), null)
 })
 
-test("a second navigation cancels a starter even when it reloads the same URL", () => {
+// A page visit moves the lane: Turbo cancels the frame's request and asks its src again.
+test("the same request started again is still the click's load", () => {
   const { load, url } = armed()
   load.started(url)
   load.started(url)
+
+  assert.equal(load.pending, true)
+  assert.equal(load.rendered(url), "Womit anfangen?")
+})
+
+test("a load of another address after the starter's request began cancels it", () => {
+  const { load, url } = armed()
+  load.started(url)
+  load.started(NEW_THREAD)
 
   assert.equal(load.pending, false)
   assert.equal(load.rendered(url), null)
