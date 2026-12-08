@@ -11,10 +11,11 @@
 # save cycle: ::Membership (RemoveMembershipService, the account erasure, the
 # dependent destroy of an organisation or a user) and Admin::Membership (the
 # operator's removal and erasure, the dependent destroy of an admin user or a
-# role). Both include it, after ConversationInvitationRevocation: the
-# invitations go first, as an invitation row comes before a conversation row
-# wherever a write touches both. spec/models/admin_twin_concern_parity_guard_spec.rb
-# keeps the pair.
+# role). Both include it, after ConversationInvitationRevocation: the person's
+# invitations are held first, as an invitation row comes before a conversation
+# row wherever a write touches both, and deleted after the membership, once the
+# links of these conversations went here.
+# spec/models/admin_twin_concern_parity_guard_spec.rb keeps the pair.
 #
 # * before_destroy: every path that removes the row, because none of them is
 #   named. The entry is the person's own (they are its author and its subject):
@@ -37,10 +38,17 @@
 # (none: nothing to do), whatever tenant the caller set.
 #
 # Lock order of a removal: the account (shared, PersonLinkRelease), the
-# invitations (ConversationInvitationRevocation), the conversations of the
-# person in the order of their ids (FOR NO KEY UPDATE), each participant row
-# (EndParticipation), then the DELETE of the membership. A failure of the step
-# rolls the removal back. The open pages are told after the outermost commit
+# person's pending invitations (held by ConversationInvitationRevocation), the
+# conversations of the person in the order of their ids (FOR NO KEY UPDATE),
+# each participant row and the links of that conversation (EndParticipation),
+# the DELETE of the membership, then of the invitations with the links left.
+# ⚠️ One known exception: an acceptance that finds rows an earlier membership
+# left locks their conversations here (after_create), then the conversations
+# it joins (Conversations::JoinByInvitation), two runs each in the order of
+# the ids. Beside the end of another membership whose person takes part in
+# conversations of both runs, PostgreSQL ends one of the two writes with a
+# deadlock. It needs a row left by an add beside a removal. A failure of the
+# step rolls the removal back. The open pages are told after the outermost commit
 # (Conversations::LiveSignal, which reports a failed transport and never
 # raises it): registered here, not as a commit callback by name, which
 # SeatEventRecording warns about.

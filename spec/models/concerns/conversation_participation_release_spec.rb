@@ -177,6 +177,35 @@ RSpec.describe 'ConversationParticipationRelease', :ci_guard, type: :model do
     end
   end
 
+  # The order every write of a conversation keeps: an invitation before a conversation, the
+  # conversations by id, a link row after its conversation. Deleting an invitation deletes
+  # its links, so the invitations are held first and deleted last, once every conversation
+  # of the person is locked and its links are gone.
+  it 'holds the invitations first, locks the conversations by id, and deletes the invitations last' do
+    invitation = in_org do
+      create(:invitation, organisation: organisation, email: leaver.email, conversation_only: true,
+                          sent_at: Time.current).tap do |invited|
+        [first, without_leaver].each do |conversation|
+          create(:conversation_invitation, conversation: conversation, invitation: invited, sent_at: Time.current)
+        end
+      end
+    end
+
+    statements = releasing { capture_sql { membership_of(leaver).destroy! } }
+
+    held = statements.index { |sql| sql.match?(/\ASELECT "invitations"\."id" FROM "invitations" .* FOR UPDATE\z/) }
+    locked = statements.index { |sql| sql.match?(/FROM "conversations" .*FOR NO KEY UPDATE\z/) }
+    membership_gone = statements.index { |sql| sql.start_with?('DELETE FROM "memberships"') }
+    invitations_gone = statements.rindex { |sql| sql.start_with?('DELETE FROM "invitations"') }
+    expect([held, locked, membership_gone, invitations_gone]).to all(be_an(Integer)), statements.join("\n")
+    expect(held).to be < locked
+    expect(statements[locked]).to include('ORDER BY "conversations"."id" ASC FOR NO KEY UPDATE')
+    expect(locked).to be < membership_gone
+    expect(membership_gone).to be < invitations_gone
+    expect(in_org { Invitation.where(id: invitation.id) }).not_to exist
+    expect(in_org { ConversationInvitation.where(invitation_id: invitation.id) }).not_to exist
+  end
+
   describe 'the live signal' do
     it 'goes out once per entry, after the outermost commit' do
       ActiveRecord::Base.transaction do

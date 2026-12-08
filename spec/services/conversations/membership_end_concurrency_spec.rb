@@ -13,6 +13,11 @@ require 'rails_helper'
 #   newcomer without a lock, so a removal that commits meanwhile cannot see the
 #   row the add is still writing. That row opens nothing while the person has
 #   no membership, and the next membership ends it before it could.
+# * Beside "+ Person" removing the same person from a conversation that holds a
+#   pending invitation to their address: the removal holds the invitations
+#   before any conversation, and their links only after the conversation, the
+#   order of every other write; "+ Person" holds the conversation, then the
+#   links. Neither waits for what the other holds, so both commit.
 #
 # A run is held inside its transaction until the example releases it; the
 # other is watched in pg_stat_activity, never timed with a sleep.
@@ -131,6 +136,47 @@ RSpec.describe 'The end of a membership beside a write of a conversation', :ci_g
     cancel_lock_waits
     release&.<< true
     [reply, removal].compact.each { |thread| thread.join(5) || thread.kill }
+  end
+
+  it 'lets "+ Person" remove the person while the removal holds their invitations, and both commit' do
+    conversation = conversation_with(creator, admin, leaver)
+    invitation = create(:invitation, organisation: organisation, email: leaver.email, conversation_only: true,
+                                     sent_at: Time.current)
+    create(:conversation_invitation, conversation: conversation, invitation: invitation, sent_at: Time.current)
+    ready = Queue.new
+    release = Queue.new
+    # The removal is held where it turns from the invitations to the conversations.
+    allow(ConversationParticipationRelease).to receive(:release).and_wrap_original do |original, **arguments|
+      if Thread.current[:conversation_run] == :remove
+        ready << true
+        release.pop
+      end
+      original.call(**arguments)
+    end
+
+    removal = in_thread(:remove) { removal_of(leaver).call }
+    Timeout.timeout(10) { ready.pop }
+    removing = in_thread(:participant) do
+      Actors::RemoveConversationParticipant.call(conversation: Conversation.find(conversation.id),
+                                                 person: User.find(leaver.id), current_user: User.find(creator.id))
+    end
+
+    expect(removing.join(10)).to be_truthy, "\"+ Person\" waits on: #{waiting_query(timeout: 0).inspect}"
+    removing.value
+    release << true
+    raise 'the removal did not end' unless removal.join(20)
+
+    removal.value
+    expect(ConversationParticipant.where(conversation_id: conversation.id).pluck(:user_id))
+      .to contain_exactly(creator.id, admin.id)
+    expect(ConversationPost.where(conversation_id: conversation.id, kind: 'system').pluck(:system_event))
+      .to eq([Actors::RemoveConversationParticipant::SYSTEM_EVENT])
+    expect(Invitation.where(id: invitation.id)).not_to exist
+    expect(Membership.where(user_id: leaver.id, organisation_id: organisation.id)).not_to exist
+  ensure
+    cancel_lock_waits
+    release&.<< true
+    [removal, removing].compact.each { |thread| thread.join(5) || thread.kill }
   end
 
   # The admin adds: an account admin is offered every member (Conversations::Recipients).

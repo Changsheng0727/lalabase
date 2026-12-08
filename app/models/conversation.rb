@@ -16,8 +16,10 @@
 #   a title and not a number. A conversation is correspondence between the
 #   people in it.
 # * No participant row, no reading. A participation ends by deleting its row.
-# * No active membership, no reading. A deactivated or removed member keeps
-#   the row and reads nothing until the membership is back.
+# * No active membership, no reading. A deactivated member keeps the row and
+#   reads nothing until the membership is active again. The end of a
+#   membership ends the person's participations in the organisation
+#   (ConversationParticipationRelease).
 # * No account, no reading. An erased account is not among the users any more.
 #
 # #visible_to? asks the scope and has no rule of its own. #visible_participants

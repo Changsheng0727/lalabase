@@ -335,7 +335,9 @@ inferred from the directory layout — this map groups them:
     back), deletes the row and the person's mute, takes the conversation off the invitations still
     pending to the person's address (`Invitation.addressed_to_account`), and writes a system entry
     (none without an author). ⚠️ `concerns/conversation_participation_release.rb` is included in
-    `membership` AND `admin/membership`, after `conversation_invitation_revocation.rb`: removing a
+    `membership` AND `admin/membership`, after `conversation_invitation_revocation.rb` (which holds
+    the person's pending invitations before the release and deletes them after the membership, so
+    a link row is taken after its conversation): removing a
     membership (every path, the erasures included) ends the person's participations in that
     organisation with the entry `membership_ended`, and a membership that is created ends the rows
     an earlier one left. Deactivating ends nothing.

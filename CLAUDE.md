@@ -301,7 +301,12 @@ guard stood before the first reader did.
   `Conversations::EndParticipation` with the entry `membership_ended`, written as the person
   (the account itself destroyed: no entry). `after_create` ends what an earlier membership left
   (a row an add wrote beside a removal), so nothing reopens when the person comes back. Lock
-  order: account, invitations, conversations by id, participant rows, the DELETE. The common
+  order: account, the person's pending invitations (held), conversations by id, participant rows
+  and the links of each conversation, the DELETE of the membership, then of the invitations
+  (`ConversationInvitationRevocation`): a link row comes after its conversation, and deleting an
+  invitation deletes its links. ⚠️ One known exception: an acceptance that finds such a left row
+  locks its conversations before the ones it joins, two runs by id, and beside the end of
+  another membership in both PostgreSQL ends one write with a deadlock. The common
   case (no conversation there) is one existence check. Guards:
   `spec/models/concerns/conversation_participation_release_spec.rb`,
   `spec/requests/conversation_after_removal_spec.rb`,
@@ -743,6 +748,8 @@ guard stood before the first reader did.
     the conversation leaves every invitation still pending to the person's address, a system entry
     stays). The creator is never removed and nobody removes themselves. A conversation that is
     closed (`frozen_at`) takes no new person, loses nobody and keeps its title and label (`closed`).
+    Both hold for the panel only: the end of a membership ends every participation of the person,
+    the creator's and one in a closed conversation too.
   * **The participants panel on a page of its own** (without a script, or its address in a tab of
     its own) is an opening as well (`data-conversation-id`, `data-conversation-view`): the answers
     of its forms draw the panel there again. "Schließen" is a link to the conversation.
