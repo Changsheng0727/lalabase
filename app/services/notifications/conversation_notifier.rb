@@ -42,11 +42,11 @@
 # answer "never", a stop of the mail machinery: Conversations::MailGate#wanting)
 # gets no clock and no job; whoever muted it is no recipient at all.
 #
-# Two steps in the order of the locks: #start_mail_clocks writes participant
-# rows, #write_rows notification rows. .call runs both. A caller that writes
-# participant rows of its own after the post runs them itself with its write
-# between them (Actors::PostToConversation: the author's read takes the
-# author's participant row and then their notification row).
+# Two steps in the order of the locks: the clocks are participant rows, the
+# inbox rows notification rows. A caller that writes participant rows of its
+# own after the post hands that write in as a block, which runs between the two
+# steps (Actors::PostToConversation: the author's read takes the author's
+# participant row and then their notification row).
 #
 # Entry point: call
 module Notifications
@@ -57,15 +57,22 @@ module Notifications
     # started, each owed one job.
     Outcome = Data.define(:rows, :mail_clocks)
 
-    def self.call(post:)
-      notifier = new(post: post)
-      notifier.write_rows(mail_clocks: notifier.start_mail_clocks)
+    def self.call(post:, &)
+      new(post: post).call(&)
     end
 
     def initialize(post:)
       @post = post
       @conversation = post.conversation
     end
+
+    def call
+      mail_clocks = start_mail_clocks
+      yield if block_given?
+      write_rows(mail_clocks)
+    end
+
+    private
 
     # The first step, on participant rows: the users whose clock started now.
     def start_mail_clocks
@@ -78,7 +85,7 @@ module Notifications
 
     # The second step, on notification rows, handed the clocks the first one
     # started.
-    def write_rows(mail_clocks:)
+    def write_rows(mail_clocks)
       return Outcome.new(rows: [], mail_clocks: mail_clocks) if recipients.empty?
 
       # One query for every recipient's row, locked in id order like the other
@@ -89,8 +96,6 @@ module Notifications
       Outcome.new(rows: recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) },
                   mail_clocks: mail_clocks)
     end
-
-    private
 
     # Read once for both steps: whom the post tells.
     def recipients

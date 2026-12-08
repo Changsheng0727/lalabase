@@ -59,12 +59,9 @@ module Actors
         @post = write_post
         @conversation.advance_last_post_at!(@post)
         bring_back_from_archives
-        # The mail clocks (participant rows) before the author's read takes
-        # their notification row: the order of the locks.
-        notifier = Notifications::ConversationNotifier.new(post: @post)
-        mail_clocks = notifier.start_mail_clocks
-        read_up_to_seen
-        @outcome = notifier.write_rows(mail_clocks: mail_clocks)
+        # The author's read between the mail clocks (participant rows) and the
+        # inbox rows of the others: the order of the locks.
+        @outcome = Notifications::ConversationNotifier.call(post: @post) { read_up_to_seen }
       end
     end
 
