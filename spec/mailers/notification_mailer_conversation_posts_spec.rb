@@ -5,11 +5,13 @@ require 'rails_helper'
 # What: the mail about new messages in a conversation (NotificationMailer#conversation_posts),
 #   in German and in English: the subject is the title, or who wrote; every post of the row in
 #   full with its author and time in the recipient's zone; one button into the list of the
-#   conversations with this one open; the sentence that a reply reaches nobody; no reply_to.
+#   conversations with this one open; the sentence that a reply reaches nobody, and a Reply-To
+#   that makes it true: the noreply address of the instance.
 # Why: the mail carries correspondence out of Lalabase. It must name nobody by a login address
-#   (the authors' or anybody's but the recipient's, which only stands in To), it must not invite
-#   a reply that goes nowhere, and it must carry the message as written, escaped, never a
-#   translation the page keeps at it.
+#   (the authors' or anybody's but the recipient's, which only stands in To), and a reply must
+#   not land in the mailbox of the sender (SMTP_USERNAME, or the organisation's own), where
+#   somebody may read it beside the conversation. It must carry the message as written,
+#   escaped, never a translation the page keeps at it.
 # How: the row is written the way Conversations::MailJob writes it (post ids in the payload),
 #   the posts through the actor the page uses, and the mail is read whole, headers included.
 RSpec.describe NotificationMailer, '#conversation_posts', :ci_guard, type: :mailer do
@@ -108,16 +110,47 @@ RSpec.describe NotificationMailer, '#conversation_posts', :ci_guard, type: :mail
     expect(whole(mail)).not_to include('Anna Autorin', 'Unbekannt')
   end
 
-  it 'carries no login address but the recipient’s in To, and no reply_to' do
+  it 'carries no login address but the recipient’s in To, and the noreply address as Reply-To' do
     other = member(first: 'Cleo', last: 'Dritt', email: 'cleo.login@example.com')
     create(:conversation_participant, conversation: conversation, user: other)
     mail = described_class.conversation_posts(row_for([first, second]))
 
     expect(mail.to).to eq([reader.email])
-    expect(mail.reply_to).to be_nil
-    expect(mail.header['Reply-To']).to be_nil
+    expect(mail.reply_to).to eq(['noreply@www.example.com'])
+    expect(mail.from).not_to eq(mail.reply_to)
     expect(whole(mail)).not_to include(author.email, other.email)
     expect(whole(mail).scan(reader.email).size).to eq(mail.encoded.scan(/^To: .*#{Regexp.escape(reader.email)}/).size)
+  end
+
+  describe 'the Reply-To' do
+    around do |example|
+      kept = ENV.fetch(described_class::NOREPLY_ADDRESS_VAR, nil)
+      example.run
+    ensure
+      ENV[described_class::NOREPLY_ADDRESS_VAR] = kept
+    end
+
+    it 'is the address the instance names, read at every mail' do
+      ENV[described_class::NOREPLY_ADDRESS_VAR] = ' antwortet-nicht@example.org '
+      expect(described_class.conversation_posts(row_for([first])).reply_to).to eq(['antwortet-nicht@example.org'])
+
+      ENV[described_class::NOREPLY_ADDRESS_VAR] = ''
+      expect(described_class.conversation_posts(row_for([first])).reply_to).to eq(['noreply@www.example.com'])
+    end
+
+    it 'names the host of the links without its port' do
+      allow(described_class).to receive(:default_url_options).and_return(host: 'localhost:3000', protocol: 'http')
+
+      expect(described_class.conversation_posts(row_for([first])).reply_to).to eq(['noreply@localhost'])
+    end
+
+    it 'stays when the organisation sends from an address of its own' do
+      organisation.update!(notification_sender_email: 'kontakt@nord.example.com')
+      mail = described_class.conversation_posts(row_for([first]))
+
+      expect(mail.from).to eq(['kontakt@nord.example.com'])
+      expect(mail.reply_to).to eq(['noreply@www.example.com'])
+    end
   end
 
   it 'carries the message as written, never a translation kept at it' do
