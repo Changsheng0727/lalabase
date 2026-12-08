@@ -68,14 +68,15 @@ RSpec.describe MediaLimits::KnownCanvas do
   end
 
   # The numbers go out as JSON to a client that reads them into a whole number of
-  # its own; an uploader can write any size into the column.
-  it 'reads a side above the largest a client can hold as nothing known, and takes the largest' do
+  # its own; an uploader can write any size into the column. A larger canvas is
+  # never refused less than a smaller one.
+  it 'names no side above the largest a client can hold, still refuses it, and takes the largest' do
     largest = described_class::LARGEST_SIDE
 
     expect(described_class.of(blob_with('width' => largest + 1, 'height' => 1)))
-      .to eq(described_class.new(width: nil, height: nil, refused: false))
+      .to eq(described_class.new(width: nil, height: nil, refused: true))
     expect(described_class.of(blob_with('width' => 1, 'height' => 10**30)))
-      .to eq(described_class.new(width: nil, height: nil, refused: false))
+      .to eq(described_class.new(width: nil, height: nil, refused: true))
     expect(described_class.of(blob_with('width' => largest, 'height' => 1)))
       .to eq(described_class.new(width: largest, height: 1, refused: true))
   end

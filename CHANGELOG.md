@@ -34,7 +34,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   canvas of an image as far as the file's record names it (null when it does not), and
   whether the server itself refuses to decode it, where the web shows a placeholder. The
   record holds the server's measurement or what the uploader sent, so the canvas is a
-  hint, and a side above 2147483647 counts as none. The
+  hint; a canvas with a side above 2147483647 is not named, but still refused. The
   `url` is the original file, never a reduced picture, so a client still bounds what it
   decodes. The file behind an `id` never changes: a client keeps what it loaded by `id`
   and needs a fresh `url` only for a file it has not loaded yet. `include_embeds` without
