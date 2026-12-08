@@ -907,7 +907,7 @@ en:
       aged_html: "%{hours} of it older than %{days} days"
       unbilled_empty: No hours waiting to be invoiced.
     follow_up:
-      empty: Nothing to follow up. No ticket you created or follow lies silent with somebody else.
+      empty: Nothing to follow up. No ticket you follow lies silent with somebody else.
       silent_days:
         one: silent for 1 day
         other: "silent for %{count} days"

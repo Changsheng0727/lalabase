@@ -963,7 +963,7 @@ de:
       aged_html: davon %{hours} älter als %{days} Tage
       unbilled_empty: Keine Stunden, die auf Berechnung warten.
     follow_up:
-      empty: Nichts nachzufassen. Kein Ticket, das du erstellt hast oder dem du folgst, liegt still bei jemand anderem.
+      empty: Nichts nachzufassen. Kein Ticket, dem du folgst, liegt still bei jemand anderem.
       silent_days:
         one: 1 Tag still
         other: "%{count} Tage still"
