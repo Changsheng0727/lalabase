@@ -21,7 +21,7 @@ gem 'turbo-rails'               # Hotwire's SPA-like page accelerator
 gem 'tailwindcss-rails', '~> 3.3.2'
 gem 'tailwindcss-ruby', '< 4'
 # gem 'sassc-rails'               # SassC for asset pipeline - temporarily disabled due to build issues
-gem 'commonmarker', '~> 2.10'   # GFM-Markdown → HTML (comrak/Rust, GFM-nativ) für den Wiki-Rückweg
+gem 'commonmarker', '~> 3.0'    # GFM-Markdown → HTML (comrak/Rust, GFM-nativ) für den Wiki-Rückweg
 gem 'diff-lcs', '~> 1.6'        # Line diff for Wiki note version history (prod: was test-only transitive)
 # lexxy is held at 0.9.18: 0.9.33 turns the guard against foreign hosts red
 # (no_runtime_cdn_guard_spec; a comment in its script quotes an image address of Google's
