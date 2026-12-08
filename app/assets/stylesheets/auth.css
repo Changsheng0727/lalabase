@@ -21,11 +21,10 @@
    ============================================================ */
 
 .lp-auth {
-  /* The public pages turned calm on 22.11.2026 (landing_tokens.css): hairlines, a darker
-     ground, rounder cards. This page keeps the values they had until then, because it
-     speaks the app's language and the app has not changed. */
-  --lp-paper: #FBFAF7;
-  --lp-paper-muted: #F4F4F1;
+  /* The ground and the set-off surface are the public pages' (landing_tokens.css): since
+     08.12.2026 the turquoise, so the step from a page to this form is no change of
+     colour. The frames stay the app's: 2px black around every box and every control,
+     tighter corners, as the public pages had them until 22.11.2026. */
   --lp-border: 2px solid var(--lp-black);
   --lp-control-line: var(--lp-black);
   --lp-border-control: 2px solid var(--lp-control-line);
