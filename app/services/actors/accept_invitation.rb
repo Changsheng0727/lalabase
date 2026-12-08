@@ -112,10 +112,11 @@ module Actors
       PersonalDataErasure.lock_account(@current_user.id) if @current_user && @invitation.conversation_only?
       lock_invitation
       # One moment for the check and the stamp: making an account takes time, and the
-      # conversations joined are those whose period ran at accepted_at.
+      # conversations joined are those whose period ran at accepted_at. An invitation
+      # sent for conversations none of whose periods runs then is out of date as well.
       @accepted_at = Time.current
       raise ActorError, 'invitation_already_accepted' if @invitation.accepted?
-      raise ActorError, 'invitation_out_of_date' if @invitation.out_of_date?(at: @accepted_at)
+      raise ActorError, 'invitation_out_of_date' unless @invitation.acceptable?(at: @accepted_at)
 
       if user.nil?
         create_user

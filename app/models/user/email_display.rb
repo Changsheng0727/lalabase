@@ -50,5 +50,13 @@ class User < ApplicationRecord
       when 'contact' then contact_email
       end
     end
+
+    # This account's own addresses, the login one and the one it shows, as an
+    # invitation compares an address (Invitation#normalized_email: stripped, in
+    # lower case). Nobody invites themselves (Conversations::GuestInvitation),
+    # and an invitation to them is nobody else (Conversation#somebody_else_for?).
+    def own_email_addresses
+      [email, shown_email].compact.map { |each| each.strip.downcase }.uniq
+    end
   end
 end

@@ -36,7 +36,8 @@ inferred from the directory layout — this map groups them:
   guest fallback requires the stored guest flag. Its rights can be edited within the
   permissions allowed for non-billable roles. An invitation sent for a conversation
   (`ConversationInvitation`, below) has immutable `conversation_only` purpose, uses mailbox
-  delivery and falls back to the guest role. Acceptance requires a surviving target.
+  delivery and falls back to the guest role. Acceptance requires a surviving target whose
+  period still runs (`Invitation#acceptable?`, also the sign-up form's question for a token).
   Guards: `role_guest_spec.rb`, `spec/requests/organisations/roles_guest_role_spec.rb`.
   An invitation also carries the language its inviter chose (`invitations.locale`, optional):
   the mail is written in it, and the two pages that take the token open in it by default.

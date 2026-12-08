@@ -77,19 +77,15 @@ module Conversations
     # The addresses a write by `current_user` invites: as stored, their own
     # (login or shown) left out.
     def self.invited_addresses(emails, current_user:)
-      addresses(emails) - own_addresses(current_user)
+      addresses(emails) - current_user.own_email_addresses
     end
 
-    # Whether `address` is one of `current_user`'s own (login or shown): nobody
-    # invites themselves, in a new conversation or by sending an invitation again.
+    # Whether `address` is one of `current_user`'s own (login or shown,
+    # User#own_email_addresses): nobody invites themselves, in a new conversation
+    # or by sending an invitation again.
     def self.own_address?(address, current_user:)
-      own_addresses(current_user).include?(address.to_s.strip.downcase)
+      current_user.own_email_addresses.include?(address.to_s.strip.downcase)
     end
-
-    def self.own_addresses(current_user)
-      [current_user.email, current_user.shown_email].compact.map { |each| each.strip.downcase }
-    end
-    private_class_method :own_addresses
 
     # The shape of URI::MailTo::EMAIL_REGEXP and a dot behind the @ (an address
     # mail can reach), at most MAX_ADDRESS_LENGTH characters.
@@ -104,8 +100,9 @@ module Conversations
       @organisation = conversation.organisation
       @inviter = current_user
       @renewing = renewing
-      # Sent again, the row's address; never one of the sender's own (it sends nothing then).
-      @addresses = self.class.invited_addresses(renewing ? [renewing.invitation.normalized_email] : emails,
+      # Sent again, the row's address; never one of the sender's own, and none for an
+      # invitation withdrawn since its row was found: it sends nothing then.
+      @addresses = self.class.invited_addresses(renewing ? Array(renewing.invitation&.normalized_email) : emails,
                                                 current_user: current_user)
       @links = []
       @replaced = nil
@@ -136,9 +133,6 @@ module Conversations
 
     private
 
-    BLANKS = " \t\n\v\f\r"
-    private_constant :BLANKS
-
     def prepare
       return if @addresses.empty?
 
@@ -147,9 +141,12 @@ module Conversations
       refuse!(:too_many_invitations, count: MAX_ADDRESSES) if @addresses.size > MAX_ADDRESSES
       refuse!(:invalid_invitation) unless @addresses.all? { |address| self.class.valid_address?(address) }
 
-      @now = Time.current
       ActsAsTenant.with_tenant(@organisation) do
         hold_addresses
+        # The moment of this write, taken once it holds the addresses: one that waited
+        # there behind another write never sets an invitation back behind the rows
+        # that write gave it (an invitation's sent_at is the newest of its rows').
+        @now = Time.current
         @renewing ? take_for_renewal : take_for_addresses
       end
     end
@@ -232,7 +229,7 @@ module Conversations
     # order, before any conversation is.
     def locked_invitations(also: nil)
       redeemable = Invitation.redeemable.where(conversation_only: true, role_id: guest_role.id)
-                             .where('LOWER(BTRIM(email, ?)) IN (?)', BLANKS, @addresses)
+                             .addressed_to_any(@addresses)
       scope = Invitation.where(id: redeemable.select(:id))
       scope = scope.or(Invitation.where(id: also)) if also
       scope.order(:id).lock.to_a

@@ -71,6 +71,21 @@ class Invitation < ApplicationRecord
   # exactly like out_of_date? treats it.
   scope :redeemable, -> { pending.where(sent_at: VALIDITY.ago..) }
 
+  # What String#strip takes from the ends of an address, for SQL that compares a
+  # stored address the way #normalized_email reads it.
+  ADDRESS_BLANKS = " \t\n\v\f\r"
+  # The invitations to one of `addresses` (as #normalized_email spells them), and
+  # those to none of them.
+  scope :addressed_to_any, ->(addresses) { where(normalized_email_node.in(addresses)) }
+  scope :addressed_to_none_of, ->(addresses) { addresses.empty? ? all : where(normalized_email_node.not_in(addresses)) }
+
+  # The stored address as #normalized_email reads it, in SQL: without the blanks
+  # around it, in lower case.
+  def self.normalized_email_node
+    trimmed = Arel::Nodes::NamedFunction.new('BTRIM', [arel_table[:email], Arel::Nodes.build_quoted(ADDRESS_BLANKS)])
+    Arel::Nodes::NamedFunction.new('LOWER', [trimmed])
+  end
+
   attr_accessor :terms_accepted
 
   # The language of the invitation a request names with `token`, or nil. The ONE
@@ -131,14 +146,29 @@ class Invitation < ApplicationRecord
   end
 
   # The ONLY expiry gate for token registrations (Users::RegistrationsController
-  # calls this on GET new and POST create). Conservative on nil: an invitation
-  # that was never sent has nothing proving its freshness, so its token must
-  # not work — and `nil < time` would crash the registration otherwise.
+  # asks it through #acceptable? on GET new and POST create). Conservative on nil:
+  # an invitation that was never sent has nothing proving its freshness, so its
+  # token must not work — and `nil < time` would crash the registration otherwise.
   # `at` is the moment asked about: Actors::AcceptInvitation asks it for the
   # moment it stamps as accepted_at, so the check and the conversations joined
   # (those whose period ran then) read one moment.
   def out_of_date?(at: Time.current)
     sent_at.nil? || sent_at < at - VALIDITY
+  end
+
+  # Whether its token can still bring its address in at `at`: not accepted, not
+  # out of date and, sent for conversations, with a period that runs in one of
+  # them (ConversationInvitation#sent_at). Its own sent_at is the newest of its
+  # rows', and a deleted conversation takes its row along: that moment can outlast
+  # every period that is left, and nothing could be joined then. Asked by the
+  # sign-up form with a token and by Actors::AcceptInvitation. Read without the
+  # tenant: the pages that take a token have none, and the rows are this
+  # invitation's own.
+  def acceptable?(at: Time.current)
+    return false if accepted? || out_of_date?(at: at)
+    return true unless conversation_only?
+
+    ActsAsTenant.without_tenant { conversation_invitations.running_at(at).exists? }
   end
 
   # The invited address the way Devise stores it (strip_whitespace_keys,

@@ -240,6 +240,28 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
     end
   end
 
+  # The actor finds the row, and the service reads its invitation: an admin may
+  # withdraw the invitation in between (the members page, or a membership removed).
+  it 'sends nothing again for an invitation withdrawn after its row was found' do
+    conversation = conversation_of(inviter, reader)
+    invitation = invite_into(conversation).invitations.sole
+    invitation.update_column(:sent_at, 4.days.ago)
+    ConversationInvitation.where(invitation_id: invitation.id).update_all(sent_at: 4.days.ago)
+    allow(described_class).to receive(:call).and_wrap_original do |original, **options|
+      Invitation.where(id: invitation.id).delete_all
+      original.call(**options)
+    end
+
+    result = Actors::ResendConversationInvitation.call(conversation: conversation, invitation_id: invitation.id,
+                                                       current_user: inviter)
+
+    expect(result).to be_success
+    expect(Invitation.where(email: address)).to be_empty
+    # The mail of the first invitation and nothing more, counted without reading the
+    # invitation it names (withdrawn).
+    expect(ActiveJob::Base.queue_adapter.enqueued_jobs.count { |job| job[:job] <= ActionMailer::MailDeliveryJob }).to eq(1)
+  end
+
   it 'sends nothing again in the demo' do
     conversation = conversation_of(inviter, reader)
     invitation = invite_into(conversation).invitations.sole

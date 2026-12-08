@@ -138,6 +138,39 @@ RSpec.describe Conversations::GuestInvitation, 'two writes of one address at onc
     [first, second].compact.each { |thread| thread.join(5) || thread.kill }
   end
 
+  # A write takes its moment once it holds the address: one that waited there behind
+  # another write of the address never sets the invitation back behind the row that
+  # write gave it (the invitation's sent_at is the newest of its rows': its token works
+  # while one of their periods runs). The second start is held after it began, before it
+  # asks for the address, while the first one runs to its end.
+  it 'never sets the sent_at of an invitation back behind a row another write gave it' do
+    [first_writer, second_writer]
+    Role.guest_for(organisation)
+    arrived = Queue.new
+    go_on = Queue.new
+    allow_any_instance_of(described_class).to receive(:hold_addresses).and_wrap_original do |original, *arguments|
+      if Thread.current[:invitation_run] == :b
+        arrived << true
+        go_on.pop
+      end
+      original.call(*arguments)
+    end
+
+    second = start_in_thread(second_writer, :b)
+    Timeout.timeout(10) { arrived.pop }
+    first = start_in_thread(first_writer, :a)
+    raise 'the first start did not end' unless first.join(20)
+
+    go_on << true
+    raise 'the second start did not end' unless second.join(20)
+
+    invitation = Invitation.find_by!(email: address)
+    expect(invitation.sent_at).to eq(ConversationInvitation.where(invitation_id: invitation.id).maximum(:sent_at))
+  ensure
+    go_on&.<< true
+    [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+  end
+
   # A conversation of `writer` that waits for `address`, invited an hour ago.
   def waiting_for_address(writer)
     conversation = create(:conversation, organisation: organisation, creator: writer)

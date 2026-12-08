@@ -170,17 +170,21 @@ class Conversation < ApplicationRecord
 
   # Somebody invited into it can still accept, and its period here runs: the
   # conversation waits for them, so whoever takes part is not alone in it
-  # (Actors::PostToConversation).
-  def awaiting_invitation?
-    conversation_invitations.running_at(Time.current).joins(:invitation).merge(Invitation.redeemable).exists?
+  # (Actors::PostToConversation). `except` leaves invitations to these addresses
+  # out (as Invitation#normalized_email spells them).
+  def awaiting_invitation?(except: [])
+    conversation_invitations.running_at(Time.current).joins(:invitation).merge(Invitation.redeemable)
+                            .merge(Invitation.addressed_to_none_of(except)).exists?
   end
 
   # Whether `user` writes to somebody in it: another person reads it, or somebody
-  # invited into it can still accept (#awaiting_invitation?). The one answer for
+  # invited into it can still accept (#awaiting_invitation?), by an address that is
+  # not the user's own (nobody can tell whose address an invitation names, and one
+  # to the user brings nobody else in). The one answer for
   # Actors::PostToConversation, which refuses a message as `alone` without, and
   # for the state a token reads (Api::V1::ConversationsController#state_of).
   def somebody_else_for?(user)
-    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?
+    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: user.own_email_addresses)
   end
 
   private

@@ -454,6 +454,22 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       reply.call
       expect(response).to have_http_status(:unprocessable_content)
     end
+
+    # Nobody can tell whose address an invitation names, so Ada may have invited the
+    # login address of Dana, whom she named as well. Once Ada left, Dana is alone: the
+    # invitation to her own address brings nobody else in.
+    it 'counts no invitation to the writer\'s own address as somebody else to write to' do
+      dana = person('Dana', 'Dabei', member_role)
+      conversation, = waiting_conversation(sent_at: 1.hour.ago, with: [dana], email: dana.email.upcase, by: ada)
+      in_org { Membership.where(user_id: ada.id).update_all(active: false) }
+      sign_in dana
+
+      post organisation_conversation_posts_path(organisation, conversation), params: { post: { body: 'Hallo?' } },
+                                                                             headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(in_org { conversation.somebody_else_for?(dana) }).to be(false)
+    end
   end
 
   describe '"Erneut einladen"' do
@@ -652,6 +668,29 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       klara = User.find_by(email: address)
       expect(in_org { conversation.visible_to?(klara) }).to be(true)
       expect(in_org { Membership.find_by(user: klara, organisation: organisation).role_id }).to eq(guest_role.id)
+    end
+
+    # A deleted conversation takes its row along. When it was the last one to send the
+    # invitation, the invitation keeps that moment as its own while the period left in
+    # another conversation ends: the token brings nobody in any more, and its page says
+    # so before a form is filled in, as for an invitation that expired.
+    it 'treats the token as expired once no period of it runs, after the conversation that sent it last was deleted' do
+      elsewhere, invitation = waiting_conversation(sent_at: 50.hours.ago, by: ada)
+      sign_in ben
+      start
+      in_org { Conversation.find(started.id).destroy! }
+      sign_out :user
+
+      get new_user_registration_path(token: invitation.token)
+      expect(page.at_css('.lp-field-static')&.text).to eq(address)
+
+      travel(30.hours) do
+        expect(in_org { invitation.reload.out_of_date? }).to be(false)
+
+        get new_user_registration_path(token: invitation.token)
+        expect(page.at_css('.lp-field-static')).to be_nil
+        expect(in_org { elsewhere.waiting_invitations.sole.running? }).to be(false)
+      end
     end
 
     it 'keeps the role of a member Ben may not see, who accepts on the acceptance page' do

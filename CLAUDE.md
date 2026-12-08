@@ -755,7 +755,11 @@ guard stood before the first reader did.
       `Invitation#out_of_date?(at:)`: making an account takes time). So nothing done
       in one conversation lengthens the invitation into another, and the line of one tells
       nothing of another. A conversation whose period had ended when the invitation was accepted
-      elsewhere keeps waiting (`Conversation#waiting_invitations`).
+      elsewhere keeps waiting (`Conversation#waiting_invitations`). A deleted conversation takes
+      its row along, so the invitation's own `sent_at` can outlast every period left: its token
+      counts as expired once none runs (`Invitation#acceptable?`, asked by the sign-up form with
+      a token and by the acceptance). A write takes its moment once it holds the addresses, so
+      one that waited there never sets an invitation's `sent_at` back behind another write's row.
     * **"Erneut einladen" renews one conversation** (`Actors::ResendConversationInvitation`,
       `GuestInvitation.call(..., renewing: row)`): under the lock of the address and of the
       invitation, the row is read again (`Conversation#waiting_invitations`: one accepted while its
@@ -782,7 +786,8 @@ guard stood before the first reader did.
       `Actors::StartConversation` reads them for `origin: 'web'` alone.
     * **Waiting**: a conversation with an invitation whose period runs there is not alone (a
       reply is allowed, `Conversation#awaiting_invitation?`; one question for the actor and for
-      the `state` a token reads, `Conversation#somebody_else_for?`). Its status line (`_waiting`, a frame
+      the `state` a token reads, `Conversation#somebody_else_for?`, where an invitation to the
+      writer's own address, `User#own_email_addresses`, is nobody else). Its status line (`_waiting`, a frame
       of its own, `Conversation#waiting_invitations_in_order`: in the order they were sent for
       this conversation, then by address) says until when the period here runs, or that it
       ended, with "Erneut einladen" (`POST .../conversations/:id/invitations/:id/resend`).

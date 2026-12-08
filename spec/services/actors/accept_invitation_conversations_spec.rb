@@ -195,6 +195,25 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
     expect(Membership.exists?(user: guest, organisation: organisation)).to be(false)
   end
 
+  # The invitation's own sent_at is the newest of its rows'. The conversation that sent
+  # it last can be deleted, and its row with it: the period left elsewhere may have ended
+  # while the invitation still reads as sent in time. Nothing can be joined then, and the
+  # acceptance says the invitation ran out, as the pages with the token do.
+  it 'refuses as out of date an invitation no period of which runs any more' do
+    guest = create(:user)
+    later = conversation_with(inviter)
+    invitation = invite(guest.email, conversation, later)
+    ConversationInvitation.where(invitation_id: invitation.id, conversation_id: conversation.id)
+                          .update_all(sent_at: (Invitation::VALIDITY + 1.hour).ago)
+    later.destroy!
+
+    result = accept(invitation, as: guest)
+
+    expect(result.errors).to eq(['invitation_out_of_date'])
+    expect(invitation.reload).not_to be_accepted
+    expect(Membership.exists?(user: guest, organisation: organisation)).to be(false)
+  end
+
   it 'keeps remaining targets when one conversation disappears' do
     guest = create(:user)
     other = conversation_with(inviter)
