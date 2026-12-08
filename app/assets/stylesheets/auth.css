@@ -21,11 +21,10 @@
    ============================================================ */
 
 .lp-auth {
-  /* The public pages turned calm on 22.11.2026 (landing_tokens.css): hairlines, a darker
-     ground, rounder cards. This page keeps the values they had until then, because it
-     speaks the app's language and the app has not changed. */
-  --lp-paper: #FBFAF7;
-  --lp-paper-muted: #F4F4F1;
+  /* The ground and the set-off surface are the public pages' (landing_tokens.css): since
+     08.12.2026 the turquoise, so the step from a page to this form is no change of
+     colour. The frames stay the app's: 2px black around every box and every control,
+     tighter corners, as the public pages had them until 22.11.2026. */
   --lp-border: 2px solid var(--lp-black);
   --lp-control-line: var(--lp-black);
   --lp-border-control: 2px solid var(--lp-control-line);
@@ -491,3 +490,14 @@
 .lp-demo-login dt { color: var(--lp-text-3); }
 .lp-demo-login dd { margin: 0; font-family: var(--lp-font-mono); overflow-wrap: anywhere; }
 .lp-auth-notice .lp-btn { align-self: flex-start; }
+
+/* A focused field or box. These pages load the app's stylesheet too, and its rules for a
+   focused field outrank the ones above: layout.css draws the edge in the app's cream-500
+   (2.9:1 on the turquoise ground) and drops the shadow, application.css drops the outline.
+   Here a control keeps its frame and shows focus as on the website: the lime shadow of
+   .lp-input:focus and the ink ring of lp_base.css. Three classes outrank the app's
+   selector; the ring needs !important against application.css. */
+.lp-auth :is(.lp-input, .lp-checkbox):focus { border-color: var(--lp-black); }
+.lp-auth .lp-input--error:focus { border-color: #8A2A16; }
+.lp-auth .lp-input:focus { box-shadow: 4px 4px 0 var(--lp-accent); }
+.lp-auth :is(.lp-input, .lp-checkbox):focus-visible { outline: 2px solid var(--lp-ink) !important; outline-offset: 3px; }

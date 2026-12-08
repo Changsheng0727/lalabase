@@ -1,24 +1,25 @@
-/* Mirror of lalabase-website, app/assets/stylesheets/landing_tokens.css (22.11.2026): the public
+/* Mirror of lalabase-website, app/assets/stylesheets/landing_tokens.css (08.12.2026): the public
    pages and these sign-in pages are one design (doc/design/DESIGN.md there), and a
    visitor steps from one into the other. Keep the two files identical; a change
    there is one copy here. */
 /*
  * Shared visual tokens for the public pages and the authentication pages.
  *
- * Calm since 22.11.2026 (doc/design/DESIGN.md): a surface stands on a hairline and on
- * a ground dark enough for a white card to need no frame. The "brutalism light" of
- * 05.11.2026, taken from the app, stays as punctuation: the 2px ink frame and the hard
- * shadow without blur at a few fixed places (the logo, the highlighted term, the
+ * A second colour since 08.12.2026: the ground is a muted turquoise and the bands are
+ * the same hue a step darker. Turquoise is ground, band and the shadow of a product
+ * window, never a button, a link or a marker: lime stays the one accent. On a
+ * coloured ground a white surface is drawn: thick (2px) where it is pressed or shows
+ * the product, thin (1px) where it is read. The hard shadow
+ * without blur stays at a few fixed places (the logo, the highlighted term, the
  * primary button, the product windows, the plan cards, the closing block, the section
- * numbers) and nowhere else. With a black frame around everything nothing stood out,
- * and the page read restless. One accent, the lime of the logo.
+ * numbers); rules INSIDE a surface stay hairlines.
  *
  * Faces since 21.11.2026: Geist for headings and text, headings at 700 rather than 900.
  * Geist Mono only where it means something: the label above a heading, and code. The
  * logo alone keeps Archivo (--lp-font-brand).
  *
- * The sign-up page keeps the values of 05.11.2026 (auth.css): it speaks the app's
- * language, and the app has not changed.
+ * The sign-up page shares the ground and keeps the frames of 05.11.2026 (auth.css):
+ * 2px black around every box and control, the app's language.
  *
  * Keep these declarations under .lp so they cannot affect application pages.
  */
@@ -28,20 +29,20 @@
      ONE accent. Lime never carries text (black on lime measures 15.4:1, white on lime
      1.3:1): it fills, it underlines, it throws a shadow. Status colours exist only
      inside the schematic app window, where they are the app's own. */
-  --lp-paper: #F3F2EE;        /* page ground: dark enough for a white card to stand on it without a frame */
-  --lp-paper-muted: #EAE9E4;  /* set-off surface, one step darker: app sidebar, before/after stage, "fairly first" band */
+  --lp-paper: #E6F2F0;        /* page ground: a muted turquoise, dark enough for a white card to stand on it */
+  --lp-paper-muted: #B7DCD5;  /* set-off surface, the same hue a clear step darker: the bands, the tray of a card's drawing, the before/after stage */
   /* The surface that carries content: cards, tables, navigation, product windows.
      Named because it is the one colour with a rule attached (spec/assets/
      landing_scales_guard_spec.rb): a card is white, the ground under it is not. */
   --lp-white: #FFFFFF;
-  --lp-line: #D4D4CF;         /* a rule that has to show on white: the pointer on a contents list, a separator in a drawing */
-  --lp-line-light: #E4E4DF;   /* the hairline: the frame of a surface and the rules inside it */
+  --lp-line: #B3D0CA;         /* a rule that has to show on white: the pointer on a contents list, a separator in a drawing */
+  --lp-line-light: #CFE3DF;   /* the hairline: the rules inside a surface */
   --lp-border-strong: #6B6F79; /* dashed outlines: "depends on you", optional steps */
-  --lp-control-line: #7C8088;  /* the edge of a control at rest: 3.96:1 on white, 3.54:1 on paper (WCAG 1.4.11 asks 3:1) */
+  --lp-control-line: #7C8088;  /* the edge of a control at rest: 3.96:1 on white, 3.46:1 on paper (WCAG 1.4.11 asks 3:1); a band sets its own (landing.css) */
   --lp-ink: #14161A;          /* text, primary buttons, dark bands, footer */
   --lp-black: #000000;        /* borders and hard shadows */
   --lp-text-2: #3A3D42;       /* running text */
-  --lp-text-3: #5B5F66;       /* labels and meta text, 5.7:1 on paper */
+  --lp-text-3: #53575E;       /* labels and meta text: 6.3:1 on paper, 4.9:1 on the set-off surface */
   --lp-accent: #BEF264;       /* = the logo tile (Tailwind lime-300) */
   --lp-accent-tint: #F3FBE3;  /* the Lalabase column of a comparison table */
   --lp-on-dark: #F5F2EB;
@@ -52,30 +53,31 @@
   --lp-status-done: #22C55E;
 
   /* ---------- Borders and shadows ----------
-     Three frames, one meaning each. A SURFACE (card, table, panel, band) stands on the
-     hairline. A CONTROL has the grey edge at rest, as light as an edge may be, and
-     takes the ink frame when it is chosen or under the pointer. The INK frame at rest
-     is the signature and belongs to a few things only; the same few throw a shadow
-     at rest. spec/assets/brutalism_light_guard_spec.rb lists both and fails when a
-     new card comes framed in black.
+     Frames by what a thing is for. What is pressed or shows the product (a card that
+     is a link, a plan, a product window) has the INK frame, 2px. What is read (a card
+     of text, a table, a note) and a band have the thin ink line, 1px. A CONTROL has the grey edge at rest, as light as an edge
+     may be, and takes the ink frame when it is chosen or under the pointer. The
+     HAIRLINE is for what lies inside a surface: its rules, a row, a cell. A shadow at
+     rest belongs to a few things only; spec/assets/brutalism_light_guard_spec.rb
+     lists them and the framed surfaces.
 
      Shadows are hard (blur 0), go to the bottom right and are black. Three exceptions:
      the primary button throws lime; on a dark ground the shadow is lime or off-white,
      because black would vanish there; and whatever SHOWS the product -- the app
-     window, the screenshots -- throws a wide grey one, which sets a window apart from
-     a card (decided with the owner on 05.11.2026 and kept on 21.11.2026). The grey is
-     #CCCCC6: on this ground it measures 1.44:1, as #D4D4CF did on the lighter ground
-     the pages had before. */
+     window, the screenshots -- throws a wide one in the hue of the ground, which sets
+     a window apart from a card (grey until 08.12.2026). It is #1F8A7C, 3.7:1 on the
+     ground. */
   --lp-border: 1px solid var(--lp-line-light);
   --lp-border-fine: 1.5px solid var(--lp-line-light);
   --lp-border-ink: 2px solid var(--lp-black);
+  --lp-border-read: 1px solid var(--lp-ink); /* a surface that is read, and the edge of a band: drawn, not heavy */
   --lp-border-control: 1.5px solid var(--lp-control-line);
   --lp-shadow-s: 3px 3px 0 var(--lp-black);
   --lp-shadow-m: 4px 4px 0 var(--lp-black);
   --lp-shadow-card: 5px 5px 0 var(--lp-black);
   --lp-shadow-l: 8px 8px 0 var(--lp-black);
   --lp-shadow-primary: 4px 4px 0 var(--lp-accent);
-  --lp-shadow-window: 10px 10px 0 #CCCCC6;
+  --lp-shadow-window: 10px 10px 0 #1F8A7C;
 
   /* ---------- Faces ---------- */
   --lp-font-display: 'Geist', system-ui, sans-serif;
