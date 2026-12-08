@@ -810,6 +810,7 @@ en:
       my_mentions: Mentions
       billing_overview: Billing
       recent_notifications: Notifications
+      time_and_billing: Time and billing
     configuration:
       title: Customize overview
       configure: Customize overview
@@ -891,6 +892,16 @@ en:
     billing:
       hours_unit: h
       empty: No time tracked yet
+    time_and_billing:
+      my_week: My week
+      hours_unit: h
+      average: "Average of the %{weeks} weeks before:"
+      day_hours: "%{day}: %{hours} h"
+      no_entry_day: "%{day}: no entry"
+      unbilled: Not invoiced
+      unbilled_scope: All projects whose hours you can see
+      aged_html: "%{hours} of it older than %{days} days"
+      unbilled_empty: No hours waiting to be invoiced.
     drilldown:
       view_aria: 'Show time entries: %{label}'
   date:

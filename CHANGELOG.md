@@ -104,6 +104,14 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   or hours. The last activity is marked when a project has open tickets and none of them
   moved for 10 days. The project with the most overdue tickets comes first. The unread
   column is gone; "with entries" now also keeps a project with open tickets.
+- The default overview shows "Time and billing" beside "Today" (with time access only),
+  in place of "My week" and "Billing". It holds the person's hours this week with the
+  average of the four full weeks before and, for somebody who books on most weekdays, one
+  bar per weekday (a weekday before today without an entry is drawn as an outline). Below
+  them the organisation's hours not invoiced yet that the person may see, and the part of
+  them older than 30 days. Each number opens the time list with exactly those hours.
+  "My week", the week chart and "Billing" stay in the editor's picker, and a stored layout
+  keeps them.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

@@ -61,6 +61,14 @@ module Overview
           result
         }
       },
+      # Mine this week and the organisation's hours not billed yet, in one widget (plan 5.3). Replaces
+      # my_week_stats, my_week_chart and billing_overview in the default; those stay in the picker.
+      'time_and_billing' => {
+        label_key: 'overview.widgets.time_and_billing',
+        component: 'Overview::TimeAndBillingComponent',
+        units: 2,
+        permission: { area: :time_sessions, action: :read }
+      },
       'my_week_stats' => {
         label_key: 'overview.widgets.my_week_stats',
         component: 'Overview::WeekStatsComponent',
@@ -160,10 +168,12 @@ module Overview
     # * "Today" (slice 2 of the overview plan) holds what "my open tickets" with its due buckets and
     #   "mentions" held until 2026-12-07, in one list: a widget of its own for mentions stood empty on
     #   most days. Both stay in the picker, and a stored layout that names them keeps them.
-    # * The key figures are the open and the overdue tickets. The hours stand beside them by stage
-    #   (billing_overview); the number of projects and of activities is nothing anybody acts on.
-    # * Not in it: the newest notifications (the inbox, one click away) and the hours as a chart (the
-    #   same hours a second time).
+    # * "Time and billing" (slice 6) holds my week and the hours not billed yet, which "my week",
+    #   the chart and the billing stages held until 2026-12-08. A person without the time area gets
+    #   "today" across the row.
+    # * The key figures are the open and the overdue tickets; the number of projects and of
+    #   activities is nothing anybody acts on.
+    # * Not in it: the newest notifications (the inbox, one click away).
     #
     # An entry with settings is written in the shape the editor stores (keys in canonical order, a
     # width only above the widget's minimum), so saving the editor without a change changes nothing.
@@ -175,12 +185,11 @@ module Overview
     # (OverviewConfiguration.for_user_organisation).
     SYSTEM_DEFAULT_LAYOUT = Ractor.make_shareable(
       [
-        { 'widgets' => %w[today my_week_stats] }, # 4 + 2
+        { 'widgets' => %w[today time_and_billing] }, # 4 + 2
         { 'widgets' => %w[projects_table] }, # alone in its row, so it takes all six units
         { 'widgets' => [
-          { 'key' => 'org_stats_cards', 'card_keys' => %w[open_tickets overdue_tickets] },
-          'billing_overview'
-        ] }, # 3 + 3
+          { 'key' => 'org_stats_cards', 'card_keys' => %w[open_tickets overdue_tickets] }
+        ] }, # alone in its row, so it takes all six units
         { 'widgets' => %w[org_activity_feed] } # alone in its row, so it takes all six units
       ]
     )

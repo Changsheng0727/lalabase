@@ -203,9 +203,9 @@ RSpec.describe Overview::WidgetRegistry do
 
     it 'reads from my own work to the organisation' do
       expect(layout.map { |row| row['widgets'].map { |entry| key_of(entry) } }).to eq(
-        [%w[today my_week_stats],
+        [%w[today time_and_billing],
          %w[projects_table],
-         %w[org_stats_cards billing_overview],
+         %w[org_stats_cards],
          %w[org_activity_feed]]
       )
     end

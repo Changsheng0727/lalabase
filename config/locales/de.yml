@@ -866,6 +866,7 @@ de:
       my_mentions: Erwähnungen
       billing_overview: Abrechnung
       recent_notifications: Mitteilungen
+      time_and_billing: Zeit und Abrechnung
     configuration:
       title: Übersicht anpassen
       configure: Übersicht anpassen
@@ -947,6 +948,16 @@ de:
     billing:
       hours_unit: h
       empty: Noch keine erfassten Zeiten
+    time_and_billing:
+      my_week: Meine Woche
+      hours_unit: h
+      average: "Schnitt der %{weeks} Wochen davor:"
+      day_hours: "%{day}: %{hours} h"
+      no_entry_day: "%{day}: ohne Eintrag"
+      unbilled: Nicht berechnet
+      unbilled_scope: Alle Projekte, deren Zeiten du siehst
+      aged_html: davon %{hours} älter als %{days} Tage
+      unbilled_empty: Keine Stunden, die auf Berechnung warten.
     drilldown:
       view_aria: 'Zeiten anzeigen: %{label}'
   date:

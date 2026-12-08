@@ -83,10 +83,36 @@ module Dashboard
     #
     # @param period_key [String] one of Overview::TimePeriod::KEYS (unknown -> DEFAULT)
     # @return [Hash] period_key, title_key, subtitle, tracked, unbilled,
-    #   buckets (Array<Hash{label:, hours:, current:}> for the chart)
+    #   buckets (Array<Hash{label:, hours:, date:, current:}> for the chart)
     def period_hours(period_key = Overview::TimePeriod::DEFAULT)
       @period_hours ||= {}
       @period_hours[Overview::TimePeriod.normalize(period_key)] ||= compute_period_hours(period_key)
+    end
+
+    # The average of the viewer's own hours over the `weeks` full weeks before this one (the same
+    # window rule as period_hours: the app's clock, a week from Monday). For the time widget of the
+    # overview (Overview::TimeAndBillingComponent): a week is read against the person's own usual.
+    def weekly_average_hours(weeks: 4)
+      @weekly_average_hours ||= {}
+      @weekly_average_hours[weeks] ||= begin
+        this_week = now.beginning_of_week
+        minutes = own_time_sessions.where(occurred_on: (this_week - weeks.weeks)...this_week).sum(:duration)
+        (minutes / 60.0 / weeks).round(1)
+      end
+    end
+
+    # On how many of the `count` weekdays (Monday to Friday) before today the viewer booked time.
+    # One query. The overview draws the bars of the week only for somebody who books regularly: the
+    # application knows no holidays and no part-time, so for anybody else a day "without an entry"
+    # would be noise.
+    def booked_weekdays_count(count:)
+      @booked_weekdays_count ||= {}
+      @booked_weekdays_count[count] ||= begin
+        days = weekdays_before(now.to_date, count)
+        booked = own_time_sessions.where(occurred_on: days.last.beginning_of_day..days.first.end_of_day)
+                                  .distinct.pluck(Arel.sql('CAST(occurred_on AS date)'))
+        (booked & days).size
+      end
     end
 
     # The number at "Mitteilungen" in the navigation (Notifications::UnreadSplit:
@@ -188,8 +214,7 @@ module Dashboard
 
     def compute_period_hours(period_key)
       period = Overview::TimePeriod.range_for(period_key, now: now)
-      sessions = TimeSession.where(creator: user, organisation: organisation)
-                            .where(occurred_on: period.start_at..period.end_at)
+      sessions = own_time_sessions.where(occurred_on: period.start_at..period.end_at)
       tracked_minutes  = sessions.sum(:duration)
       unbilled_minutes = sessions.where(billed: false).sum(:duration)
 
@@ -203,8 +228,24 @@ module Dashboard
       }
     end
 
+    # The viewer's own bookings in this organisation: every hours figure "of mine" reads these.
+    def own_time_sessions
+      TimeSession.where(creator: user, organisation: organisation)
+    end
+
+    # The `count` weekdays (Monday to Friday) before `date`, newest first.
+    def weekdays_before(date, count)
+      days = []
+      day = date
+      while days.size < count
+        day -= 1
+        days << day unless day.saturday? || day.sunday?
+      end
+      days
+    end
+
     # Time-series buckets for the chart: monthly for the quarter (3 bars),
-    # daily for the shorter periods. Each bucket: { label:, hours:, current: }.
+    # daily for the shorter periods. Each bucket: { label:, hours:, date:, current: }.
     # Aggregated in Ruby from the already-scoped per-user/per-period set (bounded,
     # so no extra query), using occurred_on.to_date for zone-consistent bucketing.
     def build_period_buckets(period, sessions)
@@ -218,13 +259,14 @@ module Dashboard
           month_start = first_month + i.months
           month_end   = month_start.end_of_month
           hours = by_day.select { |d, _| d >= month_start && d <= month_end }.values.sum
-          { label: I18n.l(month_start, format: '%b'), hours: hours.round(1),
+          { label: I18n.l(month_start, format: '%b'), hours: hours.round(1), date: month_start,
             current: today >= month_start && today <= month_end }
         end
       else
         (period.start_at.to_date..period.end_at.to_date).map do |date|
           { label: day_bucket_label(date, period.key),
             hours: (by_day[date] || 0.0).round(1),
+            date: date,
             current: date == today }
         end
       end

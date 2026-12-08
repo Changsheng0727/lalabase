@@ -18,6 +18,18 @@ module Overview
       base.include(Turbo::FramesHelper)
     end
 
+    # The drill-down of these widgets (drilldown_path below) for any period, also for a widget that
+    # is not a PeriodWidget itself (the week block of time_and_billing). `routes` is the view context
+    # that carries the route helpers.
+    def self.own_hours_path(routes, organisation:, user:, period:)
+      routes.organisation_time_sessions_path(
+        organisation,
+        date_range: period,
+        creator_id: user.id,
+        status_filters: TimeSession::BILLING_STATUS_FILTERS
+      )
+    end
+
     def initialize(organisation:, user:, briefing:, period: nil)
       @organisation = organisation
       @user = user
@@ -58,12 +70,7 @@ module Overview
     # which also counts every state). The shared TimePeriod date_range guarantees the
     # drill-down window is identical to the widget's.
     def drilldown_path
-      helpers.organisation_time_sessions_path(
-        organisation,
-        date_range: period,
-        creator_id: user.id,
-        status_filters: TimeSession::BILLING_STATUS_FILTERS
-      )
+      PeriodWidget.own_hours_path(helpers, organisation: organisation, user: user, period: period)
     end
   end
 end
