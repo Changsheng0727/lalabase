@@ -429,6 +429,30 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       travel(Invitation::VALIDITY) { expect(named).to be_nil }
     end
 
+    it 'names nobody once an invitation sent after the departure ended' do
+      leave
+      travel(1.hour) { invite('neu@example.com', sent_at: Time.current) }
+
+      travel(Invitation::VALIDITY + 2.hours) { expect(named).to be_nil }
+    end
+
+    # Its period here ran at the departure and ended later; the invitation was then
+    # sent for another conversation and accepted there.
+    it 'names nobody where the invitation was accepted elsewhere after the departure' do
+      link = invite('neu@example.com', sent_at: 1.hour.ago)
+      leave
+      take_part(reader, second_conversation)
+
+      travel(Invitation::VALIDITY + 1.hour) do
+        create(:conversation_invitation, conversation: second_conversation, invitation: link.invitation, sent_at: Time.current,
+                                         added_by: reader)
+        link.invitation.update_columns(sent_at: Time.current, accepted_at: Time.current)
+
+        expect(described_class.find(conversation.id).state_for(fresh(reader))).to eq(described_class::STATE_ALONE)
+        expect(named).to be_nil
+      end
+    end
+
     it 'names who left after an invitation whose period ended before' do
       invite('neu@example.com', sent_at: (Invitation::VALIDITY + 1.hour).ago)
       entry = leave

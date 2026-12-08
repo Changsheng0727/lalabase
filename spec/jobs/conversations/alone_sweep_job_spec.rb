@@ -264,7 +264,7 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       end
     end
 
-    it 'mails a spell the end of an invitation began after the person removed the last other one' do
+    it 'mails a spell the end of an invitation began that ran when the person removed the last other one' do
       shared = conversation_with(ada, cem, title: 'Mit Einladung')
       invite_into(shared, sent_at: 1.hour.ago)
       remove(cem, shared, by: ada)
@@ -275,9 +275,31 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       end
     end
 
+    it 'mails a spell the end of an invitation began that was sent again after the person removed the last other one' do
+      shared = conversation_with(ada, cem, title: 'Mit Einladung')
+      link = invite_into(shared, sent_at: (Invitation::VALIDITY + 1.hour).ago)
+      remove(cem, shared, by: ada)
+      expect(sweep).to be_empty
+      expect(row(shared, ada).alone_notified_at).to be_present
+
+      travel(1.hour) do
+        in_org do
+          result = Actors::ResendConversationInvitation.call(conversation: Conversation.find(shared.id), invitation_id: link.invitation_id,
+                                                             current_user: User.find(ada.id))
+          raise result.errors.to_s unless result.success?
+        end
+        expect(sweep).to be_empty
+        expect(row(shared, ada).alone_notified_at).to be_nil
+      end
+
+      travel(Invitation::VALIDITY + 2.hours) do
+        expect(sweep.sole[:conversations].sole).to include('id' => shared.id, 'departed_id' => nil)
+      end
+    end
+
     # The one who removed the last other one is gone without an entry (an erased
     # account, whose row the run ends first): the removal is the newest entry, and
-    # not the person's own.
+    # not the person's own. The mail names who was removed, not who removed.
     it 'mails where the newest entry is a removal by somebody else' do
       shared = conversation_with(ada, ben, cem, title: 'Zu dritt')
       remove(ben, shared, by: cem)
@@ -285,7 +307,7 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       Membership.where(user_id: cem.id, organisation_id: organisation.id).delete_all
       User.where(id: cem.id).update_all(deleted_at: Time.current)
 
-      expect(sweep.sole[:conversations].sole['id']).to eq(shared.id)
+      expect(sweep.sole[:conversations].sole).to include('id' => shared.id, 'departed_id' => ben.id)
     end
 
     # Whoever accepted it joined, and left again within its period: its row stays,
@@ -411,6 +433,19 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(row(conversation, ben)).to be_present
     end
 
+    # A deactivated member keeps the membership row: the deactivation ends nothing,
+    # and the read of the leftovers does not even hand the pair on.
+    it 'ends nothing for a deactivation, and hands the pair on to no step' do
+      conversation
+      set_active(ben, false)
+
+      expect(ConversationLeftovers.owners(limit: 10)).to be_empty
+      sweep
+
+      expect(row(conversation, ben)).to be_present
+      expect(in_org { ConversationPost.where(conversation_id: conversation.id, kind: 'system') }).to be_empty
+    end
+
     # Between the read of the pairs and the lock somebody can become a member again
     # and take part anew: asked again under the lock of the account, the pair is left.
     it 'asks the membership again under the lock of the account' do
@@ -481,6 +516,34 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(sweep.size).to eq(1)
       expect(depth).to eq(outside)
     end
+
+    # The conversations of one person are marked in one transaction: one that fails
+    # takes the marks of the others back, so no conversation is marked without its
+    # mail, and the next run names them all.
+    it 'marks none of the conversations of a person where one of them fails, and the next run mails them all' do
+      first, second = [conversation_with(ada, ben, title: 'Eins'), conversation_with(ada, ben, title: 'Zwei')].sort_by(&:id)
+      end_membership(ben)
+      allow(Rails.error).to receive(:report)
+      allow(ConversationAloneSpells).to receive(:mark!).and_wrap_original do |original, row|
+        raise ActiveRecord::StatementInvalid, 'the second one fails' if row.conversation_id == second.id
+
+        original.call(row)
+      end
+      loud = Rails.application.config.x.actors.reraise_unexpected
+      begin
+        Rails.application.config.x.actors.reraise_unexpected = false
+        expect(sweep).to be_empty
+      ensure
+        Rails.application.config.x.actors.reraise_unexpected = loud
+      end
+
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(ActiveRecord::StatementInvalid), hash_including(source: 'conversations.alone_sweep_job'))
+      expect([row(first, ada), row(second, ada)].map(&:alone_notified_at)).to eq([nil, nil])
+
+      allow(ConversationAloneSpells).to receive(:mark!).and_call_original
+      expect(named(sweep.sole)).to eq([first.id, second.id])
+    end
   end
 
   # The reads only narrow; the job decides under the lock. A row they hand on wrongly is
@@ -515,6 +578,28 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
 
       expect(cleared).to be(false)
       expect(row(conversation, ada).alone_notified_at).to be_present
+    end
+
+    # An invitation sent for another conversation moves its own sent_at along, not the
+    # period here: a row it takes for company here would never be handed on.
+    it 'hands on the row of somebody whose invitation ended here and runs in another conversation' do
+      here = conversation_with(ada, title: 'Hier')
+      there = conversation_with(ada, ben, title: 'Dort')
+      link = invite_into(here, sent_at: Time.current)
+      expect(sweep).to be_empty
+
+      travel(Invitation::VALIDITY - 1.day) do
+        in_org do
+          create(:conversation_invitation, conversation: there, invitation: link.invitation, sent_at: Time.current, added_by: ada)
+          link.invitation.update_columns(sent_at: Time.current)
+        end
+      end
+
+      travel(Invitation::VALIDITY + 1.hour) do
+        expect(in_org { Conversation.find(here.id).state_for(User.find(ada.id)) }).to eq(Conversation::STATE_ALONE)
+        expect(begun.map(&:conversation_id)).to eq([here.id])
+        expect(named(sweep.sole)).to eq([here.id])
+      end
     end
   end
 

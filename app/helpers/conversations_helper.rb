@@ -266,12 +266,13 @@ module ConversationsHelper
   # The title line of the notice above the reply field of a conversation nobody
   # else reads (_alone): who left, when their leaving left the reader alone
   # (Conversation#departure_that_left_alone), in the reader's spelling; else the
-  # line that names nobody (a deactivation, an invitation whose period ended).
+  # line that names nobody (a deactivation, an invitation whose period ended, an
+  # account erased since, which the mail leaves out as well).
   def conversation_alone_title(conversation)
-    entry = conversation.departure_that_left_alone(current_user)
-    return t('views.organisations.conversations.alone.nobody') unless entry
+    departed = conversation.departure_that_left_alone(current_user)&.subject_user
+    return t('views.organisations.conversations.alone.nobody') unless departed
 
-    t('views.organisations.conversations.show.system_entries.membership_ended', name: viewer_display_name(entry.subject_user))
+    t('views.organisations.conversations.show.system_entries.membership_ended', name: viewer_display_name(departed))
   end
 
   # The others in a conversation, in the reader's spelling of names. Everybody

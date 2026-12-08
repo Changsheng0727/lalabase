@@ -20,8 +20,11 @@
 # conversation whose period there runs and which can still be accepted, to
 # another address than the one the person signs in with (both addresses as
 # Invitation.normalized_email_node spells them). Should the two drift apart,
-# the job still decides by #state_for; a row this answers wrongly is looked at
-# again at every run.
+# the job still decides by #state_for; a row this takes wrongly for alone is
+# looked at again at every run, and one it takes wrongly for company is never
+# handed on, so its person gets no mail. Each period is asked at its own row
+# (conversation_invitations.sent_at): an invitation sent for another
+# conversation moves its own sent_at along, not the period here.
 #
 # Entry points: organisations, ended, begun, mark!, clear!
 class ConversationAloneSpells

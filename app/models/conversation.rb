@@ -304,7 +304,9 @@ class Conversation < ApplicationRecord
   # else could still accept then (the end of its period here writes no entry).
   # Else nil, and the notice names nobody: in doubt, nobody is named. A
   # deactivated member is never named: the head still lists them. At most three
-  # queries. Returns the entry; its subject_user may be an erased account (nil).
+  # queries. Returns the entry; its subject_user may be an erased account (nil),
+  # which the notice and the mail name as nobody. The entry still says whose
+  # leaving it was: an own removal keeps the mail back after an erasure too.
   #
   # Not seen: an invitation withdrawn after the entry (its rows go with it), and
   # the participation of an erased account that Conversations::AloneSweepJob

@@ -790,8 +790,9 @@ guard stood before the first reader did.
     when it is one of `LEAVING_EVENTS` and nothing without an entry can have kept the reader company
     after it: no other participant row, no invitation that ran after it), else a line that names
     nobody (a deactivation, an invitation whose period ended: the head still lists a deactivated
-    member). ⚠️ In doubt, nobody: a deactivation writes no entry, so an older departure named beside
-    it would name the wrong cause, on the page and in the mail. Then "Füge jemanden hinzu …" and
+    member; an account erased since, as in the mail). ⚠️ In doubt, nobody: a deactivation writes no
+    entry, so an older departure named beside it would name the wrong cause, on the page and in the
+    mail. Then "Füge jemanden hinzu …" and
     "Person hinzufügen", which asks for the participants panel as "+ Person" does (a stream into
     this opening, the address stays). The reply field drawn for an alone conversation is a
     disabled `fieldset` with the reason in its hint line. `_audience_updates`, `_head_updates` and the answer of "Erneut einladen" (a stream

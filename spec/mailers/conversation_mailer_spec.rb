@@ -85,6 +85,17 @@ RSpec.describe ConversationMailer, :ci_guard, type: :mailer do
       expect(text).to include('Cara Chefin')
     end
 
+    it 'spells the names as the recipient reads names' do
+      ada.update!(preferences: { 'name_display' => 'initial_last' })
+
+      text = words(mail_to(ada, entry('title' => nil)))
+
+      expect(text).to include(I18n.t('views.organisations.conversations.show.system_entries.membership_ended',
+                                     name: ben.display_name(mode: 'initial_last')))
+      expect(text).to include(cara.display_name(mode: 'initial_last'))
+      expect(text).not_to include('Ben Leser', 'Cara Chefin')
+    end
+
     it 'says that nobody reads where nobody left, or where the one who left is erased' do
       nobody = I18n.t('views.organisations.conversations.alone.nobody')
       expect(words(mail_to(ada, entry('departed_id' => nil)))).to include(nobody)

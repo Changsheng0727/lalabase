@@ -2604,6 +2604,15 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect_alone(I18n.t('views.organisations.conversations.alone.nobody'))
     end
 
+    # Deleting an account ends its memberships first (the entry names the person),
+    # then erases it. An erased account is named by nobody, as in the mail.
+    it 'names nobody where the one who left erased the account afterwards' do
+      User.find(ben.id).soft_delete_and_anonymize!
+      as(ada).get conversation_path
+
+      expect_alone(I18n.t('views.organisations.conversations.alone.nobody'))
+    end
+
     # The answer of a change of the people from somebody else draws the notice again
     # (_audience_updates); the reply field is no part of it, so its draft stays.
     it 'draws the notice into an open page with the entry that begins the spell, and leaves the field alone' do
