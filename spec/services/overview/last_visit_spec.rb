@@ -135,6 +135,14 @@ RSpec.describe Overview::LastVisit do
 
       expect(visit(monday_morning)).to eq(fallback)
     end
+
+    it 'writes stamps that can be read again over a slot that held none' do
+      user.update_columns(preferences: user.preferences.merge('overview_visits' => 'kaputt'))
+      visit(monday_morning)
+
+      expect(stamps).to eq('last_view' => monday_morning.iso8601)
+      expect(User.find(user.id).preferences['overview_visits']).to eq(organisation.id => { 'last_view' => monday_morning.iso8601 })
+    end
   end
 
   describe 'the write' do

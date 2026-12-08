@@ -158,10 +158,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   the project table and "Follow up", "Recently edited" and "Since your last visit". The
   three new lists are in the editor's picker as well. The key figures and the event feed
   leave the default; both stay in the picker, and a stored layout keeps them.
-  - "Follow up" lists the open tickets a person created or follows that are assigned to
-    somebody else and were not touched for 5 days, the one silent longest first, with who
-    has it and for how many days. A ticket the person muted is left out. Shown with access
-    to tickets only.
+  - "Follow up" lists the open tickets a person follows (a ticket they create they follow
+    by default) that are assigned to somebody else and were not touched for 5 days, the one
+    silent longest first, with who has it and for how many days. A ticket the person muted
+    or no longer follows is left out. Shown with access to tickets only.
   - "Since your last visit" says per project what others did since the person's last look
     at the overview before a break of 8 hours or more, 14 days back at most: new and
     finished tickets, comments, notes, documents and meetings, each only where the person

@@ -1052,11 +1052,13 @@ Known split locations (legacy; Boy Scout rule: consolidate when touched):
   its meetings by the write rule of meetings (`MeetingPolicy#update?`, asked for the projects), its
   to-dos are the viewer's own `PersonalTask`s, ticked through the notepad's PATCH.
   Three more readers of the overview (8 December 2026): `overview/follow_up.rb` ("Nachfassen":
-  open through `OpenWork`, created or followed by the viewer, not muted, assigned and not to
-  them, untouched for `FOLLOW_UP_AFTER_DAYS`); `overview/since_last_visit.rb` (per project what
+  open through `OpenWork`, followed by the viewer (a follow row: what the bell shows, never the
+  creator column), assigned to an account that exists and not to them, untouched for
+  `FOLLOW_UP_AFTER_DAYS`); `overview/since_last_visit.rb` (per project what
   OTHERS did since a moment, one grouped query per kind, each through the policy scope of its
   kind, comments through `Post.readable_by`; "done" is a ticket that is done now by its own
-  project's values and was set to that status since, outside a bulk run);
+  project's values and whose last status change set that status since, by somebody else,
+  outside a bulk run);
   `overview/recent_items.rb` (what the viewer last worked on: a ticket by their activities, a
   note or a document also by its versions, since an edit of those is no activity, and a
   meeting only by its creation or move; every thing is looked up again through its policy scope).

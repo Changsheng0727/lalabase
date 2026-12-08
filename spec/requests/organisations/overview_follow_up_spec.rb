@@ -3,8 +3,8 @@
 require 'rails_helper'
 
 # The overview widget "Nachfassen" (Overview::FollowUp, Overview::FollowUpComponent), on the page:
-# which tickets it lists (mine by creation or by following, open, with somebody else, silent for
-# days), in which order, and what never reaches it: a ticket of a project the reader may not open,
+# which tickets it lists (the ones I follow, as the bell says, open, with somebody else, silent
+# for days), in which order, and what never reaches it: a ticket of a project the reader may not open,
 # a ticket the reader muted, and the widget itself for a reader without the ticket area.
 RSpec.describe 'Overview widget "Nachfassen"', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
@@ -96,11 +96,43 @@ RSpec.describe 'Overview widget "Nachfassen"', :ci_guard, type: :request do
       )
     end
 
-    it 'is one I created and no longer follow, as long as I did not mute it' do
+    it 'is not one I created and no longer follow' do
       mine = ticket('Erstellt, folge nicht mehr')
       Prosopite.pause { NotificationSubscription.where(user: reader, subscribable: mine).delete_all }
 
-      expect(titles).to eq(['Erstellt, folge nicht mehr'])
+      expect(widget.text).to include(empty_line)
+    end
+
+    # The bell of such a ticket says "not following" and switching it off deletes the row: no
+    # mute could ever take the ticket off the list.
+    it 'is not one I created when I do not follow what I create and do not follow it' do
+      Prosopite.pause { reader.notification_settings.update('auto_follow_created' => false) }
+      ticket('Erstellt, ohne zu folgen')
+
+      expect(widget.text).to include(empty_line)
+    end
+
+    # The codebase import names the person who ran it as creator and subscribes nobody; the bell
+    # of such a ticket says "not following".
+    it 'is not one I created without ever following it, as an import makes it' do
+      Prosopite.pause do
+        imported = build(:ticket, project: project, organisation: organisation, creator: reader, title: 'Importiert')
+        imported.skip_auto_subscribe = true
+        imported.save!
+        imported.assignees << colleague
+        imported.update_columns(updated_at: 30.days.ago)
+        NotificationSubscription.where(user: reader, subscribable: imported).delete_all
+      end
+
+      expect(widget.text).to include(empty_line)
+    end
+
+    it 'is one I created and follow by hand when I do not follow what I create' do
+      Prosopite.pause { reader.notification_settings.update('auto_follow_created' => false) }
+      mine = ticket('Erstellt, von Hand gefolgt')
+      subscription(of: mine, mode: 'follow')
+
+      expect(titles).to eq(['Erstellt, von Hand gefolgt'])
     end
 
     it 'is also one somebody else created that I follow' do
@@ -115,6 +147,21 @@ RSpec.describe 'Overview widget "Nachfassen"', :ci_guard, type: :request do
       ticket('Bei zweien', with: [third, colleague])
 
       expect(widget.text.squish).to include("#{[colleague, third].map(&:display_name).to_sentence} · Projekt Alpha")
+    end
+
+    # A deleted account keeps its assignment rows, and the ticket shows nobody who has it.
+    it 'is not one that lies only with an account that was deleted' do
+      ticket('Bei einem gelöschten Konto', with: [third])
+      Prosopite.pause { third.soft_delete_and_anonymize! }
+
+      expect(widget.text).to include(empty_line)
+    end
+
+    it 'names only the people who still have an account' do
+      ticket('Bei zweien, eine gelöscht', with: [third, colleague])
+      Prosopite.pause { third.soft_delete_and_anonymize! }
+
+      expect(widget.text.squish).to include("#{colleague.display_name} · Projekt Alpha")
     end
 
     it 'counts as silent from the fifth day on, by the hour' do

@@ -6,8 +6,8 @@
 # see the previous day's activity). One instance per request, handed to every widget the
 # request draws, so the figures two widgets share are read once.
 #
-# Entry point: greeting_phrase, today, projects_overview, period_hours, new_activities_by_project,
-# recent_activities_others, unread_notifications_count, last_active_project
+# Entry point: greeting_phrase, today, open_work, last_visit, projects_overview, period_hours,
+# new_activities_by_project, recent_activities_others, unread_notifications_count, last_active_project
 module Dashboard
   class DailyBriefing
     DAILY_CUTOFF_HOUR = 6

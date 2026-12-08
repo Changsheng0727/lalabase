@@ -4,10 +4,11 @@ class User < ApplicationRecord
   # === Preferences store (user split, slice 1) ===
   # Encapsulates the user preferences kept in the JSONB column
   # users.preferences. Plain PORO holding a user reference: it reads
-  # user.preferences and always writes via merge + full reassignment — never
+  # user.preferences and writes via merge + full reassignment — never
   # in-place mutation, otherwise JSONB dirty tracking does not reliably kick
   # in. Writer methods return the truthiness of user.save (controllers branch
-  # on it). Access goes through User#preference_store (memoized there => same
+  # on it); the one exception is #write_overview_visit, which merges in SQL
+  # (see there). Access goes through User#preference_store (memoized there => same
   # lifetime as the other per-instance caches; deliberately does not survive
   # reload).
   class PreferenceStore
@@ -196,14 +197,16 @@ class User < ApplicationRecord
     # this request loaded it: a setting the person changed in another tab a moment ago would be
     # undone. So the stamps of this one organisation are merged into the column in the database,
     # without validation, callbacks or a new updated_at. The loaded user gets the same stamps
-    # unless it carries a change of its own that is not saved yet.
+    # unless it carries a change of its own that is not saved yet. A slot that is no object is
+    # replaced: merged with `||`, it would become an array that grows with every visit.
     def write_overview_visit(organisation, stamps)
       key = org_key(organisation)
       User.where(id: user.id).update_all(
         [
           "preferences = COALESCE(preferences, '{}'::jsonb) || jsonb_build_object(?::text, " \
-          "COALESCE(preferences->?, '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb))",
-          OVERVIEW_VISITS, OVERVIEW_VISITS, key, stamps.to_json
+          "(CASE WHEN jsonb_typeof(preferences->?) = 'object' THEN preferences->? ELSE '{}'::jsonb END) " \
+          '|| jsonb_build_object(?::text, ?::jsonb))',
+          OVERVIEW_VISITS, OVERVIEW_VISITS, OVERVIEW_VISITS, key, stamps.to_json
         ]
       )
       return if user.preferences_changed?

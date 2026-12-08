@@ -74,20 +74,27 @@ module Overview
       by_others(readable_tickets, :creator_id).where(created_at: since..).group(:project_id).count
     end
 
-    # Done now, and set to the status it has now since the cutoff, by somebody else. "Done" is
-    # judged by each project's own values, like "open" (Tickets::OpenWork): the same status name
-    # may mean done in one project and open in another. A ticket closed and opened again since
-    # is not done, and is not counted.
+    # Done now, and the ticket's LAST status change set the status it has now, since the cutoff,
+    # by somebody else, outside a bulk run. "Done" is judged by each project's own values, like
+    # "open" (Tickets::OpenWork): the same status name may mean done in one project and open in
+    # another. A ticket closed and opened again since is not done, and is not counted; one the
+    # viewer closed last is theirs, whoever closed it before.
     def count_done_tickets
       done = done_in_own_project
       return {} unless done
 
-      closing = Activity.feed
-                        .where(organisation_id: organisation.id, trackable_type: 'Ticket', key: STATUS_CHANGED_KEY)
+      closing = Activity.feed.where(id: last_status_change)
                         .where(created_at: since..).where.not(actor_id: user.id)
-                        .where('activities.trackable_id = tickets.id')
                         .where("LOWER(activities.parameters->>'to_status') = LOWER(tickets.custom_attributes->>'status')")
       readable_tickets.and(done).where(closing.arel.exists).group(:project_id).count
+    end
+
+    # The newest status change of the ticket of the outer row, bulk runs included: a bulk run
+    # that closed the ticket last makes it not counted.
+    def last_status_change
+      Activity.where(organisation_id: organisation.id, trackable_type: 'Ticket', key: STATUS_CHANGED_KEY)
+              .where('activities.trackable_id = tickets.id')
+              .order(created_at: :desc, id: :desc).limit(1).select(:id)
     end
 
     # One term per set of done values, ORed (the shape of Tickets::OpenWork). A project without a
@@ -125,7 +132,8 @@ module Overview
     end
 
     # Not the viewer's own. IS DISTINCT FROM keeps a row without an author (a comment of the
-    # system, a ticket whose creator is gone): a plain "<>" drops it with the viewer's own.
+    # system; posts.user_id is the one author column that may be empty): a plain "<>" drops it
+    # with the viewer's own.
     def by_others(relation, column)
       relation.where(relation.arel_table[column].is_distinct_from(user.id))
     end

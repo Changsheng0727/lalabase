@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 module Overview
-  # Overview widget "Nachfassen" (plan of the overview, 5.5): tickets the viewer created or
-  # follows, that lie with somebody else and that nobody touched for some days
+  # Overview widget "Nachfassen" (plan of the overview, 5.5): tickets the viewer follows (a ticket
+  # they create they follow by default), that lie with somebody else and that nobody touched for
+  # some days
   # (Overview::FollowUp decides the list). A row names the ticket, who has it, the project and
   # for how many days it was silent, and leads to the ticket. Nothing to follow up: one quiet
   # line, which is what a person who works alone always sees.

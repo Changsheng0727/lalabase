@@ -268,6 +268,18 @@ RSpec.describe 'Organisations::OverviewConfigurations', type: :request do
         expect(response.body).to include('[stage_keys][]')
       end
 
+      # Their registry entries carry :extra_params, so the editor opens a settings section for them:
+      # it holds the list length their `parse:` reads back.
+      it 'renders the list length in the settings of the three lists of the last rows' do
+        get edit_organisation_overview_configuration_path(organisation)
+        rows = Nokogiri::HTML(response.body).at_css('[data-dashboard-inline-edit-target="rows"]')
+
+        %w[follow_up since_last_visit my_recent_items].each do |key|
+          slot = rows.at_css("[data-widget-key='#{key}']")
+          expect(slot.at_css('select[data-name-suffix="[limit]"]')).to be_present, "no list length for #{key}"
+        end
+      end
+
       # The projects_table "selected projects" picker lists the viewer's accessible projects as
       # checkboxes (the [project_ids][] field only renders when at least one project is selectable).
       it 'lists accessible projects as checkboxes in the projects_table picker' do

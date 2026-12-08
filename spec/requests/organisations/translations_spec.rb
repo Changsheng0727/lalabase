@@ -343,6 +343,8 @@ RSpec.describe 'Organisations::Translations', :ci_guard, type: :request do
   # model call: Rack::Attack bounds it per person. The real middleware with a
   # counting store (the test default never counts).
   describe 'the brake (rack_attack translations/user)' do
+    include ActiveSupport::Testing::TimeHelpers
+
     let(:limit) { Rack::Attack::TRANSLATIONS_LIMIT }
 
     around do |example|
@@ -350,7 +352,10 @@ RSpec.describe 'Organisations::Translations', :ci_guard, type: :request do
       store_was = Rack::Attack.cache.store
       Rack::Attack.enabled = true
       Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
-      example.run
+      # One window of the counter: Rack::Attack counts per period of the clock
+      # (Time.now.to_i / period), and a burst that runs past the end of a minute
+      # lands in two buckets, so the request over the limit is let through.
+      travel_to(Time.current) { example.run }
       Prosopite.resume
       Rack::Attack.cache.store = store_was
       Rack::Attack.enabled = enabled_was
