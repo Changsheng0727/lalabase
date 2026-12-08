@@ -2036,17 +2036,22 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
 * **The file list names the embedded files on request** (2026-12-08, API 1.21.0, capability
   `tickets.embeds`): `GET /tickets/:id/attachments?include_embeds=true` also lists the files
   embedded in the description and in the comments the reader may read (`readable_by`), after
-  the attached files of the same text, in the order of the text, a file placed twice once.
-  Every row then names `embed_sgid`: the sgid of its node in `description_html` or `body_html`,
-  null on an attached file. For a client that draws the text itself: the stored node has no
-  `url` (`RichTextEmbedGuard` strips it). Without the switch the answer is as before; a value
-  other than `true` or `false` is 422 `invalid_input`, checked before the ticket is looked up.
-  Owner: `Tickets::EmbeddedFiles`. ⚠️ `embed_sgid` is the NODE's string, never a fresh
-  `attachable_sgid`: a text stored under the Marshal serializer resolves while a new sgid of
-  the same blob reads differently. ⚠️ Only a blob attached to that text (its `embeds`) is
-  signed, a node alone proves nothing; a node of a previous `secret_key_base` has no row.
-  Guards: `spec/requests/api/v1/ticket_embeds_spec.rb`,
-  `spec/services/tickets/embedded_files_spec.rb`.
+  the attached files of the same text, in the order of the text. **One row per file**, so `id`
+  stays unique: a file placed twice is one row. Every row then names `embed_sgid`, the sgid of
+  the file's first node in `description_html` or `body_html`, and `embed_sgids`, the sgids of
+  all its nodes there in order (more than one only when nodes of different ages name the same
+  file), both null on an attached file; and `url_expires_at`, from when its `url` may no
+  longer open the file (5 minutes, `SIGNED_URL_LIFETIME`), for a client that draws the text
+  longer than a download takes and asks again. For a client that draws the text itself: the
+  stored node has no `url` (`RichTextEmbedGuard` strips it). Without the switch the answer is
+  as before. The switch reads like the ticket view's: the key switches, also without a value;
+  `true` and `false` count trimmed and in any case; anything else, a list or a hash too, is
+  422 `invalid_input`, checked before the ticket is looked up. Owner: `Tickets::EmbeddedFiles`.
+  ⚠️ An sgid here is the NODE's string, never a fresh `attachable_sgid`: a text stored under
+  the Marshal serializer resolves while a new sgid of the same blob reads differently. ⚠️ Only
+  a blob attached to that text (its `embeds`) is signed, a node alone proves nothing; a node
+  of a previous `secret_key_base` has no row. Guards:
+  `spec/requests/api/v1/ticket_embeds_spec.rb`, `spec/services/tickets/embedded_files_spec.rb`.
 
 `GET /api/v1/time_sessions/open` lists the person's own open hours within the token's
 reach, organisations AND projects, and only the rows the web time list shows them

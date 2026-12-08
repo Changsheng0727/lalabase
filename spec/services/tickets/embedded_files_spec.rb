@@ -2,13 +2,15 @@
 
 require 'rails_helper'
 
-# What:  Tickets::EmbeddedFiles names the files embedded in one rich text, each with
-#        the sgid of its node, and only the files Rails attached to that text.
+# What:  Tickets::EmbeddedFiles names the files embedded in one rich text, one entry
+#        per file with the sgids of its nodes, and only the files Rails attached to
+#        that text.
 # Type:  Service spec (2026-12-08).
 # Why:   GET /api/v1/tickets/:id/attachments?include_embeds=true signs a download for
-#        every entry, and a client finds the node of an entry by the sgid. So an entry
-#        must be a file of THIS text, and its sgid the string the text holds.
-RSpec.describe Tickets::EmbeddedFiles do
+#        every entry, and a client finds the nodes of an entry by the sgids. So an
+#        entry must be a file of THIS text, its sgids the strings the text holds, and
+#        a file one entry, as the row's id is the entry's attachment.
+RSpec.describe Tickets::EmbeddedFiles, :ci_guard do
   let(:organisation) { create(:organisation) }
   let(:project) { create(:project, organisation: organisation) }
   let(:png) { Base64.decode64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==') }
@@ -55,7 +57,25 @@ RSpec.describe Tickets::EmbeddedFiles do
     blob = png_blob
     ticket = ticket_with("#{node(blob.attachable_sgid)}<p>again</p>#{node(blob.attachable_sgid)}")
 
+    expect(entries(ticket).map(&:sgids)).to eq([[blob.attachable_sgid]])
     expect(entries(ticket).map(&:sgid)).to eq([blob.attachable_sgid])
+  end
+
+  # A node stored under the Marshal serializer and one inserted since then name the
+  # same file under two strings. One entry, so the API's row id stays unique, and
+  # both strings, so the client finds both nodes.
+  it 'lists a file whose nodes carry two sgids once, with both in the order of the text' do
+    blob = png_blob
+    other = png_blob('other.png')
+    older = blob.to_sgid(for: ActionText::Attachable::LOCATOR_NAME, expires_in: 10.years).to_s
+    ticket = ticket_with("#{node(older)}#{node(other.attachable_sgid)}<p>again</p>#{node(blob.attachable_sgid)}")
+
+    listed = entries(ticket)
+
+    expect(listed.map { |entry| [entry.blob.filename.to_s, entry.sgids] })
+      .to eq([['shot.png', [older, blob.attachable_sgid]], ['other.png', [other.attachable_sgid]]])
+    expect(listed.first.sgid).to eq(older)
+    expect(listed.map { |entry| entry.attachment.id }.uniq.size).to eq(2)
   end
 
   it "hands back the node's own sgid, not a freshly signed one" do

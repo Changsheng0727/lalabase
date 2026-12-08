@@ -161,9 +161,10 @@ module Api
       end
 
       # API 1.21 (tickets.embeds): include_embeds=true also lists the files embedded
-      # in the description and in the comments the reader may read, each row with
-      # embed_sgid, the sgid of its node in description_html or body_html
-      # (Tickets::EmbeddedFiles). Without it the answer is as before.
+      # in the description and in the comments the reader may read, one row per
+      # file with embed_sgid and embed_sgids, the sgids of its nodes in
+      # description_html or body_html (Tickets::EmbeddedFiles), and every row with
+      # url_expires_at. Without it the answer is as before.
       def attachments
         embeds = include_embeds?
         with_readable_ticket(params[:id]) do |ticket|
@@ -198,14 +199,22 @@ module Api
         Tickets::Reading.options(args, over_max: :refuse)
       end
 
-      EMBEDS_SWITCH = { nil => false, 'false' => false, 'true' => true }.freeze
-
-      # Read before the ticket is looked up, like the paging options: the 422 does
-      # not depend on whether the ticket exists.
+      # include_embeds reads like the ticket view's switches in this controller: the
+      # key switches, also without a value (`?include_embeds`, `?include_embeds=`),
+      # and `true` or `false` count trimmed and in any case, JSON's booleans too.
+      # Anything else is refused, a list or a hash too. Read before the ticket is
+      # looked up, like the paging options: the 422 does not depend on whether the
+      # ticket exists.
       def include_embeds?
+        return false unless params.key?(:include_embeds)
+
         value = params[:include_embeds]
-        EMBEDS_SWITCH.fetch(value) do
-          raise Tickets::Reading::InvalidOption, "invalid include_embeds #{value.inspect} (true or false)"
+        return value if [true, false].include?(value)
+
+        case value.nil? ? '' : (value.is_a?(String) && value.strip.downcase)
+        when '', 'true' then true
+        when 'false' then false
+        else raise Tickets::Reading::InvalidOption, "invalid include_embeds #{value.inspect} (true or false)"
         end
       end
 
@@ -410,10 +419,16 @@ module Api
         }
       end
 
+      # How long a row's signed url opens the file.
+      SIGNED_URL_LIFETIME = 5.minutes
+
       # Every row signs a download that needs no session, so a row listed here is a
       # file handed out: the comments come from readable_by, and an embedded file
       # only from a text of the ticket or of one of those comments.
       def collect_attachments(ticket, include_embeds: false)
+        # Taken before the first url is signed, so every url of this answer opens the
+        # file at least until url_expires_at (whole seconds, rounded down).
+        url_expires_at = (Time.current + SIGNED_URL_LIFETIME).iso8601
         documents = []
 
         # Direct ticket attachments via TicketDocument.
@@ -445,18 +460,27 @@ module Api
           documents.concat(embedded_files(post, attached_to: 'post', parent_id: post.id)) if include_embeds
         end
 
-        # With the switch every row names embed_sgid, null on an attached file.
-        documents.each { |row| row[:embed_sgid] ||= nil } if include_embeds
+        # With the switch every row names embed_sgid and embed_sgids, null on an
+        # attached file, and when its url stops opening the file: a client that
+        # draws the text keeps the rows longer than a download takes.
+        if include_embeds
+          documents.each do |row|
+            row.reverse_merge!(embed_sgid: nil, embed_sgids: nil)
+            row[:url_expires_at] = url_expires_at
+          end
+        end
         documents
       end
 
       # The files embedded in the text of a ticket or a comment, after the files
-      # attached to it, in the order of the text. `id` is the Active Storage
-      # attachment's, as on every other row of this list.
+      # attached to it, one row per file in the order of its first node. `id` is
+      # the Active Storage attachment's, as on every other row of this list.
+      # embed_sgid is the sgid of the file's first node, embed_sgids the sgids of
+      # all its nodes (Tickets::EmbeddedFiles::Entry).
       def embedded_files(record, attached_to:, parent_id: nil)
         Tickets::EmbeddedFiles.call(rich_text: record.rich_text_content).map do |embed|
           build_attachment(embed.blob, embed.attachment, attached_to: attached_to, parent_id: parent_id)
-            .merge(embed_sgid: embed.sgid)
+            .merge(embed_sgid: embed.sgid, embed_sgids: embed.sgids)
         end
       end
 
@@ -470,7 +494,7 @@ module Api
           parent_id: parent_id,
           # service_url is a directly-signed URL (no Rails redirect),
           # so that the API client can access it without a browser session.
-          url: blob.url(expires_in: 5.minutes),
+          url: blob.url(expires_in: SIGNED_URL_LIFETIME),
           created_at: blob.created_at.iso8601
         }
       end
