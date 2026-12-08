@@ -145,6 +145,33 @@ class Conversation < ApplicationRecord
         .where(id: Membership.active.where(organisation_id: organisation_id).select(:user_id))
   end
 
+  # The invitations sent for this conversation that nobody has accepted yet:
+  # whom the conversation waits for. Expired ones too: the line says so and
+  # offers to send them again. Only for a conversation that came through the
+  # rule, like its posts. Without an order, so a write can lock the rows
+  # (Actors::ResendConversationInvitation) without joining the link rows.
+  def pending_invitations
+    Invitation.pending.where(id: conversation_invitations.select(:invitation_id))
+  end
+
+  # The same invitations as the status line of the lane lists them: in the
+  # order they were sent FOR THIS conversation (the link row), then by address
+  # (stored stripped and in lower case: Conversations::GuestInvitation.addresses).
+  # An invitation an address already had joins a later conversation with its
+  # own older date, so the invitation's date would put the address of a later
+  # start before the ones invited with it.
+  def pending_invitations_in_order
+    pending_invitations.joins(:conversation_invitations)
+                       .where(conversation_invitations: { conversation_id: id })
+                       .order('conversation_invitations.created_at', Invitation.arel_table[:email], :id)
+  end
+
+  # Somebody invited into it can still accept: the conversation waits for
+  # them, so whoever takes part is not alone in it (Actors::PostToConversation).
+  def awaiting_invitation?
+    pending_invitations.redeemable.exists?
+  end
+
   private
 
   def normalize_title

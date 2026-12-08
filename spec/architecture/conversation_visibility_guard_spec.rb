@@ -15,9 +15,11 @@ require 'tmpdir'
 #   but the personal data export, so this guard stands before the first reader
 #   does, and no read path can grow past the rule. A rule that has to be
 #   remembered at every read is not a rule.
-# How: source text and syntax trees only (Prism); no model is loaded. The three
-#   models are known by their constants, Conversation, ConversationPost and
-#   ConversationParticipant, also with a leading `::`. Not by the word: the module
+# How: source text and syntax trees only (Prism); no model is loaded. The four
+#   models are known by their constants, Conversation, ConversationPost,
+#   ConversationParticipant and ConversationInvitation (the conversations an
+#   address was invited into: it names the conversation and, through its
+#   invitation, the address), also with a leading `::`. Not by the word: the module
 #   Conversations, ConversationPolicy, ConversationsController, Foo::Conversation
 #   and a variable named conversation are other things. Six refusals:
 #   1. Everywhere under app/ but in the two places that keep the rule
@@ -30,12 +32,12 @@ require 'tmpdir'
 #      `record.is_a?(Conversation)`), or in a `when`. Everything else is a
 #      finding: `Conversation.where(...)`, `.find`, `.all`, `.count`, a constant
 #      assigned or returned. So is SQL text: a string literal (plain,
-#      interpolated, a heredoc, `%()`) that names one of the three tables behind
+#      interpolated, a heredoc, `%()`) that names one of the four tables behind
 #      JOIN or FROM.
 #   2. In the same files, a read through an association name: `association`,
 #      includes, preload, eager_load, joins, left_joins, left_outer_joins or
-#      references naming conversation_posts, conversation_participants or
-#      conversations, as a symbol or a string, nested in arrays and hashes, on
+#      references naming conversation_posts, conversation_participants,
+#      conversation_invitations or conversations, as a symbol or a string, nested in arrays and hashes, on
 #      any receiver. A preloaded association holds every row, whatever the rule
 #      says.
 #   3. The words `project` and `account_admin` do not stand in the rule: not in
@@ -50,7 +52,7 @@ require 'tmpdir'
 #      admin area (CLOSED_DIRECTORIES) do not name a model at all.
 #   6. The live signal of a conversation has ONE owner, LIVE_SIGNAL_OWNER
 #      (Conversations::LiveSignal): it sends a stamp on the stream of the
-#      conversation and names none of the three models, so it has no row to send.
+#      conversation and names none of the four models, so it has no row to send.
 #      Every other file of the conversations (CONVERSATION_PATH: a file or a
 #      directory under app/ that carries the word) sends no Turbo broadcast,
 #      whether or not it names a model. Its stream is heard in ONE place,
@@ -77,7 +79,7 @@ require 'tmpdir'
 #     which is fine when the record came through the rule and wrong when it did not;
 #   * a preload or a join under another name, such as the singular on a model that
 #     belongs to a conversation (`includes(:conversation)`): refusal 2 reads the
-#     three names above only;
+#     four names above only;
 #   * a chain that starts with the rule and drops it again
 #     (`Conversation.visible_to(user).unscope(:where)`);
 #   * a reader that only shows fields of a notification row about a conversation;
@@ -112,9 +114,9 @@ require 'tmpdir'
 #   a conversation reads all of its posts, but the list of its participants holds
 #   deactivated members too, and one refusal for both is the simpler rule.
 module ConversationVisibilityGuard
-  MODELS = %w[Conversation ConversationPost ConversationParticipant].freeze
-  TABLES = %w[conversations conversation_posts conversation_participants].freeze
-  ASSOCIATIONS = %w[conversations conversation_posts conversation_participants].freeze
+  MODELS = %w[Conversation ConversationPost ConversationParticipant ConversationInvitation].freeze
+  TABLES = %w[conversations conversation_posts conversation_participants conversation_invitations].freeze
+  ASSOCIATIONS = %w[conversations conversation_posts conversation_participants conversation_invitations].freeze
 
   # Where the rule is kept, not read: the models and the policy.
   KEEPER_DIRECTORIES = %w[app/models app/policies].freeze
@@ -127,7 +129,7 @@ module ConversationVisibilityGuard
     app/helpers
   ].freeze
 
-  # Places that must not know the three models at all
+  # Places that must not know the four models at all
   CLOSED_DIRECTORIES = %w[
     app/services/assistant app/services/embeddings app/services/chats app/services/lalabase/tools
     app/controllers/admin app/views/admin
@@ -149,7 +151,7 @@ module ConversationVisibilityGuard
   # Calls that read rows through the association they name
   ASSOCIATION_CALLS = %i[association includes preload eager_load joins left_joins left_outer_joins references].freeze
 
-  # One of the three tables behind JOIN or FROM: any case, quoted or not, with or
+  # One of the four tables behind JOIN or FROM: any case, quoted or not, with or
   # without the schema. conversations_archive is another table.
   SQL_READ = /\b(?:JOIN|FROM)\s+(?:["`]?public["`]?\.)?["`]?(#{TABLES.join('|')})(?![A-Za-z0-9_])/i
 
@@ -289,7 +291,7 @@ module ConversationVisibilityGuard
     above[-2].is_a?(Prism::KeywordHashNode) && above[-3].is_a?(Prism::ArgumentsNode) && above[-4].is_a?(Prism::CallNode)
   end
 
-  # The shape of a call that reads rows through an association of the three models
+  # The shape of a call that reads rows through an association of the four models
   def self.association_read(node)
     return unless node.is_a?(Prism::CallNode) && ASSOCIATION_CALLS.include?(node.name)
 
@@ -323,7 +325,7 @@ module ConversationVisibilityGuard
     node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::InterpolatedXStringNode)
   end
 
-  # [line, shape] of every table of the three that a string literal names behind
+  # [line, shape] of every table of the four that a string literal names behind
   # JOIN or FROM. The literal is read as one text, so FROM at the end of one line
   # of a heredoc and the table on the next are one read.
   def self.sql_reads(node)
@@ -556,7 +558,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
 
       What one person reads comes from policy_scope(Conversation) or Conversation.visible_to(user),
       and the posts and participants of a conversation from a record found that way. An association
-      of the three models is never preloaded or joined: it holds every row, whatever the rule says.
+      of the four models is never preloaded or joined: it holds every row, whatever the rule says.
       A reader that goes without the rule on purpose gets an entry in
       ConversationVisibilityGuard::OWNERS, with its reason.
     MSG
@@ -582,7 +584,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
     MSG
   end
 
-  it 'finds no Turbo broadcast in a file that names one of the three models' do
+  it 'finds no Turbo broadcast in a file that names one of the four models' do
     found = ConversationVisibilityGuard.files(%w[app]).flat_map do |file|
       ConversationVisibilityGuard.in_file(:broadcasts, file)
     end
@@ -641,7 +643,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
 
   # The owner can send only what it is handed (an id and a position): it names
   # no model, so it reads no row, and it broadcasts in one place.
-  it 'has one owner of the live signal, which names none of the three models and broadcasts once' do
+  it 'has one owner of the live signal, which names none of the four models and broadcasts once' do
     owner = ConversationVisibilityGuard::LIVE_SIGNAL_OWNER
 
     expect(Rails.root.join(owner)).to exist
@@ -669,7 +671,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
     expect(ConversationVisibilityGuard.conversation_files).to include(channel)
   end
 
-  it 'finds none of the three models where they must not be known' do
+  it 'finds none of the four models where they must not be known' do
     found = ConversationVisibilityGuard.files(ConversationVisibilityGuard::CLOSED_DIRECTORIES).flat_map do |file|
       ConversationVisibilityGuard.in_file(:mentions, file)
     end
@@ -810,6 +812,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
         'Conversation.where(id: 1)' => 'Conversation.where',
         'ConversationPost.find(id)' => 'ConversationPost.find',
         'ConversationParticipant.pluck(:user_id)' => 'ConversationParticipant.pluck',
+        'ConversationInvitation.where(conversation_id: id)' => 'ConversationInvitation.where',
         'Conversation.all' => 'Conversation.all',
         '::Conversation.find_by(id: id)' => 'Conversation.find_by',
         "Conversation\n  .where(archived: false)\n" => 'Conversation.where',
@@ -846,7 +849,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
       end
     end
 
-    it 'flags SQL text that names one of the three tables behind JOIN or FROM' do
+    it 'flags SQL text that names one of the four tables behind JOIN or FROM' do
       reads = {
         "sql = 'SELECT id FROM conversations WHERE organisation_id = ?'" => 'conversations',
         "sql = <<~SQL\n  SELECT posts.id FROM posts\n  JOIN conversation_posts ON conversation_posts.id = posts.id\nSQL\n" =>
@@ -854,6 +857,7 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
         "sql = <<~SQL.squish\n  SELECT user_id FROM\n    conversation_participants\nSQL\n" => 'conversation_participants',
         "scope.joins('LEFT JOIN conversation_posts ON conversation_posts.user_id = users.id')" => 'conversation_posts',
         "sql = 'select 1 from public.conversation_participants'" => 'conversation_participants',
+        "sql = 'SELECT invitation_id FROM conversation_invitations'" => 'conversation_invitations',
         %(sql = 'INNER JOIN "conversations" ON "conversations"."id" = 1') => 'conversations',
         %(sql = 'DELETE FROM "public"."conversations"') => 'conversations',
         'sql = %(SELECT 1 FROM conversations)' => 'conversations',
@@ -968,6 +972,9 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
       expect(shapes('association(:conversation_participants).reset'))
         .to eq(['association naming conversation_participants'])
       expect(shapes('project.association(:conversations).loaded?')).to eq(['association naming conversations'])
+      expect(shapes('invitation.association(:conversation_invitations).target'))
+        .to eq(['association naming conversation_invitations'])
+      expect(shapes('Invitation.joins(:conversation_invitations)')).to eq(['joins naming conversation_invitations'])
       expect(shapes('Conversation.visible_to(u).includes(:conversation_posts)'))
         .to eq(['includes naming conversation_posts'])
       expect(shapes('scope.preload(conversation_participants: :user)'))

@@ -302,20 +302,22 @@ guard stood before the first reader did.
   1. Everywhere under `app/` outside `app/models` and `app/policies` (controllers, channels,
      services, queries, mailers, components, views, presenters, jobs, helpers, and a directory
      that is added later):
-     a use of `Conversation`, `ConversationPost` or `ConversationParticipant` on the class that is
+     a use of `Conversation`, `ConversationPost`, `ConversationParticipant` or
+     `ConversationInvitation` on the class that is
      not on its list of what may stand (`visible_to`, `new`, `create`, a constant behind `::`, the
      class as an argument as in `policy_scope(Conversation)`), and SQL text that names one of
-     the three tables behind `JOIN` or `FROM`.
-  2. In the same places: `association(...)` of the posts or the participants, and a preload or a
-     join of them. A preloaded association holds every row, whatever the rule says.
+     the four tables behind `JOIN` or `FROM`.
+  2. In the same places: `association(...)` of the posts, the participants or the invitations,
+     and a preload or a join of them. A preloaded association holds every row, whatever the rule
+     says.
   3. The words `project` and `account_admin` in the rule (`visible_to`, `visible_to?`,
      `visible_participants`, `ConversationPost.visible_to`) and anywhere in
      `app/policies/conversation_policy.rb`, comments left out.
-  4. A Turbo broadcast in any file under `app/` that names one of the three models: a stream
+  4. A Turbo broadcast in any file under `app/` that names one of the four models: a stream
      carries content to whoever listens. The one owner of the live signal names none (refusal 6).
      ⚠️ It goes by the name of the method, so the application's own
      `Notifications::BroadcastService#broadcast_update` counts in such a file as well.
-  5. One of the three models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
+  5. One of the four models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
      `app/controllers/admin` and `app/views/admin`: a conversation is not searched, not read by
      the assistant and not shown in the admin area.
   6. A Turbo broadcast in any file of the conversations (a file or directory under `app/` that
@@ -513,7 +515,7 @@ guard stood before the first reader did.
       A read that failed on the way is said again with a growing pause while its post stands on
       screen (`conversation-read`); a 401, a redirect or another refusal is not.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
-      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the three
+      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the four
       models and reads no row: it sends what it is handed, an id and a position. A second thing to
       signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
       A transport that fails is reported and never raised: the signal is sent after the commit,
@@ -718,7 +720,50 @@ guard stood before the first reader did.
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and
-    `conversation_read_concurrency_spec.rb` (two connections, `:ci_guard`).
+    `conversation_read_concurrency_spec.rb` (two connections, `:ci_guard`). An invitation row
+    comes before the conversation row wherever a write touches both: the acceptance, an
+    invitation by address and its resend (which locks no conversation). An invitation by address
+    holds each address of the organisation first (a transaction advisory lock, in the order of
+    the addresses), so two writes that name one address make one invitation. Guards: "the lock
+    order" in `spec/services/conversations/guest_invitation_spec.rb`,
+    `guest_invitation_concurrency_spec.rb` (two connections, `:ci_guard`).
+  * **Inviting an address** (since 2026-12-08): "An" of the form that starts a conversation
+    takes addresses (`conversation[invite_emails][]`, `conversation-invite`): a full address that
+    matches nobody listed is offered as "… einladen, als Gast, ohne Projekte" and becomes a
+    dashed chip, and a sentence above "Senden" says that an invitation makes a membership.
+    `Conversations::GuestInvitation` does the write inside the caller's transaction: `prepare`
+    before the conversation row is locked (it holds the addresses, then takes and locks the
+    redeemable `conversation_only` guest invitation an address already has in the organisation
+    and links it as it stands, without a new period or a mail, else creates one with
+    `Role.guest_for`), `link!` after (the link rows; the mail of each NEW invitation after the
+    outermost commit, through `Conversations::InvitationMails`, which reports a mail that cannot
+    be queued and never turns the written conversation into "not sent"). A later write that
+    invites into a conversation that exists calls the same two steps. The inviter's own
+    addresses (login and shown) are never invited, in the form or on the server.
+    * **Only a person whose role takes a seat invites** (`ConversationPolicy#invite_guest?`: an
+      active membership with a billable role, in the organisation of the request; a participant
+      for a conversation that exists). Never a guest, never in demo mode.
+    * **The answer is the same for every address**: nothing is looked up by address, nobody
+      joins before accepting, and the address of a listed person is offered as that person, by
+      the address they show (`User#shown_email`), never a hidden login address.
+    * **The mail names the inviter and the organisation, nothing of the conversation**
+      (`InvitationMailer`, `params[:inviter]`, the guest variant of subject and intro).
+    * **The door of a token never invites**: its controller names no addresses, and
+      `Actors::StartConversation` reads them for `origin: 'web'` alone.
+    * **Waiting**: a conversation with a redeemable invitation is not alone (a reply is allowed,
+      `Conversation#awaiting_invitation?`). Its status line (`_waiting`, a frame of its own,
+      `Conversation#pending_invitations_in_order`: in the order they were sent for this
+      conversation, then by address) names the address and the end of the invitation, or that
+      it expired, with "Erneut einladen" (`Actors::ResendConversationInvitation`,
+      `POST .../conversations/:id/invitations/:id/resend`). That door answers the line as it
+      stands to every reader of the conversation, whether or not it sent anything (a guest, an
+      invitation accepted meanwhile), and the 404 of the conversation to everybody else. An
+      acceptance draws the line again on an open page, with its system entry
+      (`_audience_updates`).
+    Guards: `spec/requests/organisations/conversation_guest_invitations_spec.rb`,
+    `spec/services/conversations/guest_invitation_spec.rb` (both `:ci_guard`),
+    `spec/system/conversation_guest_invitation_spec.rb`, `invite_guest?` in
+    `spec/policies/conversation_policy_spec.rb`.
   * **A post notifies through `Notifications::ConversationNotifier`**, inside the post's
     transaction: ONE in-app row per recipient and conversation (`conversation_posted`, recipients
     `visible_participants` without the author), folded while unread (`RowEvents.fold!`), brought

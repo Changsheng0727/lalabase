@@ -18,6 +18,10 @@ de:
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
         invalid_post: "Diese Nachricht gehört nicht zu der Unterhaltung."
+        invitations_unavailable: "Einladungen sind hier nicht möglich."
+        too_many_invitations: "Du kannst höchstens %{count} Adressen auf einmal einladen."
+        invalid_invitation: "Bitte gib vollständige E-Mail-Adressen ein, zum Beispiel name@example.com."
+        guest_role_taken: "Eine eigene Rolle trägt den Namen der Gastrolle. Benenne sie um, dann kannst du einladen."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
@@ -607,3 +611,4 @@ de:
   invitation_mailer:
     invite_email:
       subject: "Du bist zu einer Organisation eingeladen"
+      subject_guest: "%{name} hat dich zu %{organisation} eingeladen"

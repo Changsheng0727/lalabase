@@ -1,0 +1,36 @@
+<%# locals: (conversation:) %>
+<%# The status line under the head of a conversation that waits for an invitation:
+    one line per invitation sent for it that nobody accepted yet
+    (Conversation#pending_invitations_in_order), "Wartet auf Annahme: <address> · Einladung gilt
+    bis <date>", or, once it expired, that it did, with "Erneut einladen" for whoever may
+    invite into the conversation (ConversationPolicy#invite_guest?: a guest may not).
+    The conversation came through the read rule: whoever reads it sees whom it waits for.
+
+    A frame of its own: "Erneut einladen" posts from inside it
+    (Organisations::ConversationInvitationsController#resend), and its answer is this
+    line drawn again, so the reply field and its draft stay. An acceptance draws it again
+    on an open page with the entry it writes (_audience_updates). Full keys. %>
+<%= turbo_frame_tag dom_id(conversation, :waiting) do %>
+  <% invitations = conversation.pending_invitations_in_order.to_a %>
+  <% if invitations.any? %>
+    <% may_invite = !Lalabase::Demo.enabled? && policy(conversation).invite_guest? %>
+    <ul class="mb-3 space-y-1 text-xs text-muted" aria-label="<%= t('views.organisations.conversations.invitations.waiting_label') %>"
+        data-conversation-waiting>
+      <% invitations.each do |invitation| %>
+        <li class="flex flex-wrap items-center gap-x-2" data-conversation-invitation="<%= invitation.id %>">
+          <% if invitation.out_of_date? %>
+            <span><%= t('views.organisations.conversations.invitations.expired', address: invitation.normalized_email) %></span>
+            <% if may_invite %>
+              <%= button_to t('views.organisations.conversations.invitations.resend'),
+                            resend_organisation_conversation_invitation_path(current_organisation, conversation, invitation),
+                            class: 'text-xs text-heading underline', form_class: 'inline' %>
+            <% end %>
+          <% else %>
+            <span><%= t('views.organisations.conversations.invitations.waiting', address: invitation.normalized_email,
+                                                                                 until: l(invitation.expires_at, format: :short)) %></span>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>

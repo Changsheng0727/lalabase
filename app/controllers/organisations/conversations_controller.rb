@@ -127,13 +127,15 @@ module Organisations
     # form holds. The people chosen before stay chosen when they are recipients here too;
     # the others are named once, as removed. A name is only told of somebody the person
     # may write to in the organisation the form came from (`from`, one of their own):
-    # an id alone never yields a name.
+    # an id alone never yields a name. The addresses invited so far come along
+    # (invite_emails): the part keeps them as chips where the person may invite here, and
+    # names them as dropped where not (_recipients_fields).
     def recipients
       authorize Conversation, :create?
       prepare_form
       chosen = chosen_recipient_ids
       kept = @recipients.map(&:id) & chosen
-      @form = { recipient_ids: kept }
+      @form = { recipient_ids: kept, invite_emails: Array(params.permit(invite_emails: [])[:invite_emails]) }
       render partial: 'organisations/conversations/recipients_frame', layout: false,
              locals: { recipients: @recipients, projects: @projects, values: @form,
                        dropped: dropped_recipients(chosen - kept) }
@@ -327,7 +329,7 @@ module Organisations
     end
 
     def conversation_params
-      params.fetch(:conversation, {}).permit(:title, :body, :project_id, recipient_ids: [])
+      params.fetch(:conversation, {}).permit(:title, :body, :project_id, recipient_ids: [], invite_emails: [])
     end
 
     def prepare_form

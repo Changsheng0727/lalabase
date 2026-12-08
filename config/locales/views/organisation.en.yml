@@ -728,6 +728,7 @@ en:
         invite_email:
           greeting: Hello,
           intro: "%{first_name} %{last_name} has invited you to become part of the organisation."
+          intro_guest: "%{name} has invited you to take part in a conversation of the organisation %{organisation}, as a guest. As a guest you have no access to projects at first."
           link_instruction: 'Click the following link to accept the invitation:'
           accept_link: Accept invitation
           ignore_hint: If you did not request this invitation, please ignore this email.

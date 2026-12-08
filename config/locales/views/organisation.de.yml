@@ -735,6 +735,7 @@ de:
         invite_email:
           greeting: Hallo,
           intro: "%{first_name} %{last_name} hat dich eingeladen, Teil der Organisation zu werden."
+          intro_guest: "%{name} hat dich eingeladen, als Gast der Organisation %{organisation} an einer Unterhaltung teilzunehmen. Als Gast hast du zunächst keinen Zugang zu Projekten."
           link_instruction: 'Klicke auf den folgenden Link, um die Einladung anzunehmen:'
           accept_link: Einladung annehmen
           ignore_hint: Wenn du die Einladung nicht angefordert hast, ignoriere diese E-Mail bitte.

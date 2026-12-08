@@ -1,0 +1,17 @@
+<%# locals: (address:) %>
+<%# One address invited in "An" of the form that starts a conversation: a dashed chip
+    "Einladung", the address, its field of the form, and a button that takes it out
+    (conversation-invite). Drawn for a form drawn again, and as the template the
+    controller fills in for a new one (address: ''). Full keys. %>
+<li class="inline-flex max-w-full items-center gap-1 rounded border border-dashed border-ink px-2 py-0.5 text-xs text-heading"
+    data-conversation-invite-chip>
+  <i class="bi bi-envelope" aria-hidden="true"></i>
+  <span class="font-medium"><%= t('views.organisations.conversations.invitations.chip') %></span>
+  <span class="truncate" data-conversation-invite-address><%= address %></span>
+  <%= hidden_field_tag 'conversation[invite_emails][]', address, id: nil %>
+  <% remove = t('views.organisations.conversations.invitations.remove', address: address) %>
+  <button type="button" class="ms-1 text-muted hover:text-heading" aria-label="<%= remove %>" title="<%= remove %>"
+          data-action="conversation-invite#remove">
+    <i class="bi bi-x-lg" aria-hidden="true"></i>
+  </button>
+</li>

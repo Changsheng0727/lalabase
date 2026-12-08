@@ -45,6 +45,9 @@ pin 'assistant_starter', to: 'lib/assistant_starter.js'
 # Which posts of an open conversation show the line of their day (conversation_days_controller).
 # Pure, node:test.
 pin 'conversation_days', to: 'lib/conversation_days.js'
+# What the field of "An" makes of what is typed: the people it shows, the address it offers
+# as an invitation (conversation_invite_controller). Pure, node:test.
+pin 'conversation_invite', to: 'lib/conversation_invite.js'
 # What the translate button remembers about its field and what a server answer means
 # (neo_translate_controller). Pure, node:test.
 pin 'translate_draft', to: 'lib/translate_draft.js'
@@ -186,6 +189,7 @@ else
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
   pin 'controllers/conversation_days_controller', to: 'controllers/conversation_days_controller.js'
+  pin 'controllers/conversation_invite_controller', to: 'controllers/conversation_invite_controller.js'
   pin 'controllers/conversation_list_live_controller', to: 'controllers/conversation_list_live_controller.js'
   pin 'controllers/conversation_live_controller', to: 'controllers/conversation_live_controller.js'
   pin 'controllers/conversation_read_controller', to: 'controllers/conversation_read_controller.js'

@@ -60,6 +60,19 @@ class ConversationPolicy < ApplicationPolicy
     organisation.present? && active_member?(organisation.id, user.id)
   end
 
+  # Bringing somebody in by address (an invitation as a guest), and sending
+  # that invitation again: whoever may start the conversation (a new one) or
+  # reads it (one that exists), and only while their own role in the
+  # organisation takes a seat. A guest never invites: an invitation makes a
+  # membership, and that is for the people the organisation pays for. A new
+  # conversation is started in the organisation of the request (create?), so
+  # one that names another organisation is refused.
+  def invite_guest?
+    return participant? && seat_holder?(record.organisation_id) unless record.new_record?
+
+    create? && record.organisation_id == organisation.id && seat_holder?(organisation.id)
+  end
+
   # The creator deletes. Once the creator is no active member of the
   # organisation any more, every participant who still reads may.
   def destroy?
@@ -83,5 +96,16 @@ class ConversationPolicy < ApplicationPolicy
   # would outlive a deactivation.
   def active_member?(organisation_id, user_id)
     Membership.active.exists?(organisation_id: organisation_id, user_id: user_id)
+  end
+
+  # An active membership whose role is billable, read from the tables now. A
+  # membership without a role takes no seat either. Role is tenanted: the roles
+  # are named by the organisation asked about, never through the tenant of the
+  # request, which may be another organisation's.
+  def seat_holder?(organisation_id)
+    billable_roles = ActsAsTenant.without_tenant do
+      Role.where(organisation_id: organisation_id, billable: true).select(:id)
+    end
+    Membership.active.where(organisation_id: organisation_id, user_id: user.id, role_id: billable_roles).exists?
   end
 end

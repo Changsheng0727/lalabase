@@ -64,6 +64,7 @@
         <p class="text-xs text-muted" data-conversation-project><%= t('views.organisations.conversations.shared.project_label', project: label_project.name) %></p>
       <% end %>
     </header>
+    <%= render 'organisations/conversations/waiting', conversation: conversation %>
 
     <%= render 'organisations/conversations/older', conversation: conversation, page: page %>
 

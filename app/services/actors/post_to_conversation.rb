@@ -10,7 +10,8 @@ module Actors
   #
   # Under the lock: the person must read the conversation
   # (ConversationPolicy#create_post?), the conversation must not be frozen, and
-  # somebody else must still read it. The text comes as plain text and is
+  # somebody else must still read it or be invited into it with an invitation
+  # that can still be accepted. The text comes as plain text and is
   # stored as escaped HTML (Posts::PlainTextBody). The post takes the next
   # position of the conversation (Conversation.take_post_position!, the order
   # of its posts), and the conversation's last_post_at moves to the post.
@@ -46,7 +47,7 @@ module Actors
         @conversation.lock!('FOR NO KEY UPDATE')
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).create_post?
         refuse!(:frozen) if @conversation.frozen_at
-        refuse!(:alone) unless @conversation.visible_participants.where.not(id: current_user.id).exists?
+        refuse!(:alone) unless somebody_else?
 
         @post = write_post
         @conversation.advance_last_post_at!(@post)
@@ -56,6 +57,13 @@ module Actors
     end
 
     private
+
+    # Somebody else reads the conversation, or an invitation into it can still
+    # be accepted: a conversation started with invitations alone waits for them.
+    def somebody_else?
+      @conversation.visible_participants.where.not(id: current_user.id).exists? ||
+        @conversation.awaiting_invitation?
+    end
 
     # After the commit, under the tenant of the conversation
     # (Notifications::AnnounceRows: the badge count is read inside it, and the

@@ -73,3 +73,19 @@ de:
           hint_enter: Enter sendet · Shift+Enter neue Zeile
           hint_button: Enter macht eine neue Zeile
           not_sent: Nicht gesendet.
+        invitations:
+          search_label: Name suchen oder E-Mail-Adresse einladen
+          search_label_names: Name suchen
+          offer: "%{address} einladen, als Gast, ohne Projekte"
+          chip: Einladung
+          chips_label: Einladungen
+          remove: "Einladung an %{address} entfernen"
+          full: "Höchstens %{count} Einladungen auf einmal."
+          note: Eine Einladung macht die Person zum Mitglied dieser Organisation, als Gast ohne Projekte. Sie liest die Unterhaltung, sobald sie die Einladung annimmt.
+          dropped:
+            one: "Die Einladung an %{addresses} entfällt: In %{organisation} kannst du nicht einladen."
+            other: "Die Einladungen an %{addresses} entfallen: In %{organisation} kannst du nicht einladen."
+          waiting_label: Einladungen
+          waiting: "Wartet auf Annahme: %{address} · Einladung gilt bis %{until}"
+          expired: "Die Einladung an %{address} ist abgelaufen."
+          resend: Erneut einladen

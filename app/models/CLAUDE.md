@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-07)
+# Map: app/models (as of 2026-12-08)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -297,7 +297,9 @@ inferred from the directory layout — this map groups them:
   `conversation`, `conversation_participant`, `conversation_post`, and `conversation_invitation`
   (since 2026-12-07: the conversations an invitation was sent for; accepting it makes the person
   a participant, `Conversations::JoinByInvitation`; the row names no person and opens nothing by
-  itself). For a reader that names the
+  itself; `#pending_invitations` and `#awaiting_invitation?` are what the conversation waits for,
+  `#pending_invitations_in_order` the same as its status line lists them, `Invitation#expires_at`
+  the end of one). For a reader that names the
   people of a conversation: `Conversation.with_people` behind the rule and `#people`;
   `#read_position_of(user)` is that person's read mark.
   Messages between members of ONE organisation, for example an agency and its client.
