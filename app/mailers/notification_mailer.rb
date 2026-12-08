@@ -18,6 +18,9 @@
 # → Uses a template with ticket context and comment details
 
 class NotificationMailer < ApplicationMailer
+  # The Reply-To of a mail whose answer belongs in Lalabase (#noreply_address).
+  NOREPLY_ADDRESS_VAR = 'MAILER_NOREPLY_ADDRESS'
+
   # Set default sender and layout
   default from: -> { default_sender }
   layout 'notification_mailer'
@@ -202,10 +205,12 @@ class NotificationMailer < ApplicationMailer
   # through the rule as the recipient reads them now (ConversationPost.visible_to).
   # The text is the message as written, never a translation kept at it. One
   # button into the conversation, the sentence that a reply by mail reaches
-  # nobody, and no reply_to: the sender is the organisation's or the instance's
-  # noreply address. The subject is the conversation's title, which is for the
-  # people in it: this mail goes to one of them only (the job asks the read rule,
-  # and EmailDeliveryJob asks it again before the mail leaves).
+  # nobody, and a Reply-To that makes it true (#noreply_address): the sender is
+  # a mailbox somebody may read (SMTP_USERNAME, or the organisation's own), and
+  # a reply that landed there would be correspondence beside the conversation.
+  # Never an author's login address. The subject is the conversation's title,
+  # which is for the people in it: this mail goes to one of them only (the job
+  # asks the read rule, and EmailDeliveryJob asks it again before the mail leaves).
   def conversation_posts(notification, options = {})
     setup_notification_email(notification, options)
 
@@ -218,7 +223,7 @@ class NotificationMailer < ApplicationMailer
     @action_url = conversation_mail_url(@conversation)
     @footer_scope = 'notification_mailer.conversation_posts.footer'
 
-    mail(to: @recipient_email, subject: options[:subject] || conversation_mail_subject)
+    mail(to: @recipient_email, reply_to: noreply_address, subject: options[:subject] || conversation_mail_subject)
   end
 
   def generic_notification(notification, options = {})
@@ -233,6 +238,16 @@ class NotificationMailer < ApplicationMailer
   end
 
   private
+
+  # Where a reply goes that belongs in Lalabase and not in a mailbox: the
+  # address in MAILER_NOREPLY_ADDRESS, else noreply@ the host the links of a
+  # mail name (MAILER_DEFAULT_URL_HOST or the instance's host, without a port).
+  # Read at every mail, like the sender. Whether a reply there bounces or is
+  # dropped is the mail server's to say; it must reach no person.
+  def noreply_address
+    ENV[NOREPLY_ADDRESS_VAR].to_s.strip.presence ||
+      "noreply@#{default_url_options[:host].to_s.sub(/:\d+\z/, '').presence || 'localhost'}"
+  end
 
   # The title of the conversation, or who wrote when it has none.
   def conversation_mail_subject
