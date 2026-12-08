@@ -68,8 +68,8 @@ RSpec.describe MediaLimits::KnownCanvas do
   end
 
   # The numbers go out as JSON to a client that reads them into a whole number of
-  # its own; an uploader can write any size into the column. A larger canvas of
-  # whole numbers is never refused less than a smaller one.
+  # its own; an uploader can write any size into the column. A side too large to
+  # name is still held against the pixel ceiling, like any side the analysis wrote.
   it 'names no side above the largest a client can hold, still refuses it, and takes the largest' do
     largest = described_class::LARGEST_SIDE
 
