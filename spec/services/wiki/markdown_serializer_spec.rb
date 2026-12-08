@@ -225,6 +225,30 @@ RSpec.describe Wiki::MarkdownSerializer do
     end
   end
 
+  describe '#to_html — GFM, as commonmarker 2.x rendered it' do
+    # Mutation guard: commonmarker 3.0 renders plain CommonMark unless every extension is
+    # named. With only `table` named, strikethrough, links and line breaks were lost on the
+    # way back without any other example noticing.
+    it 'keeps strikethrough through the HTML→MD→HTML round trip' do
+      round_tripped = serializer.to_html(serializer.to_markdown('<p><s>gone</s> stays</p>'))
+
+      expect(round_tripped).to include('<del>gone</del>')
+    end
+
+    it 'turns a bare address into a link' do
+      expect(serializer.to_html('See https://example.com now'))
+        .to include('<a href="https://example.com">https://example.com</a>')
+    end
+
+    it 'keeps a single line break' do
+      expect(serializer.to_html("one\ntwo")).to include('<br')
+    end
+
+    it 'renders a task list item as a checkbox' do
+      expect(serializer.to_html('- [x] done')).to include('type="checkbox"')
+    end
+  end
+
   describe '#to_html — XSS safety (no unsafe rendering)' do
     # Mutation guard: re-introducing render unsafe:true would pass raw HTML through and keep
     # javascript: hrefs — a stored-XSS sink for the future MCP write path. The lalabase: test
