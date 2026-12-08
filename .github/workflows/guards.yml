@@ -909,6 +909,9 @@ jobs:
           spec/services/actors/add_conversation_participant_spec.rb
           spec/services/actors/remove_conversation_participant_spec.rb
           spec/services/actors/remove_conversation_participant_concurrency_spec.rb
+          spec/models/concerns/conversation_participation_release_spec.rb
+          spec/services/conversations/membership_end_concurrency_spec.rb
+          spec/requests/conversation_after_removal_spec.rb
           spec/services/actors/mute_conversation_spec.rb
           spec/services/actors/archive_conversation_spec.rb
           spec/services/actors/change_conversation_head_spec.rb

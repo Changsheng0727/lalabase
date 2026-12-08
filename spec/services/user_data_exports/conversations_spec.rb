@@ -159,7 +159,8 @@ RSpec.describe 'Conversations in the personal data export', :ci_guard do
       files = UserDataExports::Builder.new(User.find(person.id)).files
 
       expect(files.keys.grep(/conversation/)).to be_empty
-      expect(ActsAsTenant.with_tenant(organisation) { ConversationPost.where(user_id: person.id).count }).to eq(1)
+      expect(ActsAsTenant.with_tenant(organisation) { ConversationPost.where(user_id: person.id).pluck(:kind, :system_event) })
+        .to contain_exactly(['message', nil], %w[system membership_ended])
     end
 
     it 'keeps the rows of one organisation out of the folder of another' do

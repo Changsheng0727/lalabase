@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 # Ends one person's participation in one conversation: the ONE step every way
-# out of a conversation takes (being removed by a participant today,
-# Actors::RemoveConversationParticipant; the end of a membership later).
+# out of a conversation takes (being removed by a participant,
+# Actors::RemoveConversationParticipant; the end of a membership,
+# ConversationParticipationRelease).
 #
 # * The read mark of the person goes into the conversation first
 #   (read_by_departed_position, never moved back): how far the people who left
@@ -17,7 +18,9 @@
 #   (Conversations::JoinByInvitation). Its other conversations stay; one left
 #   with none is deleted (#revoke_pending_invitations).
 # * A system entry says who left and, for a removal, who removed them: ids, no
-#   names (ConversationPost). It is no message and notifies nobody.
+#   names (ConversationPost). It is no message and notifies nobody. Without an
+#   author (the account itself is destroyed: an entry would name a row that is
+#   about to go) no entry is written.
 #
 # Not touched: the person's inbox row about the conversation. It stays stored
 # and drops out of every list and count by the read rule
@@ -29,8 +32,9 @@
 # the participant row next, the order of every conversation write, then deletes
 # the rows that link an invitation to the conversation (the last step of every
 # write of an invitation, Conversations::JoinByInvitation). Returns the
-# entry, or nil when the person has no row; the caller signals the open pages
-# with the entry's position after the commit (Conversations::LiveSignal).
+# entry, or nil when the person has no row or no entry was written; the caller
+# signals the open pages with the entry's position after the commit
+# (Conversations::LiveSignal).
 #
 # Entry point: call
 module Conversations
@@ -54,6 +58,8 @@ module Conversations
       participant.destroy!
       @conversation.notification_subscriptions.where(user_id: @user.id).delete_all
       revoke_pending_invitations
+      return unless @author
+
       entry = @conversation.conversation_posts.create!(
         organisation: @conversation.organisation, user: @author, subject_user: @user,
         kind: 'system', system_event: @system_event, origin: 'web'

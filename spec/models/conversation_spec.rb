@@ -116,12 +116,15 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(seen_by(fresh(participant))).to contain_exactly(conversation)
     end
 
+    # The end of a membership ends its participations
+    # (ConversationParticipationRelease); a row that stands without one was left
+    # behind (removed without callbacks here), and the rule hides it all the same.
     it 'shows nothing to a participant whose membership is gone' do
       participant = member_of(organisation)
       row = take_part(participant)
       expect(seen_by(participant)).to contain_exactly(conversation)
 
-      membership_of(participant).destroy!
+      Membership.where(id: membership_of(participant).id).delete_all
 
       expect(described_class.where(id: conversation.id)).to exist
       expect(row.reload.user_id).to eq(participant.id)

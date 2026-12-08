@@ -180,7 +180,11 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
         membership = membership_class.find_by!(user_id: member.id, organisation_id: organisation.id)
         statements = capture_sql { membership.destroy! }
 
-        expect(statements.grep(/\ADELETE FROM "invitations"/).size).to eq(1)
+        # One DELETE when the participation in the conversation ends (what that leaves
+        # without a conversation, Conversations::EndParticipation), one for the rest after
+        # the membership row (ConversationInvitationRevocation): a set each, never one per
+        # invitation.
+        expect(statements.grep(/\ADELETE FROM "invitations"/).size).to eq(2)
 
         expect(accept(pending, as: member)).not_to be_success
         expect(Membership.exists?(user: member, organisation: organisation)).to be(false)

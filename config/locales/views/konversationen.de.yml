@@ -92,6 +92,7 @@ de:
             invitation_accepted: "%{name} hat die Einladung angenommen und nimmt jetzt teil."
             participant_added: "%{actor} hat %{name} hinzugefügt."
             participant_removed: "%{actor} hat %{name} entfernt."
+            membership_ended: "%{name} ist nicht mehr dabei."
           written_at: "geschrieben am %{time}"
           after_send: "Wer bis %{time} nicht liest, wird nach seinen Einstellungen benachrichtigt."
         composer:

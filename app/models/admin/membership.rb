@@ -62,6 +62,9 @@ module Admin
     # its link (person_link_release.rb).
     include PersonLinkRelease
     include ConversationInvitationRevocation
+    # Same as ::Membership: the end of the membership ends the person's
+    # conversation participations (conversation_participation_release.rb).
+    include ConversationParticipationRelease
 
     # Associations (without tenant restrictions)
     belongs_to :organisation, class_name: 'Admin::Organisation'
