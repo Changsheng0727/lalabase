@@ -126,6 +126,17 @@ RSpec.describe 'The participants of a conversation', :ci_guard, :conversations_o
       end
       expect(people).to eq(before_people)
     end
+
+    it 'leads a participant who was deactivated to the organisation picker at every door, and changes nobody' do
+      in_org { Membership.find_by(user: ben).update!(active: false) }
+      before_people = people
+      doors.each do |door, request|
+        sign_in ben
+        request.call
+        expect(response).to redirect_to(select_organisation_path), "#{door} answered #{response.status}"
+      end
+      expect(people).to eq(before_people)
+    end
   end
 
   describe 'the panel' do
@@ -198,6 +209,16 @@ RSpec.describe 'The participants of a conversation', :ci_guard, :conversations_o
       expect(answers.first(4).uniq.size).to eq(1)
       expect(answers.first.first).to eq(422)
       expect(answers.last.first).to eq(422) # already takes part
+      expect(people).to eq([ada.id, ben.id, gus.id].sort)
+    end
+
+    it 'answers 400 to a choice that is no form, and adds nobody' do
+      ['niemand', [dora.id]].each do |choice|
+        sign_in gus # the page of an error signs the session out
+        post organisation_conversation_participants_path(organisation, conversation),
+             params: { participant: choice, conversation_view: token }, headers: stream_headers
+        expect(response).to have_http_status(:bad_request), "#{choice.inspect} answered #{response.status}"
+      end
       expect(people).to eq([ada.id, ben.id, gus.id].sort)
     end
   end

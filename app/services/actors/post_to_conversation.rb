@@ -55,8 +55,8 @@ module Actors
 
         @post = write_post
         @conversation.advance_last_post_at!(@post)
-        read_up_to_seen
         bring_back_from_archives
+        read_up_to_seen
         @rows = Notifications::ConversationNotifier.call(post: @post)
       end
     end
@@ -99,7 +99,8 @@ module Actors
       )
     end
 
-    # One statement over the participant rows, after the conversation lock.
+    # One statement over the participant rows, after the conversation lock and
+    # before the author's read takes a notification row (the order of the locks).
     def bring_back_from_archives
       @conversation.conversation_participants.where.not(archived_at: nil)
                    .where.not(user_id: @conversation.muted_user_ids)

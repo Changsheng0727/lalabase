@@ -711,8 +711,8 @@ guard stood before the first reader did.
   part gets the 404, never a 403. The writes are actors that ask `ConversationPolicy` again under
   the conversation row lock (`AddConversationParticipant`, `RemoveConversationParticipant`,
   `MuteConversation`, `ArchiveConversation`); a title or a label is one update in the controller
-  under the same lock, and a label is chosen only from `policy_scope(Project)` (a reader who may
-  not see the label leaves it alone).
+  under the same lock, which asks the policy again there as well, and a label is chosen only from
+  `policy_scope(Project)` (a reader who may not see the label leaves it alone).
   * **Adding** offers whom the form of a new conversation offers (`Conversations::Recipients`)
     and says that the person reads everything written so far; the actor looks the id up there again.
   * **Removing** ends the participation through `Conversations::EndParticipation`, the one step

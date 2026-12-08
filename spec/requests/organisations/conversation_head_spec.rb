@@ -143,12 +143,18 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(state).to eq(before_state)
     end
 
-    it 'answers 404 to a participant who was deactivated' do
+    # A deactivated member is sent to the organisation picker before any door
+    # runs (ApplicationController#load_tenant_from_session reads only active
+    # organisations); nothing is changed.
+    it 'leads a participant who was deactivated to the organisation picker at every door, and changes nothing' do
       in_org { Membership.find_by(user: ben).update!(active: false) }
-      sign_in ben
-      act(:mute)
-      expect(response.status).to be >= 300
-      expect(muted?(ben)).to be(false)
+      before_state = state
+      doors.each do |door, request|
+        sign_in ben
+        request.call
+        expect(response).to redirect_to(select_organisation_path), "#{door} answered #{response.status}"
+      end
+      expect(state).to eq(before_state)
     end
   end
 
@@ -202,6 +208,29 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       form = Nokogiri::HTML(response.body).at_css('[data-conversation-head-form="title"]')
       expect(form['hidden']).to be_nil
       expect(form.at_css('[data-conversation-head-error]')).to be_present
+    end
+
+    it 'asks the read rule again under the lock: a participation that ended meanwhile changes nothing' do
+      sign_in ben
+      allow_any_instance_of(Conversation).to receive(:lock!).and_wrap_original do |original, *args|
+        ConversationParticipant.where(conversation_id: conversation.id, user_id: ben.id).delete_all
+        original.call(*args)
+      end
+      change({ title: 'Zu spät' })
+
+      expect(response).to have_http_status(:not_found)
+      expect(current.title).to eq('Budget-Giraffe')
+    end
+
+    it 'answers 400 to fields that are no form, and changes nothing' do
+      before_state = state
+      ['Neu', %w[Neu]].each do |fields|
+        sign_in ben # the page of an error signs the session out
+        patch organisation_conversation_path(organisation, conversation),
+              params: { conversation: fields, conversation_view: token }, headers: stream_headers
+        expect(response).to have_http_status(:bad_request), "#{fields.inspect} answered #{response.status}"
+      end
+      expect(state).to eq(before_state)
     end
 
     it 'leads a form sent without a script to the page of the conversation' do

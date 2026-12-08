@@ -185,14 +185,19 @@ module Organisations
     # (ConversationHead). Every refusal of a label is the one answer that names
     # no project. Decided under the lock of the conversation row, the first lock
     # of every write of a conversation, so a label that changed meanwhile is
-    # judged as it stands.
+    # judged as it stands, and the read rule is asked again there: a
+    # participation that ended meanwhile changes nothing (the 404, as for an
+    # actor's refusal). The fields come as a form, or the request is a 400.
     def update
       authorize @conversation
+      changes = head_change_fields
       error = Conversation.transaction do
         @conversation.lock!('FOR NO KEY UPDATE')
-        apply_head_changes
+        raise ActiveRecord::RecordNotFound unless ConversationPolicy.new(current_user, @conversation).update?
+
+        apply_head_changes(changes)
       end
-      answer_head_change(error: error, open: (head_change_form if error))
+      answer_head_change(error: error, open: (head_change_form(changes) if error))
     end
 
     # The person's own archive: the conversation leaves their list ("Alle") for
@@ -239,8 +244,7 @@ module Organisations
 
     # Applies what the form sent to the locked conversation: nil when it was
     # saved, else the reason, shown at the form.
-    def apply_head_changes
-      changes = params.fetch(:conversation, {}).permit(:title, :project_id)
+    def apply_head_changes(changes)
       if changes.key?(:project_id)
         project = changed_label(changes[:project_id])
         return I18n.t('services.actors.conversations.invalid_project') if project == :refused
@@ -264,8 +268,17 @@ module Organisations
     end
 
     # The form of the head a refused change came from.
-    def head_change_form
-      params.fetch(:conversation, {}).key?(:project_id) ? 'project' : 'title'
+    def head_change_form(changes)
+      changes.key?(:project_id) ? 'project' : 'title'
+    end
+
+    # What the forms of the "···" sent: a title, a label, or both. Fields that
+    # are no form (a text, a list) name no change and are refused as a request.
+    def head_change_fields
+      fields = params.fetch(:conversation, {})
+      raise ActionController::BadRequest unless fields.is_a?(ActionController::Parameters)
+
+      fields.permit(:title, :project_id)
     end
 
     # What the lane of the list holds, by its address, in the states of InboxLane: a

@@ -71,8 +71,14 @@ module Organisations
       @conversation = policy_scope(Conversation).with_people.find(params[:conversation_id])
     end
 
+    # The person the panel's form chose. A choice that is no form (a text, a
+    # list) is refused as a request; a missing or malformed id names nobody,
+    # and the actor answers that.
     def chosen_user_id
-      value = params.dig(:participant, :user_id)
+      choice = params.fetch(:participant, {})
+      raise ActionController::BadRequest unless choice.is_a?(ActionController::Parameters)
+
+      value = choice[:user_id]
       value.is_a?(String) ? value : nil
     end
 
