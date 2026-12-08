@@ -67,10 +67,12 @@ module Api
       # with the same-key lock of conversations.post.
       # 1.21.0 adds tickets.embeds: include_embeds=true on tickets.attachments also
       # lists the files attached to the description and to the comments the reader
-      # may read whose node there still verifies, one row per file with embed_sgid
-      # and embed_sgids, the sgids of its nodes in description_html or body_html,
-      # a signed url like every row, and on every row url_expires_at. Without it
-      # every answer is as before.
+      # may read whose node there still verifies, one row per file and text with
+      # embed_sgid and embed_sgids, the sgids of its nodes in description_html or
+      # body_html, a signed url like every row, and on every row url_expires_at,
+      # width, height and decode_refused. Without it the rows have the fields they
+      # had. The url of a row is the same within a slot of five minutes from here
+      # on, with and without the switch (SlotSignedUrl).
       API_VERSION = '1.21.0'
 
       # name => [verb, path as the router spells it]

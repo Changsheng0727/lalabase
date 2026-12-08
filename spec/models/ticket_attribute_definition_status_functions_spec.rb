@@ -70,3 +70,36 @@ RSpec.describe TicketAttributeDefinition, '.status_functions_by_project' do
     expect(queries.size).to eq(1)
   end
 end
+
+# The same meaning, named by the values as the options spell them, for an address of the ticket
+# list (which compares the stored value exactly). It follows the reader above: a value counts with
+# the functions of every option that spells it in another case.
+RSpec.describe TicketAttributeDefinition, '.status_options_by_project_with_functions' do
+  let(:organisation) { create(:organisation) }
+  let(:project) { ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) } }
+
+  before { ActsAsTenant.current_tenant = organisation }
+  after  { ActsAsTenant.current_tenant = nil }
+
+  def create_status_def(options_list)
+    allowed_values = options_list.map do |value, functions|
+      { 'value' => value, 'labels' => { 'de' => value }, 'system_functions' => functions }
+    end
+    create(:ticket_attribute_definition, project: project, name: 'status', field_type: 'select', system: true,
+                                         options: { 'allowed_values' => allowed_values })
+  end
+
+  it 'names the values whose option carries one of the functions, as the options spell them' do
+    create_status_def([['Neu', ['is_new']], ['Fertig', ['is_completed']], ['Später', ['is_backlog']]])
+
+    expect(described_class.status_options_by_project_with_functions([project.id], %w[is_completed is_backlog]))
+      .to eq(project.id => %w[Fertig Später])
+  end
+
+  it 'names every spelling of a value when one of its options carries the function' do
+    create_status_def([['Done', ['is_completed']], ['done', []], ['DONE', ['is_new']], ['Open', ['is_new']]])
+
+    expect(described_class.status_options_by_project_with_functions([project.id], %w[is_completed]))
+      .to eq(project.id => %w[Done done DONE])
+  end
+end

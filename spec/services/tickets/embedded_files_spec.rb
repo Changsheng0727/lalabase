@@ -91,6 +91,39 @@ RSpec.describe Tickets::EmbeddedFiles, :ci_guard do
     expect(described_class.call(rich_text: nil)).to eq([])
   end
 
+  # Most comments hold no file. The caller preloads the attachments, so such a
+  # text is answered from them alone: its body is neither parsed nor serialised
+  # (2,000 comments were 2,000 Nokogiri parses per call of the API's list).
+  # Reading `body` is the parse, and a rich text hands `nil?` and `blank?` to it.
+  it 'does not read the body of a text without a file' do
+    rich_text = ticket_with('<p>words only</p>').reload.rich_text_content
+    allow(rich_text).to receive(:body).and_call_original
+
+    expect(described_class.call(rich_text: rich_text)).to eq([])
+    expect(rich_text).not_to have_received(:body)
+  end
+
+  # Past the model: the attachment stays while the body is gone.
+  it 'has nothing for a text whose body is gone while a file is still attached' do
+    ticket = ticket_with(node(png_blob.attachable_sgid))
+    write_body(ticket, nil)
+
+    expect(entries(ticket)).to eq([])
+  end
+
+  # One entry per file of ONE text: the same file in two texts is an entry of
+  # each, with the same sgid and an attachment of its own.
+  it 'lists a file that two texts hold under each' do
+    blob = png_blob
+    first = ticket_with(node(blob.attachable_sgid))
+    second = ticket_with("<p>copied</p>#{node(blob.attachable_sgid)}")
+
+    listed = Prosopite.pause { [first, second].map { |ticket| entries(ticket) } }
+
+    expect(listed.map { |found| found.map(&:sgids) }).to eq([[[blob.attachable_sgid]], [[blob.attachable_sgid]]])
+    expect(listed.map { |found| found.first.attachment.id }.uniq.size).to eq(2)
+  end
+
   it 'leaves out a node whose file is attached to another text only' do
     foreign = png_blob('foreign.png')
     ticket_with(node(foreign.attachable_sgid))

@@ -239,12 +239,12 @@ RSpec.describe 'Page title edge', type: :system do
     end
   end
 
-  # A list that follows its head without a bar of tabs keeps the title box's own
-  # 24 px, as the content under a head without a crumb does. Until 2026-12-04 the
-  # head of Nachrichten dropped that margin like the heads that stand on a bar
-  # (Personen, Glossar, the inbox), and the list's ink line sat right under the
-  # organisation's name.
-  it 'keeps the list of Nachrichten 24 px under its title box', :conversations_on do
+  # Nachrichten stands on a bar of its two views ("Alle", "Archiviert"), as
+  # Personen, Glossar and the inbox do: the bar right under the title box, and the
+  # bar's divider is the line above the rows. Until 2026-12-04 the head dropped its
+  # margin with no bar under it, and the list's ink line sat right under the
+  # organisation's name; with the bar the list's own ink line would double the divider.
+  it 'puts the bar of Nachrichten right under its title box, and its divider above the rows', :conversations_on do
     other = create(:user)
     ActsAsTenant.with_tenant(organisation) do
       create(:membership, user: other, organisation: organisation, role: role, active: true)
@@ -254,16 +254,19 @@ RSpec.describe 'Page title edge', type: :system do
     end
 
     visit organisation_conversations_path(organisation)
+    expect(page).to have_css('.conversations-page .list-tab-bar [data-conversation-list-tab]', count: 2)
     expect(page).to have_css('.conversations-page .people-list')
     measured = page.evaluate_script(<<~JS)
       (function () {
         var box = document.querySelector('.conversations-page .people-head > :first-child').getBoundingClientRect();
-        var list = document.querySelector('.conversations-page .people-list').getBoundingClientRect();
-        return Math.round(list.top - box.bottom);
+        var bar = document.querySelector('.conversations-page .list-tab-bar').getBoundingClientRect();
+        var list = document.querySelector('.conversations-page .people-list');
+        return { bar: Math.round(bar.top - box.bottom), list: Math.round(list.getBoundingClientRect().top - bar.bottom),
+                 line: getComputedStyle(list).borderTopWidth };
       })()
     JS
 
-    expect(measured).to eq(24), "distance under the title box of Nachrichten: #{measured.inspect} px, not 24"
+    expect(measured).to eq('bar' => 0, 'list' => 0, 'line' => '0px'), "Nachrichten under its title box: #{measured.inspect}"
   end
 
   # A file name may have no break point at all, and the crumb shows it twice:

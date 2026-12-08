@@ -149,7 +149,12 @@ Directory overview (selection):
   answer owned by the user, under a row lock, into a private meeting analysis without search visibility,
   with a source snapshot and unique answer key to prevent duplicate saves; no new
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
-  `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
+  `mark_conversation_read`, and since 2026-12-08 `change_conversation_head` (title and label, the
+  label by `conversations/label.rb`), `add_conversation_participant`,
+  `remove_conversation_participant` (through `conversations/end_participation.rb`, the one step
+  that ends a participation), `mute_conversation` and `archive_conversation` (its way out of the
+  archive, `conversations/row_back_from_archive.rb`, is the one a new message takes too), each taking the
+  conversation row lock first and asking `ConversationPolicy` again under it (order and rules: root
   `CLAUDE.md`, conversation section). `accept_invitation` writes into conversations too, through
   `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation
   sent for conversations joins each, with a system entry, the invitation's row locked before the
