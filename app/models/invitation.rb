@@ -134,8 +134,11 @@ class Invitation < ApplicationRecord
   # calls this on GET new and POST create). Conservative on nil: an invitation
   # that was never sent has nothing proving its freshness, so its token must
   # not work — and `nil < time` would crash the registration otherwise.
-  def out_of_date?
-    sent_at.nil? || sent_at < VALIDITY.ago
+  # `at` is the moment asked about: Actors::AcceptInvitation asks it for the
+  # moment it stamps as accepted_at, so the check and the conversations joined
+  # (those whose period ran then) read one moment.
+  def out_of_date?(at: Time.current)
+    sent_at.nil? || sent_at < at - VALIDITY
   end
 
   # The invited address the way Devise stores it (strip_whitespace_keys,

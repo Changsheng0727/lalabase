@@ -726,7 +726,8 @@ guard stood before the first reader did.
     holds each address of the organisation first (a transaction advisory lock, in the order of
     the addresses), so two writes that name one address make one invitation. Guards: "the lock
     order" in `spec/services/conversations/guest_invitation_spec.rb`,
-    `guest_invitation_concurrency_spec.rb` (two connections, `:ci_guard`).
+    `guest_invitation_concurrency_spec.rb` (two connections: two starts of one address, a resend
+    beside an acceptance; `:ci_guard`).
   * **Inviting an address** (since 2026-12-08): "An" of the form that starts a conversation
     takes addresses (`conversation[invite_emails][]`, `conversation-invite`): a full address that
     matches nobody listed is offered as "… einladen, als Gast, ohne Projekte" and becomes a
@@ -747,15 +748,20 @@ guard stood before the first reader did.
       linked to a new conversation, it runs there from now like a new one (no mail; the
       invitation's own `sent_at` moves along, so its token works while one period runs). The
       acceptance joins the conversations whose period ran at that moment
-      (`Conversations::JoinByInvitation`, `ConversationInvitation.running_at`). So nothing done
+      (`Conversations::JoinByInvitation`, `ConversationInvitation.running_at`), the moment it
+      checked the invitation under its lock and stamps as `accepted_at` (one moment,
+      `Invitation#out_of_date?(at:)`: making an account takes time). So nothing done
       in one conversation lengthens the invitation into another, and the line of one tells
       nothing of another. A conversation whose period had ended when the invitation was accepted
       elsewhere keeps waiting (`Conversation#waiting_invitations`).
     * **"Erneut einladen" renews one conversation** (`Actors::ResendConversationInvitation`,
-      `GuestInvitation.call(..., renewing: row)`): under the lock of the address, the row gets
-      the invitation the address can accept in the organisation (another conversation invited it
-      since: that one replaces the row), else its own invitation, its period here starting again
-      (one accepted elsewhere meanwhile: a new invitation). The mail goes in every case. The
+      `GuestInvitation.call(..., renewing: row)`): under the lock of the address and of the
+      invitation, the row is read again (`Conversation#waiting_invitations`: one accepted while its
+      period here ran waits for nobody and sends nothing), and gets the invitation the address can
+      accept in the organisation (another conversation invited it since: that one replaces the
+      row), else its own invitation, its period here starting again (one accepted elsewhere
+      meanwhile, or whose role an admin changed on the members page: a new guest invitation; the
+      mail says "as a guest"). The mail goes in every case. The
       members page lists, edits and withdraws such an invitation, and does not send it again
       (`InvitationPolicy#resend?`): a new period from there would bring the address into no
       conversation.
@@ -773,7 +779,8 @@ guard stood before the first reader did.
     * **The door of a token never invites**: its controller names no addresses, and
       `Actors::StartConversation` reads them for `origin: 'web'` alone.
     * **Waiting**: a conversation with an invitation whose period runs there is not alone (a
-      reply is allowed, `Conversation#awaiting_invitation?`). Its status line (`_waiting`, a frame
+      reply is allowed, `Conversation#awaiting_invitation?`; one question for the actor and for
+      the `state` a token reads, `Conversation#somebody_else_for?`). Its status line (`_waiting`, a frame
       of its own, `Conversation#waiting_invitations_in_order`: in the order they were sent for
       this conversation, then by address) says until when the period here runs, or that it
       ended, with "Erneut einladen" (`POST .../conversations/:id/invitations/:id/resend`).

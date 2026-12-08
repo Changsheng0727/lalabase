@@ -175,6 +175,14 @@ class Conversation < ApplicationRecord
     conversation_invitations.running_at(Time.current).joins(:invitation).merge(Invitation.redeemable).exists?
   end
 
+  # Whether `user` writes to somebody in it: another person reads it, or somebody
+  # invited into it can still accept (#awaiting_invitation?). The one answer for
+  # Actors::PostToConversation, which refuses a message as `alone` without, and
+  # for the state a token reads (Api::V1::ConversationsController#state_of).
+  def somebody_else_for?(user)
+    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?
+  end
+
   private
 
   def normalize_title

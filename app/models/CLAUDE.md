@@ -298,6 +298,7 @@ inferred from the directory layout — this map groups them:
   (since 2026-12-07: the conversations an invitation was sent for; accepting it makes the person
   a participant, `Conversations::JoinByInvitation`; the row names no person and opens nothing by
   itself; `#waiting_invitations` and `#awaiting_invitation?` are what the conversation waits for,
+  `#somebody_else_for?(user)` whether a message there goes to anybody (the actor and the token state),
   `#waiting_invitations_in_order` the same as its status line lists them; the period of an
   invitation runs per conversation, `ConversationInvitation#sent_at`, `#expires_at`, `#running?`,
   `.running_at`). For a reader that names the

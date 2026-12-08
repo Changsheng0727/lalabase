@@ -111,8 +111,11 @@ module Actors
       # Taking it exclusively here also serializes distinct invites for the same account.
       PersonalDataErasure.lock_account(@current_user.id) if @current_user && @invitation.conversation_only?
       lock_invitation
+      # One moment for the check and the stamp: making an account takes time, and the
+      # conversations joined are those whose period ran at accepted_at.
+      @accepted_at = Time.current
       raise ActorError, 'invitation_already_accepted' if @invitation.accepted?
-      raise ActorError, 'invitation_out_of_date' if @invitation.out_of_date?
+      raise ActorError, 'invitation_out_of_date' if @invitation.out_of_date?(at: @accepted_at)
 
       if user.nil?
         create_user
@@ -222,7 +225,7 @@ module Actors
     end
 
     def accept_invitation
-      @invitation.update!(accepted_at: Time.current)
+      @invitation.update!(accepted_at: @accepted_at)
     end
 
     # The organisation is named on purpose: without it UserActivity takes the

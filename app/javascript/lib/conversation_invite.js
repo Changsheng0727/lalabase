@@ -47,7 +47,8 @@ export function personShown(input, { name = "", email = "", chosen = false } = {
   return String(name).toLowerCase().includes(query) || String(email).toLowerCase().includes(query)
 }
 
-// A text with %{address} filled in.
+// A text with %{address} filled in, as typed: a replacement given as text would read
+// $& $' $` and $$ in the address (characters the local part may hold) as patterns.
 export function withAddress(text, address) {
-  return String(text ?? "").replaceAll("%{address}", address)
+  return String(text ?? "").replaceAll("%{address}", () => address)
 }

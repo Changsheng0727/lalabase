@@ -63,3 +63,11 @@ test("narrows the list by a part of the name or the shown address, and keeps the
 test("fills the address into a text", () => {
   assert.equal(withAddress("%{address} einladen", "gast@example.com"), "gast@example.com einladen")
 })
+
+// The local part of an address may hold $ & ' and `, which a replacement text reads as
+// patterns ($& the match, $' and $` the text around it): the address stands as typed.
+test("fills in an address with dollar signs as it was typed", () => {
+  for (const address of ["a$&b@example.com", "a$'b@example.com", "a$`b@example.com", "a$$b@example.com"]) {
+    assert.equal(withAddress("Einladung an %{address} entfernen", address), `Einladung an ${address} entfernen`)
+  }
+})

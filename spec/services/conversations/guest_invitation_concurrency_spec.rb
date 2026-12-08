@@ -13,7 +13,12 @@ require 'rails_helper'
 # The first start is held inside its transaction, right after its invitation was made,
 # until the example releases it. The second start is watched in pg_stat_activity, never
 # timed with a sleep.
-RSpec.describe Conversations::GuestInvitation, 'two starts that name one address', :ci_guard do
+#
+# Likewise "Erneut einladen" while the person accepts: the acceptance holds the invitation
+# and joins the conversation, the resend waits on the invitation and then reads the row of
+# the conversation again. Accepted while its period there ran, the row waits for nobody:
+# nothing is sent, and the conversation does not wait again for somebody who takes part.
+RSpec.describe Conversations::GuestInvitation, 'two writes of one address at once', :ci_guard do
   self.use_transactional_tests = false
 
   around { |example| with_test_queue_adapter { example.run } }
@@ -100,7 +105,9 @@ RSpec.describe Conversations::GuestInvitation, 'two starts that name one address
   end
 
   def invitation_mails
-    ActiveJob::Base.queue_adapter.enqueued_jobs.count { |job| job[:job] <= ActionMailer::MailDeliveryJob }
+    ActiveJob::Base.queue_adapter.enqueued_jobs.count do |job|
+      job[:job] <= ActionMailer::MailDeliveryJob && job[:args].first == 'InvitationMailer'
+    end
   end
 
   it 'lets the second start wait on the address and link the invitation the first one made' do
@@ -129,5 +136,71 @@ RSpec.describe Conversations::GuestInvitation, 'two starts that name one address
     cancel_lock_waits
     release&.<< true
     [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+  end
+
+  # A conversation of `writer` that waits for `address`, invited an hour ago.
+  def waiting_for_address(writer)
+    conversation = create(:conversation, organisation: organisation, creator: writer)
+    create(:conversation_participant, conversation: conversation, user: writer)
+    invitation = create(:invitation, organisation: organisation, email: address, inviter: writer, conversation_only: true,
+                                     role: Role.guest_for(organisation), sent_at: 1.hour.ago)
+    create(:conversation_invitation, conversation: conversation, invitation: invitation, added_by: writer)
+    [conversation, invitation]
+  end
+
+  # The acceptance of `invitation` by a new account, held inside its transaction right
+  # after it joined the conversations, until `release` is fed.
+  def accept_in_thread(invitation, ready, release)
+    allow(Conversations::JoinByInvitation).to receive(:call).and_wrap_original do |original, **options|
+      answer = original.call(**options)
+      ready << true
+      release.pop
+      answer
+    end
+    Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        ActsAsTenant.with_tenant(organisation) do
+          result = Actors::AcceptInvitation.new(invitation: Invitation.find(invitation.id), current_user: nil,
+                                                password: 'securePassword1!', password_confirmation: 'securePassword1!',
+                                                first_name: 'Klara', last_name: 'Kundin').call
+          raise "the acceptance failed: #{result.errors.inspect}" unless result.success?
+        end
+      end
+    end
+  end
+
+  def resend_in_thread(conversation, invitation, writer)
+    Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        ActsAsTenant.with_tenant(organisation) do
+          Actors::ResendConversationInvitation.call(conversation: Conversation.find(conversation.id),
+                                                    invitation_id: invitation.id, current_user: writer)
+        end
+      end
+    end
+  end
+
+  it 'lets a resend that waited on an acceptance send nothing where the acceptance joined the conversation' do
+    conversation, invitation = waiting_for_address(first_writer)
+    ready = Queue.new
+    release = Queue.new
+
+    accepting = accept_in_thread(invitation, ready, release)
+    Timeout.timeout(10) { ready.pop }
+    resending = resend_in_thread(conversation, invitation, first_writer)
+
+    expect(waiting_query).to match(/FROM "invitations"/)
+
+    release << true
+    [accepting, resending].each { |thread| raise 'a write did not end' unless thread.join(20) }
+
+    expect(Invitation.where(email: address).pluck(:id)).to eq([invitation.id])
+    expect(ConversationInvitation.where(conversation_id: conversation.id).pluck(:invitation_id)).to eq([invitation.id])
+    expect(Conversation.find(conversation.id).waiting_invitations).to be_empty
+    expect(invitation_mails).to eq(0)
+  ensure
+    cancel_lock_waits
+    release&.<< true
+    [accepting, resending].compact.each { |thread| thread.join(5) || thread.kill }
   end
 end

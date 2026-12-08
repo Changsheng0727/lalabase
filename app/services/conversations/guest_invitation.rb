@@ -42,7 +42,9 @@
 # its period runs): the address gets the invitation it can accept in the
 # organisation, linked here in place of the row (another conversation invited it
 # since), else the row's own invitation, its period here starting again (one that
-# was accepted through another conversation meanwhile: a new one). The other
+# was accepted through another conversation meanwhile, or whose role an admin
+# changed on the members page: a new one). A row that waits for nobody any more
+# (accepted while its period here ran) is sent nothing. The other
 # conversations it was sent for keep their own period, so nothing sent here brings
 # the address into a conversation where nobody sent it again. The mail goes in
 # every case: somebody asked for it.
@@ -147,19 +149,25 @@ module Conversations
       @links = @addresses.map { |address| [open[address] || invite_as_guest(address), @inviter.id] }
     end
 
-    # The row of this conversation is read again under the lock of its address: a
-    # second click that waited there finds it renewed or replaced and sends
-    # nothing. The row keeps the person who invited: the one who sends it again
-    # sees the line as before, and is named in the mail.
+    # The row of this conversation is read again under the lock of its address and
+    # of its invitation (a row never changes its invitation: one that is replaced
+    # goes): a second click that waited there finds it renewed or replaced, and one
+    # that waited on an acceptance which joined this conversation finds it waiting
+    # for nobody (Conversation#waiting_invitations). Both send nothing. The row keeps
+    # the person who invited: the one who sends it again sees the line as before,
+    # and is named in the mail.
+    #
+    # The row's own invitation is sent again only while it is still a guest's: one
+    # whose role an admin changed on the members page is not, and its mail would
+    # say "as a guest" over a role the person sending it never named. The address
+    # gets a new one then, as a new conversation would give it.
     def take_for_renewal
-      row = @conversation.conversation_invitations.find_by(id: @renewing.id)
-      return if row.nil?
-
-      locked = locked_invitations(also: row.invitation_id)
-      invitation = locked.find { |each| each.id == row.invitation_id }
+      locked = locked_invitations(also: @renewing.invitation_id)
+      row = @conversation.waiting_invitations.find_by(id: @renewing.id)
+      invitation = row && locked.find { |each| each.id == row.invitation_id }
       return if invitation.nil? || running?(row, invitation)
 
-      target = reusable_by_address(locked)[@addresses.first] || (invitation unless invitation.accepted?)
+      target = reusable_by_address(locked)[@addresses.first] || (invitation if renewable?(invitation))
       if target
         restart([target])
         @mail << target
@@ -227,7 +235,17 @@ module Conversations
     end
 
     def reusable?(invitation)
-      invitation.conversation_only? && invitation.role_id == guest_role.id && redeemable?(invitation)
+      guest_invitation?(invitation) && redeemable?(invitation)
+    end
+
+    # The row's own invitation, sent again after its period ended: still a
+    # guest's, and not accepted.
+    def renewable?(invitation)
+      guest_invitation?(invitation) && !invitation.accepted?
+    end
+
+    def guest_invitation?(invitation)
+      invitation.conversation_only? && invitation.role_id == guest_role.id
     end
 
     def redeemable?(invitation)

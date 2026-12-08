@@ -554,6 +554,25 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       end
     end
 
+    # A pending invitation's role can be changed on the members page, by an admin. Sent
+    # again from the line it would carry that role to the address, by a participant who
+    # names no role, under a mail that says "as a guest": the address gets a guest
+    # invitation of its own, as a new conversation would give it.
+    it 'sends no invitation again whose role was changed on the members page: the address gets a guest one' do
+      conversation, changed = waiting_conversation(sent_at: 4.days.ago)
+      in_org { changed.update!(role: member_role) }
+      sign_in ben
+
+      resend(conversation, changed)
+
+      expect(response).to have_http_status(:ok)
+      fresh = invitations_of(address) - [changed]
+      expect(fresh.map(&:role_id)).to eq([guest_role.id])
+      expect(links_of(conversation)).to eq([fresh.first.id])
+      expect(changed.reload.sent_at).to be < Invitation::VALIDITY.ago
+      expect(invitation_mails).to eq([{ invitation: fresh.first, inviter: ben }])
+    end
+
     it 'sends nothing again for an invitation that can still be accepted' do
       conversation, invitation = waiting_conversation(sent_at: 1.hour.ago)
       sign_in ben
