@@ -51,6 +51,15 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
     expect(Conversations::LiveSignal).to have_received(:call).twice
   end
 
+  it 'starts a guest with nothing unread: the read mark stands at the entry that says they joined' do
+    guest = create(:user)
+
+    accept(invite(guest.email, conversation), as: guest)
+
+    entry = entries(conversation).find_by!(system_event: 'invitation_accepted', subject_user_id: guest.id)
+    expect(Conversation.find(conversation.id).read_position_of(guest)).to eq(entry.position)
+  end
+
   describe 'the role' do
     let(:guest) { create(:user) }
 
@@ -113,6 +122,35 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
       expect(Membership.find_by(user: member, organisation: organisation).role).to eq(member_role)
       expect(conversation.visible_to?(member)).to be(true)
       expect(invitation.reload.accepted_at).to be_present
+    end
+
+    # A participation that ended with a message unread leaves its row stored
+    # (Conversations::EndParticipation): joining again marks it read, as adding
+    # does (Actors::AddConversationParticipant), so the old count does not come back.
+    it 'marks a row left from an earlier participation as read' do
+      create(:conversation_participant, conversation: conversation, user: member)
+      Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: 'Hallo' },
+                                      current_user: inviter)
+      left_row = Notification.find_by!(notifiable: conversation, recipient_id: member.id)
+      expect(left_row).to be_unread
+      ConversationParticipant.where(conversation_id: conversation.id, user_id: member.id).delete_all
+
+      expect(accept(invite(member.email, conversation), as: member)).to be_success
+
+      expect(left_row.reload).to be_state_read
+    end
+
+    # The row is read, so the page must not call every message new either.
+    it 'starts the person who joins again with the read mark at the entry, as being added does' do
+      create(:conversation_participant, conversation: conversation, user: member)
+      Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: 'Hallo' },
+                                      current_user: inviter)
+      ConversationParticipant.where(conversation_id: conversation.id, user_id: member.id).delete_all
+
+      accept(invite(member.email, conversation), as: member)
+
+      entry = entries(conversation).find_by!(system_event: 'invitation_accepted', subject_user_id: member.id)
+      expect(Conversation.find(conversation.id).read_position_of(member)).to eq(entry.position)
     end
 
     it 'records the acceptance and no role assignment: the role did not change' do

@@ -6,19 +6,23 @@
 # should_render? (always true): the table is org-wide and self-scopes, so an empty result is shown via
 # the in-component empty state, not a hidden widget.
 #
-# Every count links to the list that shows exactly those tickets: the project's ticket list with the
+# Every count of a row links to the list that shows exactly those tickets: the project's ticket list with the
 # project's own inactive status values excluded (open), and with the due preset "overdue" on top
-# (overdue). The count and the list judge "open" by the same option values; the list compares them
-# as written, the count without case, which differs only for a ticket whose status was stored in
-# another case than its option.
+# (overdue). OpenWork supplies the exact spellings for the list, including old ticket values
+# retained after an option was renamed.
 #
 # No column "without a person" (the plan asked for one): the ticket list cannot filter for "nobody
 # assigned" yet, and a count whose link cannot show its tickets waits for that filter.
 #
 # No state label ("Achtung", "Läuft", D6): a number that needs attention is marked instead, in colour
 # AND weight (rule 3). Overdue counts are red, the colour of too late (F53); the last activity of a
-# project with open tickets and nothing moved for STALE_DAYS days is marked as well, with its reason
-# in words for a screen reader and in the title.
+# project with open tickets none of which moved for STALE_DAYS days is marked as well, with its
+# reason in words for a screen reader and in the title. The mark asks the open tickets only
+# (open_moved_at), the date shown is the last change of any ticket.
+#
+# Hours are written by the reader's number format, like the sentence above the widgets. The total
+# of the hours links nowhere: it sums the rows shown, and the time list filters one project or none
+# (and then shows archived and left-out projects too). "Zeit und Abrechnung" links them all.
 #
 # The hours COLUMN is gated on time access (show_billing?): the figures are already scoped to 0 for a
 # viewer without time_sessions:read, but the column itself is hidden from them rather than shown as a
@@ -84,10 +88,14 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
     row[:open_count].positive? || row[:unread_count].positive? || row[:unbilled_hours].positive?
   end
 
-  # Open tickets and nothing moved for STALE_DAYS days.
+  # Open tickets, and none of them moved for STALE_DAYS days.
   def stale?(row)
     row[:open_count].positive? &&
-      (row[:last_activity_at].nil? || row[:last_activity_at] < STALE_DAYS.days.ago)
+      (row[:open_moved_at].nil? || row[:open_moved_at] < STALE_DAYS.days.ago)
+  end
+
+  def hours(value)
+    t('dashboard.briefing.sections.projects.table.hours', hours: helpers.number_with_precision(value, precision: 1))
   end
 
   # The project's ticket list, narrowed to its open tickets: the inactive status values (done and
@@ -106,17 +114,16 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
     open_tickets_path(project, due_date: 'overdue')
   end
 
-  def unbilled_hours_path(project = nil)
+  def unbilled_hours_path(project)
     helpers.organisation_time_sessions_path(
-      organisation, { project_id_filter: project&.id, status_filters: UNBILLED_STATUS_FILTERS, date_range: 'all' }.compact
+      organisation, project_id_filter: project.id, status_filters: UNBILLED_STATUS_FILTERS, date_range: 'all'
     )
   end
 
-  # One read for every row: the inactive status values of each project, as its options spell them.
   def inactive_status_options
-    @inactive_status_options ||= TicketAttributeDefinition.status_options_by_project_with_functions(
-      project_rows.map { |row| row[:project].id }, Tickets::OpenWork::INACTIVE_SYSTEM_FUNCTIONS
-    )
+    @inactive_status_options ||= Tickets::OpenWork.new(
+      user: user, organisation: organisation, project_ids: project_rows.map { |row| row[:project].id }
+    ).inactive_status_options
   end
 
   # Mode-specific empty-state copy so an empty table explains WHY it is empty (no selection / no

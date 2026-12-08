@@ -197,6 +197,55 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
         .to include(organisation_project_meeting_path(organisation, project, mine))
     end
 
+    # A suggestion created after the SELECT belongs to the next view of the widget.
+    it 'draws the meetings it counted when another one gains open suggestions meanwhile' do
+      meeting('Kickoff Kunde')
+      late = meeting('Gerade analysiert', suggestions: [])
+      injected = false
+      inject = lambda do |*, payload|
+        next if injected || !payload[:sql].match?(/COUNT\(\*\).*meeting_ticket_suggestions/m)
+
+        injected = true
+        Prosopite.pause { create(:meeting_ticket_suggestion, meeting: late, status: :open) }
+      end
+
+      widget = ActiveSupport::Notifications.subscribed(inject, 'sql.active_record') { today_widget }
+
+      expect(injected).to be(true)
+      section = widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+      expect(section.css('li').map { |row| row.text.squish })
+        .to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 1)))
+    end
+
+    # A layout of this widget alone: other widgets of the default (Seit dem letzten Besuch) read
+    # meetings too, and the question is the statements of this one.
+    it 'reads meeting fields and suggestion counts together in the scoped query, without the meeting texts' do
+      Prosopite.pause do
+        create(:overview_configuration, user: reader, organisation: organisation,
+                                        layout: [{ 'widgets' => [{ 'key' => 'today' }] }])
+      end
+      meeting('Kickoff Kunde')
+      statements = []
+      collect = ->(*, payload) { statements << payload[:sql] if payload[:sql].match?(/FROM "meetings"/) }
+
+      ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') { today_widget }
+
+      expect(statements.size).to eq(1)
+      expect(statements.first).to include('meeting_ticket_suggestions', '"meetings"."project_id"', 'COUNT(*)')
+      expect(statements.first).not_to include('DISTINCT', '"meetings".*')
+    end
+
+    it 'counts every eligible meeting before limiting the rows to the most recent five' do
+      6.times { |index| meeting("Planung #{index}", occurred_at: index.days.ago) }
+      meeting('Private Planung', in_project: closed_project)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+
+      expect(section.text.squish).to include("#{label('meetings')} (6)")
+      expect(section.css('li').map { |row| row.text[/Planung \d+/] }).to eq((0..4).map { |index| "Planung #{index}" })
+      expect(section.text).not_to include('Private Planung', closed_project.name)
+    end
+
     it 'leaves out a meeting in a project where the reader may not write meetings' do
       Prosopite.pause { ProjectPermission.find_by!(user: reader, project: project).update!(meetings_access: 'read_only') }
       meeting('Nur lesbar')
@@ -273,6 +322,19 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     end
 
     it 'reads them from the same Overview::Today as the widget, once per request' do
+      allow(Overview::Today).to receive(:new).and_call_original
+      ticket('Gestern faellig', due_date: Date.current - 1)
+
+      sentence
+
+      expect(Overview::Today).to have_received(:new).once
+    end
+
+    it 'shares that one Overview::Today with a widget that shows more rows than the default' do
+      Prosopite.pause do
+        create(:overview_configuration, user: reader, organisation: organisation,
+                                        layout: [{ 'widgets' => [{ 'key' => 'today', 'limit' => 10 }] }])
+      end
       allow(Overview::Today).to receive(:new).and_call_original
       ticket('Gestern faellig', due_date: Date.current - 1)
 

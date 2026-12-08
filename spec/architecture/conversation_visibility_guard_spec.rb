@@ -745,7 +745,8 @@ RSpec.describe 'Conversation reads go through Conversation.visible_to', :ci_guar
                                'app/channels/conversations/live_channel.rb', 'app/helpers/conversations_helper.rb')
       expect(files).not_to include('app/models/user.rb', 'app/services/notifications/broadcast_service.rb',
                                    'app/views/layouts/application.html.erb')
-      expect(files.size).to be_between(20, 80)
+      # A bound against a walk of all of app/ (over a thousand files), not a count to keep.
+      expect(files.size).to be_between(20, 150)
     end
 
     it 'reads files in each of the closed directories' do

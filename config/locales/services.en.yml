@@ -14,6 +14,7 @@ en:
         invalid_recipient: "Only active members of the organisation can take part."
         invalid_project: "This project is not available."
         frozen: "This conversation is closed. New messages cannot be added."
+        closed: "This conversation is closed and can no longer be changed."
         alone: "Nobody else takes part in this conversation any more."
         invalid_body: "The message contains characters that cannot be read."
         blank_body: "Please write a message."
@@ -22,6 +23,10 @@ en:
         too_many_invitations: "You can invite at most %{count} addresses at once."
         invalid_invitation: "Please enter full email addresses, for example name@example.com."
         guest_role_taken: "A custom role carries the name of the guest role. Rename it, then you can invite."
+        already_participant: "This person already takes part."
+        not_participant: "This person does not take part."
+        creator: "Whoever started the conversation stays in it."
+        self: "You cannot remove yourself."
       save_ai_configuration:
         unknown_provider: "Unknown provider."
         incomplete: "%{provider} still needs: %{fields}. Without them the own access would be incomplete, and AI would count as not configured for the organisation."
@@ -169,6 +174,13 @@ en:
     # them) and the knowledge and meetings lists.
     list_paging:
       invalid_number: "invalid %{name}%{shown} (expected a whole number from 1 to %{max})"
+    # include_embeds on GET /api/v1/tickets/:id/attachments (API 1.21) that is neither
+    # true nor false: Api::V1::TicketsController#embeds_switch_refusal. %{shown} is the
+    # start of a text or a number, in quotes; a list or an object is named by its kind.
+    ticket_embeds:
+      invalid_value: "invalid include_embeds %{shown} (expected true or false)"
+      invalid_list: "invalid include_embeds, a list (expected true or false)"
+      invalid_object: "invalid include_embeds, an object (expected true or false)"
     # A search of the people above the organisations over /api/v1 (API 1.19) that is no
     # text: Api::V1::AllPeopleController#query.
     all_people_api:

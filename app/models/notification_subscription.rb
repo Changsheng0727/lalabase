@@ -282,6 +282,11 @@ class NotificationSubscription < ApplicationRecord
       errors.add(:base, :no_ticket_access) unless user.can_view_ticket?(subscribable)
     when Project
       errors.add(:base, :no_project_access) unless user.can_view_project?(subscribable)
+    when Conversation
+      # The read rule of the conversation and nothing else: a mute names its
+      # subject, and for somebody who does not read it that is a stored fact
+      # about a conversation they cannot see.
+      errors.add(:base, :no_conversation_access) unless subscribable.visible_to?(user)
     end
   rescue NoMethodError
     # If can_view methods don't exist yet, skip validation

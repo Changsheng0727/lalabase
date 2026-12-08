@@ -70,10 +70,22 @@ class Invitation < ApplicationRecord
   # out_of_date? treats it. For an invitation sent for conversations that is not yet
   # #acceptable?: that also asks for a period that runs (ConversationInvitation.running_at).
   scope :redeemable, -> { pending.where(sent_at: VALIDITY.ago..) }
-
-  # What String#strip takes from the ends of an address, for SQL that compares a
-  # stored address the way #normalized_email reads it.
+  # The blanks #normalized_email strips around an address (String#strip, the
+  # NUL aside: the database holds none).
   ADDRESS_BLANKS = " \t\n\v\f\r"
+  # Sent to the address of an account, compared as #normalized_email compares
+  # it, in SQL: the acceptance would find that account by it
+  # (Actors::AcceptInvitation#user). Devise stores the address of an account
+  # stripped and in lower case.
+  scope :addressed_to_account, lambda { |user_id|
+    where('LOWER(BTRIM(email, ?)) IN (?)', ADDRESS_BLANKS, User.unscoped.where(id: user_id).select(:email))
+  }
+
+  # The invitations no conversation sends any more: their last link row is gone
+  # (Conversations::EndParticipation deletes what it left without one). Inside the
+  # tenant like the link rows it reads.
+  scope :sent_for_no_conversation, -> { where.not(id: ConversationInvitation.select(:invitation_id)) }
+
   # The invitations to one of `addresses` (as #normalized_email spells them), and
   # those to none of them.
   scope :addressed_to_any, ->(addresses) { where(normalized_email_node.in(addresses)) }

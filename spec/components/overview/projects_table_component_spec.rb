@@ -41,9 +41,9 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
   end
 
   # Rows as DailyBriefing#projects_overview hands them over.
-  def overview_row(project, open: 0, overdue: 0, unbilled: 0.0, unread: 0, last_activity_at: nil)
+  def overview_row(project, open: 0, overdue: 0, unbilled: 0.0, unread: 0, last_activity_at: nil, open_moved_at: nil)
     { project: project, open_count: open, overdue_count: overdue, unbilled_hours: unbilled,
-      unread_count: unread, last_activity_at: last_activity_at }
+      unread_count: unread, last_activity_at: last_activity_at, open_moved_at: open_moved_at }
   end
 
   # NOTE: the populated-table render (links) uses URL route helpers, which are order-dependently
@@ -61,8 +61,8 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
     expect(c.send(:total_unbilled)).to eq(4.0)
   end
 
-  # Stale = open tickets AND nothing moved for STALE_DAYS days; a project without open tickets is
-  # never stale, however old its last activity.
+  # Stale = open tickets AND none of them moved for STALE_DAYS days; a project without open tickets
+  # is never stale, however old its last activity, and a closed ticket that moved does not count.
   describe '#stale?' do
     let(:project) { create(:project, organisation: organisation) }
 
@@ -70,16 +70,17 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
       build_component.send(:stale?, overview_row(project, **))
     end
 
-    it 'marks open tickets with no activity for longer than STALE_DAYS' do
-      expect(stale?(open: 1, last_activity_at: (described_class::STALE_DAYS + 1).days.ago)).to be true
+    it 'marks open tickets that did not move for longer than STALE_DAYS' do
+      expect(stale?(open: 1, open_moved_at: (described_class::STALE_DAYS + 1).days.ago)).to be true
     end
 
-    it 'marks open tickets with no activity at all' do
-      expect(stale?(open: 1, last_activity_at: nil)).to be true
+    it 'marks open tickets whose project saw a closed ticket move since' do
+      expect(stale?(open: 1, open_moved_at: (described_class::STALE_DAYS + 1).days.ago, last_activity_at: 1.day.ago))
+        .to be true
     end
 
-    it 'does not mark activity just inside STALE_DAYS' do
-      expect(stale?(open: 1, last_activity_at: (described_class::STALE_DAYS - 1).days.ago)).to be false
+    it 'does not mark open tickets that moved just inside STALE_DAYS' do
+      expect(stale?(open: 1, open_moved_at: (described_class::STALE_DAYS - 1).days.ago)).to be false
     end
 
     it 'does not mark a project without open tickets' do

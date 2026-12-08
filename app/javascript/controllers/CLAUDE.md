@@ -340,6 +340,13 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   screen; a 401, a redirect or another refusal is not (a reader who sat still kept a message
   unread until 2026-11-30). One read per post at a time. Node test:
   `spec/javascript/controllers/conversation_read_controller.test.js`.
+* `conversation_head_controller` (since 2026-12-08) is mounted on the head of an open conversation
+  (`organisations/conversations/_conversation`): a "···" item opens its form below the people
+  (`open`, the form named by `data-conversation-head-form-param`), "Abbrechen" closes it, and
+  "Schließen" (a link to the conversation, for the panel on a page of its own) empties the
+  participants panel instead. It only flips `hidden`; the forms are ordinary forms,
+  and every answer draws the head again (`ConversationHead#answer_head_change`). Browser guard:
+  `spec/system/conversation_head_spec.rb`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
 * `conversation_live_controller` keeps an open conversation up to date. The stream carries a
@@ -388,7 +395,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   the number the rows were drawn with; a changed `count` alone asks nothing), the tab being
   looked at again, or a reply the reader sent from the lane beside the list (`turbo:submit-end` on
   the document, only when the answer names the post it wrote in `X-Conversation-Sent`: their own
-  message changes no number, and no other form of the page asks). Above the organisations the
+  message changes no number), or a change sent from the head of the conversation in the lane (a
+  title, the label, the archive, the people; its answer says `X-Conversation-Changed`). No other
+  form of the page asks. ⚠️ Call `header()` on Turbo's FetchResponse, never a copy of it: the
+  method reads its object, and a bare copy threw inside the listener without a word. Above the organisations the
   mount names no `messages` (no such number stands on that page), so the list asks for the other
   reasons alone, and for one more: a read the page booked (`conversation-read:read`, heard on the
   document). On both lists a booked read marks the request under way stale (`readBooked`,

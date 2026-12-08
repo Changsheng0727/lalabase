@@ -61,6 +61,42 @@ module Overview
           result
         }
       },
+      # Mine this week and the organisation's hours not billed yet, in one widget (plan 5.3). Replaces
+      # my_week_stats, my_week_chart and billing_overview in the default; those stay in the picker.
+      'time_and_billing' => {
+        label_key: 'overview.widgets.time_and_billing',
+        component: 'Overview::TimeAndBillingComponent',
+        units: 2,
+        permission: { area: :time_sessions, action: :read }
+      },
+      # Tickets the viewer created or follows that lie silent with somebody else (plan 5.5).
+      'follow_up' => {
+        label_key: 'overview.widgets.follow_up',
+        component: 'Overview::FollowUpComponent',
+        units: 2,
+        permission: { area: :tickets, action: :read },
+        extra_params: ->(data) { { limit: data['limit'] } },
+        parse: ->(w) { (limit = Dashboards::LayoutEngine.sanitized_item_limit(w[:limit])) ? { 'limit' => limit } : {} }
+      },
+      # What others did since the viewer last looked, per project and as counts (plan 5.6). Always
+      # renders: each kind is counted only where the viewer reads its area.
+      'since_last_visit' => {
+        label_key: 'overview.widgets.since_last_visit',
+        component: 'Overview::SinceLastVisitComponent',
+        units: 3,
+        permission: nil,
+        extra_params: ->(data) { { limit: data['limit'] } },
+        parse: ->(w) { (limit = Dashboards::LayoutEngine.sanitized_item_limit(w[:limit])) ? { 'limit' => limit } : {} }
+      },
+      # The things the viewer last worked on themselves, as a jump list (plan 5.7).
+      'my_recent_items' => {
+        label_key: 'overview.widgets.my_recent_items',
+        component: 'Overview::MyRecentItemsComponent',
+        units: 3,
+        permission: nil,
+        extra_params: ->(data) { { limit: data['limit'] } },
+        parse: ->(w) { (limit = Dashboards::LayoutEngine.sanitized_item_limit(w[:limit])) ? { 'limit' => limit } : {} }
+      },
       'my_week_stats' => {
         label_key: 'overview.widgets.my_week_stats',
         component: 'Overview::WeekStatsComponent',
@@ -153,17 +189,21 @@ module Overview
       }
     }.freeze
 
-    # Default overview layout, the page of nearly everybody: the editor is rarely opened. It reads from
-    # the viewer's own work to the organisation: what needs me today and my hours, then the projects,
-    # then the figures of the organisation, then what happened.
+    # Default overview layout, the page of nearly everybody: the editor is rarely opened. Ordered by
+    # urgency: act, then watch, then know.
     #
     # * "Today" (slice 2 of the overview plan) holds what "my open tickets" with its due buckets and
     #   "mentions" held until 2026-12-07, in one list: a widget of its own for mentions stood empty on
     #   most days. Both stay in the picker, and a stored layout that names them keeps them.
-    # * The key figures are the open and the overdue tickets. The hours stand beside them by stage
-    #   (billing_overview); the number of projects and of activities is nothing anybody acts on.
-    # * Not in it: the newest notifications (the inbox, one click away) and the hours as a chart (the
-    #   same hours a second time).
+    # * "Time and billing" (slice 6) holds my week and the hours not billed yet, which "my week",
+    #   the chart and the billing stages held until 2026-12-08. A person without the time area gets
+    #   "today" across the row.
+    # * "Follow up" stands beside the projects: both are about work that lies with others. A person
+    #   without the ticket area gets the projects across the row.
+    # * The last row (slice 7) is what I did and what the others did: "my recent items" and "since
+    #   the last visit". They took the place of the key figures and the feed of events, which listed
+    #   what happened where this row says what is new; both stay in the picker.
+    # * Not in it: the newest notifications (the inbox, one click away).
     #
     # An entry with settings is written in the shape the editor stores (keys in canonical order, a
     # width only above the widget's minimum), so saving the editor without a change changes nothing.
@@ -175,13 +215,9 @@ module Overview
     # (OverviewConfiguration.for_user_organisation).
     SYSTEM_DEFAULT_LAYOUT = Ractor.make_shareable(
       [
-        { 'widgets' => %w[today my_week_stats] }, # 4 + 2
-        { 'widgets' => %w[projects_table] }, # alone in its row, so it takes all six units
-        { 'widgets' => [
-          { 'key' => 'org_stats_cards', 'card_keys' => %w[open_tickets overdue_tickets] },
-          'billing_overview'
-        ] }, # 3 + 3
-        { 'widgets' => %w[org_activity_feed] } # alone in its row, so it takes all six units
+        { 'widgets' => %w[today time_and_billing] }, # 4 + 2
+        { 'widgets' => %w[projects_table follow_up] }, # 4 + 2
+        { 'widgets' => %w[my_recent_items since_last_visit] } # 3 + 3
       ]
     )
   end

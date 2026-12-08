@@ -14,6 +14,7 @@ de:
         invalid_recipient: "Teilnehmen können nur aktive Mitglieder der Organisation."
         invalid_project: "Dieses Projekt ist nicht verfügbar."
         frozen: "Diese Unterhaltung ist geschlossen. Neue Nachrichten sind nicht möglich."
+        closed: "Diese Unterhaltung ist geschlossen und lässt sich nicht mehr ändern."
         alone: "In dieser Unterhaltung ist sonst niemand mehr."
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
@@ -22,6 +23,10 @@ de:
         too_many_invitations: "Du kannst höchstens %{count} Adressen auf einmal einladen."
         invalid_invitation: "Bitte gib vollständige E-Mail-Adressen ein, zum Beispiel name@example.com."
         guest_role_taken: "Eine eigene Rolle trägt den Namen der Gastrolle. Benenne sie um, dann kannst du einladen."
+        already_participant: "Diese Person nimmt schon teil."
+        not_participant: "Diese Person nimmt nicht teil."
+        creator: "Wer die Unterhaltung begonnen hat, bleibt dabei."
+        self: "Du kannst dich nicht selbst entfernen."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
@@ -169,6 +174,13 @@ de:
     # them) and the knowledge and meetings lists.
     list_paging:
       invalid_number: "ungültiger Wert für %{name}%{shown} (erwartet ist eine ganze Zahl von 1 bis %{max})"
+    # include_embeds on GET /api/v1/tickets/:id/attachments (API 1.21) that is neither
+    # true nor false: Api::V1::TicketsController#embeds_switch_refusal. %{shown} is the
+    # start of a text or a number, in quotes; a list or an object is named by its kind.
+    ticket_embeds:
+      invalid_value: "ungültiger Wert für include_embeds %{shown} (erwartet ist true oder false)"
+      invalid_list: "ungültiger Wert für include_embeds, eine Liste (erwartet ist true oder false)"
+      invalid_object: "ungültiger Wert für include_embeds, ein Objekt (erwartet ist true oder false)"
     # A search of the people above the organisations over /api/v1 (API 1.19) that is no
     # text: Api::V1::AllPeopleController#query.
     all_people_api:
