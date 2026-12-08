@@ -114,16 +114,24 @@ class AllConversationsController < ApplicationController
   end
 
   # With one organisation there is nothing above it: the list of its conversations, with
-  # the lane the address named and nothing else of it (that list has no `org`, and its
-  # pages are other pages). Conversations are on there: #require_conversations asked the
-  # person, and this is their one organisation. A frame is led on as well: the lane of a
-  # tab that was open before follows the answer of its form here, and the list there has
-  # a lane of the same frame.
+  # the lane and the view ("Archiviert") the address named and nothing else of it (that
+  # list has no `org`, and its pages are other pages). Conversations are on there:
+  # #require_conversations asked the person, and this is their one organisation. A frame
+  # is led on as well: the lane of a tab that was open before follows the answer of its
+  # form here, and the list there has a lane of the same frame.
   def single_list_path
     return @single_list_path if defined?(@single_list_path)
 
     organisations = current_user.active_organisations.limit(2).to_a
-    @single_list_path = (messages_door_to(organisations.first, **named_lane) if organisations.one?)
+    @single_list_path = (messages_door_to(organisations.first, **named_lane, **archived_view) if organisations.one?)
+  end
+
+  # The view of the list the address names ("Archiviert"), kept on the way to the
+  # list of the one organisation.
+  def archived_view
+    return {} unless ConversationsHelper.archived_list?(request)
+
+    { ConversationsHelper::ARCHIVED_PARAM.to_sym => ConversationsHelper::ARCHIVED_VALUE }
   end
 
   # The lane the address names, in the words of the list of an organisation.
@@ -249,10 +257,12 @@ class AllConversationsController < ApplicationController
 
   # The rows of the page, read per organisation under its own tenant and handed out as
   # plain values (Conversations::AcrossOrganisations). Its page is the list's own: the
-  # pagination bar reads it as it reads every list's.
+  # pagination bar reads it as it reads every list's. "Alle" leaves out what the
+  # person archived, "Archiviert" (?archived=1) lists that alone.
   def load_list
     @conversations = Conversations::AcrossOrganisations.call(user: current_user, org: params[:org],
-                                                             page: params.permit(:page)[:page], per_page: items_per_page)
+                                                             page: params.permit(:page)[:page], per_page: items_per_page,
+                                                             archived: ConversationsHelper.archived_list?(request))
     @pagy = @conversations.page
   end
 

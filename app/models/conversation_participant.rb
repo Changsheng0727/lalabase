@@ -5,7 +5,9 @@
 #
 # A row names an account: there is no participant without one. A participation
 # ends by deleting the row; there is no "ended" flag that a reader could
-# forget to ask. Nothing ends one yet.
+# forget to ask. One step ends one, Conversations::EndParticipation (called by
+# Actors::RemoveConversationParticipant), which folds the read mark into the
+# conversation first.
 #
 # The other columns are this person's own state in the conversation: how far
 # they have read (last_read_position, the position of the newest post they

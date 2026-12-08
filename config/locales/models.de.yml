@@ -335,6 +335,7 @@ de:
               subscription_exists: "hat bereits eine Subscription für dieses Element"
           no_ticket_access: "Sie haben keinen Zugriff auf dieses Ticket"
           no_project_access: "Sie haben keinen Zugriff auf dieses Projekt"
+          no_conversation_access: "Sie nehmen an dieser Unterhaltung nicht teil"
         smart_folder:
           attributes:
             display_columns:
