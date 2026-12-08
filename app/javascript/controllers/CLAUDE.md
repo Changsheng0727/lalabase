@@ -159,11 +159,15 @@ Conventions:
 * `conversation_after_send` (2026-12-08): the line under the reader's own newest message ("Wer
   bis 11:34 nicht liest, ..."), mounted on the CONVERSATION with every post as its target, the
   pattern of `conversation_days`. Each own message brings the line empty
-  (`_after_send.html.erb`: words and deadline as data, `aria-live="polite"`); the controller
+  (`_after_send.html.erb`: words and deadline as data); the controller
   writes the words into the newest message while it is the reader's own and empties it with the
   next message of anybody (a system entry does not count) or at the deadline, a timer
-  (`lib/conversation_after_send.js`, pinned by hand, Node tests). Browser guard:
-  `spec/system/conversation_after_send_spec.rb`.
+  (`lib/conversation_after_send.js`, pinned by hand, Node tests). The timer is clamped
+  (`timerDelay`): a browser runs a delay above 2^31-1 ms at once, and a clock far behind looped.
+  ⚠️ A screen reader hears the line through ONE live region of the conversation (target
+  `announcer`, standing from the first draw), never through the line: a line that arrives with
+  its words inside a Turbo answer is not announced. A line is said once, the first draw after
+  connect says nothing. Browser guard: `spec/system/conversation_after_send_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain

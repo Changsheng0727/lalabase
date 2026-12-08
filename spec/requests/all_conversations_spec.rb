@@ -355,10 +355,14 @@ RSpec.describe 'The conversations above the organisations', :ci_guard, type: :re
     end
 
     describe 'what it reads' do
+      # Every statement the page sends, the ones the query cache answers included: whether a
+      # preload finds its twin in the cache depends on the order of the ids it names, which
+      # the random ids of the rows decide. Counted without them, the same page differed by
+      # one statement from run to run.
       def statements
         count = 0
         sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
-          count += 1 unless payload[:name].in?(%w[SCHEMA TRANSACTION]) || payload[:cached]
+          count += 1 unless payload[:name].in?(%w[SCHEMA TRANSACTION])
         end
         yield
         count

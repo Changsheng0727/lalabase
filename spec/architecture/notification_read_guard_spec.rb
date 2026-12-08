@@ -54,6 +54,10 @@ module NotificationReadGuard
     'app/jobs/project_deletion_job.rb' => [1, 'writes: deletes the notifications of a deleted project'],
     'app/jobs/email_delivery_job.rb' =>
       [1, 'loads its own row by id; deliverable_to_recipient? asks accessible_for before any mail goes out'],
+    'app/jobs/conversations/mail_sweep_job.rb' =>
+      [1, 'a system read, across the organisations, of email rows that never reached EmailDeliveryJob; ' \
+          'shows nothing and hands a row on only while EmailDeliveryJob.deliverable? (accessible_for and ' \
+          'the delivery gate of its rule) says that job would send it'],
     'app/presenters/inbox/master_list_presenter.rb' =>
       [1, 'representatives out of the already filtered inbox relation: Notification.joins reads only ' \
           'the rows its inner join takes from that relation, by the ids of its DISTINCT ON subquery'],

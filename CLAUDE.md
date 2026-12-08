@@ -366,7 +366,8 @@ guard stood before the first reader did.
     (`Inbox::LaneKind`, the row's organisation, which the lists preload), which rows the lists of
     the notifications leave out (`Inbox::ListedElsewhere`), the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
     conversation's organisation) and its channel, and the mail of a conversation
-    (`Conversations::MailJob`: switched off, it closes without a mail).
+    (`Conversations::MailGate`, asked where its clock starts, before `Conversations::MailJob`
+    writes and before `EmailDeliveryJob` sends: switched off, no mail).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
     the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
     the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks
@@ -557,7 +558,9 @@ guard stood before the first reader did.
     `conversation-days` draws the lines again over all posts of the page whenever one arrives or
     leaves (`lib/conversation_days.js`). The days are compared as the server wrote them
     (`data-conversation-day`), never read as dates in the browser: the zone is the server's to
-    know. The rule between two posts is the top edge of the later one, and a post below the line
+    know, and it is the reader's (`ReaderTimeZone`, in every controller that draws posts or the
+    list, so two answers never split a day; the mail about new messages uses the same zone). The
+    rule between two posts is the top edge of the later one, and a post below the line
     of its day or the "Neu" line has none (`components/conversation_posts.css`). Guards: "the
     days of the posts" in `spec/requests/organisations/conversations_spec.rb`, "keeps the date
     once per day" in `spec/system/conversations_spec.rb`,
@@ -797,9 +800,27 @@ guard stood before the first reader did.
     conversations are off, the inbox lists the row by its event, as before. Nothing names an inbox
     row by its conversation (`Conversations::RowFacts` is gone).
   * **A surface that still shows such a row names it by its event**, never by the conversation's
-    title: the cockpit, the broadcast card, the token inbox, the mail, the inbox search, and both
-    lists where conversations are off. The preferences page leaves the type out
-    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
+    title: the cockpit, the broadcast card, the token inbox, the mail of a row, the inbox search,
+    and both lists where conversations are off. The preferences page leaves the type out
+    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`). One mail is no such surface:
+    the mail about new messages (`NotificationMailer#conversation_posts`, written by
+    `Conversations::MailJob`) goes to one participant, who reads the conversation when the row is
+    written and again before it leaves, and carries the messages themselves. It names the
+    conversation by its title; its mail log keeps neither (`Notifications::DeliveryRules`).
+    Whether it goes at all is `Conversations::MailGate` (the switch, the person's answer and a
+    stop after failed deliveries, a muted conversation), asked where a clock starts, where the
+    job writes and, through `DeliveryRules`, where `EmailDeliveryJob` sends, so a retry and the
+    admin's resend keep to it too. `DeliveryRules` also lets the mail leave only while one of the
+    messages it carries is unread (`Conversation#unread_among?`): a row that reaches the job late
+    tells nothing new once they were read. What an enqueue after a commit can lose (a clock
+    without its job, a row that never reached `EmailDeliveryJob`) `Conversations::MailSweepJob`
+    picks up every ten minutes (`config/recurring.yml`). Two runs of `EmailDeliveryJob` for one
+    row (the sweep's and a first one still in a slow queue) send once: each claims the delivery
+    under the row's lock (`EmailDeliveryJob#claim_delivery`), and a run that finds the other's
+    mail on its way (a log `sent` without `sent_at`) leaves the row to it, so a send that fails
+    is still retried. Guards:
+    `spec/jobs/conversations/mail_job_spec.rb`, `mail_sweep_job_spec.rb`,
+    `spec/jobs/email_delivery_job_concurrency_spec.rb`.
   * **The markup of a list holds no id and no address of a conversation**: a row links to its own
     address (the lane, `?notification=<row id>`, or its full view `open`), never to a conversation
     (a branch on `notifiable_type == 'Conversation'`). `Inbox::LaneKind` knows a row by its TYPE

@@ -454,7 +454,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row.at_css('[data-conversation-dot]')).to be_present
       expect(row.at_css('.people-row__name').text).to eq(title)
       expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 2))
-      expect(row.at_css('time')['datetime']).to eq(in_org { Conversation.find(conversation.id).last_post_at.iso8601 })
+      expect(row.at_css('time')['datetime'])
+        .to eq(in_org { Conversation.find(conversation.id).last_post_at.in_time_zone(ben.time_zone).iso8601 })
       expect(last_line).to eq('Ada Autorin: Zweite Nachricht von Ada')
       expect(row.at_css('a')['href']).to eq(list_path(conversation: conversation.id))
     end
@@ -473,7 +474,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       as(ben).get list_path
       expect(page.css('li[data-conversation-row]').map { |node| node['data-conversation-row'] }).to eq([conversation.id, other.id])
-      expect(row.at_css('time')['datetime']).to eq(message.created_at.iso8601)
+      expect(row.at_css('time')['datetime']).to eq(message.created_at.in_time_zone(ben.time_zone).iso8601)
       expect(last_line).to include(first_text)
     end
 
@@ -1253,7 +1254,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   # (conversation-days; its browser guard is "keeps the date once per day" in
   # spec/system/conversations_spec.rb).
   describe 'the days of the posts', :conversations_on do
-    let(:morning) { Time.zone.local(2026, 3, 4, 9, 5) }
+    let(:morning) { ben.time_zone.local(2026, 3, 4, 9, 5) }
     let(:first_day) { I18n.l(Date.new(2026, 3, 4), locale: :de) }
     let(:second_day) { I18n.l(Date.new(2026, 3, 5), locale: :de) }
 
@@ -1286,6 +1287,20 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(clocks.first['title']).to include(I18n.l(morning, format: :stamp, locale: :de))
       # No post repeats the date beside its clock.
       expect(page.css('[data-conversation-post] time').map(&:text).join).not_to include('2026')
+    end
+
+    # The page names days and clocks in the reader's zone (ReaderTimeZone), as the mail about
+    # the posts does: in the zone of the application the second post opened a day of its own.
+    it 'names the days and the clocks in the zone of the reader' do
+      utc = ActiveSupport::TimeZone['UTC']
+      moments = [utc.local(2026, 3, 4, 20), utc.local(2026, 3, 5, 2, 30), utc.local(2026, 3, 5, 14), utc.local(2026, 3, 5, 15)]
+      in_org { posts.zip(moments).each { |post, moment| post.update_columns(created_at: moment) } }
+      ben.update!(timezone: 'America/New_York')
+
+      as(ben).get conversation_path
+
+      expect(day_lines).to eq([['2026-03-04', first_day], ['2026-03-04', nil], ['2026-03-05', second_day], ['2026-03-05', nil]])
+      expect(page.css('[data-conversation-post] time').map { |clock| clock.text.strip }).to eq(%w[15:00 21:30 09:00 10:00])
     end
 
     it 'names the day in the language of the page' do

@@ -51,7 +51,7 @@ RSpec.describe 'The unsubscribe link of a notification mail', :ci_guard, :conver
                                 event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
                                 channel: Notifications::Constants::CHANNEL_EMAIL, payload: { 'post_ids' => [post.id] })
     html = Nokogiri::HTML(NotificationMailer.conversation_posts(row).html_part.decoded)
-    text = I18n.t('notification_mailer.conversation_posts.footer.unsubscribe_type')
+    text = I18n.t('notification_mailer.conversation_posts.footer.unsubscribe_type', locale: reader.language_preference)
     href = html.css('a').find { |link| link.text.squish == text }&.[]('href')
     expect(href).to be_present
     URI.parse(href).request_uri
@@ -79,6 +79,22 @@ RSpec.describe 'The unsubscribe link of a notification mail', :ci_guard, :conver
       expect(response.body).to include(I18n.t("#{page_scope}.settings_link"))
       expect(response.body).to include(preferences_organisation_notifications_path(organisation))
       expect(response.body).not_to include(I18n.t("#{page_scope}.unsubscribe"))
+    end
+
+    # The page has no session, so without the language in the link it took the browser's.
+    it 'opens in the language of the mail, whatever the browser asks for, and keeps it after the button' do
+      reader.update!(language_preference: 'en')
+      address = link_from_mail
+      expect(Rack::Utils.parse_query(URI.parse(address).query)['locale']).to eq('en')
+
+      get address, headers: { 'Accept-Language' => 'de' }
+      expect(response.body).to include(I18n.t("#{page_scope}.conversation_explanation", locale: :en))
+      action = Nokogiri::HTML(response.body).at_css('main form, form[action*="unsubscribe"]')&.[]('action')
+      expect(Rack::Utils.parse_query(URI.parse(action).query)['locale']).to eq('en')
+
+      patch action, headers: { 'Accept-Language' => 'de' }
+      follow_redirect!(headers: { 'Accept-Language' => 'de' })
+      expect(response.body).to include(I18n.t("#{page_scope}.conversation_off", locale: :en))
     end
 
     it 'writes no row of the notification preferences' do
@@ -130,6 +146,20 @@ RSpec.describe 'The unsubscribe link of a notification mail', :ci_guard, :conver
       follow_redirect!
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t("#{page_scope}.settings_link"))
+    end
+
+    # The notice stands above the page's own sentence: both name the event by its
+    # title in the page's language, never by its key.
+    it 'names the event by its title in the notice after the button' do
+      address = unsubscribe_notifications_path(token: token_for(reader, event), locale: 'de')
+
+      patch address
+      follow_redirect!
+
+      notice = I18n.t('flash.notification_unsubscribes.unsubscribed', locale: :de,
+                                                                      event_type: I18n.t("notifications.titles.#{event}", locale: :de))
+      expect(CGI.unescapeHTML(response.body)).to include(notice)
+      expect(response.body).not_to include(event.humanize)
     end
   end
 end

@@ -170,25 +170,53 @@ RSpec.describe EmailDeliveryJob, type: :job do
         expect(notification.reload.state).to eq('sent')
       end
 
-      it 'handles lock acquisition correctly' do
-        # Create initial email log
-        email_log = nil
-
-        # First job creates and locks the email log
-        allow_any_instance_of(EmailLog).to receive(:with_lock) do |log, &block|
-          email_log = log
-          # Simulate the log being already processed
-          log.update_column(:status, 'sent')
-          block&.call
+      # Another run's claim (EmailDeliveryJob#claim_delivery) writes its log and
+      # marks it as sending in one transaction under the notification's lock; a
+      # run that finds such a log sends nothing and leaves the row to that run,
+      # which marks it once its mail went. Two runs at once on two connections:
+      # spec/jobs/email_delivery_job_concurrency_spec.rb.
+      it 'exits early when another run marked its log as sending' do
+        ActsAsTenant.with_tenant(organisation) do
+          create(:email_log, notification: notification, organisation: organisation, status: 'sent',
+                             recipient_email: user.email, metadata: { 'sending_at' => Time.current.iso8601 })
         end
-
-        # Don't set up any mock - we expect no mailer to be called
+        expect(NotificationMailer).not_to receive(:ticket_assignment)
+        expect(NotificationMailer).not_to receive(:generic_notification)
 
         EmailDeliveryJob.perform_now(notification.id)
 
-        # Job should exit early when finding log already sent
-        expect(email_log).to be_present
-        expect(email_log.status).to eq('sent')
+        with_tenant(organisation) { expect(EmailLog.where(notification: notification).pluck(:status)).to eq(['sent']) }
+        expect(notification.reload.state).to eq('queued')
+      end
+
+      # A second run that meets the first one while its mail is on its way (the
+      # sweep's hand-over beside a first job from a slow queue) leaves the row to
+      # that run. Marked as sent by the second run, the row was skipped by the
+      # first run's retry after its mail failed, and the mail never went.
+      it 'leaves the row to a run whose mail is on its way, so its retry sends after a failure' do
+        attempts = 0
+        sent = []
+        id = notification.id
+        %i[ticket_assignment generic_notification].each do |action|
+          allow(NotificationMailer).to receive(action) do
+            mail = Mail.new(to: user.email, from: 'noreply@example.com', subject: 'Zugewiesen', body: 'Text')
+            mail.define_singleton_method(:deliver_now) do
+              attempts += 1
+              if attempts == 1
+                EmailDeliveryJob.new.perform(id) # the second run, while this mail is on its way
+                raise 'mail server busy'
+              end
+              sent << self
+            end
+            mail
+          end
+        end
+
+        expect { EmailDeliveryJob.new.perform(notification.id) }.to raise_error(RuntimeError, 'mail server busy')
+        EmailDeliveryJob.new.perform(notification.id) # the first run's retry
+
+        expect(sent.size).to eq(1)
+        expect(notification.reload.state).to eq('sent')
       end
     end
 

@@ -8,6 +8,8 @@ en:
       device_name_too_long: "The name of the device is too long (at most %{count} characters)."
       unsupported_media_type: "The sign-in takes JSON only (Content-Type application/json)."
     actors:
+      conversation_mail:
+        invalid_choice: "There is no such answer."
       conversations:
         forbidden: "You cannot do this in this conversation."
         no_recipients: "Please choose at least one person besides yourself."
@@ -602,6 +604,9 @@ en:
         one: "A new message in “%{title}”:"
         other: "%{count} new messages in “%{title}”:"
       open: "Open conversation"
+      earlier:
+        one: "The oldest of them is only in Lalabase."
+        other: "The %{count} oldest of them are only in Lalabase."
       no_reply: "A reply to this email reaches nobody. Reply in Lalabase."
       footer:
         footer_reason: "You receive this mail because messages in one of your conversations are unread."

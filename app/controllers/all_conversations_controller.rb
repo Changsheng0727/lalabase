@@ -52,6 +52,7 @@ class AllConversationsController < ApplicationController
   include Pageable
   include ViewportSwitchable
   include LaneAboveOrganisations
+  include ReaderTimeZone
 
   skip_before_action :load_tenant_from_session
 

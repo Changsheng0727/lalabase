@@ -200,6 +200,18 @@ production:
     queue: default
     schedule: "0 3 * * * UTC"
 
+  # The mail about new messages in a conversation (Conversations::MailJob) ends
+  # two of its steps after a commit, where a failed enqueue is tried by nobody:
+  # a mail clock without its job, and an email row that never reached
+  # EmailDeliveryJob. The sweep gives each its job again. Every ten minutes
+  # (MailSweepJob::INTERVAL): a lost clock is found an hour and a quarter after
+  # it started at the earliest, and the line under a message promises the mail
+  # after an hour. In BOTH environments, like the mail.
+  conversation_mail_sweep:
+    class: Conversations::MailSweepJob
+    queue: default
+    schedule: every 10 minutes
+
 staging:
   # Here too, so the dry-run log exists somewhere before enforcement is armed.
   unconfirmed_signup_purge:
@@ -278,3 +290,7 @@ staging:
     class: Glossary::GoneSourceSnippetPurgeJob
     queue: default
     schedule: "50 4 * * *"
+  conversation_mail_sweep:
+    class: Conversations::MailSweepJob
+    queue: default
+    schedule: every 10 minutes

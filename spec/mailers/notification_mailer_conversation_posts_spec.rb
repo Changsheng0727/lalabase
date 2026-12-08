@@ -14,7 +14,7 @@ require 'rails_helper'
 #   escaped, never a translation the page keeps at it.
 # How: the row is written the way Conversations::MailJob writes it (post ids in the payload),
 #   the posts through the actor the page uses, and the mail is read whole, headers included.
-RSpec.describe NotificationMailer, '#conversation_posts', type: :mailer do
+RSpec.describe NotificationMailer, '#conversation_posts', :ci_guard, type: :mailer do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
@@ -39,10 +39,10 @@ RSpec.describe NotificationMailer, '#conversation_posts', type: :mailer do
     user
   end
 
-  def write(body, at:)
+  def write(body, at:, as: author)
     travel_to(at) do
       Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: body },
-                                      current_user: author).resource
+                                      current_user: as).resource
     end
   end
 
@@ -93,6 +93,21 @@ RSpec.describe NotificationMailer, '#conversation_posts', type: :mailer do
     expect(described_class.conversation_posts(row_for([first])).subject).to eq('Neue Nachricht von Anna Autorin')
     expect(described_class.conversation_posts(row_for([first, second])).subject)
       .to eq('Neue Nachrichten von Anna Autorin')
+  end
+
+  it 'names an author as the page names them to the recipient' do
+    conversation.update!(title: nil)
+    reader.update!(language_preference: 'de', preferences: { 'name_display' => 'first_last_initial' })
+    nameless = member(first: '', last: '', email: 'nora.login@example.com')
+    create(:conversation_participant, conversation: conversation, user: nameless)
+    by_anna = first
+    by_nameless = write('Von Nora', at: Time.zone.local(2026, 12, 8, 9, 25), as: nameless)
+
+    mail = described_class.conversation_posts(row_for([by_anna, by_nameless]))
+
+    expect(mail.subject).to eq('Neue Nachrichten von Anna A. und nora.login')
+    expect(mail.text_part.decoded).to include('Anna A. ·', 'nora.login ·')
+    expect(whole(mail)).not_to include('Anna Autorin', 'Unbekannt')
   end
 
   it 'carries no login address but the recipient’s in To, and the noreply address as Reply-To' do

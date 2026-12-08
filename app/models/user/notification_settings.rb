@@ -82,40 +82,58 @@ class User < ApplicationRecord
     # the settings page shows what happens, and the person's next answer takes
     # it away, as switching a mail of any other event on again does.
     CONVERSATION_PREF_KEY = 'conversation_notifications'
-    CONVERSATION_MAIL_CHOICES = %w[never when_away always].freeze
-    CONVERSATION_MAIL_DEFAULT = 'when_away'
+    CONVERSATION_MAIL_NEVER = 'never'
+    CONVERSATION_MAIL_WHEN_AWAY = 'when_away'
+    CONVERSATION_MAIL_ALWAYS = 'always'
+    CONVERSATION_MAIL_CHOICES = [CONVERSATION_MAIL_NEVER, CONVERSATION_MAIL_WHEN_AWAY, CONVERSATION_MAIL_ALWAYS].freeze
+    CONVERSATION_MAIL_DEFAULT = CONVERSATION_MAIL_WHEN_AWAY
 
     # The stored answer, or the default for none and for a value that is no
     # answer (the slot is JSON anybody's code could have written).
     def conversation_mail
-      return 'never' if conversation_mail_stopped_by_delivery?
+      return CONVERSATION_MAIL_NEVER if self.class.conversation_mail_stops(user_id: user.id).where(enabled: false).exists?
 
+      stored_conversation_mail
+    end
+
+    # The answers of several users at once, by user id: one query for the stops,
+    # the stored answers from the loaded users (Conversations::MailGate#wanting,
+    # for every recipient of a post).
+    def self.conversation_mail_of(users)
+      stopped = conversation_mail_stops(user_id: users.map(&:id)).where(enabled: false).pluck(:user_id).to_set
+      users.to_h do |user|
+        [user.id, stopped.include?(user.id) ? CONVERSATION_MAIL_NEVER : user.notification_settings.stored_conversation_mail]
+      end
+    end
+
+    # The global rows of this event and the mail channel (EmailLog writes them
+    # after a bounce, a complaint or an unsubscribe of the provider).
+    def self.conversation_mail_stops(user_id:)
+      NotificationPreference.global.where(user_id: user_id, organisation_id: nil, channel: 'email',
+                                          event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED)
+    end
+
+    # The answer as the person gave it, without the stop of the mail machinery.
+    def stored_conversation_mail
       value = user.preferences.dig(CONVERSATION_PREF_KEY, 'mail')
       CONVERSATION_MAIL_CHOICES.include?(value) ? value : CONVERSATION_MAIL_DEFAULT
     end
 
-    # Raises ArgumentError for a value that is no answer: the callers (the
-    # settings page, the unsubscribe link) pass one of the three.
-    def update_conversation_mail(choice)
-      raise ArgumentError, "unknown conversation mail choice: #{choice.inspect}" unless
-        CONVERSATION_MAIL_CHOICES.include?(choice)
-
+    # The two writes of a new answer, which Actors::SetConversationMail runs in
+    # one transaction: the answer, and the stop of the mail machinery taken away
+    # (the person's answer is newer than it, as switching a mail of any other
+    # event on again takes its stop away). Neither checks the choice; the actor
+    # does.
+    def store_conversation_mail!(choice)
       current = user.preferences[CONVERSATION_PREF_KEY] || {}
       store.set!(CONVERSATION_PREF_KEY, current.merge('mail' => choice))
-      delivery_stop.delete_all
+    end
+
+    def lift_conversation_mail_stop!
+      self.class.conversation_mail_stops(user_id: user.id).delete_all
     end
 
     private
-
-    def conversation_mail_stopped_by_delivery?
-      delivery_stop.where(enabled: false).exists?
-    end
-
-    # The global row of this event and the mail channel (EmailLog writes it).
-    def delivery_stop
-      NotificationPreference.global.where(user_id: user.id, organisation_id: nil, channel: 'email',
-                                          event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED)
-    end
 
     attr_reader :user
 

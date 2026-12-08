@@ -208,10 +208,18 @@ de:
               never: Nie
               when_away: Nur wenn ich gerade nicht in Lalabase bin
               always: Immer
+            # The waits come from Conversations::MailJob (ConversationsHelper#conversation_mail_wait).
             explanation: >-
-              Die E-Mail kommt fünf Minuten nach der ersten ungelesenen Nachricht und fasst alles Ungelesene
-              zusammen. Bist du gerade in Lalabase, kommt sie erst, wenn eine Nachricht eine Stunde ungelesen
-              bleibt. Gilt für alle deine Organisationen. Einzelne Unterhaltungen kannst du stummschalten.
+              Die E-Mail kommt %{first_wait} nach der ersten ungelesenen Nachricht und fasst alles Ungelesene
+              zusammen. Bist du gerade in Lalabase, kommt sie erst, wenn eine Nachricht %{away_wait} ungelesen
+              bleibt. Gilt für alle deine Organisationen.
+            waits:
+              minutes:
+                one: eine Minute
+                other: "%{count} Minuten"
+              hours:
+                one: eine Stunde
+                other: "%{count} Stunden"
           save: Speichern
         ticket_exceptions:
           subtitle: "Tickets, deren Einstellungen für Mitteilungen von deinen Standard-Einstellungen abweichen"
