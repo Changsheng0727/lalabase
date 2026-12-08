@@ -197,6 +197,30 @@ class NotificationMailer < ApplicationMailer
     )
   end
 
+  # The one mail about new messages in a conversation (Conversations::MailJob):
+  # every post the row was written with, in full, with its author and time, read
+  # through the rule as the recipient reads them now (ConversationPost.visible_to).
+  # The text is the message as written, never a translation kept at it. One
+  # button into the conversation, the sentence that a reply by mail reaches
+  # nobody, and no reply_to: the sender is the organisation's or the instance's
+  # noreply address. The subject is the conversation's title, which is for the
+  # people in it: this mail goes to one of them only (the job asks the read rule,
+  # and EmailDeliveryJob asks it again before the mail leaves).
+  def conversation_posts(notification, options = {})
+    setup_notification_email(notification, options)
+
+    @conversation = @notification.notifiable
+    @posts = ConversationPost.visible_to(@recipient)
+                             .where(conversation_id: @conversation.id, id: Array(@notification.payload['post_ids']))
+                             .with_rich_text_content.includes(:user).in_order.to_a
+    @author_names = @posts.map { |post| conversation_post_author(post) }.uniq
+    @time_zone = @recipient.time_zone
+    @action_url = conversation_mail_url(@conversation)
+    @footer_scope = 'notification_mailer.conversation_posts.footer'
+
+    mail(to: @recipient_email, subject: options[:subject] || conversation_mail_subject)
+  end
+
   def generic_notification(notification, options = {})
     setup_notification_email(notification, options)
 
@@ -209,6 +233,33 @@ class NotificationMailer < ApplicationMailer
   end
 
   private
+
+  # The title of the conversation, or who wrote when it has none.
+  def conversation_mail_subject
+    title = @conversation.title
+    return default_subject(title) if title.present?
+
+    default_subject(I18n.t('notification_mailer.conversation_posts.subject_untitled',
+                           count: @posts.size, names: @author_names.to_sentence))
+  end
+
+  # An erased account is no user any more: its posts read as written by somebody unknown.
+  def conversation_post_author(post)
+    post.user&.full_name.presence || I18n.t('notification_mailer.shared.unknown_person')
+  end
+  helper_method :conversation_post_author
+
+  # The list of the conversations with this one open (the lane on a desk, its
+  # page on a phone), on the instance's main host like every link of these mails:
+  # that host leads a member on to the organisation's own one.
+  def conversation_mail_url(conversation)
+    Rails.application.routes.url_helpers.organisation_conversations_url(
+      organisation_identifier,
+      ConversationsHelper::LIST_LANE_PARAM => conversation.id,
+      host: default_url_options[:host],
+      protocol: default_url_options[:protocol]
+    )
+  end
 
   def recipient_locale(notification)
     language = notification.try(:recipient)&.language_preference

@@ -66,6 +66,7 @@ de:
           system_entries:
             invitation_accepted: "%{name} hat die Einladung angenommen und nimmt jetzt teil."
           written_at: "geschrieben am %{time}"
+          after_send: "Wer bis %{time} nicht liest, wird nach seinen Einstellungen benachrichtigt."
         composer:
           label: Antwort
           placeholder: Antworten …

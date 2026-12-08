@@ -1,0 +1,127 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# What: the mail about new messages in a conversation (NotificationMailer#conversation_posts),
+#   in German and in English: the subject is the title, or who wrote; every post of the row in
+#   full with its author and time in the recipient's zone; one button into the list of the
+#   conversations with this one open; the sentence that a reply reaches nobody; no reply_to.
+# Why: the mail carries correspondence out of Lalabase. It must name nobody by a login address
+#   (the authors' or anybody's but the recipient's, which only stands in To), it must not invite
+#   a reply that goes nowhere, and it must carry the message as written, escaped, never a
+#   translation the page keeps at it.
+# How: the row is written the way Conversations::MailJob writes it (post ids in the payload),
+#   the posts through the actor the page uses, and the mail is read whole, headers included.
+RSpec.describe NotificationMailer, '#conversation_posts', type: :mailer do
+  include ActiveSupport::Testing::TimeHelpers
+
+  let(:organisation) { create(:organisation, name: 'Nord GmbH') }
+  let(:author) { member(first: 'Anna', last: 'Autorin', email: 'anna.login@example.com') }
+  let(:reader) { member(first: 'Ben', last: 'Leser', email: 'ben.login@example.com') }
+  let(:conversation) { create(:conversation, creator: author, title: 'Budget Nord') }
+
+  before do
+    ActsAsTenant.current_tenant = organisation
+    Prosopite.pause
+    [author, reader].each { |user| create(:conversation_participant, conversation: conversation, user: user) }
+  end
+
+  after do
+    ActsAsTenant.current_tenant = nil
+    Prosopite.resume
+  end
+
+  def member(first:, last:, email:)
+    user = create(:user, first_name: first, last_name: last, email: email)
+    create(:membership, user: user, organisation: organisation, role: create(:role, organisation: organisation))
+    user
+  end
+
+  def write(body, at:)
+    travel_to(at) do
+      Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: body },
+                                      current_user: author).resource
+    end
+  end
+
+  def row_for(posts)
+    create(:notification, recipient: reader, organisation: organisation, project: nil, notifiable: conversation,
+                          event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                          channel: Notifications::Constants::CHANNEL_EMAIL, actor: author,
+                          payload: { 'post_ids' => posts.map(&:id) })
+  end
+
+  def whole(mail)
+    [mail.encoded, mail.html_part.decoded, mail.text_part.decoded].join("\n")
+  end
+
+  let(:first) { write("Hier ist der Stand.\n\nZweiter Absatz <b>fett</b>", at: Time.zone.local(2026, 12, 8, 9, 15)) }
+  let(:second) { write('Bitte bis Freitag', at: Time.zone.local(2026, 12, 8, 9, 20)) }
+
+  {
+    de: { subject: 'Budget Nord', open: 'Unterhaltung öffnen', no_reply: 'erreicht niemanden', clock: '10:15' },
+    en: { subject: 'Budget Nord', open: 'Open conversation', no_reply: 'reaches nobody', clock: '10:15' }
+  }.each do |locale, words|
+    it "is written in the recipient's language, #{locale}, with every post in full" do
+      reader.update!(language_preference: locale.to_s, timezone: 'Europe/Berlin')
+      mail = described_class.conversation_posts(row_for([first, second]))
+
+      expect(mail.subject).to eq(words[:subject])
+      text = mail.text_part.decoded
+      html = Nokogiri::HTML(mail.html_part.decoded)
+      expect(text).to include('Hier ist der Stand.', 'Zweiter Absatz <b>fett</b>', 'Bitte bis Freitag', 'Anna Autorin')
+      expect(html.text).to include('Hier ist der Stand.', 'Bitte bis Freitag', 'Anna Autorin', words[:clock])
+      expect(html.css('b')).to be_empty
+      expect(html.text).to include('Zweiter Absatz <b>fett</b>')
+      expect(text).to include(words[:no_reply])
+      expect(html.text).to include(words[:no_reply])
+
+      button = html.css('a.action-button').sole
+      expect(button.text.squish).to eq(words[:open])
+      expect(button['href']).to end_with("/org/#{organisation.id}/conversations?conversation=#{conversation.id}")
+      expect(button['href']).not_to include('#')
+      expect(mail.body.encoded).not_to include('translation missing')
+    end
+  end
+
+  it 'names who wrote when the conversation has no title' do
+    conversation.update!(title: nil)
+    reader.update!(language_preference: 'de')
+
+    expect(described_class.conversation_posts(row_for([first])).subject).to eq('Neue Nachricht von Anna Autorin')
+    expect(described_class.conversation_posts(row_for([first, second])).subject)
+      .to eq('Neue Nachrichten von Anna Autorin')
+  end
+
+  it 'carries no login address but the recipient’s in To, and no reply_to' do
+    other = member(first: 'Cleo', last: 'Dritt', email: 'cleo.login@example.com')
+    create(:conversation_participant, conversation: conversation, user: other)
+    mail = described_class.conversation_posts(row_for([first, second]))
+
+    expect(mail.to).to eq([reader.email])
+    expect(mail.reply_to).to be_nil
+    expect(mail.header['Reply-To']).to be_nil
+    expect(whole(mail)).not_to include(author.email, other.email)
+    expect(whole(mail).scan(reader.email).size).to eq(mail.encoded.scan(/^To: .*#{Regexp.escape(reader.email)}/).size)
+  end
+
+  it 'carries the message as written, never a translation kept at it' do
+    first.keep_translation!(language: 'en', text: 'Here is the state.')
+    reader.update!(language_preference: 'en')
+
+    mail = described_class.conversation_posts(row_for([first]))
+
+    expect(whole(mail)).to include('Hier ist der Stand.')
+    expect(whole(mail)).not_to include('Here is the state.')
+  end
+
+  it 'leaves out a post the recipient no longer reads' do
+    reader_row = conversation.conversation_participants.find_by!(user_id: reader.id)
+    row = row_for([first])
+    reader_row.destroy!
+
+    mail = described_class.conversation_posts(row)
+
+    expect(whole(mail)).not_to include('Hier ist der Stand.')
+  end
+end

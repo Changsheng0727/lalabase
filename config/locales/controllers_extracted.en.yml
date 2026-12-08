@@ -30,6 +30,7 @@ en:
       unknown_error: Unknown error.
     notifications:
       ticket_settings_saved: Ticket settings saved
+      conversation_settings_saved: Setting for messages saved
       notifiable_deleted: "%{type} (deleted)"
     time_session_groups:
       customer_description_updated: Customer description updated

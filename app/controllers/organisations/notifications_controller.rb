@@ -443,6 +443,11 @@ class Organisations::NotificationsController < Organisations::BaseController
     @available_event_types = NotificationPreference.event_types.keys -
                              Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     @available_channels = NotificationPreference.channels.keys
+
+    # The mail about new messages in a conversation (Conversations::MailJob): one
+    # answer for every organisation of the person, asked only where the person
+    # has conversations in one of them. nil: the page does not ask.
+    @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
   end
 
   def update_preferences
@@ -460,6 +465,14 @@ class Organisations::NotificationsController < Organisations::BaseController
         'auto_follow_created' => params.dig(:ticket_notifications, :auto_follow_created) == '1'
       )
       messages << t('flash.notifications.ticket_settings_saved')
+    end
+
+    # The mail about new messages in a conversation: one answer for every
+    # organisation of the person. A value that is no answer is ignored.
+    conversation_mail = params.dig(:conversation_notifications, :mail)
+    if User::NotificationSettings::CONVERSATION_MAIL_CHOICES.include?(conversation_mail)
+      current_user.notification_settings.update_conversation_mail(conversation_mail)
+      messages << t('flash.notifications.conversation_settings_saved')
     end
 
     # 2. Handle non-ticket preferences (existing system for project/document/system)

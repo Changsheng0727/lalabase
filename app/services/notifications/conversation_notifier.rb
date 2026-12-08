@@ -22,10 +22,17 @@
 #
 # Runs inside the transaction of the post, under the lock of the conversation
 # row, which the caller takes first (Actors::PostToConversation): the
-# conversation, then the notification rows. It sends nothing itself. It hands
-# back the rows that are new to their reader (created or reopened); the caller
-# broadcasts them after the commit. A fold sends nothing more: the row was
-# unread before, and its own commit refreshes the unread signals.
+# conversation, then the participant rows, then the notification rows. It sends
+# nothing itself. It hands back the rows that are new to their reader (created
+# or reopened); the caller broadcasts them after the commit. A fold sends
+# nothing more: the row was unread before, and its own commit refreshes the
+# unread signals.
+#
+# It also starts the clock of the one open mail for every recipient whose clock
+# does not run (Conversation#start_mail_clocks!); a later post does not move a
+# running one. The jobs of the clocks it started are enqueued after the commit
+# (Conversations::MailJob.schedule_after_commit), which reports a failure and
+# never raises it.
 #
 # Entry point: call
 module Notifications
@@ -45,6 +52,8 @@ module Notifications
       recipients = @conversation.visible_participants.where.not(id: @post.user_id).to_a
       return [] if recipients.empty?
 
+      start_mail_clocks(recipients)
+
       # One query for every recipient's row, locked in id order like the other
       # writers of several rows, then one row at a time.
       rows = Notification.where(notifiable: @conversation, channel: CHANNEL_IN_APP,
@@ -54,6 +63,14 @@ module Notifications
     end
 
     private
+
+    # Before the rows of the inbox: the lock order of a conversation's writes.
+    def start_mail_clocks(recipients)
+      started = @conversation.start_mail_clocks!(
+        recipients.map(&:id), at: event_time, lost_before: Time.current - Conversations::MailJob::CLOCK_LOST_AFTER
+      )
+      Conversations::MailJob.schedule_after_commit(conversation: @conversation, user_ids: started)
+    end
 
     # The row to broadcast, or nil for a fold. fold! and reopen! each decide on
     # the row as the database holds it under the row's lock: a row the reader

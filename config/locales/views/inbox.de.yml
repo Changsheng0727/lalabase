@@ -8,6 +8,21 @@ de:
       filter:
         organisation_label: Organisation
         all_organisations: Alle Organisationen
+    # The page behind the unsubscribe link of a notification mail (no session needed).
+    notification_unsubscribes:
+      show:
+        event_title: Mails zu „%{event}“ abbestellen
+        event_explanation: Du bekommst dann keine Mails mehr zu „%{event}“ in %{organisation}. In der Liste deiner Mitteilungen bleibt alles, wie es ist.
+        event_off: Du bekommst keine Mails mehr zu „%{event}“ in %{organisation}.
+        unsubscribe: Abbestellen
+        conversation_title: E-Mails zu neuen Nachrichten abbestellen
+        conversation_explanation: >-
+          Du bekommst dann keine E-Mails mehr zu neuen Nachrichten, in keiner deiner Organisationen.
+          Ungelesene Nachrichten bleiben in Lalabase ungelesen.
+        conversation_off: >-
+          Du bekommst keine E-Mails mehr zu neuen Nachrichten. „E-Mail bei neuen Nachrichten“ steht jetzt auf
+          „Nie“, für alle deine Organisationen.
+        settings_link: Zu den Einstellungen für Mitteilungen
     organisations:
       notifications:
         new_banner:
@@ -186,6 +201,17 @@ de:
           system_desc: Systemnachrichten und administrative Updates
           code_index: Code-Index
           code_index_desc: Mitteilungen, wenn der Code-Index eines Repositories fertig ist oder fehlschlägt
+          conversations:
+            title: Nachrichten
+            mail_question: E-Mail bei neuen Nachrichten
+            choices:
+              never: Nie
+              when_away: Nur wenn ich gerade nicht in Lalabase bin
+              always: Immer
+            explanation: >-
+              Die E-Mail kommt fünf Minuten nach der ersten ungelesenen Nachricht und fasst alles Ungelesene
+              zusammen. Bist du gerade in Lalabase, kommt sie erst, wenn eine Nachricht eine Stunde ungelesen
+              bleibt. Gilt für alle deine Organisationen. Einzelne Unterhaltungen kannst du stummschalten.
           save: Speichern
         ticket_exceptions:
           subtitle: "Tickets, deren Einstellungen für Mitteilungen von deinen Standard-Einstellungen abweichen"

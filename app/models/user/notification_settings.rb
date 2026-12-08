@@ -61,6 +61,41 @@ class User < ApplicationRecord
       store.set!(PREF_KEY, current.merge(settings))
     end
 
+    # === Mail about new messages in a conversation ===
+    # One question with three answers, for all organisations of the person:
+    #   never      no mail about conversations
+    #   when_away  five minutes after the first unread message, but while the
+    #              person is in Lalabase only once a message stayed unread for
+    #              an hour (the default)
+    #   always     five minutes after the first unread message, whatever the
+    #              presence says
+    # The five minutes and the hour are fixed (Conversations::MailJob), so the
+    # line under one's own new message stays true for everybody. The in-app
+    # row of a conversation has no switch: it IS the unread state. Not in the
+    # table of events and channels: NotificationPreference is never asked for
+    # this event. A slot of its own in users.preferences, beside the ticket
+    # switches.
+    CONVERSATION_PREF_KEY = 'conversation_notifications'
+    CONVERSATION_MAIL_CHOICES = %w[never when_away always].freeze
+    CONVERSATION_MAIL_DEFAULT = 'when_away'
+
+    # The stored answer, or the default for none and for a value that is no
+    # answer (the slot is JSON anybody's code could have written).
+    def conversation_mail
+      value = user.preferences.dig(CONVERSATION_PREF_KEY, 'mail')
+      CONVERSATION_MAIL_CHOICES.include?(value) ? value : CONVERSATION_MAIL_DEFAULT
+    end
+
+    # Raises ArgumentError for a value that is no answer: the callers (the
+    # settings page, the unsubscribe link) pass one of the three.
+    def update_conversation_mail(choice)
+      raise ArgumentError, "unknown conversation mail choice: #{choice.inspect}" unless
+        CONVERSATION_MAIL_CHOICES.include?(choice)
+
+      current = user.preferences[CONVERSATION_PREF_KEY] || {}
+      store.set!(CONVERSATION_PREF_KEY, current.merge('mail' => choice))
+    end
+
     private
 
     attr_reader :user

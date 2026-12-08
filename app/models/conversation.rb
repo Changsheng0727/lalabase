@@ -113,6 +113,28 @@ class Conversation < ApplicationRecord
     update!(last_post_at: [last_post_at, post.created_at].max)
   end
 
+  # The clock of the one open mail about this conversation, for the
+  # participants `user_ids` a post just told (Conversations::MailJob reads it):
+  # started at `at` where no clock runs, and left alone where one runs, so a
+  # later post never moves it. A clock started before `lost_before` counts as
+  # not running: its job is gone (an enqueue that failed after the commit, a
+  # job that gave up), and kept, it would keep this person from every mail
+  # about the conversation. Called under the lock of the conversation row,
+  # before the rows of the inbox (Notifications::ConversationNotifier: the
+  # conversation, then participant rows, then notification rows). Returns the
+  # ids of the users whose clock started now; each gets one job.
+  def start_mail_clocks!(user_ids, at:, lost_before:)
+    return [] if user_ids.empty?
+
+    clock = ConversationParticipant.arel_table[:mail_open_since]
+    rows = conversation_participants.where(user_id: user_ids).where(clock.eq(nil).or(clock.lt(lost_before)))
+    started = rows.order(:id).lock('FOR NO KEY UPDATE').pluck(:user_id)
+    return [] if started.empty?
+
+    conversation_participants.where(user_id: started).update_all(mail_open_since: at, updated_at: Time.current)
+    started
+  end
+
   # The people of a conversation with it, for a list or a head that names who
   # takes part: one query for all conversations of a page.
   #

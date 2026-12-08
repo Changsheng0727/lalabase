@@ -595,6 +595,26 @@ de:
       footer_settings: "Einstellungen für Mitteilungen"
       unsubscribe_type: "Mitteilungen dieser Art per Mail abbestellen"
       all_settings: "Alle Einstellungen für Mitteilungen"
+    # The mail about new messages in a conversation (NotificationMailer#conversation_posts).
+    # footer replaces the reason and the unsubscribe line of the layout for this mail.
+    conversation_posts:
+      subject_untitled:
+        one: "Neue Nachricht von %{names}"
+        other: "Neue Nachrichten von %{names}"
+      headline:
+        one: "Eine neue Nachricht für dich:"
+        other: "%{count} neue Nachrichten für dich:"
+      headline_titled:
+        one: "Eine neue Nachricht in „%{title}“:"
+        other: "%{count} neue Nachrichten in „%{title}“:"
+      headline_titled_html:
+        one: "Eine neue Nachricht in „%{title}“:"
+        other: "%{count} neue Nachrichten in „%{title}“:"
+      open: "Unterhaltung öffnen"
+      no_reply: "Eine Antwort auf diese E-Mail erreicht niemanden. Antworte in Lalabase."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen Nachrichten ungelesen sind."
+        unsubscribe_type: "Neue Nachrichten nicht mehr per Mail erhalten"
     generic_notification:
       subject: "Neue Mitteilung"
       subject_titled: "Neue Mitteilung: %{title}"

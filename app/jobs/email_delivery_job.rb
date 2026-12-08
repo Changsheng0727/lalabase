@@ -106,28 +106,21 @@ class EmailDeliveryJob < ApplicationJob
         # Mark notification as sent
         notification.mark_sent!
 
-        # Extract email content for storage
-        html_content = extract_html_content(mail)
-        text_content = extract_text_content(mail)
-        preview = generate_preview(text_content || html_content)
-
         # Try to extract message ID from delivery (provider-specific)
         message_id = extract_message_id(mail)
+        content = logged_content(notification, mail, email_log)
 
         # Update email log with content and metadata
         email_log.update!(
           provider_message_id: message_id,
           sent_at: Time.current,
-          body_html: html_content,
-          body_text: text_content,
-          body_preview: preview,
-          subject: mail.subject,
+          **content,
           recipient_email: mail.to&.first,
           metadata: email_log.metadata.merge(
             'sent_at' => Time.current.iso8601,
             'message_id' => message_id,
             'from' => mail.from&.first,
-            'subject' => mail.subject
+            'subject' => content[:subject]
           )
         )
 
@@ -158,6 +151,19 @@ class EmailDeliveryJob < ApplicationJob
     Notification.where(id: notification.id)
                 .accessible_for(recipient, notification.organisation)
                 .exists?
+  end
+
+  # What the log row keeps of the mail, by the rule of its type
+  # (Notifications::DeliveryRules): the body and the subject it went out with,
+  # or no body and the neutral subject the row was created with.
+  def logged_content(notification, mail, email_log)
+    keeps_content = Notifications::DeliveryRules.for(notification).keeps_content?
+    return { body_html: nil, body_text: nil, body_preview: nil, subject: email_log.subject } unless keeps_content
+
+    html_content = extract_html_content(mail)
+    text_content = extract_text_content(mail)
+    { body_html: html_content, body_text: text_content,
+      body_preview: generate_preview(text_content || html_content), subject: mail.subject }
   end
 
   def create_email_log(notification)

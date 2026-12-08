@@ -14,22 +14,33 @@
 #
 # EXAMPLE:
 # User clicks the "Unsubscribe" link in an email → lands here → can unsubscribe
-
+#
+# The link only shows a page; the button on it (PATCH) switches off. Mail
+# scanners open the links of a mail before the person does, and a GET that
+# switched something off would be done by them.
+#
+# The mail about new messages in a conversation (conversation_posted) has one
+# setting of its own, for every organisation of the person, and no row of
+# NotificationPreference: its link sets that setting to "never"
+# (User::NotificationSettings#conversation_mail), and the page says so and
+# leads on to the settings.
 class NotificationUnsubscribesController < ApplicationController
+  layout 'application_sessionless'
+
   skip_before_action :authenticate_user!
   before_action :verify_token
+  before_action :load_subject
 
   def show
-    @user = @unsubscribe_data[:user]
-    @event_type = @unsubscribe_data[:event_type]
-    @organisation = @unsubscribe_data[:organisation]
-    @preference = find_or_build_preference
+    @preference = find_or_build_preference unless conversation_mail?
   end
 
   def update
-    @user = @unsubscribe_data[:user]
-    @event_type = @unsubscribe_data[:event_type]
-    @organisation = @unsubscribe_data[:organisation]
+    if conversation_mail?
+      @user.notification_settings.update_conversation_mail('never')
+      return redirect_to unsubscribe_notifications_path(token: params[:token]),
+                         notice: t('flash.notification_unsubscribes.conversation_mail_off')
+    end
 
     # Update preference to disable notifications
     preference = find_or_build_preference
@@ -41,6 +52,17 @@ class NotificationUnsubscribesController < ApplicationController
   end
 
   private
+
+  def load_subject
+    @user = @unsubscribe_data[:user]
+    @event_type = @unsubscribe_data[:event_type]
+    @organisation = @unsubscribe_data[:organisation]
+  end
+
+  def conversation_mail?
+    @event_type == Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED
+  end
+  helper_method :conversation_mail?
 
   def verify_token
     token = params[:token]
