@@ -26,6 +26,11 @@ module Actors
   # reports a failure of its own, a bug included), so nothing after the commit
   # turns the answer into "not sent", and one does not keep the other from
   # being sent. Outside production a bug in either raises, so a spec shows it.
+  #
+  # A message takes the conversation out of the archive of every participant
+  # who did not mute it, the author's included, before the notifier
+  # brings their archived row back; a muted participant keeps it archived and
+  # gets no row (Conversation#muted_by?).
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()
@@ -51,6 +56,7 @@ module Actors
         @post = write_post
         @conversation.advance_last_post_at!(@post)
         read_up_to_seen
+        bring_back_from_archives
         @rows = Notifications::ConversationNotifier.call(post: @post)
       end
     end
@@ -91,6 +97,13 @@ module Actors
         organisation: @conversation.organisation, user: current_user,
         kind: 'message', origin: @origin, content: html
       )
+    end
+
+    # One statement over the participant rows, after the conversation lock.
+    def bring_back_from_archives
+      @conversation.conversation_participants.where.not(archived_at: nil)
+                   .where.not(user_id: @conversation.muted_user_ids)
+                   .update_all(archived_at: nil, updated_at: Time.current)
     end
 
     def read_up_to_seen

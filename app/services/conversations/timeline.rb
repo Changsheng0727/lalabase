@@ -38,9 +38,17 @@ module Conversations
     # whether posts stand beyond this page on that side. An `after` page does
     # not ask what lies before it (older is nil), the newest page has nothing
     # behind it.
+    # The system entries of "+ Person": somebody added somebody, somebody removed
+    # somebody.
+    PEOPLE_EVENTS = [Actors::AddConversationParticipant::SYSTEM_EVENT,
+                     Actors::RemoveConversationParticipant::SYSTEM_EVENT].freeze
+    # The system entries after which the people of a conversation are not the
+    # ones a page drew: an answer that brings one draws the people again.
+    AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, *PEOPLE_EVENTS].freeze
+
     Page = Struct.new(:items, :older, :newer, keyword_init: true) do
       def audience_changed?
-        items.any? { |post| post.system_event == JoinByInvitation::SYSTEM_EVENT }
+        items.any? { |post| AUDIENCE_EVENTS.include?(post.system_event) }
       end
 
       def first_position = items.first&.position

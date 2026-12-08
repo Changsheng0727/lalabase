@@ -18,6 +18,10 @@ de:
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
         invalid_post: "Diese Nachricht gehört nicht zu der Unterhaltung."
+        already_participant: "Diese Person nimmt schon teil."
+        not_participant: "Diese Person nimmt nicht teil."
+        creator: "Wer die Unterhaltung begonnen hat, bleibt dabei."
+        self: "Du kannst dich nicht selbst entfernen."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."

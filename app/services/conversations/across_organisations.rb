@@ -62,17 +62,20 @@ module Conversations
     Key = Struct.new(:organisation, :id, :at)
     private_constant :Key
 
-    def self.call(user:, per_page:, org: nil, page: nil, reach: nil)
-      new(user: user, per_page: per_page, org: org, page: page, reach: reach).call
+    def self.call(user:, per_page:, org: nil, page: nil, reach: nil, archived: nil)
+      new(user: user, per_page: per_page, org: org, page: page, reach: reach, archived: archived).call
     end
 
     # reach: a PersonalAccessToken::Reach that narrows the organisations (nil: none).
-    def initialize(user:, per_page:, org: nil, page: nil, reach: nil)
+    # archived: true lists only what the person archived, false leaves it out (the
+    # two views of the page); nil lists both (the token door, unchanged).
+    def initialize(user:, per_page:, org: nil, page: nil, reach: nil, archived: nil)
       @user = user
       @per_page = per_page
       @org = org
       @page = page
       @reach = reach
+      @archived = archived
     end
 
     def call
@@ -87,9 +90,15 @@ module Conversations
 
     private
 
-    # THE read rule, under the tenant of the caller.
+    # THE read rule, under the tenant of the caller, narrowed to the person's
+    # archive or to everything else when asked.
     def readable
-      Conversation.visible_to(@user)
+      read = Conversation.visible_to(@user)
+      case @archived
+      when true then read.archived_by(@user)
+      when false then read.not_archived_by(@user)
+      else read
+      end
     end
 
     # All of them, or the one `org` names among them. An empty `org` is no filter (the

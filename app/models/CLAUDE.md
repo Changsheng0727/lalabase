@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-07)
+# Map: app/models (as of 2026-12-08)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -324,7 +324,17 @@ inferred from the directory layout — this map groups them:
     organisation (`user_must_be_active_member`, only when `user_id` changes, the rule from
     `person`). If the member is later deactivated or removed, the row remains and can still
     be saved, and the read rule shows them nothing until their membership becomes active again.
-    Nothing ends a participation yet, including account erasure.
+    ONE step ends a participation, `Conversations::EndParticipation` (since 2026-12-08, called by
+    `Actors::RemoveConversationParticipant`; the end of a membership is to call it too): it folds
+    the person's read mark into `conversations.read_by_departed_position` (never moved back), deletes
+    the row and the person's mute, and writes a system entry. Account erasure ends none yet.
+  * **The person's own state** (since 2026-12-08): the archive is `archived_at` on the
+    participant row (`Conversation.archived_by` / `.not_archived_by`, `#archived_by?`; scopes that
+    narrow and stand behind the rule); a new message takes it out of the archive of everybody who
+    did not mute it (`Actors::PostToConversation`). A mute is a `NotificationSubscription` in mode
+    `mute` on the conversation (`#muted_by?`, `#muted_user_ids`): ONE question, asked by the
+    notifier (no inbox row) and the head. The subscription's access branch for a conversation is
+    the read rule (`visible_to?`).
   * **References stay within the row's organisation**: `conversation.project`,
     `conversation_post.invitation` and `conversation` on participants and posts are declared BEFORE
     `acts_as_tenant` and additionally enforced by `same_organisation_references`, even without

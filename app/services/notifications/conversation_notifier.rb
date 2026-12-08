@@ -5,7 +5,9 @@
 # fanout: like IndexOutcomeNotifier, it writes its rows itself.
 #
 # Who is told is the read rule of the conversation from the other end
-# (Conversation#visible_participants), without the author. Per recipient:
+# (Conversation#visible_participants), without the author and without whoever
+# muted the conversation (Conversation#muted_user_ids: no row, not even a fold
+# into an unread one). Per recipient:
 #
 # * an unread row takes the post (RowEvents.fold!): one more in the count, the
 #   post as its last one. Its first post stays the first one the reader has
@@ -42,7 +44,7 @@ module Notifications
     end
 
     def call
-      recipients = @conversation.visible_participants.where.not(id: @post.user_id).to_a
+      recipients = @conversation.visible_participants.where.not(id: [@post.user_id, *@conversation.muted_user_ids]).to_a
       return [] if recipients.empty?
 
       # One query for every recipient's row, locked in id order like the other

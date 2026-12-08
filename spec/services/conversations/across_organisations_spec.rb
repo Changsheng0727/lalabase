@@ -103,6 +103,26 @@ RSpec.describe Conversations::AcrossOrganisations, :ci_guard do
     expect(result.page.count).to eq(0)
   end
 
+  # The archive is the person's own: "Alle" of the page leaves an archived
+  # conversation out, "Archiviert" lists it alone, and a read that names
+  # neither (the token door) lists both, as before the archive existed.
+  describe 'archived:' do
+    it 'lists the archive alone, everything but it, or both when it names neither' do
+      conversation_in(north, title: 'Behalten', ago: 1.hour)
+      shelved = conversation_in(south, title: 'Abgelegt', ago: 2.hours)
+      ActsAsTenant.with_tenant(south) do
+        result = Actors::ArchiveConversation.call(conversation: shelved, current_user: user, archived: true)
+        raise result.errors.to_s unless result.success?
+      end
+
+      expect(titles(read(archived: false))).to eq(['Behalten'])
+      expect(titles(read(archived: true))).to eq(['Abgelegt'])
+      expect(titles(read)).to eq(%w[Behalten Abgelegt])
+      # The select keeps naming every organisation of the list.
+      expect(read(archived: true).organisations.pluck(:id)).to eq([north.id, south.id])
+    end
+  end
+
   describe 'org' do
     before do
       conversation_in(north, title: 'Nord')

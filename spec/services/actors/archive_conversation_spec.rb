@@ -1,0 +1,127 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# What:  archiving a conversation (Actors::ArchiveConversation). The archive is the
+#        person's own, on their participant row (archived_at); it takes the
+#        conversation out of their list and its inbox row out of their unread
+#        count. A new message takes the conversation out of everybody's archive,
+#        unless they muted it.
+# Why:   "Archivieren" must not hide the conversation from anybody else, and must
+#        not hide a new message from a person who only tidied their list.
+RSpec.describe Actors::ArchiveConversation, :ci_guard, type: :service do
+  include ActiveSupport::Testing::TimeHelpers
+
+  let(:organisation) { create(:organisation) }
+  let(:member_role) { create(:role, organisation: organisation) }
+  let(:author) { member_of }
+  let(:reader) { member_of }
+  let(:conversation) { create(:conversation, creator: author) }
+  let(:start) { Time.zone.local(2026, 12, 8, 9, 0, 0) }
+
+  before do
+    ActsAsTenant.current_tenant = organisation
+    travel_to(start)
+    [author, reader].each { |user| create(:conversation_participant, conversation: conversation, user: user) }
+  end
+
+  after do
+    travel_back
+    ActsAsTenant.current_tenant = nil
+  end
+
+  def member_of(role: member_role)
+    user = create(:user)
+    create(:membership, user: user, organisation: organisation, role: role, active: true)
+    User.find(user.id)
+  end
+
+  def archive(user, archived: true, at: start + 5.minutes)
+    travel_to(at)
+    described_class.call(conversation: Conversation.find(conversation.id), current_user: user, archived: archived)
+  end
+
+  def message(by: author, at: start + 1.minute)
+    travel_to(at)
+    Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: 'Hallo' },
+                                    current_user: by)
+  end
+
+  def participant(user)
+    ConversationParticipant.find_by!(conversation_id: conversation.id, user_id: user.id)
+  end
+
+  def row_of(user)
+    Notification.find_by(notifiable: conversation, recipient_id: user.id)
+  end
+
+  it "archives the person's own participation and takes the row out of the unread count" do
+    message
+    expect(row_of(reader)).to be_unread
+
+    expect(archive(reader)).to be_success
+
+    expect(participant(reader).archived_at).to eq(start + 5.minutes)
+    expect(participant(author).archived_at).to be_nil
+    expect(row_of(reader)).to be_state_archived
+    expect(Conversation.archived_by(reader)).to contain_exactly(conversation)
+    expect(Conversation.not_archived_by(reader)).to be_empty
+    expect(Conversation.not_archived_by(author)).to contain_exactly(conversation)
+  end
+
+  it 'takes it out of the archive again and leaves the row read' do
+    message
+    archive(reader)
+
+    expect(archive(reader, archived: false)).to be_success
+
+    expect(participant(reader).archived_at).to be_nil
+    expect(row_of(reader)).not_to be_unread
+  end
+
+  it 'comes back with a new message of somebody else, row and all' do
+    archive(reader)
+
+    message(at: start + 10.minutes)
+
+    expect(participant(reader).archived_at).to be_nil
+    expect(row_of(reader)).to be_unread
+  end
+
+  it 'comes back with a message of the person themselves' do
+    archive(author)
+
+    message(by: author, at: start + 10.minutes)
+
+    expect(participant(author).archived_at).to be_nil
+  end
+
+  it 'stays in the archive of a person who muted it, without a row' do
+    archive(reader)
+    Actors::MuteConversation.call(conversation: Conversation.find(conversation.id), current_user: reader, muted: true)
+
+    message(at: start + 10.minutes)
+
+    expect(participant(reader).archived_at).to eq(start + 5.minutes)
+    expect(row_of(reader)).to be_nil
+  end
+
+  it 'stays in the archive when only the people change' do
+    newcomer = member_of(role: create(:admin_role, organisation: organisation))
+    archive(reader)
+
+    added = Actors::AddConversationParticipant.call(conversation: Conversation.find(conversation.id), user: newcomer,
+                                                    current_user: author)
+
+    expect(added).to be_success
+
+    expect(participant(reader).archived_at).to eq(start + 5.minutes)
+  end
+
+  it 'refuses whoever does not read the conversation' do
+    outsider = member_of
+
+    expect(archive(outsider).code).to eq(:forbidden)
+    expect(ConversationParticipant.where(conversation_id: conversation.id).where.not(archived_at: nil)).to be_empty
+  end
+end

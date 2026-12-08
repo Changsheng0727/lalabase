@@ -490,7 +490,8 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(described_class.reflect_on_association(:fragments)).to be_nil
       expect(described_class.reflect_on_association(:posts)).to be_nil
       expect(described_class.reflect_on_all_associations(:has_many).map(&:name))
-        .to contain_exactly(:conversation_participants, :conversation_posts, :conversation_invitations)
+        .to contain_exactly(:conversation_participants, :conversation_posts, :conversation_invitations,
+                            :notification_subscriptions)
     end
 
     it 'has no column that archives a conversation for everybody' do
