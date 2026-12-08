@@ -172,6 +172,24 @@ RSpec.describe 'Overview widget "Projekte"', :ci_guard, type: :request do
     expect(listed_ids(link['href'])).to contain_exactly(open_y.id)
   end
 
+  it 'keeps tickets with an older status spelling out of both links after a case-only rename' do
+    open_ticket = ticket(project_y, 'Open', due_date: Date.yesterday)
+    ticket(project_y, 'Done', due_date: Date.yesterday)
+    definition = TicketAttributeDefinition.find_by!(project: project_y, name: 'status')
+    options = definition.options.deep_dup
+    options['allowed_values'].find { |option| option['value'] == 'Done' }['value'] = 'DONE'
+    definition.update!(options: options)
+
+    table = overview
+
+    open_link = link_of(table, project_y, 'open')
+    overdue_link = link_of(table, project_y, 'overdue')
+    expect(open_link.text.strip).to eq('1')
+    expect(overdue_link.text.strip).to eq('1')
+    expect(listed_ids(open_link['href'])).to contain_exactly(open_ticket.id)
+    expect(listed_ids(overdue_link['href'])).to contain_exactly(open_ticket.id)
+  end
+
   describe 'the hours not billed yet' do
     def book(minutes, group: nil)
       Prosopite.pause do

@@ -8,9 +8,8 @@
 #
 # Every count of a row links to the list that shows exactly those tickets: the project's ticket list with the
 # project's own inactive status values excluded (open), and with the due preset "overdue" on top
-# (overdue). The count and the list judge "open" by the same option values, every spelling of a
-# value included; the list compares them as written, the count without case, which differs only for
-# a ticket whose status was stored in a case none of its options spells.
+# (overdue). OpenWork supplies the exact spellings for the list, including old ticket values
+# retained after an option was renamed.
 #
 # No column "without a person" (the plan asked for one): the ticket list cannot filter for "nobody
 # assigned" yet, and a count whose link cannot show its tickets waits for that filter.
@@ -121,11 +120,10 @@ class Overview::ProjectsTableComponent < ViewComponent::Base
     )
   end
 
-  # One read for every row: the inactive status values of each project, as its options spell them.
   def inactive_status_options
-    @inactive_status_options ||= TicketAttributeDefinition.status_options_by_project_with_functions(
-      project_rows.map { |row| row[:project].id }, Tickets::OpenWork::INACTIVE_SYSTEM_FUNCTIONS
-    )
+    @inactive_status_options ||= Tickets::OpenWork.new(
+      user: user, organisation: organisation, project_ids: project_rows.map { |row| row[:project].id }
+    ).inactive_status_options
   end
 
   # Mode-specific empty-state copy so an empty table explains WHY it is empty (no selection / no
