@@ -634,10 +634,13 @@ Directory overview (selection):
   name. An active member of theirs counts whichever organisation of the account pays for them (a
   guest of theirs who is a paid user elsewhere included). A seat that opens nothing any more (its
   holder is no paid user of the account) is an admin's to release when the holder still has a row
-  in one of their organisations, or the admin gave that seat themselves. ⚠️ Never "the admin
+  in one of their organisations, or the admin gave that seat themselves. All of it only while the
+  viewer reaches the account at all (`#any?`): a former admin is listed nobody, not even a seat they
+  gave, because `Actors::ReleaseAppSeat` asks `listed?` alone (until 2026-12-08 they could still
+  release it). ⚠️ Never "the admin
   reaches every organisation of the account": an organisation that moved to another account leaves
   its people their seats here, and until 2026-12-07 the admin of what stayed read their names.
-  Somebody deactivated in theirs and a paid user elsewhere is that organisation's. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy::Scope`
+  Somebody deactivated in theirs and a paid user elsewhere is that organisation's. "Paid user" is `Subscriptions::SeatCounter` and nothing else, read once per Reach (`user_ids_by_organisation`). `AppSeatPolicy::Scope`
   (its "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
   `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
   (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row

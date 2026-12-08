@@ -150,6 +150,20 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach.hidden_seat_count).to eq(0)
     end
 
+    # Giving a seat is no lasting right over it. Once the giver is no account
+    # admin of the account any more, that seat is the owner's like every other:
+    # the release actor asks #listed? alone, under the lock.
+    it 'is shown nothing once it is no account admin any more, not even a seat it gave' do
+      removed = create(:user)
+      give_seat(account, removed, by: admin_a)
+      Membership.where(user_id: admin_a.id).update_all(active: false)
+      reach = reach_of(admin_a)
+
+      expect(reach).not_to be_any
+      expect(reach).not_to be_listed(removed)
+      expect(reach.listed_user_ids).to be_empty
+    end
+
     # Reaching every organisation says nothing about where a person came from:
     # their organisation may have moved to another account, and its people keep
     # their seats here. Somebody else's seat without a row stays a number.
@@ -204,6 +218,25 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach_of(foreign_admin)).not_to be_any
       expect(reach_of(foreign_admin).listed_user_ids).to be_empty
     end
+
+    it 'reaches nobody without a viewer' do
+      give_seat(account, person_a)
+
+      expect(reach_of(nil).listed_user_ids).to be_empty
+    end
+  end
+
+  # SeatCounter reads every organisation of the account, one statement each.
+  # Who is paid and where is one answer, read once per Reach.
+  it 'reads the paid users of the account once, whatever it is asked' do
+    allow(Subscriptions::SeatCounter).to receive(:new).and_call_original
+    reach = reach_of(owner)
+
+    reach.paid?(person_a)
+    reach.listed_user_ids
+    reach.paid_organisations_by_user
+
+    expect(Subscriptions::SeatCounter).to have_received(:new).once
   end
 
   # AccountPolicy#show_app_seats? and this rule answer the same question from two

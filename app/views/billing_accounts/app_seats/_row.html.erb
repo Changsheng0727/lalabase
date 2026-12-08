@@ -6,7 +6,7 @@
 
     locals: account, row, full (every booked seat is taken), focus %>
 <% person = row.person %>
-<% name = person.display_name %>
+<% name = viewer_display_name(person) %>
 <% track = 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-ink transition-colors' %>
 <% thumb = 'inline-block h-4 w-4 rounded-full border border-ink bg-white transition-transform' %>
 <li id="app_seat_person_<%= person.id %>" class="py-3 border-b border-cream-200 flex items-start justify-between gap-4">

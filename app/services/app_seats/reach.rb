@@ -86,6 +86,10 @@ module AppSeats
     # is left: an organisation that moved to another account leaves its people
     # their seats here, and reaching all that stayed says nothing about them.
     # Somebody deactivated here and a paid user there is that organisation's.
+    #
+    # All of this only while the viewer reaches the account at all (#any?):
+    # giving a seat is no lasting right over it, and Actors::ReleaseAppSeat asks
+    # this question alone.
     def listed?(person)
       listed_user_ids.include?(person.id)
     end
@@ -93,8 +97,10 @@ module AppSeats
     def listed_user_ids
       @listed_user_ids ||= if whole_account?
                              paid_user_ids | seat_user_ids
-                           else
+                           elsif any?
                              (paid_user_ids & active_member_ids) | unused_seat_user_ids
+                           else
+                             Set.new
                            end
     end
 
@@ -108,7 +114,7 @@ module AppSeats
     end
 
     def paid_user_ids
-      @paid_user_ids ||= Subscriptions::SeatCounter.new(@account).user_ids.to_set
+      @paid_user_ids ||= paid_by_organisation.values.flatten.to_set
     end
 
     # The organisations of the account in which each paid user is one, for the
@@ -116,7 +122,7 @@ module AppSeats
     def paid_organisations_by_user
       @paid_organisations_by_user ||= begin
         reached = organisations.to_set(&:id)
-        Subscriptions::SeatCounter.new(@account).user_ids_by_organisation.each_with_object({}) do |(organisation, user_ids), result|
+        paid_by_organisation.each_with_object({}) do |(organisation, user_ids), result|
           next unless reached.include?(organisation.id)
 
           user_ids.each { |user_id| (result[user_id] ||= []) << organisation }
@@ -130,6 +136,12 @@ module AppSeats
     # spelled the same way: somebody who cannot sign in reaches nothing.
     def usable_account?(user)
       user.present? && user.active? && user.deleted_at.nil?
+    end
+
+    # SeatCounter reads every organisation of the account, one statement each;
+    # both questions above are answered from one reading.
+    def paid_by_organisation
+      @paid_by_organisation ||= Subscriptions::SeatCounter.new(@account).user_ids_by_organisation
     end
 
     def seat_user_ids
