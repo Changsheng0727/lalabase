@@ -591,8 +591,10 @@
    The head box always carries the stronger tone, it stands alone. Only the
    contrast changes, never the hit area: the box is clickable in every state,
    or it would be out of reach for the keyboard and on a tablet. Tokens, not
-   the template's hex values: --cream-300 is its #DCD6C7, --cream-500 the
-   nearest to its #8A857A, and both follow the theme.
+   the template's hex values: the rest tone is --selection-box-rest
+   (application.tailwind.css; --cream-300, its #DCD6C7, in Light and Dark,
+   a lighter step in Pop), the stronger one --cream-500, the nearest to its
+   #8A857A. Both follow the theme.
    ======================================================================== */
 /* One fixed first column, head and rows alike, the box centred in it: the
    column begins on the page's edge, not the box, so the box has air on its
@@ -617,7 +619,7 @@
   display: inline-grid;
   place-content: center;
   vertical-align: middle;
-  border: 2px solid rgb(var(--cream-300));
+  border: 2px solid rgb(var(--selection-box-rest));
   border-radius: 3px;
   background-color: transparent;
   cursor: pointer;

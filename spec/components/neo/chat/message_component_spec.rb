@@ -624,6 +624,25 @@ RSpec.describe Neo::Chat::MessageComponent, type: :component do
       expect(rendered_content).to include(I18n.t('views.organisations.chats.message.redacted'))
     end
 
+    # The bubble ChatResponseJob creates before the first token already carries the
+    # retrieval's citations, and its first broadcast renders without a viewer. Empty
+    # prose hides nothing, so it must read as an answer on its way, not as a refusal:
+    # until 2026-12-08 the asker saw "Diese Antwort stützt sich auf Projektinhalte, für
+    # die dir die Leseberechtigung fehlt." under every question while the tools ran. The
+    # citation gate is a filter of its own and still hides the cited title.
+    it 'does not show the notice on the empty placeholder before the first token (broadcast)' do
+      placeholder = chat.chatposts.create!(
+        organisation: organisation, role: 'assistant', content: '',
+        source_citations: [{ 'type' => 'ticket', 'area' => 'tickets', 'id' => SecureRandom.uuid,
+                             'project_id' => project.id, 'number' => 42, 'title' => 'GeheimerTitel' }]
+      )
+      render_inline(described_class.new(chatpost: placeholder))
+
+      expect(rendered_content).not_to include(I18n.t('views.organisations.chats.message.redacted'))
+      expect(rendered_content).not_to include('GeheimerTitel')
+      expect(page).to have_css('[data-answer-pending="true"]')
+    end
+
     # The remaining differentiator, and the reason #redacted? still asks anything at all:
     # an answer that cites no content area has nothing to redact, so it stays readable
     # even for a non-owner. Code citations carry no area on purpose.

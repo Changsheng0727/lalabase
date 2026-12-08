@@ -65,6 +65,12 @@ module Api
       # form, q and pages), and conversations.create, a conversation with its
       # first message, origin `token`, behind the doors of the conversations and
       # with the same-key lock of conversations.post.
+      # 1.21.0 adds tickets.embeds: include_embeds=true on tickets.attachments also
+      # lists the files attached to the description and to the comments the reader
+      # may read whose node there still verifies, one row per file with embed_sgid
+      # and embed_sgids, the sgids of its nodes in description_html or body_html,
+      # a signed url like every row, and on every row url_expires_at. Without it
+      # every answer is as before.
       # 1.22.0 adds notifications.bundles: bundle=subject on notifications.list
       # answers one row per subject with the counts of its bundle, the list the
       # web inbox shows (Notifications::SubjectBundle), and on the three row
@@ -135,13 +141,19 @@ module Api
       # `notifications.listed_elsewhere` (notifications.list takes
       # listed_elsewhere=exclude, Inbox::ListedElsewhere: a client that shows
       # conversations in a place of their own lists and counts them there only),
-      # and `notifications.bundles` (notifications.list takes bundle=subject and
+      # `tickets.embeds` (tickets.attachments takes include_embeds=true,
+      # Tickets::EmbeddedFiles: a client that draws description_html and body_html
+      # itself gets a signed address for every file attached to that text whose
+      # node there still verifies; a node naming a file of another text, or signed
+      # with a key no longer accepted, gets none, on purpose), and
+      # `notifications.bundles` (notifications.list takes bundle=subject and
       # answers one row per subject with `bundle` on every row; mark_as_read,
       # archive and mark_as_unread take it and answer `bundle` too,
       # Notifications::SubjectBundle).
       FEATURES = %w[idempotency error_codes tickets.paging time_sessions.book posts.plain
                     meetings.glossary_replacements app_sessions notifications.arrival
-                    notifications.filters notifications.listed_elsewhere notifications.bundles].freeze
+                    notifications.filters notifications.listed_elsewhere tickets.embeds
+                    notifications.bundles].freeze
 
       def self.names
         (ENDPOINTS.keys + FEATURES).sort

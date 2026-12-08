@@ -52,7 +52,7 @@ RSpec.describe 'API V1 capabilities', :ci_guard, type: :request do
       'app_sessions', 'app_session.revoke', 'notifications.mark_as_unread', 'notifications.filters',
       'conversations.list', 'conversations.show', 'conversations.read', 'conversations.posts', 'conversations.post',
       'notifications.listed_elsewhere', 'all_people.list', 'all_people.show', 'conversations.recipients',
-      'conversations.create', 'notifications.bundles'
+      'conversations.create', 'tickets.embeds', 'notifications.bundles'
     )
   end
 
