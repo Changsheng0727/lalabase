@@ -340,9 +340,6 @@ module Neo
       # Cached so a chat full of gated bubbles hits the policy once per area, not per
       # bubble (R3). false is cached too (key? guard), unlike a naive ||= — denied areas
       # are the common redaction case and must not re-query per bubble.
-      # (NeoProjectNavigationComponent deliberately uses the naive ||= and is fine THERE:
-      # single render + its `read || write` is truthy whenever access exists, so a false
-      # never gets re-queried. Here false is the common, multi-bubble case — hence key?.)
       # projekt_chat_abbau: this used to ask ProjectPolicy about the thread's project.
       # There is no thread with a project any more, and ProjectPolicy already answered
       # false for a nil record (`record&.organisation` in

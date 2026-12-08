@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "fda92e1e4aec611cd00cfebe2a617160126838b5",
+    "core_commit": "79d03f5827076c15b690824a71bb72bfec453740",
     "core_dirty": false,
-    "contract_sha256": "59c2940a38c74f1196e8311ff1511944d0c257b5b68385b6c1a84216cd866e4e"
+    "contract_sha256": "051bf34d3fd491e06050a099c044cb23a612f7a544b028fea9733404354807fd"
   },
   "contract": {
     "mcp": {
@@ -5427,16 +5427,18 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.19.0",
+                "api_version": "1.20.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
                   "app_session.revoke",
                   "app_sessions",
+                  "conversations.create",
                   "conversations.list",
                   "conversations.post",
                   "conversations.posts",
                   "conversations.read",
+                  "conversations.recipients",
                   "conversations.show",
                   "error_codes",
                   "idempotency",
@@ -5513,16 +5515,18 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.19.0",
+                "api_version": "1.20.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
                   "app_session.revoke",
                   "app_sessions",
+                  "conversations.create",
                   "conversations.list",
                   "conversations.post",
                   "conversations.posts",
                   "conversations.read",
+                  "conversations.recipients",
                   "conversations.show",
                   "error_codes",
                   "idempotency",

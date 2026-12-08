@@ -29,12 +29,12 @@ RSpec.describe Lalabase::Tools::GetMeeting do
     create(:project_permission, user: actor, project: on, meetings_access: access)
   end
 
-  def run(id, ctx: context)
-    described_class.execute(args: { meeting_id: id }, context: ctx)
+  def run(id, ctx: context, **args)
+    described_class.execute(args: { meeting_id: id }.merge(args), context: ctx)
   end
 
-  def payload(id, ctx: context)
-    JSON.parse(run(id, ctx: ctx).content)
+  def payload(id, ctx: context, **args)
+    JSON.parse(run(id, ctx: ctx, **args).content)
   end
 
   describe 'contract metadata' do
@@ -46,7 +46,8 @@ RSpec.describe Lalabase::Tools::GetMeeting do
 
     it 'requires the meeting_id in its advertised schema' do
       expect(described_class.input_schema[:required]).to eq(['meeting_id'])
-      expect(described_class.description).to match(/text_truncated/)
+      expect(described_class.input_schema[:properties].keys).to contain_exactly(:meeting_id, :part, :offset, :query)
+      expect(described_class.description).to include('next_offset', 'query')
     end
   end
 
@@ -102,7 +103,7 @@ RSpec.describe Lalabase::Tools::GetMeeting do
 
         { 'notes' => notes, 'transcript' => transcript }.each do |key, value|
           expect(data[key]).to include('text' => value.to_s, 'text_length' => value.to_s.length,
-                                       'text_format' => 'markdown', 'text_truncated' => false,
+                                       'text_format' => 'markdown', 'offset' => 0, 'next_offset' => nil,
                                        'text_status' => value.present? ? 'available' : 'empty')
         end
         expect(meeting.reload.attributes).to eq(original)
@@ -121,27 +122,29 @@ RSpec.describe Lalabase::Tools::GetMeeting do
     end
 
     %w[notes transcript].each do |source|
-      [-1, 0, 1].each do |offset|
-        it "reports the #{source} truncation at limit #{offset >= 0 ? '+' : ''}#{offset}" do
-          length = described_class::MAX_TEXT_CHARS + offset
+      [-1, 0, 1].each do |delta|
+        it "gives the #{source} whole or names the next page at the overview bound #{delta.positive? ? '+' : ''}#{delta}" do
+          length = described_class::OVERVIEW_CHARS + delta
           meeting.update!(source => 'a' * length)
 
           data = payload(meeting.id).fetch(source)
 
           expect(data['text_length']).to eq(length)
-          expect(data['text_truncated']).to eq(offset.positive?)
-          expect(data['text']).to eq(offset.positive? ? 'a' * described_class::MAX_TEXT_CHARS + described_class::TRUNCATION_MARKER : 'a' * length)
+          expect(data['text']).to eq('a' * [length, described_class::OVERVIEW_CHARS].min)
+          expect(data['next_offset']).to eq(delta.positive? ? described_class::OVERVIEW_CHARS : nil)
+          expect(data).not_to have_key('text_truncated')
         end
       end
     end
 
-    it 'keeps space for both long sources and leaves the normal injection guard enabled' do
-      meeting.update!(notes: 'N' * 20_000, transcript: 'T' * 20_000)
+    it 'keeps both first pages within one page and leaves the normal injection guard enabled' do
+      meeting.update!(notes: 'N' * 60_000, transcript: 'T' * 60_000)
       result = run(meeting.id)
       data = JSON.parse(result.content)
 
-      expect(data['notes']['text']).to start_with('NNN').and end_with(described_class::TRUNCATION_MARKER)
-      expect(data['transcript']['text']).to start_with('TTT').and end_with(described_class::TRUNCATION_MARKER)
+      expect(data['notes']['text']).to eq('N' * described_class::OVERVIEW_CHARS)
+      expect(data['transcript']['text']).to eq('T' * described_class::OVERVIEW_CHARS)
+      expect(data['notes']['text'].length + data['transcript']['text'].length).to eq(described_class::PAGE_CHARS)
       expect(result.fence_guarded?).to be false
       expect(result.content.length).to be < Lalabase::Tools::Runner::DEFAULT_MAX_TOOL_RESULT_CHARS
     end
@@ -174,6 +177,136 @@ RSpec.describe Lalabase::Tools::GetMeeting do
       expect(data['participants'].size).to eq(described_class::MAX_PARTICIPANTS)
       expect(data['participants_truncated']).to be true
       expect(data['participants']).to all(end_with(described_class::TRUNCATION_MARKER))
+    end
+  end
+
+  describe 'reading a part page by page' do
+    before { grant_meetings(:read_only) }
+
+    let(:long_transcript) do
+      Array.new(4_000) { |n| "Sprecher #{n % 7}: Satz #{n} über den Plan, äöü und 😀." }.join("\n")
+    end
+
+    it 'reads a long transcript to its end, nothing lost or read twice, each page within the bound' do
+      meeting.update!(transcript: "---\nprivate_id: x\n---\n#{long_transcript}")
+      pages = []
+      offset = 0
+      # Each page is a call of its own, as the model makes them one after the other.
+      Prosopite.pause do
+        loop do
+          page = payload(meeting.id, part: 'transcript', offset: offset).fetch('transcript')
+          pages << page
+          break if page['next_offset'].nil?
+
+          offset = page['next_offset']
+        end
+      end
+
+      expect(pages.size).to be > 2
+      expect(pages.pluck('text').join).to eq(long_transcript)
+      expect(pages.map { |page| page['text'].length }).to all(be <= described_class::PAGE_CHARS)
+      expect(pages.pluck('text_length').uniq).to eq([long_transcript.length])
+    end
+
+    it 'gives only the part asked for' do
+      meeting.update!(notes: 'Notizen', transcript: 'Wortlaut')
+
+      data = payload(meeting.id, part: 'notes')
+
+      expect(data['notes']).to include('text' => 'Notizen', 'offset' => 0, 'next_offset' => nil)
+      expect(data).not_to have_key('transcript')
+    end
+
+    it 'gives an empty page past the end' do
+      data = payload(meeting.id, part: 'transcript', offset: 10_000).fetch('transcript')
+
+      expect(data).to include('text' => '', 'next_offset' => nil, 'offset' => 10_000)
+    end
+
+    it 'takes an offset written as digits' do
+      meeting.update!(transcript: 'abcdef')
+
+      expect(payload(meeting.id, part: 'transcript', offset: '2').dig('transcript', 'text')).to eq('cdef')
+    end
+
+    it 'still asks the right of the asking user' do
+      ProjectPermission.find_by(user: actor, project: project).update!(meetings_access: 'no_access')
+
+      expect { run(meeting.id, part: 'transcript', offset: 0) }.to raise_error(Pundit::NotAuthorizedError)
+    end
+  end
+
+  describe 'searching a meeting' do
+    before { grant_meetings(:read_only) }
+
+    let(:transcript) do
+      lines = Array.new(3_000) { |n| "Sprecher #{n}: Zeile #{n} ohne das Thema." }
+      lines[2_500] = 'Anna: Das Budget für Mai bleibt offen.'
+      lines.join("\n")
+    end
+
+    it 'finds a passage far behind the first page and names where it stands' do
+      meeting.update!(transcript: "---\nprivate_id: x\n---\n#{transcript}", notes: 'Budget: siehe Protokoll')
+
+      data = payload(meeting.id, query: 'budget', part: 'transcript')
+      hit = data.dig('transcript', 'hits').sole
+
+      expect(hit['text']).to include('Anna: Das Budget für Mai bleibt offen.')
+      expect(hit['offset']).to be > described_class::PAGE_CHARS
+      expect(data['transcript']).to include('total_hits' => 1, 'hits_truncated' => false,
+                                            'text_length' => transcript.length, 'text_status' => 'available')
+      expect(data).not_to have_key('notes')
+      page = payload(meeting.id, part: 'transcript', offset: hit['offset']).dig('transcript', 'text')
+      expect(page).to start_with(hit['text'])
+    end
+
+    it 'searches notes and transcript when no part is named' do
+      meeting.update!(transcript: transcript, notes: 'Budget: siehe Protokoll')
+
+      data = payload(meeting.id, query: 'budget')
+
+      expect(data.dig('notes', 'hits').sole['text']).to eq('Budget: siehe Protokoll')
+      expect(data.dig('transcript', 'total_hits')).to eq(1)
+    end
+
+    it 'says so when nothing matches, also in an empty part' do
+      meeting.update!(transcript: transcript, notes: nil)
+
+      data = payload(meeting.id, query: 'Kosten')
+
+      expect(data['transcript']).to include('hits' => [], 'total_hits' => 0)
+      expect(data['notes']).to include('hits' => [], 'total_hits' => 0, 'text_status' => 'empty')
+    end
+
+    it 'still asks the right of the asking user' do
+      ProjectPermission.find_by(user: actor, project: project).update!(meetings_access: 'no_access')
+
+      expect { run(meeting.id, query: 'budget') }.to raise_error(Pundit::NotAuthorizedError)
+    end
+
+    it 'cites the meeting it searched' do
+      expect(run(meeting.id, query: 'budget').citations).to eq([Lalabase::Citations.meeting(meeting)])
+    end
+  end
+
+  describe 'arguments it refuses' do
+    {
+      'an offset without a part' => { offset: 0 },
+      'an unknown part' => { part: 'summary' },
+      'a negative offset' => { part: 'transcript', offset: -1 },
+      'an offset that is no number' => { part: 'transcript', offset: 'zehn' },
+      'a query and an offset together' => { part: 'transcript', offset: 0, query: 'budget' },
+      'a query without words' => { query: '   ' },
+      'a query word of one character' => { query: 'a' },
+      'an unknown argument' => { project: 'x' }
+    }.each do |label, args|
+      it "refuses #{label} as invalid input, before reading the meeting" do
+        result = run(meeting.id, **args)
+
+        expect(result.code).to eq(:invalid_input)
+        expect(result.error).to be_present
+        expect(result.content).to be_nil
+      end
     end
   end
 

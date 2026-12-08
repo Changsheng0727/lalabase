@@ -849,6 +849,7 @@ de:
       empty_cards_error: Ein Statistik-Widget braucht mindestens eine Karte. Wähle eine Karte aus oder entferne das Widget.
   overview:
     widgets:
+      today: Heute
       org_activity_feed: Aktivitäten
       projects_table: Projekte
       my_week_stats: Meine Woche
@@ -902,6 +903,14 @@ de:
       group_due_today: Heute fällig
       group_due_this_week: Diese Woche fällig
       group_due_next_7_days: Nächste 7 Tage
+    today:
+      empty: Nichts steht an. Keine offenen Tickets und nichts Ungelesenes an dich.
+      group_overdue: Überfällig
+      group_due_today: Heute fällig
+      group_due_this_week: Diese Woche fällig
+      group_high_priority: Hohe Priorität
+      group_unread: Ungelesen an dich
+      group_other_open: Weitere offene Tickets
     mentions:
       empty: Keine neuen Erwähnungen
     notifications:
@@ -1632,27 +1641,10 @@ de:
     activities:
       index:
         title: Aktivitäten
-    bulk:
-      all_marked: Alle markiert
-      done: Fertig
-      error: Fehler
-      processing: Verarbeitung...
     chatposts:
       chatpost:
         delete: Löschen
         time_ago: "%{time} vor"
-    dropdown:
-      bulk_error: Fehler bei der Massenverarbeitung
-      bulk_success: Massenverarbeitung erfolgreich
-      empty_sub: Sie erhalten Mitteilungen, wenn etwas Wichtiges passiert
-      empty_title: Keine neuen Mitteilungen
-      mark_all_read: Alle als gelesen markieren
-      menu_aria: Menü der Mitteilungen
-      open_aria: Mitteilungen öffnen
-      open_menu_aria: Menü der Mitteilungen öffnen
-      preferences: Einstellungen
-      shortcut_hint: Drücken Sie N für neue Mitteilungen
-      view_all: Alle anzeigen
     fallback_message: "%{actor} hat eine Aktion zu %{subject} durchgeführt"
     index:
       all_notifications_loaded: Alle Mitteilungen geladen
@@ -1686,14 +1678,6 @@ de:
     item:
       archive: Archivieren
       archived: Archiviert
-      in_project: in %{project}
-      mark_as_read: Als gelesen markieren
-      mark_this_as_read: Diese als gelesen markieren
-      time_ago: vor %{time}
-      updates:
-        one: '%{count} Update'
-        other: '%{count} Updates'
-      view: Anzeigen
     memberships:
       index:
         activate: Aktivieren

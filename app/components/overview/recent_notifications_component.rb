@@ -41,14 +41,6 @@ class Overview::RecentNotificationsComponent < ViewComponent::Base
     t("notifications.titles.#{notification.event_type}", default: notification.event_type.to_s.humanize)
   end
 
-  # "Who + where" sub-line so the row is actionable, not just "something happened": the actor and the
-  # project, joined by a dot, each dropped when absent (system events have no actor; some events carry
-  # no project). :actor/:project are preloaded above, so this adds no per-row query.
-  def context_label(notification)
-    actor_name = notification.actor && helpers.viewer_display_name(notification.actor)
-    [actor_name, notification.label_project&.name].compact_blank.join(' · ')
-  end
-
   # Link target for a notification's source, with a safe fall back to the inbox when the source is gone.
   def path_for(notification)
     if notification.notifiable

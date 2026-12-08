@@ -558,22 +558,6 @@ module ApplicationHelper
     descriptions[event_type] || event_type.humanize
   end
 
-  # Badge configuration for notification types (used in views)
-  def notification_badge_config(event_type)
-    config = {
-      EVENT_TYPE_TICKET_COMMENTED => { icon: 'chat-left-text', color: 'blue', label: 'Comment' },
-      EVENT_TYPE_TICKET_ASSIGNED => { icon: 'person-plus', color: 'green', label: 'Assigned' },
-      EVENT_TYPE_TICKET_STATUS_CHANGED => { icon: 'arrow-right-circle', color: 'yellow', label: 'Status' },
-      EVENT_TYPE_TICKET_BLOCKER => { icon: 'exclamation-triangle', color: 'red', label: 'Priority' },
-      EVENT_TYPE_PROJECT_ANNOUNCEMENT => { icon: 'megaphone', color: 'purple', label: 'Announcement' },
-      EVENT_TYPE_DOCUMENT_ADDED => { icon: 'file-plus', color: 'indigo', label: 'Document' },
-      EVENT_TYPE_MENTION => { icon: 'at', color: 'pink', label: 'Mention' },
-      EVENT_TYPE_SYSTEM_MESSAGE => { icon: 'info-circle', color: 'gray', label: 'System' }
-    }
-
-    config[event_type] || config[EVENT_TYPE_SYSTEM_MESSAGE]
-  end
-
   # Uniform display of project names in the parallelogram badge
   # variant: :bold (default) — black filled, for headings/cards
   # variant: :light          — outline, for lists/inline

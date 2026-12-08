@@ -12,8 +12,7 @@ require 'rails_helper'
 #        have no right on that project, and until 2026-11-30 the card a new row
 #        is broadcast as, the classic list item and the head of a mail named it.
 #        The surfaces are held in their own specs: neo_notification_card_component_spec.rb,
-#        neo_inbox_master_item_component_spec.rb, views/notifications/_notification.html.erb_spec.rb,
-#        mailers/notification_mailer_spec.rb, requests/api/conversation_notifications_spec.rb.
+#        neo_inbox_master_item_component_spec.rb, mailers/notification_mailer_spec.rb, requests/api/conversation_notifications_spec.rb.
 RSpec.describe Notification, '#label_project', :ci_guard do
   let(:organisation) { create(:organisation) }
   let(:recipient) { create(:user, email: 'reader@example.com') }

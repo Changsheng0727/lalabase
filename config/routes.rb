@@ -272,6 +272,9 @@ Rails.application.routes.draw do
   # global, ambiguous `account_path` helper comes into existence.
   resources :billing_accounts, path: 'billing', only: %i[index show edit update] do
     member { post :claim }
+    # The app seats of the account. `:id` of a release is the PERSON whose
+    # seat goes, never the id of a seat row: the page knows people.
+    resources :app_seats, only: %i[index create destroy], controller: 'billing_accounts/app_seats'
   end
 
   # In-app help (HELP surface of the docs engine, doc/in_app_hilfe_plan.md):
@@ -1089,6 +1092,10 @@ Rails.application.routes.draw do
         resources :meetings, only: %i[create]
         # K4c: the glossary of one organisation (its working terms), read only.
         resources :terms, only: %i[index]
+        # API 1.20: whom the token's owner may write to, and a new conversation,
+        # in one organisation where conversations are on.
+        resources :conversation_recipients, only: %i[index]
+        resources :conversations, only: %i[create]
       end
       get 'time_sessions/open', to: 'time_sessions#open'
       resources :projects, only: %i[index] do

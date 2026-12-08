@@ -20,7 +20,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [2026.12.2] - 2026-12-07
 
-<!-- drafted from afa1205a659413519b414099466f154d5c408bf6 -->
+<!-- drafted from 1fb0be688ad30f3bc1ee57dacdf06f783b9040be -->
 
 ### Added
 
@@ -45,6 +45,26 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   because their links work as keys (#331).
 - The participant field of a meeting offers the people of the directory ("Personen"); a person
   picked there is linked to the meeting (#360).
+- A conversation can be started with an access token. `GET
+  /api/v1/organisations/:organisation_id/conversation_recipients` lists whom the token's
+  owner may write to in that organisation (the people the form of a new conversation
+  offers: the members they may see and the account admins, never themselves), by name,
+  with a search (`q`, a part of the name in any case) and pages (`page`, `per_page` up to
+  100, 25 by default); a row has an id and a name only. `POST
+  /api/v1/organisations/:organisation_id/conversations` starts a conversation with
+  `recipient_ids[]`, its first message (`body`, plain text) and optionally `title` and
+  `project_id`, and answers its head as `GET /api/v1/conversations/:id` does. The
+  recipients are notified as from the browser. With an `Idempotency-Key` a retry starts
+  no second conversation. Only where conversations are switched on and for a token that
+  reaches the organisation with all its projects; everything else answers 404, a
+  read-only token may list but not start. Capabilities `conversations.recipients` and
+  `conversations.create`, API version 1.20.0 (#379).
+- The assistant reads a whole meeting: notes and transcript in pages, and a search that
+  answers the passages holding the words, where it read only the first 8,000 characters of
+  each before (#385).
+- A billing account can book seats for the mobile app, and its owner and account admins
+  give them to people on the page `/billing/:id/app_seats`. This is bookkeeping: the core
+  writes no seat contract and unlocks nothing (#388).
 - The people above the organisations can be read with an access token. `GET /api/v1/people`
   lists the people of every organisation of the token's owner as one list, merged the way
   the page `/people` merges them for that person, with a search (`q`), one organisation
@@ -98,8 +118,13 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 - The sidebar inside an organisation starts with a search field, then Overview,
   Notifications, Messages and the Assistant; the search can no longer be pinned as a second
   bar (#329).
-- The default overview opens with your open tickets by due date (overdue, today, this week,
-  the rest) beside your mentions, instead of organisation figures (#345), (#371).
+- The default overview of an organisation opens with "Today": the viewer's open tickets
+  that are overdue, due today, due this week or of high priority, each once, and their
+  unread mentions, in one list whose groups show only when they hold something. A ticket
+  that waits on another stands at the end of its group. While the list is short, other
+  open tickets of the organisation fill it. "My open tickets" and "Mentions" leave the
+  default; both stay in the editor, and a layout someone saved keeps them. Organisation
+  figures are no longer part of it (#345), (#371), (#382).
 - A new account created from an invitation needs a first and a last name (#344).
 - On the page `/people`, the other organisations of a person open in the same line, and an
   organisation chip shows a building before its name instead of a colour square (#364),
@@ -135,6 +160,14 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   entry and of a comment, the close buttons of the filter form and of the phone filter drawer,
   the notice after removing a member, and others. The members page named every role
   "Mitglied" in English (#374), (#375), (#376).
+- The overview (the open tickets, "my open tickets") and the cockpit above the
+  organisations decide whether a ticket is open by the statuses of its own project. They
+  pooled the statuses of every project: a status that means done in one project hid the
+  tickets in the same status of another project, where it means in progress (#382).
+- On a phone or a tablet a tapped row kept its hover tint and read as selected, and the
+  edit and delete buttons of a time booking showed only after a tap on their row. Hover
+  styles now apply only where a mouse can hover, and those buttons show on a touch screen
+  from the start (#380).
 - On the page `/people`, a row and the card of the same person could name different
   organisations first, for instance when one organisation held a detail twice, once with a
   label and once without. Both now count the values the card shows, each field by one rule
@@ -154,6 +187,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   row lock.
 - Archiving an archived notification through the API again changed its archive time. It now
   leaves the notification as it is.
+
+### Maintenance
+
+- Notification views and components that nothing rendered are removed, with their texts
+  (#378). Test tooling updated (#390).
 
 ### Security
 
@@ -175,11 +213,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Upgrade notes
 
-- Eight migrations: the per-organisation switch of conversations, the wider e-mail log, role and
+- Nine migrations: the per-organisation switch of conversations, the wider e-mail log, role and
   language of an invitation, the table `webhook_deliveries`, the kept translations of
-  messages, and the conversations of an invitation with the guest role. They run by themselves
-  when the container starts. A pending invitation linked to a conversation gets a new link;
-  send it again by e-mail (#374).
+  messages, the conversations of an invitation with the guest role, and the seats of the
+  mobile app. They run by themselves when the container starts. A pending invitation linked
+  to a conversation gets a new link; send it again by e-mail (#374), (#388).
 - Release 2026.12.0 told you not to set `LALABASE_CONVERSATIONS`. Conversations are now
   supported: set it to `1` to switch them on for every organisation, or leave it unset and
   switch them on per organisation in the admin list of organisations (#310).

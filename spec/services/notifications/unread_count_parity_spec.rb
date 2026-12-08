@@ -2,9 +2,10 @@
 
 require 'rails_helper'
 
-# "How many unread messages does this person have in organisation X?" is asked in seven
+# "How many unread messages does this person have in organisation X?" is asked in six
 # places: the cockpit tile, the nav badge, the org switcher, the inbox list, the token
-# inbox (API + MCP), the mobile nav and the bell dropdown. Until 2026-10-02 they answered
+# inbox (API + MCP) and the mobile nav (a seventh, the bell dropdown, was removed
+# unused on 2026-12-07). Until 2026-10-02 they answered
 # with four different rules: the cockpit left out archived projects, the badge and the
 # token inbox counted them for an account admin, and the mobile nav and the dropdown
 # asked no access question at all. A reader moving from the cockpit to the inbox saw two
@@ -221,23 +222,6 @@ RSpec.describe 'Unread count parity across surfaces', :ci_guard do
     end
   end
 
-  it 'bell dropdown (NeoNotificationDropdownComponent)' do
-    counts = per_organisation do |org|
-      NeoNotificationDropdownComponent.new(user: user, organisation: org).send(:unread_count)
-    end
-    expect(counts).to eq(expected)
-  end
-
-  it 'bell dropdown lists the rows the inbox lists' do
-    rows = per_organisation do |org|
-      NeoNotificationDropdownComponent.new(user: user, organisation: org).send(:recent_notifications).map(&:id).sort
-    end
-    inbox = per_organisation do
-      NotificationPolicy::Scope.new(user, Notification).resolve.channel_in_app.inbox.pluck(:id).sort
-    end
-    expect(rows).to eq(inbox)
-  end
-
   # The layout asks three surfaces for this number on every page; the project access behind it
   # is resolved once per request (Current.notification_source_projects), once per area the
   # rule asks (Notification::AREA_BY_NOTIFIABLE_TYPE, the areas of the events on a project,
@@ -254,34 +238,5 @@ RSpec.describe 'Unread count parity across surfaces', :ci_guard do
       user.unread_notifications_count(org_member)
       NeoMobileNavComponent.new(user: user, organisation: org_member).send(:unread_count)
     end
-  end
-
-  it 'bell dropdown offers "view all" by the rows the inbox shows, not by hidden ones' do
-    Prosopite.pause do
-      ActsAsTenant.with_tenant(org_member) do
-        create_list(:notification, 3, recipient: user, organisation: org_member, project: hidden_project,
-                                      channel: 'in_app', state: 'queued')
-      end
-    end
-    offered = ActsAsTenant.with_tenant(org_member) do
-      NeoNotificationDropdownComponent.new(user: user, organisation: org_member, limit: 3).send(:show_view_all_button?)
-    end
-    # Visible: the readable row, the system row and the row of the conversation, 3 = limit.
-    # Hidden: 4 rows that must not count.
-    expect(offered).to be(false)
-  end
-
-  it 'counts past the length of the dropdown list' do
-    # Setup only: the factory's callbacks repeat a lookup per record.
-    Prosopite.pause do
-      ActsAsTenant.with_tenant(org_admin) do
-        create_list(:notification, 11, recipient: user, organisation: org_admin, project: live_project,
-                                       channel: 'in_app', state: 'queued')
-      end
-    end
-    count = ActsAsTenant.with_tenant(org_admin) do
-      NeoNotificationDropdownComponent.new(user: user, organisation: org_admin, limit: 10).send(:unread_count)
-    end
-    expect(count).to eq(13)
   end
 end

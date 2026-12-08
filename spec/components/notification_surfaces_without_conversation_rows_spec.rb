@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 # What:  the surfaces beside the two inbox lists that list or count the
-#        notifications of one organisation (the bell, the briefing, the two
+#        notifications of one organisation (the briefing, the two
 #        overview widgets), and those that count everything unread on purpose
 #        (the cockpit, the counts of a project).
 # Why:   where conversations are switched on in an organisation, a message has a
@@ -44,35 +44,6 @@ RSpec.describe 'The surfaces of the notifications without the rows of conversati
   end
 
   def briefing(org) = Dashboard::DailyBriefing.new(user: reader, organisation: org)
-
-  describe 'the bell (NeoNotificationDropdownComponent)' do
-    def bell(org)
-      in_org(org) do
-        component = NeoNotificationDropdownComponent.new(user: reader, organisation: org, limit: 10)
-        render_inline(component)
-        [page.all('[data-notification-id]', visible: :all).map { |node| node['data-notification-id'] },
-         component.send(:unread_count)]
-      end
-    end
-
-    it 'lists and counts the notifications only where conversations are on' do
-      mix = mix_in(on)
-
-      listed, count = bell(on)
-
-      expect(listed).to match_array(mix[:tickets].map(&:id))
-      expect(count).to eq(3)
-    end
-
-    it 'lists and counts both where conversations are off' do
-      mix = mix_in(off)
-
-      listed, count = bell(off)
-
-      expect(listed).to match_array(mix[:tickets].map(&:id) + [mix[:conversation_row].id])
-      expect(count).to eq(4)
-    end
-  end
 
   describe 'the briefing (Dashboard::DailyBriefing)' do
     it 'counts the notifications only where on, and both where off' do

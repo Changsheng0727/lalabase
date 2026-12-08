@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
-# Shared bounded meeting source text for explicit assistant reads.
+# Bounded meeting source text for the assistant's ticket suggestion runs.
 module Meetings
-  # Shared source preparation for explicit assistant meeting reads and task runs.
+  # Source preparation for ticket suggestion runs (Actors::StartTicketSuggestionRun,
+  # Meetings::TicketSuggestionService): notes and transcript cut at MAX_TEXT_CHARS, with a
+  # checksum per source. The assistant's get_meeting no longer reads through this since
+  # 2026-12-07: it reads in pages and searches (Lalabase::Tools::GetMeeting).
   class AssistantSource
     MAX_TEXT_CHARS = 8_000
 

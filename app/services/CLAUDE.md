@@ -154,7 +154,8 @@ Directory overview (selection):
   `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation
   sent for conversations joins each, with a system entry, the invitation's row locked before the
   conversation's). Their readers live in `conversations/`: `timeline.rb` (the
-  posts a page at a time, by position), `recipients.rb` (whom somebody may write to),
+  posts a page at a time, by position), `recipients.rb` (whom somebody may write to; since API 1.20
+  an optional `search:` narrows them by a part of the name, the web form asks without it),
   `last_messages.rb` (the newest message of each conversation of a list, one read for the list and
   one row of the index per conversation, never its history; the list of the conversations is its
   reader, and no inbox names a row by its conversation any more) and `locate.rb` (the organisation of a
@@ -620,6 +621,37 @@ Directory overview (selection):
   project” rule: closed to non-admins at every entry point (since 27 September 2026); the only
   exception is their own hours (readable through `time_sessions/viewing_scope.rb`). Guard:
   `spec/requests/organisations/archived_project_access_spec.rb`
+* `app_seats/` (2026-12-07) — the app seats of a billing account, above the organisations.
+  `reach.rb` (`AppSeats::Reach.call(account:, viewer:)`) is the ONE owner of whose seats a person
+  sees and whom they may give one: the owner reaches every paid user of the account and everybody
+  with a seat; an active account admin reaches the people of the organisations they are account
+  admin of (`Account#organisations_administered_by`) and gets seats elsewhere as a number, never a
+  name. An active member of theirs counts whichever organisation of the account pays for them (a
+  guest of theirs who is a paid user elsewhere included). A seat that opens nothing any more (its
+  holder is no paid user of the account) is an admin's to release when the holder still has a row
+  in one of their organisations, or the admin gave that seat themselves. ⚠️ Never "the admin
+  reaches every organisation of the account": an organisation that moved to another account leaves
+  its people their seats here, and until 2026-12-07 the admin of what stayed read their names.
+  Somebody deactivated in theirs and a paid user elsewhere is that organisation's. "Paid user" is `Subscriptions::SeatCounter#user_ids` and nothing else. `AppSeatPolicy::Scope`
+  (its "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
+  `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
+  (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row
+  per person, in a fixed number of statements. ⚠️ Of a person's device tokens it reads ONE date
+  (the newest use of the active `app_session` tokens, or the moment a token was made while it has
+  no use yet, only for somebody with a seat):
+  no device name and no number of devices leave it. Both actors take the account's row lock,
+  so two people cannot both hand out the last seat; the assignment takes the person's shared
+  erasure lock before it (`PersonalDataErasure.lock_account`), so no seat is given into a running
+  erasure. ⚠️ An erasure removes its seats WITHOUT the account's lock, so whoever removes a seat
+  reads it under a lock on its row first (`.lock`; the release, the erasure, the operator's
+  console): the later one waits and finds no seat, and the trail gets one line. An id from a request is looked up
+  through `AppSeatPolicy::Scope`; outside it the answer is the 404 of nobody. Without a contract
+  in force or agreed the page lists only who still holds a seat, so it can be released; with no
+  seat either there is no page (404, after the rights question). Guards:
+  `spec/requests/billing_accounts/app_seats_spec.rb` and
+  `spec/services/actors/assign_app_seat_concurrency_spec.rb`,
+  `spec/services/actors/release_app_seat_concurrency_spec.rb`,
+  `spec/services/app_seats/reach_spec.rb`, the two actor specs (all `:ci_guard`).
 * `subscriptions/` — subscription/pricing domain at account level (ABOVE orgs, tenant-free):
   `seat_counter` (deduplicated billable users per account; raises loudly on counting errors instead of silently
   undercounting), `guest_ceiling` (detection only, never blocks a write),
@@ -984,6 +1016,13 @@ Known split locations (legacy; Boy Scout rule: consolidate when touched):
   yes/no condition (“is not” = the rest of the list, including completed tickets); toolbar
   (`AdHocFilterService`) and view (`SmartFolders::Filters::WaitingFilter`/`BlockingFilter`)
   both query it, never `Tickets::Waiting` with their own negation.
+  `tickets/open_work.rb` (7 December 2026) is the one owner of "open tickets a person may read"
+  (`#open`) and "open tickets assigned to them" (`#assigned`): open is neither done nor backlog,
+  judged per project. The cockpit (`dashboard/cross_org_action_summary.rb`), the overview's key
+  figures (`overview/portfolio_stats.rb`) and "my open tickets" ask it; a new reader of that set
+  asks it too, never `assigned_to` plus `excluding_status_values` by hand.
+  `overview/today.rb` (7 December 2026) reads the groups of the overview widget "Heute" through
+  it, and through `Inbox::ListedElsewhere` for its unread rows (a conversation row by its event).
 * Embeddings: `embedding_processing_service.rb`/`embedding_reprocessing_service.rb` (flat) + `embeddings/`
 * SmartFolders: reads = 5 flat `smart_folder_*` files + `projects/default_smart_folder_service.rb`;
   writes under `actors/` (`clone_smart_folder`, `save_smart_folder_from_filters`, `share_smart_folder`);

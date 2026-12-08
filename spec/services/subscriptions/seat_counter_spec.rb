@@ -98,4 +98,27 @@ RSpec.describe Subscriptions::SeatCounter, type: :service do
       end.to raise_error(StandardError, 'boom')
     end
   end
+
+  # AppSeats::Reach reads the paid users from here, so that "paid user" has one
+  # rule: who counts as a seat is who can hold an app seat.
+  describe '#user_ids and #user_ids_by_organisation' do
+    it 'names each paid user once, and under every organisation that makes them one' do
+      org_a = create(:organisation, account: account)
+      org_b = create(:organisation, account: account)
+      shared_user = create(:user)
+      only_a = create(:user)
+      guest = create(:user)
+      billable_membership_in(org_a, user: shared_user)
+      billable_membership_in(org_b, user: shared_user)
+      billable_membership_in(org_a, user: only_a)
+      guest_membership_in(org_b, user: guest)
+
+      counter = described_class.new(account)
+
+      expect(counter.user_ids).to contain_exactly(shared_user.id, only_a.id)
+      expect(counter.user_ids_by_organisation.transform_values(&:sort))
+        .to eq(org_a => [shared_user.id, only_a.id].sort, org_b => [shared_user.id])
+      expect(counter.call).to eq(2)
+    end
+  end
 end

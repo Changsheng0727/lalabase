@@ -186,7 +186,7 @@ RSpec.describe 'Inbox row actions', type: :request do
   end
 
   # The older address of the same write: PATCH /inbox/:id with action_type
-  # (bell dropdown, briefing lane).
+  # (briefing lane).
   describe 'the update address' do
     def update_with(action_type, notification)
       patch organisation_notification_path(organisation, notification),

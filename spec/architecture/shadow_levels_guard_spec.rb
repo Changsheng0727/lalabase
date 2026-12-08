@@ -78,7 +78,6 @@ module ShadowLevels
     'app/views/layouts/_session_timeout.html.erb' => 1,
     'app/views/layouts/application.html.erb' => 1,
     'app/views/layouts/application_sessionless.html.erb' => 4,
-    'app/views/notifications/_notification.html.erb' => 2,
     'app/views/organisations/_cockpit_settings_modal.html.erb' => 2,
     'app/views/organisations/_organisation_tiles.html.erb' => 4, # clickable tiles, may move to shadow-lift later
     'app/views/organisations/appearances/_color_swatch.html.erb' => 2,
@@ -105,7 +104,6 @@ module ShadowLevels
   # rule of the dark theme (.dark [class*="shadow-["]) cannot reach a style attribute.
   INLINE_LEGACY = {
     'app/components/neo_toggle_component.rb' => 1,
-    'app/javascript/controllers/neo_notification_bulk_action_controller.js' => 1,
     'app/javascript/controllers/neo_toggle_controller.js' => 1,
     'app/javascript/controllers/time_session_popup_controller.js' => 1
   }.freeze

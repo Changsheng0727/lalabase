@@ -46,6 +46,10 @@ class BillingAccountsController < ApplicationController
     @active_discount = active_discount
     @amount = amount_preview
     @organisations = @account.organisations.order(:name)
+    # The section of the app seats stands only on an account that booked some,
+    # or on which somebody still holds one from a contract that is over.
+    @app_seat_contract = AppSeats::Contract.standing_for(@account)
+    @app_seats_taken = @account.app_seats.count
   end
 
   def edit
