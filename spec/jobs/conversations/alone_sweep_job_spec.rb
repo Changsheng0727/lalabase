@@ -295,6 +295,19 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
 
       expect(sweep.sole[:conversations].sole['unread']).to eq(2)
     end
+
+    it "counts neither the others' messages nor an entry the person wrote" do
+      first = write_as(ada, 'Eins')
+      in_org { row(conversation, ben).update_columns(last_read_position: first.position) }
+      write_as(ben, 'Von Ben, hinter seiner Marke')
+      in_org { create(:conversation_post, :system, conversation: Conversation.find(conversation.id), user: ada, subject_user: ben) }
+      write_as(ada, 'Zwei')
+      end_membership(ben)
+
+      # Behind the departed mark (position 1) stand Ben's message, an entry Ada
+      # wrote and one message of hers: only that message counts.
+      expect(sweep.sole[:conversations].sole['unread']).to eq(1)
+    end
   end
 
   describe 'participations whose membership is gone' do
