@@ -94,6 +94,14 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       expect(mail_jobs_for(reader).size).to eq(1)
     end
 
+    it 'leaves the message written when the database is away after the commit' do
+      allow(User).to receive(:where).and_call_original
+      allow(User).to receive(:where).with(id: [reader.id]).and_raise(ActiveRecord::ConnectionNotEstablished)
+      allow(Rails.error).to receive(:report)
+
+      expect { write('Erste Nachricht', at: start + 1.minute) }.to change(ConversationPost, :count).by(1)
+    end
+
     it 'starts again with the next post when it ran longer than a lost job could' do
       write('Erste Nachricht', at: start + 1.minute)
       clear_enqueued_jobs
@@ -222,6 +230,24 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       expect(participant(reader).mail_open_since).to be_nil
     end
 
+    it 'after a complaint about an earlier mail, until the person chooses again' do
+      write('Erste Nachricht', at: start + 1.minute)
+      run_mail_jobs(at: start + 6.minutes)
+      deliver_mails
+      log = EmailLog.find_by!(notification: email_rows.sole)
+      EmailLog.record_complaint!(log.provider_message_id, { type: 'abuse' })
+
+      write('Zweite Nachricht', at: start + 10.minutes)
+      run_mail_jobs(at: start + 15.minutes)
+      expect(email_rows.count).to eq(1)
+      expect(User.find(reader.id).notification_settings.conversation_mail).to eq('never')
+
+      User.find(reader.id).notification_settings.update_conversation_mail('when_away')
+      write('Dritte Nachricht', at: start + 20.minutes)
+      run_mail_jobs(at: start + 25.minutes)
+      expect(email_rows.count).to eq(2)
+    end
+
     it 'when conversations are switched off in the organisation' do
       write('Erste Nachricht', at: start + 1.minute)
       switch_conversations(on: false)
@@ -259,6 +285,27 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       expect(email_rows.count).to eq(1)
     end
 
+    it 'counts the hour from the message that stayed unread, not from one read since' do
+      first = write('Erste Nachricht', at: start + 1.minute)
+      seen_now
+      run_mail_jobs(at: start + 6.minutes)
+      Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
+                                        up_to: first.id)
+      later = write('Spätere Nachricht', at: start + 56.minutes)
+
+      travel_to(first.created_at + 1.hour)
+      seen_now
+      clear_enqueued_jobs
+      described_class.perform_now(Conversation.find(conversation.id), User.find(reader.id))
+
+      expect(email_rows).to be_empty
+      expect(participant(reader).mail_open_since).to eq(later.created_at)
+      expect(mail_jobs_for(reader).map { |job| Time.zone.at(job[:at]) }).to eq([Time.current + 5.minutes])
+
+      run_mail_jobs(at: later.created_at + 1.hour)
+      expect(email_rows.sole.payload['post_ids']).to eq([later.id])
+    end
+
     it 'gets the mail after five minutes with the setting "always"' do
       reader.notification_settings.update_conversation_mail('always')
       write('Erste Nachricht', at: start + 1.minute)
@@ -291,6 +338,8 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       log = EmailLog.find_by!(notification: email_rows.sole)
       expect(log.status).to eq('sent')
       expect([log.body_html, log.body_text, log.body_preview]).to all(be_nil)
+      neutral = Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED.humanize
+      expect([log.subject, log.metadata['subject']]).to eq([neutral, neutral])
       stored = [log.subject, log.metadata.to_json].join(' ')
       expect(stored).not_to include('Budget Nord GmbH')
       expect(stored).not_to include('Vertraulicher Satz')

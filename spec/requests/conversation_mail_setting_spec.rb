@@ -68,8 +68,26 @@ RSpec.describe 'The setting for mails about new messages', type: :request do
       save('always')
       save('sometimes')
       save(%w[never])
+      patch preferences_organisation_notifications_path(organisation), params: { conversation_notifications: 'never' }
+      expect(response).to have_http_status(:redirect)
 
       expect(user.reload.notification_settings.conversation_mail).to eq('always')
+    end
+
+    it 'shows "never" while the mail machinery stopped these mails, until the person chooses again' do
+      save('always')
+      # What EmailLog writes after a hard bounce, a complaint or a provider unsubscribe.
+      NotificationPreference.create!(user: user, organisation_id: nil, scope_type: nil, scope_id: nil,
+                                     event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                                     channel: 'email', enabled: false, frequency: 'never')
+
+      get preferences_organisation_notifications_path(organisation)
+      expect(chosen).to eq(['never'])
+
+      save('when_away')
+      get preferences_organisation_notifications_path(organisation)
+      expect(chosen).to eq(['when_away'])
+      expect(NotificationPreference.where(user: user)).to be_empty
     end
   end
 

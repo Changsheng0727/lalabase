@@ -20,8 +20,10 @@ module Conversations
   # * the in-app row is read, or no post of others is newer than the read mark
   #   and the last mail: close without a mail;
   # * the setting is not "always", the person is active in Lalabase
-  #   (User#online?) and the post has not been unread for AWAY_WAIT yet: come
-  #   back in FIRST_WAIT, at the latest when AWAY_WAIT is over;
+  #   (User#online?) and the oldest post the mail would carry has not been
+  #   unread for AWAY_WAIT yet: come back in FIRST_WAIT, at the latest when
+  #   AWAY_WAIT is over (the clock follows that post when the person read the
+  #   one that started it: forward only, so the hour is never cut short);
   # * otherwise: write the email row with the ids of the posts it carries, move
   #   the participant's mailed_up_to_position to the newest of them, close the
   #   clock, and hand the row to EmailDeliveryJob after the commit.
@@ -65,20 +67,22 @@ module Conversations
     # there is nobody to write to and nothing to write about.
     discard_on ActiveJob::DeserializationError, ActiveRecord::RecordNotFound
 
-    # The clocks a post just started (`user_ids`, Conversation#start_mail_clocks!)
-    # get their jobs after the commit of the post. Under the tenant of the
-    # conversation, which each job takes with it. A job that cannot be enqueued
-    # is reported and never raised: the post is written, and nothing after its
-    # commit may answer it as "not sent"; the clock it leaves is started again by
-    # a later post after CLOCK_LOST_AFTER. Anything else is a bug: raised outside
-    # production, reported in production (as Notifications::AnnounceRows does).
-    def self.schedule_after_commit(conversation:, user_ids:)
-      return if user_ids.empty?
+    # The clocks a post just started (`users`, the accounts whose clock
+    # Conversation#start_mail_clocks! started) get their jobs after the commit of
+    # the post. Under the tenant of the conversation, which each job takes with
+    # it. The accounts are handed in, loaded before the commit: after it nothing
+    # is read. A job that cannot be enqueued is reported and never raised: the
+    # post is written, and nothing after its commit may answer it as "not sent";
+    # the clock it leaves is started again by a later post after
+    # CLOCK_LOST_AFTER. Anything else is a bug: raised outside production,
+    # reported in production (as Notifications::AnnounceRows does).
+    def self.schedule_after_commit(conversation:, users:)
+      return if users.empty?
 
       organisation = conversation.organisation
       ActiveRecord.after_all_transactions_commit do
         ActsAsTenant.with_tenant(organisation) do
-          User.where(id: user_ids).find_each { |user| schedule(conversation, user, wait: FIRST_WAIT) }
+          users.each { |user| schedule(conversation, user, wait: FIRST_WAIT) }
         end
       end
     end
@@ -120,6 +124,8 @@ module Conversations
 
       posts = due_posts(participant)
       return close(participant) if posts.empty?
+
+      follow_oldest_unread(participant, posts.first)
       return come_back(participant) if waits_for_reader?(participant)
 
       send_mail(participant, posts)
@@ -160,6 +166,16 @@ module Conversations
     def unread_row
       Notification.readable(Notification.where(notifiable: conversation, recipient_id: user.id, channel: CHANNEL_IN_APP),
                             user, conversation.organisation).unread.first
+    end
+
+    # The hour counts from the oldest post this mail would carry. The clock
+    # started with the first post that told the person, and when they read that
+    # one in the meantime, a later post is the one that has stayed unread: the
+    # clock moves forward to it, never back.
+    def follow_oldest_unread(participant, oldest)
+      return unless oldest.created_at > participant.mail_open_since
+
+      participant.update_columns(mail_open_since: oldest.created_at, updated_at: Time.current)
     end
 
     # The person is in Lalabase and the hour is not over: they may still read it

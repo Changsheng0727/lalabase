@@ -10,8 +10,8 @@
 # the full text of the messages, and its subject is the conversation's title.
 # Both are correspondence between the people in it, and the mail log is read in
 # the instance's admin area and kept for a year: its row keeps no body and the
-# neutral subject the log row was created with (EmailLog#subject, derived from
-# the type alone). The admin sees that a mail went, to whom and when, not what it
+# neutral subject the log row was created with (EmailLog.create_for_notification!,
+# from the type alone). The admin sees that a mail went, to whom and when, not what it
 # said.
 #
 # Whether the recipient may still get the mail is not a rule here: the job asks

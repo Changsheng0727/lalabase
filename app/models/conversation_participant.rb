@@ -14,7 +14,8 @@
 # carried yet (the clock of the one open mail; empty when none is open), and
 # mailed_up_to_position, the newest post a mail carried (0: none yet).
 # Conversation#start_mail_clocks! starts the clock, Conversations::MailJob
-# closes it, with or without a mail.
+# moves it forward to the oldest post still unread (when the one that started
+# it was read meanwhile) and closes it, with or without a mail.
 class ConversationParticipant < ApplicationRecord
   # The read mark was a time until 2026-11-30 and is a position now
   # (Conversation.take_post_position! says why). mailed_until was meant as the

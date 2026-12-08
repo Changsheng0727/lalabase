@@ -155,10 +155,11 @@ class EmailDeliveryJob < ApplicationJob
 
   # What the log row keeps of the mail, by the rule of its type
   # (Notifications::DeliveryRules): the body and the subject it went out with,
-  # or no body and the neutral subject the row was created with.
+  # or no body and the neutral subject the row was created with (its metadata,
+  # named after the type alone: EmailLog.create_for_notification!).
   def logged_content(notification, mail, email_log)
-    keeps_content = Notifications::DeliveryRules.for(notification).keeps_content?
-    return { body_html: nil, body_text: nil, body_preview: nil, subject: email_log.subject } unless keeps_content
+    neutral = { body_html: nil, body_text: nil, body_preview: nil, subject: email_log.metadata['subject'] }
+    return neutral unless Notifications::DeliveryRules.for(notification).keeps_content?
 
     html_content = extract_html_content(mail)
     text_content = extract_text_content(mail)

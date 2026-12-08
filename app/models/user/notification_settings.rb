@@ -72,9 +72,15 @@ class User < ApplicationRecord
     # The five minutes and the hour are fixed (Conversations::MailJob), so the
     # line under one's own new message stays true for everybody. The in-app
     # row of a conversation has no switch: it IS the unread state. Not in the
-    # table of events and channels: NotificationPreference is never asked for
-    # this event. A slot of its own in users.preferences, beside the ticket
-    # switches.
+    # table of events and channels: a slot of its own in users.preferences,
+    # beside the ticket switches.
+    #
+    # One row of NotificationPreference counts all the same: the one the mail
+    # machinery writes when an address bounced for good, a mail was marked as
+    # spam or the provider reported an unsubscribe (EmailLog, a global row of
+    # this event and the mail channel, switched off). It reads as "never", so
+    # the settings page shows what happens, and the person's next answer takes
+    # it away, as switching a mail of any other event on again does.
     CONVERSATION_PREF_KEY = 'conversation_notifications'
     CONVERSATION_MAIL_CHOICES = %w[never when_away always].freeze
     CONVERSATION_MAIL_DEFAULT = 'when_away'
@@ -82,6 +88,8 @@ class User < ApplicationRecord
     # The stored answer, or the default for none and for a value that is no
     # answer (the slot is JSON anybody's code could have written).
     def conversation_mail
+      return 'never' if conversation_mail_stopped_by_delivery?
+
       value = user.preferences.dig(CONVERSATION_PREF_KEY, 'mail')
       CONVERSATION_MAIL_CHOICES.include?(value) ? value : CONVERSATION_MAIL_DEFAULT
     end
@@ -94,9 +102,20 @@ class User < ApplicationRecord
 
       current = user.preferences[CONVERSATION_PREF_KEY] || {}
       store.set!(CONVERSATION_PREF_KEY, current.merge('mail' => choice))
+      delivery_stop.delete_all
     end
 
     private
+
+    def conversation_mail_stopped_by_delivery?
+      delivery_stop.where(enabled: false).exists?
+    end
+
+    # The global row of this event and the mail channel (EmailLog writes it).
+    def delivery_stop
+      NotificationPreference.global.where(user_id: user.id, organisation_id: nil, channel: 'email',
+                                          event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED)
+    end
 
     attr_reader :user
 

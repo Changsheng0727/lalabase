@@ -468,8 +468,10 @@ class Organisations::NotificationsController < Organisations::BaseController
     end
 
     # The mail about new messages in a conversation: one answer for every
-    # organisation of the person. A value that is no answer is ignored.
-    conversation_mail = params.dig(:conversation_notifications, :mail)
+    # organisation of the person. A value that is no answer is ignored, and so
+    # is a section that is no hash (dig would raise on a string).
+    section = params[:conversation_notifications]
+    conversation_mail = section[:mail] if section.is_a?(ActionController::Parameters)
     if User::NotificationSettings::CONVERSATION_MAIL_CHOICES.include?(conversation_mail)
       current_user.notification_settings.update_conversation_mail(conversation_mail)
       messages << t('flash.notifications.conversation_settings_saved')

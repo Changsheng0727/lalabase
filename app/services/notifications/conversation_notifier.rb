@@ -69,7 +69,8 @@ module Notifications
       started = @conversation.start_mail_clocks!(
         recipients.map(&:id), at: event_time, lost_before: Time.current - Conversations::MailJob::CLOCK_LOST_AFTER
       )
-      Conversations::MailJob.schedule_after_commit(conversation: @conversation, user_ids: started)
+      Conversations::MailJob.schedule_after_commit(conversation: @conversation,
+                                                   users: recipients.select { |user| started.include?(user.id) })
     end
 
     # The row to broadcast, or nil for a fold. fold! and reopen! each decide on
