@@ -21,6 +21,11 @@ class Organisations::BriefingsController < Organisations::BaseController
       organisation: @current_organisation
     )
 
+    # A write on a GET, on purpose and small: the stamps of this visit, at most every fifteen
+    # minutes, from which "Seit dem letzten Besuch" counts (Overview::LastVisit). Before the widgets
+    # are drawn, so the widget reads the moment this visit decided.
+    @briefing.last_visit.record!
+
     # Resolve the overview layout cascade (personal config -> org default -> system default) through
     # the shared engine; `owned` drives the permission-aware placeholder behaviour at render time.
     resolution = Dashboards::LayoutEngine.resolve_cascade(

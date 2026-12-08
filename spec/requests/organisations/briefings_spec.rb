@@ -41,7 +41,7 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t('dashboard.briefing.sections.activity.title'))
+      expect(response.body).to include(I18n.t('overview.widgets.since_last_visit'))
       expect(response.body).to include(I18n.t('dashboard.briefing.sections.projects.title'))
       expect(response.body).to include(I18n.t('overview.widgets.time_and_billing'))
     end
@@ -51,8 +51,8 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      # Activity + projects widgets carry no permission -> visible even without time access.
-      expect(response.body).to include(I18n.t('dashboard.briefing.sections.activity.title'))
+      # "Since the last visit" and the projects carry no permission -> visible even without time access.
+      expect(response.body).to include(I18n.t('overview.widgets.since_last_visit'))
       # The time widget IS permission-gated (time_sessions:read in any project) -> hidden here.
       expect(response.body).not_to include(I18n.t('overview.widgets.time_and_billing'))
     end
@@ -75,7 +75,8 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t('overview.cards.overdue_tickets'))        # org_stats_cards
+      expect(response.body).to include(I18n.t('overview.widgets.follow_up'))            # follow_up
+      expect(response.body).to include(I18n.t('overview.widgets.my_recent_items'))      # my_recent_items
       expect(response.body).to include(I18n.t('overview.widgets.time_and_billing'))     # time_and_billing
       expect(response.body).to include('Mein offenes Ticket')                           # today: high priority row (ticket route resolves)
       expect(response.body).to include('In Arbeit')                                     # ticket sub-line: status value
@@ -181,15 +182,18 @@ RSpec.describe 'Organisations::Briefings', type: :request do
         )
       end
 
-      it 'counts the open and the overdue tickets of the organisation, not its projects or activities' do
+      it 'ends with what is new, not with the key figures or the feed of events' do
         sign_in admin
         get organisation_root_path(organisation)
 
-        text = widget_text('overview.widgets.org_stats_cards')
-        expect(text).to include(I18n.t('overview.cards.open_tickets'), I18n.t('overview.cards.overdue_tickets'))
-        expect(text).not_to include(I18n.t('overview.cards.active_projects'))
-        expect(text).not_to include(I18n.t('overview.cards.new_activities'))
-        expect(text).not_to include(I18n.t('overview.cards.unbilled_hours'))
+        headings = Nokogiri::HTML(response.body).css('turbo-frame#overview h2').map { |node| node.text.strip }
+        expect(headings.map { |heading| heading.split(' · ').first }).to eq(
+          %w[today time_and_billing follow_up my_recent_items since_last_visit]
+            .map { |key| I18n.t("overview.widgets.#{key}") }
+            .insert(2, I18n.t('dashboard.briefing.sections.projects.title'))
+        )
+        expect(headings).not_to include(I18n.t('overview.widgets.org_stats_cards'))
+        expect(headings).not_to include(I18n.t('dashboard.briefing.sections.activity.title'))
       end
 
       it 'does not repeat the inbox or draw the hours a second time' do

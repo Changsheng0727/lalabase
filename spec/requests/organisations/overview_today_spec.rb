@@ -217,7 +217,13 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
         .to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 1)))
     end
 
+    # A layout of this widget alone: other widgets of the default (Seit dem letzten Besuch) read
+    # meetings too, and the question is the statements of this one.
     it 'reads meeting fields and suggestion counts together in the scoped query, without the meeting texts' do
+      Prosopite.pause do
+        create(:overview_configuration, user: reader, organisation: organisation,
+                                        layout: [{ 'widgets' => [{ 'key' => 'today' }] }])
+      end
       meeting('Kickoff Kunde')
       statements = []
       collect = ->(*, payload) { statements << payload[:sql] if payload[:sql].match?(/FROM "meetings"/) }

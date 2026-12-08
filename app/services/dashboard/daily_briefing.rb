@@ -46,6 +46,18 @@ module Dashboard
       @today ||= Overview::Today.new(organisation: organisation, user: user)
     end
 
+    # The open tickets the viewer may read in the projects of the overview (Tickets::OpenWork), one
+    # per request for the widgets that build on them.
+    def open_work
+      @open_work ||= Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids)
+    end
+
+    # From when "Seit dem letzten Besuch" counts (Overview::LastVisit). One per request: the page
+    # notes the visit on it before the widget reads the moment.
+    def last_visit
+      @last_visit ||= Overview::LastVisit.new(user: user, organisation: organisation, fallback: cutoff_time, now: now)
+    end
+
     def project_ids
       @project_ids ||= permitted_projects.pluck(:id)
     end
