@@ -133,6 +133,25 @@ test("marks the person who shows a typed full address, not one listed above who 
   assert.equal(listFor("da@example.com", { people: [...people, dan], addresses: takesAddresses, chosen: ["d"] }).marked, null)
 })
 
+// A field that takes no addresses (a guest's "An") still reads a typed full address as one
+// person: the one who shows it, never one a part of it finds.
+test("marks only the person who shows a typed full address in a field that takes none", () => {
+  const dan = { id: "d", name: "Dan Dax", fullName: "Dan Dax", email: "da@example.com" }
+  assert.deepEqual(listFor("da@example.com", { people: [...people, dan] }), { people: ["a", "d"], offer: null, marked: "d", status: "" })
+  assert.deepEqual(listFor("a@example.com", { people }), { people: ["a", "c"], offer: null, marked: null, status: "" })
+})
+
+// The person who shows the typed address is a chip already: the list says so beside the
+// people a part of the address finds, as it does for an address that is a chip.
+test("says that the person who shows a typed full address stands in the field", () => {
+  const dan = { id: "d", name: "Dan Dax", fullName: "Dan Dax", email: "da@example.com" }
+  const everybody = [...people, dan]
+  assert.deepEqual(listFor("da@example.com", { people: everybody, addresses: takesAddresses, chosen: ["d"] }),
+    { people: ["a"], offer: null, marked: null, status: "chosen" })
+  assert.deepEqual(listFor("da@example.com", { people: everybody, chosen: ["d"] }),
+    { people: ["a"], offer: null, marked: null, status: "chosen" })
+})
+
 test("never offers the reader's own address, an address twice, or one past the limit", () => {
   assert.deepEqual(listFor("ich@example.com", { people, addresses: takesAddresses }),
     { people: [], offer: null, marked: null, status: "empty" })

@@ -55,13 +55,15 @@ export function personMatches(input, { name = "", fullName = "", email = "" } = 
 //   people   the ids listed, in the order handed in: whoever matches and is no chip yet
 //   offer    the address offered as an entry of its own, or null
 //   marked   what Enter takes: "offer" for an offered address; for any other full
-//            address the listed person who shows it, else nothing (a full address is
-//            typed to be taken, never lost to a person a part of it happens to find);
-//            else the first person while something is typed, else nothing
+//            address, also in a field that takes none, the listed person who shows it,
+//            else nothing (a full address is typed to be taken, never lost to a person a
+//            part of it happens to find); else the first person while something is
+//            typed, else nothing
 //   status   why the list offers nothing for what is typed: "" (it does, or nothing is
 //            typed), "full" (no room for another address), "chosen" (what is typed stands
-//            in the field already), "empty" (nobody matches). For a full address the
-//            first two are said beside the people a part of it finds.
+//            in the field already: as an address, or as the person who shows it),
+//            "empty" (nobody matches). For a full address the first two are said beside
+//            the people a part of it finds.
 // `people` are { id, name, fullName, email }, `chosen` the ids that are chips, and
 // `addresses` is null for a field that takes none, else { taken, own, max, maxLength }:
 // the chips' addresses, the reader's own (never offered) and the two limits.
@@ -76,26 +78,34 @@ export function listFor(input, { people = [], chosen = [], addresses = null } = 
     maxLength: addresses.maxLength ?? Infinity
   }) : { address: "", state: "none" }
   const offer = offered.state === "new" ? offered.address : null
-  const showing = people.filter((person) => normalizeAddress(person.email) === offered.address).map((person) => person.id)
+  const showing = showingAddress(input, people)
 
   return {
-    people: listed, offer, marked: markFor(typed, listed, offer, offered, showing),
-    status: statusFor(typed, listed, offer, matching, offered)
+    people: listed, offer, marked: markFor(typed, listed, offer, showing),
+    status: statusFor({ typed, listed, offer, matching, offered, showing, chosen })
   }
 }
 
-// `showing` are the ids of the people who show the typed address.
-function markFor(typed, listed, offer, offered, showing) {
+// For a typed full address the ids of the people who show it (none, one, or more), whether
+// the field takes addresses or not; else null. Only the shape counts here, not the length
+// the server takes: an address too long to invite still names nobody but its owner.
+function showingAddress(input, people) {
+  const address = normalizeAddress(input)
+  if (!fullAddress(address)) return null
+  return people.filter((person) => normalizeAddress(person.email) === address).map((person) => person.id)
+}
+
+function markFor(typed, listed, offer, showing) {
   if (offer) return OFFER
   if (!typed || listed.length === 0) return null
-  if (offered.state === "none") return listed[0]
+  if (showing === null) return listed[0]
   return listed.find((id) => showing.includes(id)) ?? null
 }
 
-function statusFor(typed, listed, offer, matching, offered) {
+function statusFor({ typed, listed, offer, matching, offered, showing, chosen }) {
   if (!typed || offer) return ""
   if (offered.state === "full") return "full"
-  if (offered.state === "taken") return "chosen"
+  if (offered.state === "taken" || showing?.some((id) => chosen.includes(id))) return "chosen"
   if (listed.length > 0) return ""
   return matching.length > 0 ? "chosen" : "empty"
 }

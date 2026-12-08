@@ -127,8 +127,9 @@ Conventions:
   take and moves it only on the open list. `ownsEscape` holds only while the list
   stands on screen and the focus is in the field (the field's Escape listens there; the focus on
   a chip's ✕ closes the list). While an input method composes (`isComposing`, keyCode 229) it
-  takes no key: its Enter finishes the word. A typed full address that cannot be offered marks
-  nobody, never a person a part of it finds. Where it takes addresses (`addresses:`), a
+  takes no key: its Enter finishes the word. A typed full address marks the person who shows it
+  or the offer, else nobody, never a person a part of it finds; also in a field that takes no
+  addresses. Where it takes addresses (`addresses:`), a
   full address that matches nobody listed is the last row of the list and becomes a dashed chip
   (`conversation[invite_emails][]`). The rules are `lib/people_field.js` (pinned as `people_field`,
   node:test). It says who stands in the field (`neo-people-field:changed`, `detail.people` and
