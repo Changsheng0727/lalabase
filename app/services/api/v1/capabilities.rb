@@ -78,7 +78,12 @@ module Api
       # web inbox shows (Notifications::SubjectBundle), and on the three row
       # actions lets the row stand for its subject. Without it every answer is
       # as before.
-      API_VERSION = '1.22.0'
+      # 1.23.0 adds notifications.lines: every row of notifications.list carries
+      # `line` (text, detail, quiet), the short line under the subject in the
+      # reader's language (Notifications::RowLine), and every `bundle` carries
+      # `quiet`. `message` now names the values a ticket's sentence asks for
+      # instead of falling back. Without it the rows have the fields they had.
+      API_VERSION = '1.23.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -151,11 +156,14 @@ module Api
       # `notifications.bundles` (notifications.list takes bundle=subject and
       # answers one row per subject with `bundle` on every row; mark_as_read,
       # archive and mark_as_unread take it and answer `bundle` too,
-      # Notifications::SubjectBundle).
+      # Notifications::SubjectBundle), and `notifications.lines` (every row of
+      # notifications.list carries `line` with text, detail and quiet, and a
+      # bundle says whether it is quiet, Notifications::RowLine: a client draws
+      # its own card from them instead of the sentence in `message`).
       FEATURES = %w[idempotency error_codes tickets.paging time_sessions.book posts.plain
                     meetings.glossary_replacements app_sessions notifications.arrival
                     notifications.filters notifications.listed_elsewhere tickets.embeds
-                    notifications.bundles].freeze
+                    notifications.bundles notifications.lines].freeze
 
       def self.names
         (ENDPOINTS.keys + FEATURES).sort

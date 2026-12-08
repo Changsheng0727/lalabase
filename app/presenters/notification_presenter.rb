@@ -34,12 +34,12 @@ class NotificationPresenter
              count: group_count,
              actor: actor_display_name,
              notifiable: notifiable_display_name,
-             **payload.symbolize_keys)
+             **sentence_values)
     else
       I18n.t("notifications.messages.#{event_type}",
              actor: actor_display_name,
              notifiable: notifiable_display_name,
-             **payload.symbolize_keys)
+             **sentence_values)
     end
   rescue I18n::MissingInterpolationArgument => e
     Rails.logger.warn "Notification #{notification.id} has mismatched event_type '#{event_type}' and payload: #{e.message}"
@@ -57,6 +57,31 @@ class NotificationPresenter
 
   def fallback_message
     I18n.t('notifications.fallback_message', actor: actor_display_name, subject: notifiable_display_name)
+  end
+
+  # The values a sentence names. The fanout writes the details of an event under
+  # payload['parameters'] (Notifications::FanoutService#build_payload), not at the
+  # top, so until API 1.23 the sentences of a comment, an assignment, a status and
+  # a priority found none of their values and every one of them fell back. Three
+  # values come from there and from the subject: `excerpt` (a public comment's
+  # post_excerpt, also read at the top of an older payload), `status` (the new
+  # status) and `ticket` ("#12 Title"). A value that is missing is not set, so a
+  # sentence that needs it still falls back (a private comment has no excerpt). A
+  # key at the top of the payload wins: a row in the older shape keeps its value.
+  def sentence_values
+    stored = notification.payload || {}
+    parameters = stored['parameters'].is_a?(Hash) ? stored['parameters'] : {}
+    {
+      excerpt: parameters['post_excerpt'].presence || stored['post_excerpt'].presence,
+      status: parameters['to_status'].presence,
+      ticket: (notifiable_display_name if about_a_ticket?)
+    }.compact.merge(stored.symbolize_keys)
+  end
+
+  # Asked of the row's type first: the subject of any other row is not loaded
+  # for it (a conversation's never is, notifiable_display_name).
+  def about_a_ticket?
+    notification.notifiable_type == 'Ticket' && notifiable.is_a?(Ticket)
   end
 
   def actor_display_name

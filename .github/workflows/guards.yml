@@ -399,6 +399,7 @@ jobs:
           spec/requests/api/v1/notifications_filters_spec.rb
           spec/requests/api/v1/notifications_listed_elsewhere_spec.rb
           spec/requests/api/v1/notifications_bundles_spec.rb
+          spec/requests/api/v1/notification_lines_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
@@ -487,6 +488,8 @@ jobs:
           spec/services/conversations/across_organisations_spec.rb
           spec/requests/notifications_and_messages_wording_spec.rb
           spec/presenters/notification_presenter_fallback_spec.rb
+          spec/presenters/notification_presenter_parameters_spec.rb
+          spec/presenters/notifications/row_line_spec.rb
           spec/requests/sidebar_header_spec.rb
           spec/system/sidebar_header_spec.rb
           spec/system/sidebar_search_field_spec.rb
