@@ -137,6 +137,23 @@ RSpec.describe 'Overview widget "Projekte"', :ci_guard, type: :request do
     expect(stale['data-stale']).not_to be_nil
   end
 
+  it 'takes the open count and its latest activity from the same snapshot when the last ticket closes' do
+    recent = ticket(project_x, 'Open', updated_at: 1.day.ago)
+    closed = false
+    after_count = lambda do |*, payload|
+      next if closed || !payload[:sql].match?(/COUNT\(\*\).*FROM "tickets".*GROUP BY "tickets"."project_id"/m)
+
+      closed = true
+      recent.update_column(:custom_attributes, recent.custom_attributes.merge('status' => 'Closed'))
+    end
+
+    table = ActiveSupport::Notifications.subscribed(after_count, 'sql.active_record') { overview }
+
+    expect(closed).to be(true)
+    expect(cell(table, project_x, 'open').text.strip).to eq('1')
+    expect(cell(table, project_x, 'last_activity')['data-stale']).to be_nil
+  end
+
   # Two options whose values differ only in case are one value (the reader of the options), and
   # the function of one is the function of both: the count leaves out tickets of either spelling,
   # and so must the list its link opens.

@@ -184,8 +184,8 @@ module Dashboard
                            .count
 
       open_tickets = Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).open
-      open_counts = open_tickets.group(:project_id).count
-      open_moved = open_tickets.group(:project_id).maximum(:updated_at)
+      open_stats = open_tickets.group(:project_id).pluck(:project_id, Arel.sql('COUNT(*)'), Ticket.arel_table[:updated_at].maximum)
+                               .to_h { |id, count, moved_at| [id, [count, moved_at]] }
       overdue_counts = open_tickets.due_in_past.group(:project_id).count
 
       unbilled = TimeSessionPolicy::Scope.new(
@@ -196,14 +196,15 @@ module Dashboard
                                          .resolve.group(:project_id).maximum(:updated_at)
 
       permitted_projects.map do |project|
+        open_count, open_moved_at = open_stats[project.id]
         {
           project: project,
-          open_count: open_counts[project.id] || 0,
+          open_count: open_count || 0,
           overdue_count: overdue_counts[project.id] || 0,
           unbilled_hours: ((unbilled[project.id] || 0) / 60.0).round(1),
           unread_count: unread[project.id] || 0,
           last_activity_at: last_activity[project.id],
-          open_moved_at: open_moved[project.id]
+          open_moved_at: open_moved_at
         }
       end.sort_by { |e| [-e[:overdue_count], e[:project].name.to_s.downcase] }
     end
