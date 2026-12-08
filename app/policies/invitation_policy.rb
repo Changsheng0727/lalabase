@@ -48,8 +48,14 @@ class InvitationPolicy < ApplicationPolicy
     false
   end
 
+  # Not an invitation sent for conversations: its period runs per conversation
+  # (ConversationInvitation#sent_at), and "Erneut einladen" on the line of a
+  # conversation sends it again there, by somebody who takes part. A new period
+  # from here would bring the address into no conversation (the acceptance joins
+  # those whose period runs) or, without the rows, into all of them. It can be
+  # withdrawn here.
   def resend?
-    update?
+    update? && !record.conversation_only?
   end
 
   private

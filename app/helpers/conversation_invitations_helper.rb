@@ -7,12 +7,15 @@
 # invited is Conversations::GuestInvitation.
 module ConversationInvitationsHelper
   # Whether "An" offers to invite an address in `organisation`: the policy of a
-  # new conversation there, asked under its tenant (the frame of the form is
-  # drawn by that organisation's controller). Never in the demo.
+  # new conversation there, asked under its tenant. The frame of the people is
+  # drawn by that organisation's controller; the note of the form above the
+  # organisations is drawn where no tenant is set. Never in the demo.
   def conversation_invite_allowed?(organisation)
     return false if organisation.nil? || Lalabase::Demo.enabled?
 
-    ConversationPolicy.new(current_user, Conversation.new(organisation: organisation)).invite_guest?
+    ActsAsTenant.with_tenant(organisation) do
+      ConversationPolicy.new(current_user, Conversation.new(organisation: organisation)).invite_guest?
+    end
   end
 
   # The addresses a form carries (conversation[invite_emails][]), as the server

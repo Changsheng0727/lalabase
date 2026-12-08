@@ -87,5 +87,7 @@ de:
             other: "Die Einladungen an %{addresses} entfallen: In %{organisation} kannst du nicht einladen."
           waiting_label: Einladungen
           waiting: "Wartet auf Annahme: %{address} · Einladung gilt bis %{until}"
+          waiting_by: "Wartet auf Annahme: eine Einladung von %{name} · gilt bis %{until}"
           expired: "Die Einladung an %{address} ist abgelaufen."
+          expired_by: "Eine Einladung von %{name} ist abgelaufen."
           resend: Erneut einladen

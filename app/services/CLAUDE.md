@@ -153,11 +153,13 @@ Directory overview (selection):
   `CLAUDE.md`, conversation section). `accept_invitation` writes into conversations too, through
   `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation
   sent for conversations joins each, with a system entry, the invitation's row locked before the
-  conversation's). `start_conversation` also invites addresses through
-  `conversations/guest_invitation.rb` (`prepare` before the conversation is locked, `link!` after,
-  the mail after the outermost commit; a later actor that invites into a conversation that exists
-  calls the same two steps), and `resend_conversation_invitation` sends an expired one again
-  (the invitation locked, no conversation; rules: root `CLAUDE.md`, "Inviting an address").
+  conversation's, and only into the conversations whose period still ran). `start_conversation`
+  also invites addresses through `conversations/guest_invitation.rb` (`.call` with a block: the
+  invitations taken and locked before it, the block saves and locks the conversation, the link
+  rows after it, the mail after the outermost commit; it raises outside a transaction; a later
+  actor that invites into a conversation that exists calls it the same way), and
+  `resend_conversation_invitation` sends one again in one conversation (`renewing:`; the address
+  and the invitation locked, no conversation; rules: root `CLAUDE.md`, "Inviting an address").
   Both put their mails on the queue through `conversations/invitation_mails.rb`, after the commit:
   a mail that cannot be queued is reported, never raised into the written conversation.
   Their readers live in `conversations/`: `timeline.rb` (the

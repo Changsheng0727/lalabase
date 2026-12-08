@@ -138,12 +138,6 @@ class Invitation < ApplicationRecord
     sent_at.nil? || sent_at < VALIDITY.ago
   end
 
-  # The moment it stops being redeemable, nil for one never sent. What a page
-  # says about an invitation (the waiting line of a conversation) reads this.
-  def expires_at
-    sent_at && (sent_at + VALIDITY)
-  end
-
   # The invited address the way Devise stores it (strip_whitespace_keys,
   # case_insensitive_keys). The single owner of the comparison, so the three
   # invitation paths cannot disagree about whether an address is the invited one.

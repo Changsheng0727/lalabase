@@ -5,20 +5,20 @@
 // The address rule mirrors Conversations::GuestInvitation on the server (a deliberate
 // copy: the server decides, this only keeps the form from offering what it refuses):
 // text without the blanks around it, in lower case, the shape URI::MailTo::EMAIL_REGEXP
-// accepts and a dot in the part behind the @, at most 255 characters. The list of
+// accepts and a dot in the part behind the @, at most `maxLength` characters (the
+// server's GuestInvitation::MAX_ADDRESS_LENGTH, which the form hands in). The list of
 // people compares only the address each person SHOWS (User#shown_email), never a login
 // address that is hidden: a typed address that belongs to such an account is offered as
 // an invitation like any other, so the form says nothing about who has an account.
 
 const SHAPE = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
-const MAX_LENGTH = 255
 
 export function normalizeAddress(input) {
   return String(input ?? "").trim().toLowerCase()
 }
 
-export function fullAddress(address) {
-  if (address.length > MAX_LENGTH || !SHAPE.test(address)) return false
+export function fullAddress(address, maxLength = Infinity) {
+  if (address.length > maxLength || !SHAPE.test(address)) return false
   return address.slice(address.indexOf("@") + 1).includes(".")
 }
 
@@ -28,10 +28,11 @@ export function fullAddress(address) {
 //   invited  already a chip
 //   full     the form holds the most invitations one write takes
 //   new      offered as an invitation
-// `shown` holds the addresses the listed people show, `invited` the chips' addresses.
-export function inviteOffer(input, { shown = [], invited = [], max = Infinity } = {}) {
+// `shown` holds the addresses the listed people show, `invited` the chips' addresses,
+// `max` the most chips one write takes and `maxLength` the longest address.
+export function inviteOffer(input, { shown = [], invited = [], max = Infinity, maxLength = Infinity } = {}) {
   const address = normalizeAddress(input)
-  if (!fullAddress(address)) return { address, state: "none" }
+  if (!fullAddress(address, maxLength)) return { address, state: "none" }
   if (shown.some((each) => normalizeAddress(each) === address)) return { address, state: "known" }
   if (invited.includes(address)) return { address, state: "invited" }
   if (invited.length >= max) return { address, state: "full" }

@@ -16,7 +16,7 @@ import { inviteOffer, personShown, withAddress } from "conversation_invite"
 // hidden by the class `hidden`: the attribute loses against a display utility.
 export default class extends Controller {
   static targets = ["field", "offer", "offerLabel", "chips", "template", "person", "full"]
-  static values = { offer: String, remove: String, max: Number, own: Array }
+  static values = { offer: String, remove: String, max: Number, maxLength: Number, own: Array }
 
   connect() {
     this.announce()
@@ -78,7 +78,12 @@ export default class extends Controller {
     // The person's own addresses count as shown: the list leaves them out, and an
     // invitation to oneself is no invitation (the server drops it as well).
     const shown = [...this.personTargets.map((person) => person.dataset.shownEmail), ...this.ownValue].filter(Boolean)
-    return inviteOffer(input, { shown, invited: this.invited(), max: this.hasMaxValue ? this.maxValue : Infinity })
+    return inviteOffer(input, {
+      shown,
+      invited: this.invited(),
+      max: this.hasMaxValue ? this.maxValue : Infinity,
+      maxLength: this.hasMaxLengthValue ? this.maxLengthValue : Infinity
+    })
   }
 
   announce() {

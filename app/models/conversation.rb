@@ -145,31 +145,34 @@ class Conversation < ApplicationRecord
         .where(id: Membership.active.where(organisation_id: organisation_id).select(:user_id))
   end
 
-  # The invitations sent for this conversation that nobody has accepted yet:
-  # whom the conversation waits for. Expired ones too: the line says so and
-  # offers to send them again. Only for a conversation that came through the
-  # rule, like its posts. Without an order, so a write can lock the rows
-  # (Actors::ResendConversationInvitation) without joining the link rows.
-  def pending_invitations
-    Invitation.pending.where(id: conversation_invitations.select(:invitation_id))
+  # Whom this conversation waits for: the rows that sent an invitation for it
+  # (ConversationInvitation, each with its period here), whose invitation
+  # nobody accepted, or was accepted only after the period here had ended
+  # (through another conversation it was sent for: the person joined that one,
+  # not this one, and this one waits as before and learns nothing of the other).
+  # Expired ones too: the line says so and offers to send them again. Only for a
+  # conversation that came through the rule, like its posts.
+  def waiting_invitations
+    conversation_invitations.joins(:invitation)
+                            .where('invitations.accepted_at IS NULL OR ' \
+                                   'conversation_invitations.sent_at < invitations.accepted_at - make_interval(secs => ?)',
+                                   Invitation::VALIDITY.to_i)
   end
 
-  # The same invitations as the status line of the lane lists them: in the
-  # order they were sent FOR THIS conversation (the link row), then by address
-  # (stored stripped and in lower case: Conversations::GuestInvitation.addresses).
-  # An invitation an address already had joins a later conversation with its
-  # own older date, so the invitation's date would put the address of a later
-  # start before the ones invited with it.
-  def pending_invitations_in_order
-    pending_invitations.joins(:conversation_invitations)
-                       .where(conversation_invitations: { conversation_id: id })
-                       .order('conversation_invitations.created_at', Invitation.arel_table[:email], :id)
+  # The same rows as the status line of the lane lists them: in the order they
+  # were sent for this conversation, then by address (stored stripped and in
+  # lower case: Conversations::GuestInvitation.addresses), with the invitation
+  # and the person who invited.
+  def waiting_invitations_in_order
+    waiting_invitations.preload(:invitation, :added_by)
+                       .order(:sent_at, Invitation.arel_table[:email], :id)
   end
 
-  # Somebody invited into it can still accept: the conversation waits for
-  # them, so whoever takes part is not alone in it (Actors::PostToConversation).
+  # Somebody invited into it can still accept, and its period here runs: the
+  # conversation waits for them, so whoever takes part is not alone in it
+  # (Actors::PostToConversation).
   def awaiting_invitation?
-    pending_invitations.redeemable.exists?
+    conversation_invitations.running_at(Time.current).joins(:invitation).merge(Invitation.redeemable).exists?
   end
 
   private

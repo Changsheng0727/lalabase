@@ -12,6 +12,17 @@
 #
 # The rows go with the conversation and with the invitation (database
 # cascade): a withdrawn invitation brings nobody in.
+#
+# One invitation can be sent for several conversations (an address keeps one it
+# can accept per organisation, Conversations::GuestInvitation), and its period
+# runs per conversation: `sent_at` is the moment it was sent for THIS one (the
+# start that named the address, or "Erneut einladen" here), and the period ends
+# Invitation::VALIDITY later. Accepting the invitation joins the conversations
+# whose period still ran at that moment (Conversations::JoinByInvitation). So
+# nothing done in one conversation lengthens the invitation into another, and
+# the line of a conversation says only what its own period says.
+# The invitation's own sent_at is the newest of its rows' (every write that sends
+# it sets both to one moment): its token works while one of them runs.
 class ConversationInvitation < ApplicationRecord
   # Declared BEFORE acts_as_tenant, and held to the row's organisation by
   # same_organisation_references (see Conversation).
@@ -25,8 +36,23 @@ class ConversationInvitation < ApplicationRecord
   belongs_to :added_by, class_name: 'User', optional: true
 
   validates :invitation_id, uniqueness: { scope: :conversation_id }
+  validates :sent_at, presence: true
   validate :same_organisation_references
   validate :invitation_is_for_conversations
+
+  # Rows whose period ran at `moment` (now, or the moment an invitation was accepted).
+  scope :running_at, ->(moment) { where(sent_at: (moment - Invitation::VALIDITY)..) }
+
+  # The moment the period for this conversation ends.
+  def expires_at
+    sent_at + Invitation::VALIDITY
+  end
+
+  # Whether the invitation can bring its address into this conversation now: its
+  # period here runs, and the invitation itself can still be accepted.
+  def running?
+    expires_at.future? && invitation.accepted_at.nil? && !invitation.out_of_date?
+  end
 
   private
 

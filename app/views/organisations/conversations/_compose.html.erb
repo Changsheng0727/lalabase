@@ -114,7 +114,11 @@
     <p id="conversation-title-hint" class="text-xs text-muted"><%= t('views.organisations.conversations.new.conversation_title_hint') %></p>
   </div>
 
-  <p class="text-xs text-heading <%= 'hidden' if conversation_invited_addresses(values).empty? %>"
+  <%# Shown as drawn only where the part of the form keeps the addresses as chips: where the
+      person may not invite, it names them as dropped (_recipients_fields), and nothing is sent.
+      The script keeps it in step with the chips after that (conversation-invite:changed). %>
+  <% invites = conversation_invited_addresses(values).any? && conversation_invite_allowed?(organisation) %>
+  <p class="text-xs text-heading <%= 'hidden' unless invites %>"
      data-conversation-compose-target="inviteNote" data-conversation-invite-note>
     <%= t('views.organisations.conversations.invitations.note') %>
   </p>

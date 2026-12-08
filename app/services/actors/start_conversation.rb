@@ -23,9 +23,10 @@ module Actors
   # into the conversation as a guest of the organisation
   # (Conversations::GuestInvitation), and an address counts as a recipient. The
   # invitations are taken (and an existing one locked) before the conversation
-  # row exists and is locked, the order every write of an invitation keeps;
-  # their link rows follow the participants. A token never invites: the door of
-  # a token names no addresses, and this actor reads them for the web alone.
+  # row exists and is locked: the block that saves and locks it runs inside the
+  # service, in the order every write of an invitation keeps, and the link rows
+  # follow the participants. A token never invites: the door of a token names
+  # no addresses, and this actor reads them for the web alone.
   class StartConversation < BaseActor
     def initialize(organisation:, params:, current_user:, origin: 'web')
       super()
@@ -44,15 +45,14 @@ module Actors
         @conversation = Conversation.new(organisation: @organisation, creator: current_user, title: @params[:title])
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).create?
 
-        invitations = Conversations::GuestInvitation.new(conversation: @conversation, emails: invite_emails,
-                                                         current_user: current_user)
-        recipients = resolve_recipients(invited: invitations.addresses.any?)
+        invited = Conversations::GuestInvitation.invited_addresses(invite_emails, current_user: current_user)
+        recipients = resolve_recipients(invited: invited.any?)
         @conversation.project = resolve_project
-        invitations.prepare
-        @conversation.save!
-        @conversation.lock!('FOR NO KEY UPDATE')
-        add_participants(recipients)
-        invitations.link!(@conversation)
+        Conversations::GuestInvitation.call(conversation: @conversation, emails: invited, current_user: current_user) do
+          @conversation.save!
+          @conversation.lock!('FOR NO KEY UPDATE')
+          add_participants(recipients)
+        end
         write_first_post
       end
     end

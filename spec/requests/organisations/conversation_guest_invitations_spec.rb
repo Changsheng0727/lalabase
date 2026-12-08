@@ -85,17 +85,28 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
     end
   end
 
-  # A conversation of Ben's that waits for an invitation into it, sent `sent_at`.
-  def waiting_conversation(sent_at:, with: [], email: address)
+  # A conversation of Ben's (or of `by`) that waits for an invitation into it, sent `sent_at`.
+  def waiting_conversation(sent_at:, with: [], email: address, by: ben)
     in_org do
-      conversation = create(:conversation, organisation: organisation, creator: ben)
-      ([ben] + with).each { |user| create(:conversation_participant, conversation: conversation, user: user) }
-      create(:conversation_post, conversation: conversation, user: ben, body: 'Vor der Einladung.')
-      invitation = create(:invitation, organisation: organisation, email: email, inviter: ben, conversation_only: true,
+      conversation = create(:conversation, organisation: organisation, creator: by)
+      ([by] + with).each { |user| create(:conversation_participant, conversation: conversation, user: user) }
+      create(:conversation_post, conversation: conversation, user: by, body: 'Vor der Einladung.')
+      invitation = create(:invitation, organisation: organisation, email: email, inviter: by, conversation_only: true,
                                        role: guest_role, sent_at: sent_at)
-      create(:conversation_invitation, conversation: conversation, invitation: invitation, added_by: ben)
+      create(:conversation_invitation, conversation: conversation, invitation: invitation, added_by: by)
       [conversation, invitation]
     end
+  end
+
+  # The person who has the address accepts through the sign-up form with the token.
+  def accept_by_sign_up(invitation)
+    sign_out :user
+    post user_registration_path, params: {
+      token: invitation.token,
+      user: { first_name: 'Klara', last_name: 'Kundin', password: 'securePassword1!',
+              password_confirmation: 'securePassword1!', terms_accepted: '1' }
+    }.merge(bot_trap_params)
+    User.find_by!(email: invitation.normalized_email)
   end
 
   describe 'starting a conversation with an address' do
@@ -140,17 +151,21 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
     # before accepting.
     it 'answers alike for the address of a hidden member, of an account elsewhere and of nobody' do
       outside = create(:user, email: 'konto.woanders@example.com')
-      # Three requests of one kind: what repeats is the request, not a read per row.
-      answers = Prosopite.pause do
-        [cleo.email, outside.email, 'niemand@example.com'].map do |email|
-          start(invite_emails: [email])
-          conversation = started
-          location = response.location.sub(conversation.id, ':id')
-          get organisation_conversation_path(organisation, conversation)
-          line = page.at_css('[data-conversation-waiting] li').text.squish.sub(email, ':address')
-          expect(participants_of(conversation)).to eq([ben.id])
-          expect(invitations_of(email).size).to eq(1)
-          [location, line]
+      # Three requests of one kind: what repeats is the request, not a read per row. At one
+      # moment, because the line names the minute its period ends.
+      answers = freeze_time do
+        Prosopite.pause do
+          [cleo.email, outside.email, 'niemand@example.com'].map do |email|
+            start(invite_emails: [email])
+            # Started at one moment: the conversation is the one the answer names.
+            conversation = in_org { Conversation.find(response.location[%r{/conversations/([^/?]+)}, 1]) }
+            location = response.location.sub(conversation.id, ':id')
+            get organisation_conversation_path(organisation, conversation)
+            line = page.at_css('[data-conversation-waiting] li').text.squish.sub(email, ':address')
+            expect(participants_of(conversation)).to eq([ben.id])
+            expect(invitations_of(email).size).to eq(1)
+            [location, line]
+          end
         end
       end
 
@@ -160,16 +175,40 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
 
     # The address holds a link that works: another mail would say nothing new, and a
     # member who starts conversation after conversation with one address would send it
-    # a mail each time.
+    # a mail each time. Its period starts again here, and nowhere else.
     it 'reuses the invitation an address can still accept here: linked, not sent again, one acceptance for both' do
       earlier, invitation = waiting_conversation(sent_at: 2.days.ago)
+      sent_earlier = in_org { ConversationInvitation.find_by!(conversation: earlier).sent_at }
 
-      expect { start(invite_emails: [address.upcase]) }.not_to(change { invitation.reload.sent_at })
+      freeze_time do
+        start(invite_emails: [address.upcase])
+        # The moment is frozen to the second, before the earlier conversation was made.
+        later = in_org { Conversation.where(creator: ben).where.not(id: earlier.id).sole }
 
-      expect(invitations_of(address)).to eq([invitation])
-      expect(links_of(started)).to eq([invitation.id])
-      expect(links_of(earlier)).to eq([invitation.id])
+        expect(invitations_of(address)).to eq([invitation])
+        expect(links_of(later)).to eq([invitation.id])
+        expect(links_of(earlier)).to eq([invitation.id])
+        expect(invitation.reload.sent_at).to eq(Time.current)
+        expect(in_org { ConversationInvitation.where(invitation: invitation).to_h { |row| [row.conversation_id, row.sent_at] } })
+          .to eq(earlier.id => sent_earlier, later.id => Time.current)
+      end
       expect(invitation_mails).to be_empty
+    end
+
+    # The period of an invitation runs per conversation: the line of a new one says what a
+    # new invitation would say, and tells the writer nothing of a conversation that
+    # invited the address before.
+    it 'starts the period of an invitation the address already had again with this conversation' do
+      waiting_conversation(sent_at: 30.hours.ago, by: ada)
+
+      freeze_time do
+        start
+        get organisation_conversation_path(organisation, started)
+
+        expect(page.at_css('[data-conversation-waiting] li').text.squish)
+          .to eq(I18n.t('views.organisations.conversations.invitations.waiting',
+                        address: address, until: I18n.l(Invitation::VALIDITY.from_now, format: :short)))
+      end
     end
 
     # A pending invitation's role can be changed on the members page; the chip and the
@@ -242,6 +281,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(chips_in(page)).to eq([address])
+      expect(page.at_css('[data-conversation-invite-note]')['class'].split).not_to include('hidden')
     end
   end
 
@@ -257,6 +297,10 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       expect(page.at_css('#conversation-form-error').text).to eq(I18n.t('services.actors.conversations.forbidden'))
       expect(counts).to eq(before)
       expect(invitation_mails).to be_empty
+      # The form drawn again names the address as dropped and invites nobody, so the
+      # sentence that an invitation makes a membership stays hidden.
+      expect(page.at_css('[data-conversation-invites-dropped]')).to be_present
+      expect(page.at_css('[data-conversation-invite-note]')['class'].split).to include('hidden')
     end
 
     it 'is nobody whose role takes no seat, nor anybody in the demo' do
@@ -329,15 +373,30 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
   describe 'the line of a conversation that waits' do
     def line = page.at_css('[data-conversation-waiting] li')
 
-    it 'says whom it waits for and until when, to every participant' do
-      conversation, invitation = waiting_conversation(sent_at: 1.hour.ago, with: [gina])
+    # The address is what the person who invited typed. Everybody else reads that an
+    # invitation of theirs waits: an address on the line that turned into a name with the
+    # acceptance would tie a login address its owner hides to that owner.
+    it 'names the address to the person who invited it, and whose invitation it is to everybody else' do
+      freeze_time do
+        conversation, = waiting_conversation(sent_at: 1.hour.ago, with: [gina, ada])
+        valid_until = I18n.l(1.hour.ago + Invitation::VALIDITY, format: :short)
 
-      [ben, gina].each do |user|
-        sign_in user
+        sign_in ben
         get organisation_conversation_path(organisation, conversation)
         expect(line.text.squish).to eq(I18n.t('views.organisations.conversations.invitations.waiting',
-                                              address: address, until: I18n.l(invitation.expires_at, format: :short)))
+                                              address: address, until: valid_until))
         expect(line.at_css('form')).to be_nil
+
+        # Two requests of one kind: what repeats is the request, not a read per row.
+        Prosopite.pause do
+          [gina, ada].each do |user|
+            sign_in user
+            get organisation_conversation_path(organisation, conversation)
+            expect(line.text.squish).to eq(I18n.t('views.organisations.conversations.invitations.waiting_by',
+                                                  name: 'Ben Leser', until: valid_until))
+            expect(page.at_css('[data-conversation-waiting]').to_html).not_to include(address)
+          end
+        end
       end
     end
 
@@ -352,7 +411,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
 
       sign_in gina
       get organisation_conversation_path(organisation, conversation)
-      expect(line.text.squish).to eq(text)
+      expect(line.text.squish).to eq(I18n.t('views.organisations.conversations.invitations.expired_by', name: 'Ben Leser'))
       expect(line.at_css('form')).to be_nil
     end
 
@@ -416,11 +475,83 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
         # The frame as HTML: a stream without a stream element in it would draw nothing.
         expect(response.media_type).to eq('text/html')
         expect(invitation.reload.sent_at).to eq(Time.current)
+        # Still Ben's invitation on the line: sending it again shows Ada no address.
         frame = page.at_css("turbo-frame#waiting_conversation_#{conversation.id}")
-        expect(frame.at_css('li').text.squish).to eq(I18n.t('views.organisations.conversations.invitations.waiting',
-                                                            address: address, until: I18n.l(invitation.expires_at, format: :short)))
+        expect(frame.at_css('li').text.squish).to eq(I18n.t('views.organisations.conversations.invitations.waiting_by',
+                                                            name: 'Ben Leser', until: I18n.l(Invitation::VALIDITY.from_now, format: :short)))
       end
       expect(invitation_mails).to eq([{ invitation: invitation, inviter: ada }])
+    end
+
+    # One invitation an address can accept per organisation: where another conversation
+    # invited the address since, the line takes that invitation, and the expired one does
+    # not become valid beside it.
+    it 'links the invitation the address can accept already, and makes no second one valid' do
+      conversation, expired = waiting_conversation(sent_at: 4.days.ago)
+      _elsewhere, current = waiting_conversation(sent_at: 1.hour.ago, by: ada)
+      sign_in ben
+
+      resend(conversation, expired)
+
+      expect(response).to have_http_status(:ok)
+      expect(in_org { Invitation.redeemable.where(email: address).to_a }).to eq([current])
+      expect(links_of(conversation)).to eq([current.id])
+      expect(invitation_mails).to eq([{ invitation: current, inviter: ben }])
+    end
+
+    # An invitation sent for two conversations runs a period in each. Sent again in one of
+    # them, it brings the address into that one: the other one waits for somebody who
+    # takes part there to send it again.
+    it 'brings the address into this conversation, not into another one the invitation was sent for' do
+      elsewhere, invitation = waiting_conversation(sent_at: 50.hours.ago, by: ada)
+      sign_in ben
+      start
+      conversation = started
+      expect(links_of(conversation)).to eq([invitation.id])
+
+      klara = travel(Invitation::VALIDITY + 1.hour) do
+        # Days later: Ben's session of the start timed out.
+        sign_out :user
+        sign_in ben
+        resend(conversation, invitation)
+        expect(response).to have_http_status(:ok)
+        accept_by_sign_up(invitation.reload)
+      end
+
+      expect(in_org { conversation.visible_to?(klara) }).to be(true)
+      expect(in_org { elsewhere.visible_to?(klara) }).to be(false)
+    end
+
+    # Accepted through another conversation after its period here had ended: the person
+    # joined that one, this one waits as before and says nothing of the other, and sent
+    # again it brings them in with an invitation of its own.
+    it 'keeps waiting for an invitation accepted through another conversation after its period here ended' do
+      elsewhere, invitation = waiting_conversation(sent_at: 50.hours.ago, by: ada)
+      sign_in ben
+      start
+      conversation = started
+
+      travel(30.hours) do
+        klara = accept_by_sign_up(invitation)
+        expect(in_org { [conversation.visible_to?(klara), elsewhere.visible_to?(klara)] }).to eq([true, false])
+
+        sign_in ada
+        get organisation_conversation_path(organisation, elsewhere)
+        expect(page.at_css('[data-conversation-waiting] li').text.squish)
+          .to eq("#{I18n.t('views.organisations.conversations.invitations.expired', address: address)} " \
+                 "#{I18n.t('views.organisations.conversations.invitations.resend')}")
+
+        resend(elsewhere, invitation)
+        fresh = invitations_of(address) - [invitation]
+        expect(fresh.size).to eq(1)
+        expect(links_of(elsewhere)).to eq([fresh.first.id])
+        expect(invitation_mails.last).to eq(invitation: fresh.first, inviter: ada)
+
+        sign_in klara
+        patch organisation_accept_invitation_path(organisation_id: organisation.id),
+              params: { invitation: { token: fresh.first.token, terms_accepted: '1' } }
+        expect(in_org { elsewhere.visible_to?(klara) }).to be(true)
+      end
     end
 
     it 'sends nothing again for an invitation that can still be accepted' do
@@ -440,8 +571,9 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
        'and draws the line as it stands' do
       conversation, invitation = waiting_conversation(sent_at: 4.days.ago, with: [gina])
       _other, other_invitation = waiting_conversation(sent_at: 4.days.ago, email: 'andere@example.com')
+      # Accepted within its period here: the person joined, and the conversation waits for nobody.
       accepted_conversation, accepted = waiting_conversation(sent_at: 4.days.ago, email: 'angenommen@example.com')
-      accepted.update_column(:accepted_at, Time.current)
+      accepted.update_column(:accepted_at, 4.days.ago + 1.hour)
       sent = [invitation, other_invitation, accepted].map(&:sent_at)
 
       Prosopite.pause do
@@ -519,6 +651,22 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       expect(stream&.[]('action')).to eq('replace')
       expect(stream.at_css('template').inner_html).not_to include(cleo.email)
     end
+  end
+
+  # The period of an invitation into a conversation runs per conversation, and an account
+  # admin does not read the conversations it was sent for: the members page lists it and
+  # can withdraw it, and the line of a conversation sends it again.
+  it 'is not sent again from the members page' do
+    _conversation, invitation = waiting_conversation(sent_at: 4.days.ago)
+    sign_in ada
+
+    get organisation_memberships_path(organisation)
+    row = page.css('.members-invitation-row').find { |each| each.text.include?(address) }
+    expect(row.css('form').pluck('action')).not_to include(resend_organisation_invitation_path(organisation, invitation))
+
+    post resend_organisation_invitation_path(organisation, invitation)
+    expect(invitation.reload.sent_at).to be < Invitation::VALIDITY.ago
+    expect(invitation_mails).to be_empty
   end
 
   it 'is closed while conversations are switched off' do

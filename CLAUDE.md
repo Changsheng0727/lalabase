@@ -731,15 +731,37 @@ guard stood before the first reader did.
     takes addresses (`conversation[invite_emails][]`, `conversation-invite`): a full address that
     matches nobody listed is offered as "… einladen, als Gast, ohne Projekte" and becomes a
     dashed chip, and a sentence above "Senden" says that an invitation makes a membership.
-    `Conversations::GuestInvitation` does the write inside the caller's transaction: `prepare`
-    before the conversation row is locked (it holds the addresses, then takes and locks the
-    redeemable `conversation_only` guest invitation an address already has in the organisation
-    and links it as it stands, without a new period or a mail, else creates one with
-    `Role.guest_for`), `link!` after (the link rows; the mail of each NEW invitation after the
-    outermost commit, through `Conversations::InvitationMails`, which reports a mail that cannot
-    be queued and never turns the written conversation into "not sent"). A later write that
-    invites into a conversation that exists calls the same two steps. The inviter's own
-    addresses (login and shown) are never invited, in the form or on the server.
+    `Conversations::GuestInvitation.call(conversation:, emails:, current_user:) { ... }` does the
+    write inside the caller's transaction (it raises outside one): before the block it holds the
+    addresses and takes and locks the redeemable `conversation_only` guest invitation an address
+    already has in the organisation (else creates one with `Role.guest_for`); the block saves and
+    locks the conversation; after it come the link rows, and the mail of each NEW invitation after
+    the outermost commit, through `Conversations::InvitationMails`, which reports a mail that
+    cannot be queued and never turns the written conversation into "not sent". A later write that
+    invites into a conversation that exists calls it the same way. The inviter's own addresses
+    (login and shown) are never invited, in the form or on the server.
+    * **One invitation an address can accept per organisation, a period per conversation.** A
+      redeemable guest invitation is linked to every conversation that invites the address while
+      it runs (one acceptance, one mail). Its period runs per conversation
+      (`conversation_invitations.sent_at`, `ConversationInvitation#expires_at`, `#running?`):
+      linked to a new conversation, it runs there from now like a new one (no mail; the
+      invitation's own `sent_at` moves along, so its token works while one period runs). The
+      acceptance joins the conversations whose period ran at that moment
+      (`Conversations::JoinByInvitation`, `ConversationInvitation.running_at`). So nothing done
+      in one conversation lengthens the invitation into another, and the line of one tells
+      nothing of another. A conversation whose period had ended when the invitation was accepted
+      elsewhere keeps waiting (`Conversation#waiting_invitations`).
+    * **"Erneut einladen" renews one conversation** (`Actors::ResendConversationInvitation`,
+      `GuestInvitation.call(..., renewing: row)`): under the lock of the address, the row gets
+      the invitation the address can accept in the organisation (another conversation invited it
+      since: that one replaces the row), else its own invitation, its period here starting again
+      (one accepted elsewhere meanwhile: a new invitation). The mail goes in every case. The
+      members page lists, edits and withdraws such an invitation, and does not send it again
+      (`InvitationPolicy#resend?`): a new period from there would bring the address into no
+      conversation.
+    * **Per person, 20 an hour** (Rack::Attack `conversation_invitations/user`): a start that
+      names addresses and "Erneut einladen" count; each mails up to `MAX_ADDRESSES` addresses
+      nobody has confirmed. Guard: `spec/requests/conversation_invitation_throttle_spec.rb`.
     * **Only a person whose role takes a seat invites** (`ConversationPolicy#invite_guest?`: an
       active membership with a billable role, in the organisation of the request; a participant
       for a conversation that exists). Never a guest, never in demo mode.
@@ -750,18 +772,22 @@ guard stood before the first reader did.
       (`InvitationMailer`, `params[:inviter]`, the guest variant of subject and intro).
     * **The door of a token never invites**: its controller names no addresses, and
       `Actors::StartConversation` reads them for `origin: 'web'` alone.
-    * **Waiting**: a conversation with a redeemable invitation is not alone (a reply is allowed,
-      `Conversation#awaiting_invitation?`). Its status line (`_waiting`, a frame of its own,
-      `Conversation#pending_invitations_in_order`: in the order they were sent for this
-      conversation, then by address) names the address and the end of the invitation, or that
-      it expired, with "Erneut einladen" (`Actors::ResendConversationInvitation`,
-      `POST .../conversations/:id/invitations/:id/resend`). That door answers the line as it
+    * **Waiting**: a conversation with an invitation whose period runs there is not alone (a
+      reply is allowed, `Conversation#awaiting_invitation?`). Its status line (`_waiting`, a frame
+      of its own, `Conversation#waiting_invitations_in_order`: in the order they were sent for
+      this conversation, then by address) says until when the period here runs, or that it
+      ended, with "Erneut einladen" (`POST .../conversations/:id/invitations/:id/resend`).
+      ⚠️ **The address stands only for the person who invited it** (the row's `added_by`, kept
+      when somebody else sends it again); every other participant reads whose invitation it is.
+      An address that turned into a name with the acceptance would tie a login address its owner
+      hides to that owner. That door answers the line as it
       stands to every reader of the conversation, whether or not it sent anything (a guest, an
       invitation accepted meanwhile), and the 404 of the conversation to everybody else. An
       acceptance draws the line again on an open page, with its system entry
       (`_audience_updates`).
     Guards: `spec/requests/organisations/conversation_guest_invitations_spec.rb`,
-    `spec/services/conversations/guest_invitation_spec.rb` (both `:ci_guard`),
+    `spec/services/conversations/guest_invitation_spec.rb`,
+    `spec/requests/conversation_invitation_throttle_spec.rb` (all `:ci_guard`),
     `spec/system/conversation_guest_invitation_spec.rb`, `invite_guest?` in
     `spec/policies/conversation_policy_spec.rb`.
   * **A post notifies through `Notifications::ConversationNotifier`**, inside the post's

@@ -2,8 +2,9 @@
 
 require 'rails_helper'
 
-# What:  Conversations::GuestInvitation as another write calls it: prepare, lock the
-#        conversation, link!, all inside the caller's transaction, with the mail after the
+# What:  Conversations::GuestInvitation as another write calls it: the invitations taken,
+#        the caller's block that locks the conversation, the link rows, all inside the
+#        caller's transaction (it refuses to run outside one), with the mail after the
 #        outermost commit; the lock order (the invitation row before the conversation row) in
 #        Actors::StartConversation and the resend locking no conversation at all; and the
 #        door of a token, which never invites.
@@ -53,10 +54,9 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
   # The step another write takes for a conversation that exists.
   def invite_into(conversation, emails: [address], as: inviter)
     ApplicationRecord.transaction do
-      invitations = described_class.prepare(conversation: conversation, emails: emails, current_user: as)
-      conversation.lock!('FOR NO KEY UPDATE')
-      invitations.link!(conversation)
-      invitations
+      described_class.call(conversation: conversation, emails: emails, current_user: as) do
+        conversation.lock!('FOR NO KEY UPDATE')
+      end
     end
   end
 
@@ -74,9 +74,9 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
       mails_before_commit = nil
 
       ApplicationRecord.transaction do
-        invitations = described_class.prepare(conversation: conversation, emails: [address], current_user: inviter)
-        conversation.lock!('FOR NO KEY UPDATE')
-        invitations.link!(conversation)
+        described_class.call(conversation: conversation, emails: [address], current_user: inviter) do
+          conversation.lock!('FOR NO KEY UPDATE')
+        end
         mails_before_commit = invitation_mails.size
       end
 
@@ -121,12 +121,25 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
       expect(Invitation.count).to eq(0)
     end
 
-    it 'links into no conversation of another organisation' do
+    # Its locks are the transaction's, and its mail waits for the commit: outside a
+    # transaction each lock would end with its statement and the mail would go at once.
+    it 'refuses to write outside a transaction' do
       conversation = conversation_of(inviter, reader)
-      elsewhere = ActsAsTenant.with_tenant(other_organisation) { create(:conversation, organisation: other_organisation) }
-      invitations = described_class.prepare(conversation: conversation, emails: [address], current_user: inviter)
+      allow(Invitation.connection).to receive(:transaction_open?).and_return(false)
 
-      expect { invitations.link!(elsewhere) }.to raise_error(ArgumentError)
+      expect { described_class.call(conversation: conversation, emails: [address], current_user: inviter) }
+        .to raise_error(ArgumentError, /transaction/)
+      expect(Invitation.count).to eq(0)
+    end
+
+    it 'links no conversation its block did not save' do
+      unsaved = Conversation.new(organisation: organisation, creator: inviter)
+
+      expect do
+        ApplicationRecord.transaction do
+          described_class.call(conversation: unsaved, emails: [address], current_user: inviter) { nil }
+        end
+      end.to raise_error(ArgumentError, /not saved/)
     end
 
     it 'sends the mail whichever tenant is current when the transaction commits' do
@@ -143,7 +156,7 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
     it 'leaves the address of the inviter out' do
       conversation = conversation_of(inviter, reader)
 
-      invitations = described_class.prepare(conversation: conversation, emails: [" #{inviter.email.upcase} "], current_user: inviter)
+      invitations = described_class.call(conversation: conversation, emails: [" #{inviter.email.upcase} "], current_user: inviter)
 
       expect(invitations.addresses).to be_empty
       expect(Invitation.count).to eq(0)
@@ -175,6 +188,7 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
       conversation = conversation_of(inviter, reader)
       invitation = invite_into(conversation).invitations.sole
       invitation.update_column(:sent_at, (Invitation::VALIDITY + 1.hour).ago)
+      ConversationInvitation.where(invitation: invitation).update_all(sent_at: invitation.sent_at)
 
       statements = capture_sql do
         result = Actors::ResendConversationInvitation.call(conversation: conversation, invitation_id: invitation.id,

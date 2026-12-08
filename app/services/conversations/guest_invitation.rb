@@ -3,118 +3,120 @@
 # Invites people by address into a conversation, as guests of its organisation:
 # somebody without an account (or with one the inviter cannot see) is answered
 # in a conversation by inviting them, and takes part from the moment they
-# accept (Actors::AcceptInvitation, Conversations::JoinByInvitation).
-#
-# Two steps, both inside the caller's transaction, because of the lock order
-# every write of an invitation keeps: the invitation row first, then the
-# conversation row (the acceptance locks the invitation and then each
-# conversation it was sent for). So
-#
-#   invitations = Conversations::GuestInvitation.prepare(conversation:, emails:, current_user:)
-#   # ... lock the conversation (or save and lock a new one) ...
-#   invitations.link!(conversation)
-#
-# `prepare` asks ConversationPolicy#invite_guest? (a new conversation: whoever
-# may start it; one that exists: whoever reads it; in both cases only while the
-# inviter's own role takes a seat), reads the addresses, holds each of them for
-# the rest of the transaction (one write at a time per address and
-# organisation), and for each one takes the invitation it will link: the
-# redeemable guest invitation for conversations that the address already has in
-# the organisation, locked and linked as it stands (neither its period nor a
-# mail starts again: the address holds a link that works, and a member starting
-# conversation after conversation with it would otherwise mail it each time), or
-# a new one with the guest role (Role.guest_for). One invitation per address and
-# organisation while it can be accepted: a person invited into two
-# conversations joins both with one acceptance. An invitation that expired, or
-# whose role was changed on the members page, is not taken again; the address
-# gets a new one (an expired one is sent again by "Erneut einladen",
+# accept (Actors::AcceptInvitation, Conversations::JoinByInvitation). Also sends
+# such an invitation again in one conversation ("Erneut einladen",
 # Actors::ResendConversationInvitation).
-# `link!` writes the link rows (conversation_invitations) and has the mail of
-# each new invitation sent after the outermost commit
-# (Conversations::InvitationMails). The mail names the inviter and the
-# organisation, and nothing of the conversation.
 #
-# Lock order: the addresses (advisory, in their order), then the invitation
-# rows, then the conversation row.
+#   Conversations::GuestInvitation.call(conversation:, emails:, current_user:) do
+#     # ... save and lock the conversation ...
+#   end
+#   Conversations::GuestInvitation.call(conversation:, current_user:, renewing: row)
+#
+# A write in two steps around its caller's block, inside the caller's transaction
+# (it refuses to run outside one: its locks are the transaction's, and the mail
+# waits for the commit). The block is where the caller saves and locks the
+# conversation, so every write of an invitation keeps one lock order: the
+# addresses (a transaction advisory lock each, in their order), the invitation
+# rows, the conversation row (the block), then the rows that link them. The
+# acceptance locks the invitation and then each conversation it was sent for.
+#
+# Who may: ConversationPolicy#invite_guest? (a new conversation: whoever may
+# start it; one that exists: whoever reads it; in both cases only while the
+# inviter's own role takes a seat). Never in the demo.
+#
+# One guest invitation (Role.guest_for) per address and organisation while it
+# can be accepted: a person invited into two conversations joins both with one
+# acceptance and gets one mail. An address that has one gets it linked here,
+# without a mail; any other gets a new one, whose mail goes after the outermost
+# commit (Conversations::InvitationMails: it names the inviter and the
+# organisation, nothing of the conversation). An invitation that expired, or
+# whose role an admin changed on the members page, is not taken again.
+#
+# The period of an invitation runs per conversation (ConversationInvitation#sent_at).
+# Linked here, an invitation the address had runs its period here from now, like
+# a new one: the line of this conversation says nothing of another conversation
+# that invited the address. The invitation's own sent_at moves with it, so its
+# token works while one of its periods runs.
+#
+# Sending again (`renewing:`, the row of this conversation; nothing happens while
+# its period runs): the address gets the invitation it can accept in the
+# organisation, linked here in place of the row (another conversation invited it
+# since), else the row's own invitation, its period here starting again (one that
+# was accepted through another conversation meanwhile: a new one). The other
+# conversations it was sent for keep their own period, so nothing sent here brings
+# the address into a conversation where nobody sent it again. The mail goes in
+# every case: somebody asked for it.
 #
 # The answer is the same for every address: whether an account with it exists,
 # and whether it belongs to a member, is never looked up here. An active member
-# who accepts joins and keeps their role (Actors::AcceptInvitation). The
-# person who invites is current_user, as in an actor; their own address is left
-# out, as their own id is from the recipients.
-#
-# Entry point: prepare
+# who accepts joins and keeps their role (Actors::AcceptInvitation). The person
+# who invites is current_user, as in an actor; their own address is left out, as
+# their own id is from the recipients.
 module Conversations
   class GuestInvitation
     # At most this many addresses in one write: each one is a mail to an
     # address nobody has confirmed.
     MAX_ADDRESSES = 10
+    # The longest address taken. The form reads it too (lib/conversation_invite.js).
+    MAX_ADDRESS_LENGTH = 255
 
-    attr_reader :invitations
-
-    def self.prepare(conversation:, emails:, current_user:)
-      new(conversation: conversation, emails: emails, current_user: current_user).tap(&:prepare)
+    def self.call(conversation:, current_user:, emails: [], renewing: nil, &)
+      new(conversation: conversation, current_user: current_user, emails: emails, renewing: renewing).call(&)
     end
 
     # The addresses a form or a caller sent, as they will be stored: text only,
     # without the blanks around them, in lower case, each once. Anything that is
-    # no text is kept as nil and refused by #prepare.
+    # no text is kept as nil and refused by #call.
     def self.addresses(emails)
       Array(emails).map { |value| value.is_a?(String) ? value.strip.downcase : nil }
                    .reject { |value| value == '' }.uniq
     end
 
-    def initialize(conversation:, emails:, current_user:)
+    # The addresses a write by `current_user` invites: as stored, their own
+    # (login or shown) left out.
+    def self.invited_addresses(emails, current_user:)
+      addresses(emails) - [current_user.email, current_user.shown_email].map { |each| each.to_s.strip.downcase }
+    end
+
+    # The shape of URI::MailTo::EMAIL_REGEXP and a dot behind the @ (an address
+    # mail can reach), at most MAX_ADDRESS_LENGTH characters.
+    # lib/conversation_invite.js offers nothing else in the form.
+    def self.valid_address?(address)
+      address.is_a?(String) && address.length <= MAX_ADDRESS_LENGTH && address.match?(URI::MailTo::EMAIL_REGEXP) &&
+        address.split('@', 2).last.include?('.')
+    end
+
+    def initialize(conversation:, current_user:, emails: [], renewing: nil)
       @conversation = conversation
       @organisation = conversation.organisation
       @inviter = current_user
-      own = [current_user.email, current_user.shown_email].map { |each| each.to_s.strip.downcase }
-      @addresses = self.class.addresses(emails) - own
-      @invitations = []
-      @made = []
+      @renewing = renewing
+      @addresses = renewing ? [renewing.invitation.normalized_email] : self.class.invited_addresses(emails, current_user: current_user)
+      @links = []
+      @replaced = nil
+      @mail = []
+      @mailed = []
     end
 
-    # The addresses this write invites, as stored (the inviter's own, login or
-    # shown, left out).
+    # The addresses this write invites, as stored (the inviter's own left out).
     attr_reader :addresses
 
-    def prepare
-      return self if @addresses.empty?
+    # The invitations whose mail this write put on its way (after the commit).
+    attr_reader :mailed
 
-      refuse!(:invitations_unavailable) if Lalabase::Demo.enabled?
-      refuse!(:forbidden) unless ConversationPolicy.new(@inviter, @conversation).invite_guest?
-      refuse!(:too_many_invitations, count: MAX_ADDRESSES) if @addresses.size > MAX_ADDRESSES
-      refuse!(:invalid_invitation) unless @addresses.all? { |address| valid_address?(address) }
-
-      ActsAsTenant.with_tenant(@organisation) do
-        hold_addresses
-        open = redeemable_by_address
-        @invitations = @addresses.map { |address| open[address] || invite_as_guest(address) }
-      end
-      self
+    # The invitations this write linked to the conversation.
+    def invitations
+      @links.map(&:first)
     end
 
-    # One link row per invitation, in one statement; one that stands already
-    # stays as it is (the unique index on conversation and invitation). The
-    # rows are what ConversationInvitation validates by construction: every
-    # invitation here is one for conversations of this organisation, and so is
-    # the conversation. The mails of the invitations this write made go after
-    # the outermost commit, each in the language of its invitation, naming the
-    # person who invited.
-    def link!(conversation)
-      return if @invitations.empty?
-      raise ArgumentError, 'the conversation is not of the organisation invited into' unless
-        conversation.organisation_id == @organisation.id
+    def call
+      raise ArgumentError, "#{self.class.name} writes inside its caller's transaction" unless
+        Invitation.connection.transaction_open?
 
-      now = Time.current
-      rows = @invitations.map do |invitation|
-        { organisation_id: @organisation.id, invitation_id: invitation.id, added_by_id: @inviter.id,
-          created_at: now, updated_at: now }
-      end
-      ActsAsTenant.with_tenant(@organisation) do
-        conversation.conversation_invitations.insert_all(rows, unique_by: :index_conversation_invitations_on_conversation_and_invitation)
-      end
-      mail_after_commit
+      prepare
+      yield if block_given?
+      link!
+      self
     end
 
     private
@@ -122,12 +124,70 @@ module Conversations
     BLANKS = " \t\n\v\f\r"
     private_constant :BLANKS
 
-    # The shape of URI::MailTo::EMAIL_REGEXP and a dot behind the @ (an address
-    # mail can reach), at most 255 characters. lib/conversation_invite.js offers
-    # nothing else in the form.
-    def valid_address?(address)
-      address.is_a?(String) && address.length <= 255 && address.match?(URI::MailTo::EMAIL_REGEXP) &&
-        address.split('@', 2).last.include?('.')
+    def prepare
+      return if @addresses.empty?
+
+      refuse!(:invitations_unavailable) if Lalabase::Demo.enabled?
+      refuse!(:forbidden) unless ConversationPolicy.new(@inviter, @conversation).invite_guest?
+      refuse!(:too_many_invitations, count: MAX_ADDRESSES) if @addresses.size > MAX_ADDRESSES
+      refuse!(:invalid_invitation) unless @addresses.all? { |address| self.class.valid_address?(address) }
+
+      @now = Time.current
+      ActsAsTenant.with_tenant(@organisation) do
+        hold_addresses
+        @renewing ? take_for_renewal : take_for_addresses
+      end
+    end
+
+    # For each address: the invitation it can accept here, its period running
+    # from now and no mail, or a new one with a mail.
+    def take_for_addresses
+      open = reusable_by_address(locked_invitations)
+      restart(open.values)
+      @links = @addresses.map { |address| [open[address] || invite_as_guest(address), @inviter.id] }
+    end
+
+    # The row of this conversation is read again under the lock of its address: a
+    # second click that waited there finds it renewed or replaced and sends
+    # nothing. The row keeps the person who invited: the one who sends it again
+    # sees the line as before, and is named in the mail.
+    def take_for_renewal
+      row = @conversation.conversation_invitations.find_by(id: @renewing.id)
+      return if row.nil?
+
+      locked = locked_invitations(also: row.invitation_id)
+      invitation = locked.find { |each| each.id == row.invitation_id }
+      return if invitation.nil? || running?(row, invitation)
+
+      target = reusable_by_address(locked)[@addresses.first] || (invitation unless invitation.accepted?)
+      if target
+        restart([target])
+        @mail << target
+      else
+        target = invite_as_guest(@addresses.first)
+      end
+      @replaced = row unless target.id == row.invitation_id
+      @links = [[target, row.added_by_id]]
+    end
+
+    # One row per invitation, in one statement; a row that stands already gets
+    # its period here started again. The row a renewal replaces goes first. The
+    # mails of this write go after the outermost commit.
+    def link!
+      return if @links.empty?
+      raise ArgumentError, 'the conversation is not saved' unless @conversation.persisted?
+
+      rows = @links.map do |invitation, added_by_id|
+        { organisation_id: @organisation.id, conversation_id: @conversation.id, invitation_id: invitation.id,
+          added_by_id: added_by_id, sent_at: @now, created_at: @now, updated_at: @now }
+      end
+      ActsAsTenant.with_tenant(@organisation) do
+        @replaced&.delete
+        @conversation.conversation_invitations.upsert_all(
+          rows, unique_by: :index_conversation_invitations_on_conversation_and_invitation, update_only: %i[sent_at]
+        )
+      end
+      mail_after_commit
     end
 
     # One write at a time per address of this organisation, until the
@@ -147,22 +207,54 @@ module Conversations
     end
 
     # The guest invitations for conversations these addresses can still accept
-    # here, the newest of each address, locked (in id order) before any
-    # conversation is, and taken as they stand. One whose role an admin changed
+    # here (and the one a renewal names, `also`), locked in one statement in id
+    # order, before any conversation is.
+    def locked_invitations(also: nil)
+      redeemable = Invitation.redeemable.where(conversation_only: true, role_id: guest_role.id)
+                             .where('LOWER(BTRIM(email, ?)) IN (?)', BLANKS, @addresses)
+      scope = Invitation.where(id: redeemable.select(:id))
+      scope = scope.or(Invitation.where(id: also)) if also
+      scope.order(:id).lock.to_a
+    end
+
+    # The newest invitation of each address that can be taken again: a guest
+    # one for conversations, still redeemable. One whose role an admin changed
     # meanwhile (the members page can, while it is pending) is not a guest's
     # any more: the chip and the mail say "as a guest".
-    def redeemable_by_address
-      found = Invitation.redeemable.where(conversation_only: true, role_id: guest_role.id)
-                        .where('LOWER(BTRIM(email, ?)) IN (?)', BLANKS, @addresses).order(:id).lock.to_a
-      found.group_by(&:normalized_email).transform_values { |list| list.max_by { |each| [each.sent_at, each.id] } }
+    def reusable_by_address(invitations)
+      invitations.select { |each| reusable?(each) }.group_by(&:normalized_email)
+                 .transform_values { |list| list.max_by { |each| [each.sent_at, each.id] } }
+    end
+
+    def reusable?(invitation)
+      invitation.conversation_only? && invitation.role_id == guest_role.id && redeemable?(invitation)
+    end
+
+    def redeemable?(invitation)
+      !invitation.accepted? && !invitation.out_of_date?
+    end
+
+    # The row's period here runs and its invitation can be accepted, as read
+    # under the lock (ConversationInvitation#running?, on the locked invitation).
+    def running?(row, invitation)
+      row.expires_at.future? && redeemable?(invitation)
+    end
+
+    # The period of these invitations starts again now, in one statement: each is
+    # linked by this write, and its token works while one of its periods runs.
+    def restart(invitations)
+      return if invitations.empty?
+
+      Invitation.where(id: invitations.map(&:id)).update_all(sent_at: @now, updated_at: @now)
+      invitations.each { |each| each.sent_at = @now }
     end
 
     # One per new address, with the model's validations and its token: bounded
     # by MAX_ADDRESSES (spec/support/prosopite.rb names it).
     def invite_as_guest(address)
       Invitation.create!(organisation: @organisation, email: address, inviter: @inviter, role: guest_role,
-                         conversation_only: true, sent_at: Time.current, locale: I18n.locale.to_s)
-                .tap { |invitation| @made << invitation }
+                         conversation_only: true, sent_at: @now, locale: I18n.locale.to_s)
+                .tap { |invitation| @mail << invitation }
     end
 
     # A custom role that holds the reserved name stops the invitation: it is
@@ -173,16 +265,16 @@ module Conversations
       refuse!(:guest_role_taken)
     end
 
-    # Once per write: a second link! of the same write sends nothing again.
     def mail_after_commit
-      made = @made
-      @made = []
-      return if made.empty?
+      @mailed = @mail
+      @mail = []
+      return if @mailed.empty?
 
+      invitations = @mailed
       inviter = @inviter
       organisation = @organisation
       ActiveRecord.after_all_transactions_commit do
-        Conversations::InvitationMails.call(invitations: made, inviter: inviter, organisation: organisation)
+        Conversations::InvitationMails.call(invitations: invitations, inviter: inviter, organisation: organisation)
       end
     end
 

@@ -24,6 +24,7 @@
           data-conversation-invite-offer-value="<%= t('views.organisations.conversations.invitations.offer', address: '%{address}') %>"
           data-conversation-invite-remove-value="<%= t('views.organisations.conversations.invitations.remove', address: '%{address}') %>"
           data-conversation-invite-max-value="<%= Conversations::GuestInvitation::MAX_ADDRESSES %>"
+          data-conversation-invite-max-length-value="<%= Conversations::GuestInvitation::MAX_ADDRESS_LENGTH %>"
           data-conversation-invite-own-value="<%= [current_user.email, current_user.shown_email].compact.uniq.to_json %>">
   <legend class="mb-1 block text-sm font-medium text-cream-800"><%= t('views.organisations.conversations.new.recipients') %></legend>
   <p id="conversation-recipients-hint" class="mb-2 text-xs text-muted"><%= t('views.organisations.conversations.new.recipients_hint') %></p>

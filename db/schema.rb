@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -539,6 +539,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_140000) do
     t.uuid "added_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "sent_at", null: false
     t.index ["conversation_id", "invitation_id"], name: "index_conversation_invitations_on_conversation_and_invitation", unique: true
     t.index ["invitation_id"], name: "index_conversation_invitations_on_invitation_id"
     t.index ["organisation_id"], name: "index_conversation_invitations_on_organisation_id"

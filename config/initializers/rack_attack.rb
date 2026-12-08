@@ -90,6 +90,17 @@ class Rack::Attack
   # every two seconds, for five minutes, before a page is told to wait.
   CONVERSATION_LIVE_LIMIT = 300
   CONVERSATION_LIVE_PERIOD = 5.minutes
+  # The writes that send invitations into a conversation: a start that names
+  # addresses (conversation[invite_emails][]) and "Erneut einladen". Each mails
+  # up to Conversations::GuestInvitation::MAX_ADDRESSES addresses nobody has
+  # confirmed, and every member whose role takes a seat may write them, so they
+  # count per person (conversation_invitations/user below): 20 an hour, at most
+  # 200 mails, is more than somebody who answers people in conversations sends,
+  # and keeps one account from spending the sender of the instance.
+  CONVERSATION_START_PATH = %r{\A/org/[^/]+/conversations#{FORMAT_SUFFIX}\z}
+  CONVERSATION_INVITATION_RESEND_PATH = %r{\A/org/[^/]+/conversations/[^/]+/invitations/[^/]+/resend#{FORMAT_SUFFIX}\z}
+  CONVERSATION_INVITATIONS_LIMIT = 20
+  CONVERSATION_INVITATIONS_PERIOD = 1.hour
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
   SIGNED_IN_USER_ID = 'rack.attack.signed_in_user_id'
   # What loading the user returns when no hook threw (a throw may carry nil).
@@ -366,6 +377,14 @@ class Rack::Attack
     conversation_live_user(req)
   end
 
+  ### Invitations into a conversation, per person ###
+  # A start that names addresses and "Erneut einladen", in one bucket; the
+  # address of the request where nobody is signed in (the door then refuses).
+  throttle('conversation_invitations/user', limit: CONVERSATION_INVITATIONS_LIMIT,
+                                            period: CONVERSATION_INVITATIONS_PERIOD) do |req|
+    signed_in_user_id(req) || req.ip if conversation_invitation_write?(req)
+  end
+
   ### General throttling per IP (all requests) ###
   # Not what a page of the conversations of a signed-in person sends by
   # itself: that counts in its own bucket above.
@@ -508,6 +527,19 @@ class Rack::Attack
   def self.conversation_live_read?(req)
     req.patch? && normalized_path(req).match?(CONVERSATION_LIVE_READ_PATH) &&
       req.query_string.to_s.match?(CONVERSATION_LIVE_QUERY)
+  end
+
+  # A write that sends invitations into a conversation: "Erneut einladen", or a
+  # start whose form names at least one address (read from Rails' own
+  # parameters, as the controller reads them). A start to people alone is an
+  # ordinary request.
+  def self.conversation_invitation_write?(req)
+    return true if post_to?(req, CONVERSATION_INVITATION_RESEND_PATH)
+    return false unless post_to?(req, CONVERSATION_START_PATH)
+
+    conversation = rails_params(req)['conversation']
+    emails = conversation['invite_emails'] if conversation.is_a?(Hash)
+    Array(emails).any? { |email| email.is_a?(String) && email.strip.present? }
   end
 
   # The refetch of the open list of the conversations: the list asks for its

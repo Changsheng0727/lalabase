@@ -15,13 +15,18 @@ test("spells an address the way the server stores it", () => {
   assert.equal(normalizeAddress(undefined), "")
 })
 
-test("takes only a full address: the server's shape, a dot behind the @, at most 255 characters", () => {
+test("takes only a full address: the server's shape, a dot behind the @, at most the length handed in", () => {
   assert.equal(fullAddress("gast@example.com"), true)
   assert.equal(fullAddress("gast@example"), false)
   assert.equal(fullAddress("gast@"), false)
   assert.equal(fullAddress("gast example@example.com"), false)
-  assert.equal(fullAddress(`${"a".repeat(244)}@example.com`), false)
-  assert.equal(fullAddress(`${"a".repeat(243)}@example.com`), true)
+  assert.equal(fullAddress(`${"a".repeat(244)}@example.com`, 255), false)
+  assert.equal(fullAddress(`${"a".repeat(243)}@example.com`, 255), true)
+})
+
+test("offers no address longer than the server takes", () => {
+  assert.equal(inviteOffer("gast@example.com", { maxLength: 15 }).state, "none")
+  assert.equal(inviteOffer("gast@example.com", { maxLength: 16 }).state, "new")
 })
 
 test("offers nothing until the address is full", () => {

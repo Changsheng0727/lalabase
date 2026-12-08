@@ -87,5 +87,7 @@ en:
             other: "The invitations to %{addresses} are dropped: you cannot invite in %{organisation}."
           waiting_label: Invitations
           waiting: "Waiting for acceptance: %{address} · Invitation valid until %{until}"
+          waiting_by: "Waiting for acceptance: an invitation from %{name} · valid until %{until}"
           expired: "The invitation to %{address} has expired."
+          expired_by: "An invitation from %{name} has expired."
           resend: Invite again

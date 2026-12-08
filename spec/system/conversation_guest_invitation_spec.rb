@@ -46,7 +46,13 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
   def note = '[data-conversation-invite-note]'
   def waiting_line = '[data-conversation-waiting] li'
 
-  def until_text(invitation) = I18n.l(invitation.expires_at, format: :short)
+  # The end of the period the line shows: the one of the conversation the invitation was
+  # sent for (its link row).
+  def until_text(invitation)
+    row = ActsAsTenant.with_tenant(invitation.organisation) { ConversationInvitation.find_by!(invitation: invitation) }
+    I18n.l(row.expires_at, format: :short)
+  end
+
   def invitation_of(organisation) = ActsAsTenant.with_tenant(organisation) { Invitation.find_by!(email: address) }
 
   # Offered as an invitation, then taken as a chip; the field is empty again.
@@ -107,6 +113,7 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
       result.success? ? result.resource : raise(result.errors.to_s)
     end
     invitation_of(north).update_column(:sent_at, 4.days.ago)
+    ActsAsTenant.with_tenant(north) { ConversationInvitation.where(conversation: conversation).update_all(sent_at: 4.days.ago) }
     sign_in ada
     visit organisation_conversation_path(north, conversation)
 
