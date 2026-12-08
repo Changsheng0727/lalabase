@@ -14,12 +14,23 @@
 // so does the moment. A system entry is no message and leaves the line where it
 // is.
 //
-// The words are written as text into an element that stood empty on the page
-// (aria-live="polite"): a screen reader reads a region whose content changes,
-// not one that arrives full.
+// The line itself is no live region: it arrives inside a post, and a region
+// that arrives already full is not read out. The conversation keeps one region
+// that stands on the page from the start (conversation_after_send_controller,
+// its announcer target), and the controller says the words there when a new
+// line speaks.
 
 const LINE = "[data-conversation-after-send]"
 const SYSTEM = "system"
+
+// The longest delay a browser keeps: a longer one runs at once. A clock that
+// stands far behind the server's would otherwise redraw the line without end.
+export const MAX_TIMER_MS = 2 ** 31 - 1
+
+// The delay of the timer that takes the line away, for `left` milliseconds.
+export function timerDelay(left) {
+  return Math.min(Math.max(left, 0), MAX_TIMER_MS)
+}
 
 // For the posts in the order of the page, each { kind, own, deadline } with the
 // deadline in milliseconds (NaN for none): the index of the post that shows the
@@ -35,8 +46,9 @@ export function speakingIndex(posts, now) {
 }
 
 // Writes the line into the one post that shows it and empties it at every other
-// post. `elements` in the order of the page. Answers how many milliseconds the
-// line still holds, or null when no line stands.
+// post. `elements` in the order of the page. Answers { left, line }: how many
+// milliseconds the line still holds and the line element that speaks, both null
+// when no line stands.
 export function drawAfterSend(elements, now) {
   const posts = elements.map((element) => ({
     kind: element.dataset.conversationPost,
@@ -52,5 +64,7 @@ export function drawAfterSend(elements, now) {
     const text = index === speaking ? line.dataset.text : ""
     if (line.textContent !== text) line.textContent = text
   })
-  return speaking < 0 ? null : posts[speaking].deadline - now
+  if (speaking < 0) return { left: null, line: null }
+
+  return { left: posts[speaking].deadline - now, line: elements[speaking].querySelector(LINE) }
 }

@@ -116,18 +116,17 @@ class Conversation < ApplicationRecord
   # The clock of the one open mail about this conversation, for the
   # participants `user_ids` a post just told (Conversations::MailJob reads it):
   # started at `at` where no clock runs, and left alone where one runs, so a
-  # later post never moves it. A clock started before `lost_before` counts as
-  # not running: its job is gone (an enqueue that failed after the commit, a
-  # job that gave up), and kept, it would keep this person from every mail
-  # about the conversation. Called under the lock of the conversation row,
-  # before the rows of the inbox (Notifications::ConversationNotifier: the
-  # conversation, then participant rows, then notification rows). Returns the
-  # ids of the users whose clock started now; each gets one job.
-  def start_mail_clocks!(user_ids, at:, lost_before:)
+  # later post never moves it. A clock whose job is gone (an enqueue that failed
+  # after the commit, a job that gave up) is found by Conversations::MailSweepJob,
+  # which gives it a job again (ConversationMailClocks.lost). Called under the
+  # lock of the conversation row, before the rows of the inbox
+  # (Notifications::ConversationNotifier: the conversation, then participant
+  # rows, then notification rows). Returns the ids of the users whose clock
+  # started now; each gets one job.
+  def start_mail_clocks!(user_ids, at:)
     return [] if user_ids.empty?
 
-    clock = ConversationParticipant.arel_table[:mail_open_since]
-    rows = conversation_participants.where(user_id: user_ids).where(clock.eq(nil).or(clock.lt(lost_before)))
+    rows = conversation_participants.where(user_id: user_ids, mail_open_since: nil)
     started = rows.order(:id).lock('FOR NO KEY UPDATE').pluck(:user_id)
     return [] if started.empty?
 

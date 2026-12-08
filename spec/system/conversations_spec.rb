@@ -379,14 +379,14 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
     # leave the date standing in the middle of their day.
     it 'keeps the date once per day, whichever answer brings the posts' do
       stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
-      early = Time.zone.local(2026, 3, 4, 9, 5)
+      early = ben.time_zone.local(2026, 3, 4, 9, 5) # the page shows Ben's zone (ReaderTimeZone)
       post_by(ben, 'Am selben Tag')
       post_by(cleo, 'Am Tag darauf')
       ConversationPost.where(conversation_id: started.id).in_order.zip([early, early + 2.hours, early + 1.day])
                       .each { |post, moment| post.update_columns(created_at: moment) }
       first_day = I18n.l(early.to_date)
       second_day = I18n.l(early.to_date + 1)
-      today = I18n.l(Time.zone.today)
+      today = I18n.l(ben.time_zone.today)
 
       # Each post in the order of the page: the words of its day line where
       # one shows, then the text. Read in one step, as shown_texts is.

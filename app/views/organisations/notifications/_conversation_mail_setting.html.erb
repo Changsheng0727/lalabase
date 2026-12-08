@@ -24,7 +24,10 @@
           </label>
         <% end %>
       </div>
-      <p class="text-xs text-gray-500 width-text"><%= t("#{scope}.explanation") %></p>
+      <p class="text-xs text-gray-500 width-text">
+        <%= t("#{scope}.explanation", first_wait: conversation_mail_wait(Conversations::MailJob::FIRST_WAIT),
+                                      away_wait: conversation_mail_wait(Conversations::MailJob::AWAY_WAIT)) %>
+      </p>
     </div>
   </fieldset>
 </section>

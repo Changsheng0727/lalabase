@@ -19,13 +19,15 @@ module Actors
   # shows none (a token, the assistant). The caller names the newest message it
   # showed (seen_up_to:, a post id); the author has read up to that one
   # (Actors::MarkConversationRead, in this transaction). The notifier writes the
-  # rows of the others in the same transaction; the rows that are new to their
-  # reader are broadcast after the commit, and so is the live signal of the
-  # conversation (a stamp, never the post: Conversations::LiveSignal). Both are
-  # hints about a message that is written: neither raises in production (each
-  # reports a failure of its own, a bug included), so nothing after the commit
-  # turns the answer into "not sent", and one does not keep the other from
-  # being sent. Outside production a bug in either raises, so a spec shows it.
+  # rows of the others in the same transaction and starts their mail clocks;
+  # the rows that are new to their reader are broadcast after the commit, and so
+  # is the live signal of the conversation (a stamp, never the post:
+  # Conversations::LiveSignal), and the clocks that started get their jobs
+  # (Conversations::MailJob.schedule_first_looks). All three are hints about a
+  # message that is written: none raises in production (each reports a failure
+  # of its own, a bug included), so nothing after the commit turns the answer
+  # into "not sent", and one does not keep another from being sent. Outside
+  # production a bug in any raises, so a spec shows it.
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()
@@ -34,7 +36,7 @@ module Actors
       @params = params.to_h.with_indifferent_access
       @current_user = current_user
       @origin = origin
-      @rows = []
+      @outcome = nil
     end
 
     def record
@@ -51,7 +53,7 @@ module Actors
         @post = write_post
         @conversation.advance_last_post_at!(@post)
         read_up_to_seen
-        @rows = Notifications::ConversationNotifier.call(post: @post)
+        @outcome = Notifications::ConversationNotifier.call(post: @post)
       end
     end
 
@@ -59,12 +61,22 @@ module Actors
 
     # After the commit, under the tenant of the conversation
     # (Notifications::AnnounceRows: the badge count is read inside it, and the
-    # commit may come after the caller's tenant ended).
+    # commit may come after the caller's tenant ended). The mail jobs come last:
+    # outside production a bug there raises, and it must not keep the signal
+    # from the open pages.
     def enqueue_jobs
-      rows = @rows
+      rows = @outcome.rows
       organisation = @conversation.organisation
       enqueue_after_commit { Notifications::AnnounceRows.call(rows: rows, organisation: organisation) }
       signal_open_pages
+      schedule_mail_clocks
+    end
+
+    # The first look of every mail clock the post started, FIRST_WAIT later.
+    def schedule_mail_clocks
+      conversation = @conversation
+      users = @outcome.mail_clocks
+      enqueue_after_commit { Conversations::MailJob.schedule_first_looks(conversation: conversation, users: users) }
     end
 
     # After the commit: the pages that show this conversation learn that

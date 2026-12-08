@@ -15,7 +15,7 @@
       <div>
         <%= render Neo::Buttons::ButtonComponent.new(
               variant: :primary, size: :medium,
-              form: { action: unsubscribe_notifications_path(token: params[:token]), method: :patch }
+              form: { action: unsubscribe_address, method: :patch }
             ) do %>
           <%= t("#{scope}.unsubscribe") %>
         <% end %>
@@ -31,7 +31,7 @@
       <div>
         <%= render Neo::Buttons::ButtonComponent.new(
               variant: :primary, size: :medium,
-              form: { action: unsubscribe_notifications_path(token: params[:token]), method: :patch }
+              form: { action: unsubscribe_address, method: :patch }
             ) do %>
           <%= t("#{scope}.unsubscribe") %>
         <% end %>

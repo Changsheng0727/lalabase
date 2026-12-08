@@ -66,6 +66,14 @@ class EmailDeliveryJob < ApplicationJob
         return
       end
 
+      # The gates of its type (Notifications::DeliveryRules): for the mail about
+      # new messages, the switch, the person's answer and the mute, asked again
+      # at every attempt and every resend. Left as it is, like the row above.
+      unless Notifications::DeliveryRules.for(notification).deliverable?(notification)
+        Rails.logger.info "Skipping notification #{notification_id}: its type's gate is shut"
+        return
+      end
+
       # IDEMPOTENCY CHECK: Skip if already sent
       if notification.state_sent? || notification.state_delivered?
         Rails.logger.info "Notification #{notification_id} already sent/delivered"
@@ -139,18 +147,33 @@ class EmailDeliveryJob < ApplicationJob
     end
   end
 
-  private
+  # Whether #perform would send this notification now, as far as the recipient
+  # and the rule of its type decide: Conversations::MailSweepJob asks it before
+  # it hands a row over again, so a row the job leaves queued on purpose is not
+  # handed over at every sweep. Under the tenant of the notification.
+  def self.deliverable?(notification)
+    ActsAsTenant.with_tenant(notification.organisation) do
+      readable_by_recipient?(notification) &&
+        Notifications::DeliveryRules.for(notification).deliverable?(notification)
+    end
+  end
 
   # One rule, one owner: Notification.accessible_for decides everywhere whether a
   # notification is still the recipient's business. A notification with no project
   # (system message) passes, exactly as it does in the inbox.
-  def deliverable_to_recipient?(notification)
+  def self.readable_by_recipient?(notification)
     recipient = notification.recipient
     return false unless recipient
 
     Notification.where(id: notification.id)
                 .accessible_for(recipient, notification.organisation)
                 .exists?
+  end
+
+  private
+
+  def deliverable_to_recipient?(notification)
+    self.class.readable_by_recipient?(notification)
   end
 
   # What the log row keeps of the mail, by the rule of its type

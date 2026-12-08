@@ -23,21 +23,27 @@
 # Runs inside the transaction of the post, under the lock of the conversation
 # row, which the caller takes first (Actors::PostToConversation): the
 # conversation, then the participant rows, then the notification rows. It sends
-# nothing itself. It hands back the rows that are new to their reader (created
-# or reopened); the caller broadcasts them after the commit. A fold sends
-# nothing more: the row was unread before, and its own commit refreshes the
-# unread signals.
+# and enqueues nothing itself. It hands back an Outcome: the rows that are new
+# to their reader (created or reopened), which the caller broadcasts after the
+# commit (a fold sends nothing more: the row was unread before, and its own
+# commit refreshes the unread signals), and the recipients whose mail clock it
+# started, whose jobs the caller enqueues after the commit
+# (Conversations::MailJob.schedule_first_looks).
 #
-# It also starts the clock of the one open mail for every recipient whose clock
-# does not run (Conversation#start_mail_clocks!); a later post does not move a
-# running one. The jobs of the clocks it started are enqueued after the commit
-# (Conversations::MailJob.schedule_after_commit), which reports a failure and
-# never raises it.
+# The clock of the one open mail starts for every recipient whose clock does
+# not run (Conversation#start_mail_clocks!); a later post does not move a
+# running one. A recipient who can get no mail about this conversation (the
+# answer "never", a stop of the mail machinery, the conversation muted:
+# Conversations::MailGate#wanting) gets no clock and no job.
 #
 # Entry point: call
 module Notifications
   class ConversationNotifier
     include Notifications::Constants
+
+    # rows: the in-app rows to broadcast; mail_clocks: the users whose clock
+    # started, each owed one job.
+    Outcome = Data.define(:rows, :mail_clocks)
 
     def self.call(post:)
       new(post: post).call
@@ -50,27 +56,27 @@ module Notifications
 
     def call
       recipients = @conversation.visible_participants.where.not(id: @post.user_id).to_a
-      return [] if recipients.empty?
+      return Outcome.new(rows: [], mail_clocks: []) if recipients.empty?
 
-      start_mail_clocks(recipients)
+      mail_clocks = start_mail_clocks(recipients)
 
       # One query for every recipient's row, locked in id order like the other
       # writers of several rows, then one row at a time.
       rows = Notification.where(notifiable: @conversation, channel: CHANNEL_IN_APP,
                                 recipient_id: recipients.map(&:id))
                          .order(:id).lock.index_by(&:recipient_id)
-      recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) }
+      Outcome.new(rows: recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) },
+                  mail_clocks: mail_clocks)
     end
 
     private
 
     # Before the rows of the inbox: the lock order of a conversation's writes.
+    # The users whose clock started now.
     def start_mail_clocks(recipients)
-      started = @conversation.start_mail_clocks!(
-        recipients.map(&:id), at: event_time, lost_before: Time.current - Conversations::MailJob::CLOCK_LOST_AFTER
-      )
-      Conversations::MailJob.schedule_after_commit(conversation: @conversation,
-                                                   users: recipients.select { |user| started.include?(user.id) })
+      wanting = Conversations::MailGate.wanting(conversation: @conversation, users: recipients)
+      started = @conversation.start_mail_clocks!(wanting.map(&:id), at: event_time)
+      wanting.select { |user| started.include?(user.id) }
     end
 
     # The row to broadcast, or nil for a fold. fold! and reopen! each decide on

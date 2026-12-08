@@ -34,6 +34,7 @@ Prosopite.allow_stack_paths = [
   'reconcile_existing_post_reads',   # One notification row lock per recipient, required to serialize grouping against acknowledgements; the shared post lock is acquired once outside the recipient loop
   'join_invited_conversation',       # JoinByInvitation: after locking the target conversations in one query, each join checks its participant and allocates its post position
   'fold_or_open_row',                # ConversationNotifier: one notification row lock (fold, reopen or a new row) per recipient; the rows are loaded in one query and the conversation row lock is taken once outside the recipient loop
+  'hand_over_again', # Conversations::MailSweepJob: for each queued conversation mail row that never reached EmailDeliveryJob, the job's own question whether it would send it (EmailDeliveryJob.deliverable?: the access rule, the answer and its stop, the mute) before it is handed over again. Bounded by MailSweepJob::BATCH per run, and a row lands here only when an enqueue after a commit failed
   'schedule_delivery',               # FanoutService: per-recipient job enqueue (solid_queue_jobs lookup)
   'batch_schedule_delivery',         # FanoutService: per-recipient delivery batch
   'batch_broadcast',                 # FanoutService: per-recipient Turbo broadcast

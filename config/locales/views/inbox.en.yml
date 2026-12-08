@@ -208,10 +208,18 @@ en:
               never: Never
               when_away: Only when I'm not in Lalabase right now
               always: Always
+            # The waits come from Conversations::MailJob (ConversationsHelper#conversation_mail_wait).
             explanation: >-
-              The email comes five minutes after the first unread message and sums up everything unread. If
-              you are in Lalabase right now, it only comes once a message has stayed unread for an hour.
+              The email comes %{first_wait} after the first unread message and sums up everything unread. If
+              you are in Lalabase right now, it only comes once a message has stayed unread for %{away_wait}.
               Applies to all your organisations.
+            waits:
+              minutes:
+                one: a minute
+                other: "%{count} minutes"
+              hours:
+                one: an hour
+                other: "%{count} hours"
           save: Save
         ticket_exceptions:
           subtitle: Tickets with individual notification settings that differ from your default settings

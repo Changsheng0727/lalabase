@@ -74,6 +74,17 @@ RSpec.describe 'config/recurring.yml' do
       # Datenschutzerklärung § 4.2: the recorded origin of a registration has a
       # twelve-month deadline. Without this entry the promise is prose the
       # customer reads and nothing ever keeps. Pinned by name for that reason.
+      # Conversations::MailJob ends two steps after a commit, where nobody tries a
+      # failed enqueue again: without this entry a lost clock keeps a participant
+      # from every mail about the conversation, and a lost email row is never sent.
+      it 'contains the conversation mail sweep, as often as its interval says' do
+        entry = schedule.fetch(env)['conversation_mail_sweep']
+        expect(entry).to be_present
+        expect(entry['class']).to eq('Conversations::MailSweepJob')
+        minutes = Conversations::MailSweepJob::INTERVAL.in_minutes.to_i
+        expect(Fugit.parse(entry['schedule']).to_cron_s).to eq(Fugit.parse("every #{minutes} minutes").to_cron_s)
+      end
+
       it 'contains the acquisition purge (privacy policy § 4.2 retention)' do
         entry = schedule.fetch(env)['acquisition_purge']
         expect(entry).to be_present

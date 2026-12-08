@@ -7,13 +7,17 @@ require 'rails_helper'
 #   conversation_after_send_controller, lib/conversation_after_send.js).
 # Why: the line promises something about the newest message only. It must come with a reply
 #   sent from the page, go when somebody else writes (a live answer brings that message), move
-#   to the next own message, go at its time, and stand on a phone as on a desk.
+#   to the next own message, go at its time, and stand on a phone as on a desk. Its time is the
+#   reader's (the mail names the same posts in the recipient's zone), and a screen reader hears
+#   it through the conversation's own live region: the line arrives inside a post, already full.
 # How: a real browser with the live signal; the other person writes through the actor the page
 #   uses. The time of a message is moved in the database where an example needs one from before.
+#   The reader lives in New York, so the zone of the application (UTC) and the default zone of
+#   an account (Berlin) would both show another time.
 RSpec.describe 'The line after sending a message', :conversations_on, type: :system do
   let(:organisation) { create(:organisation, name: 'Nord GmbH') }
   let(:role) { create(:role, organisation: organisation, title: Role::ACCOUNT_ADMIN_TITLE) }
-  let(:ada) { create(:user, first_name: 'Ada', last_name: 'Autorin') }
+  let(:ada) { create(:user, first_name: 'Ada', last_name: 'Autorin', timezone: 'America/New_York') }
   let(:ben) { create(:user, first_name: 'Ben', last_name: 'Leser') }
   let(:conversation) do
     Actors::StartConversation.call(organisation: organisation, current_user: ben,
@@ -40,8 +44,12 @@ RSpec.describe 'The line after sending a message', :conversations_on, type: :sys
   end
 
   def line_for(post)
-    I18n.t('views.organisations.conversations.show.after_send',
-           time: I18n.l(post.created_at + Conversations::MailJob::AWAY_WAIT, format: :clock))
+    deadline = (post.created_at + Conversations::MailJob::AWAY_WAIT).in_time_zone(ada.time_zone)
+    I18n.t('views.organisations.conversations.show.after_send', time: I18n.l(deadline, format: :clock))
+  end
+
+  def announced
+    find('[data-conversation-after-send-target="announcer"]', visible: :all).text(:all)
   end
 
   # The words of every line on the page, in the order of the posts (an empty line is '').
@@ -72,13 +80,18 @@ RSpec.describe 'The line after sending a message', :conversations_on, type: :sys
     expect(page).to have_css('[data-conversation-after-send]', text: /\S/)
     first = ConversationPost.where(conversation_id: conversation.id).in_order.last
     expect(lines).to eq([line_for(first)])
-    expect(page).to have_css("#conversation_post_#{first.id} [data-conversation-after-send][aria-live='polite']",
-                             text: line_for(first))
+    expect(page).to have_css("#conversation_post_#{first.id} [data-conversation-after-send]", text: line_for(first))
+    expect(page).to have_css('[data-conversation-after-send-target="announcer"][aria-live="polite"]',
+                             visible: :all, text: line_for(first))
+    expect(page).to have_no_css('[data-conversation-after-send][aria-live]', visible: :all)
+    expect(page).to have_css("#conversation_post_#{first.id} time",
+                             exact_text: first.created_at.in_time_zone(ada.time_zone).strftime('%H:%M'))
 
     post_by(ben, 'Danke dir')
     expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 3)
     expect(page).to have_no_css('[data-conversation-after-send]', text: /\S/)
     expect(lines).to eq([''])
+    expect(announced).to eq('')
 
     reply_with('Gern')
     expect(page).to have_css('#conversation_posts [data-conversation-post]', count: 4)
@@ -94,6 +107,7 @@ RSpec.describe 'The line after sending a message', :conversations_on, type: :sys
 
     open_conversation
     expect(page).to have_css("#conversation_post_#{mine.id} [data-conversation-after-send]", text: line_for(mine))
+    expect(announced).to eq('')
 
     expect(page).to have_no_css('[data-conversation-after-send]', text: /\S/, wait: 10)
   end

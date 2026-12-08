@@ -47,7 +47,8 @@ RSpec.describe 'The setting for mails about new messages', type: :request do
       get preferences_organisation_notifications_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t("#{scope}.mail_question"), I18n.t("#{scope}.explanation"))
+      expect(response.body).to include(I18n.t("#{scope}.mail_question"),
+                                       I18n.t("#{scope}.explanation", first_wait: '5 Minuten', away_wait: 'eine Stunde'))
       expect(choices.map { |input| input['value'] }).to eq(%w[never when_away always])
       expect(choices.map { |input| input['name'] }.uniq).to eq(['conversation_notifications[mail]'])
       expect(chosen).to eq(['when_away'])
@@ -62,6 +63,47 @@ RSpec.describe 'The setting for mails about new messages', type: :request do
 
       save('never')
       expect(user.reload.notification_settings.conversation_mail).to eq('never')
+    end
+
+    # The line under one's own message reads AWAY_WAIT; the page must not promise another wait.
+    it 'names the waits the mail job keeps' do
+      stub_const('Conversations::MailJob::FIRST_WAIT', 2.minutes)
+      stub_const('Conversations::MailJob::AWAY_WAIT', 90.minutes)
+
+      get preferences_organisation_notifications_path(organisation)
+
+      expect(response.body).to include(I18n.t("#{scope}.explanation", first_wait: '2 Minuten', away_wait: '90 Minuten'))
+    end
+
+    # The form sends its section with every save, the chosen answer included.
+    it 'stores nothing when the answer did not change, so the default stays a default and a stop stays' do
+      patch preferences_organisation_notifications_path(organisation),
+            params: { ticket_notifications: { on_comment: '1' }, conversation_notifications: { mail: 'when_away' } }
+
+      expect(user.reload.preferences).not_to have_key(User::NotificationSettings::CONVERSATION_PREF_KEY)
+      expect(flash[:notice]).not_to include(I18n.t('flash.notifications.conversation_settings_saved'))
+
+      NotificationPreference.create!(user: user, organisation_id: nil, scope_type: nil, scope_id: nil,
+                                     event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                                     channel: 'email', enabled: false, frequency: 'never')
+      save('never')
+
+      expect(NotificationPreference.where(user: user)).to exist
+      expect(user.reload.preferences).not_to have_key(User::NotificationSettings::CONVERSATION_PREF_KEY)
+    end
+
+    it 'keeps the answer it had when the stop cannot be taken away' do
+      save('always')
+      NotificationPreference.create!(user: user, organisation_id: nil, scope_type: nil, scope_id: nil,
+                                     event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                                     channel: 'email', enabled: false, frequency: 'never')
+      allow_any_instance_of(User::NotificationSettings)
+        .to receive(:lift_conversation_mail_stop!).and_raise(ActiveRecord::StatementInvalid)
+
+      expect { save('when_away') }.to raise_error(ActiveRecord::StatementInvalid)
+
+      expect(user.reload.preferences.dig(User::NotificationSettings::CONVERSATION_PREF_KEY, 'mail')).to eq('always')
+      expect(NotificationPreference.where(user: user)).to exist
     end
 
     it 'ignores an answer the form does not offer' do

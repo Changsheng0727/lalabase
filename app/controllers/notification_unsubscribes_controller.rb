@@ -37,9 +37,11 @@ class NotificationUnsubscribesController < ApplicationController
 
   def update
     if conversation_mail?
-      @user.notification_settings.update_conversation_mail(User::NotificationSettings::CONVERSATION_MAIL_NEVER)
-      return redirect_to unsubscribe_notifications_path(token: params[:token]),
-                         notice: t('flash.notification_unsubscribes.conversation_mail_off')
+      result = Actors::SetConversationMail.call(current_user: @user,
+                                                choice: User::NotificationSettings::CONVERSATION_MAIL_NEVER)
+      return render_error(t('flash.notification_unsubscribes.processing_error')) unless result.success?
+
+      return redirect_to unsubscribe_address, notice: t('flash.notification_unsubscribes.conversation_mail_off')
     end
 
     # Update preference to disable notifications
@@ -47,7 +49,7 @@ class NotificationUnsubscribesController < ApplicationController
     preference.enabled = false
     preference.save!
 
-    redirect_to unsubscribe_notifications_path(token: params[:token]),
+    redirect_to unsubscribe_address,
                 notice: t('flash.notification_unsubscribes.unsubscribed', event_type: @event_type.humanize)
   end
 
@@ -63,6 +65,14 @@ class NotificationUnsubscribesController < ApplicationController
     @event_type == Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED
   end
   helper_method :conversation_mail?
+
+  # The address of this page, in the language it is shown in: the mail's link
+  # names its language, and the button and the page after it keep it without
+  # a session.
+  def unsubscribe_address
+    unsubscribe_notifications_path(token: params[:token], locale: I18n.locale)
+  end
+  helper_method :unsubscribe_address
 
   def verify_token
     token = params[:token]

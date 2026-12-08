@@ -51,7 +51,7 @@ RSpec.describe 'The unsubscribe link of a notification mail', :ci_guard, :conver
                                 event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
                                 channel: Notifications::Constants::CHANNEL_EMAIL, payload: { 'post_ids' => [post.id] })
     html = Nokogiri::HTML(NotificationMailer.conversation_posts(row).html_part.decoded)
-    text = I18n.t('notification_mailer.conversation_posts.footer.unsubscribe_type')
+    text = I18n.t('notification_mailer.conversation_posts.footer.unsubscribe_type', locale: reader.language_preference)
     href = html.css('a').find { |link| link.text.squish == text }&.[]('href')
     expect(href).to be_present
     URI.parse(href).request_uri
@@ -79,6 +79,22 @@ RSpec.describe 'The unsubscribe link of a notification mail', :ci_guard, :conver
       expect(response.body).to include(I18n.t("#{page_scope}.settings_link"))
       expect(response.body).to include(preferences_organisation_notifications_path(organisation))
       expect(response.body).not_to include(I18n.t("#{page_scope}.unsubscribe"))
+    end
+
+    # The page has no session, so without the language in the link it took the browser's.
+    it 'opens in the language of the mail, whatever the browser asks for, and keeps it after the button' do
+      reader.update!(language_preference: 'en')
+      address = link_from_mail
+      expect(Rack::Utils.parse_query(URI.parse(address).query)['locale']).to eq('en')
+
+      get address, headers: { 'Accept-Language' => 'de' }
+      expect(response.body).to include(I18n.t("#{page_scope}.conversation_explanation", locale: :en))
+      action = Nokogiri::HTML(response.body).at_css('main form, form[action*="unsubscribe"]')&.[]('action')
+      expect(Rack::Utils.parse_query(URI.parse(action).query)['locale']).to eq('en')
+
+      patch action, headers: { 'Accept-Language' => 'de' }
+      follow_redirect!(headers: { 'Accept-Language' => 'de' })
+      expect(response.body).to include(I18n.t("#{page_scope}.conversation_off", locale: :en))
     end
 
     it 'writes no row of the notification preferences' do

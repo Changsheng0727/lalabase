@@ -21,7 +21,9 @@
     hover-reveal shows that button, with a mouse, at the one message the pointer or the
     keyboard is on. conversation-days keeps the date once per day, on a line above the
     first post of that day, whichever answer brought the posts. conversation-after-send
-    writes the line under the reader's own newest message (_after_send.html.erb).
+    writes the line under the reader's own newest message (_after_send.html.erb) and says
+    it to a screen reader through the one live region below the posts, which stands on
+    the page from the start (a region that arrives full inside a post is not read out).
 
     Answers target the conversation AND this opening's token. The familiar child ids
     stay local to it; a late reply or timeline page cannot touch a replacement lane.
@@ -81,6 +83,7 @@
         <%= render 'organisations/conversations/post', post: post, day_openers: day_openers %>
       <% end %>
     </ol>
+    <p class="sr-only" aria-live="polite" data-conversation-after-send-target="announcer"></p>
     <% if page.items.empty? %>
       <p id="conversation_empty" class="mb-4 text-sm text-muted"><%= t('views.organisations.conversations.show.empty') %></p>
     <% end %>
