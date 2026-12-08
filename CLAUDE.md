@@ -810,10 +810,15 @@ guard stood before the first reader did.
     Whether it goes at all is `Conversations::MailGate` (the switch, the person's answer and a
     stop after failed deliveries, a muted conversation), asked where a clock starts, where the
     job writes and, through `DeliveryRules`, where `EmailDeliveryJob` sends, so a retry and the
-    admin's resend keep to it too. What an enqueue after a commit can lose (a clock without its
-    job, a row that never reached `EmailDeliveryJob`) `Conversations::MailSweepJob` picks up
-    every ten minutes (`config/recurring.yml`). Guards: `spec/jobs/conversations/mail_job_spec.rb`,
-    `mail_sweep_job_spec.rb`.
+    admin's resend keep to it too. `DeliveryRules` also lets the mail leave only while one of the
+    messages it carries is unread (`Conversation#unread_among?`): a row that reaches the job late
+    tells nothing new once they were read. What an enqueue after a commit can lose (a clock
+    without its job, a row that never reached `EmailDeliveryJob`) `Conversations::MailSweepJob`
+    picks up every ten minutes (`config/recurring.yml`). Two runs of `EmailDeliveryJob` for one
+    row (the sweep's and a first one still in a slow queue) send once: each claims the delivery
+    under the row's lock (`EmailDeliveryJob#claim_delivery`). Guards:
+    `spec/jobs/conversations/mail_job_spec.rb`, `mail_sweep_job_spec.rb`,
+    `spec/jobs/email_delivery_job_concurrency_spec.rb`.
   * **The markup of a list holds no id and no address of a conversation**: a row links to its own
     address (the lane, `?notification=<row id>`, or its full view `open`), never to a conversation
     (a branch on `notifiable_type == 'Conversation'`). `Inbox::LaneKind` knows a row by its TYPE

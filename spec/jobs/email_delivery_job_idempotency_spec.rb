@@ -170,25 +170,22 @@ RSpec.describe EmailDeliveryJob, type: :job do
         expect(notification.reload.state).to eq('sent')
       end
 
-      it 'handles lock acquisition correctly' do
-        # Create initial email log
-        email_log = nil
-
-        # First job creates and locks the email log
-        allow_any_instance_of(EmailLog).to receive(:with_lock) do |log, &block|
-          email_log = log
-          # Simulate the log being already processed
-          log.update_column(:status, 'sent')
-          block&.call
+      # Another run's claim (EmailDeliveryJob#claim_delivery) writes its log and
+      # marks it as sending in one transaction under the notification's lock; a
+      # run that finds such a log sends nothing. Two runs at once on two
+      # connections: spec/jobs/email_delivery_job_concurrency_spec.rb.
+      it 'exits early when another run marked its log as sending' do
+        ActsAsTenant.with_tenant(organisation) do
+          create(:email_log, notification: notification, organisation: organisation, status: 'sent',
+                             recipient_email: user.email, metadata: { 'sending_at' => Time.current.iso8601 })
         end
-
-        # Don't set up any mock - we expect no mailer to be called
+        expect(NotificationMailer).not_to receive(:ticket_assignment)
+        expect(NotificationMailer).not_to receive(:generic_notification)
 
         EmailDeliveryJob.perform_now(notification.id)
 
-        # Job should exit early when finding log already sent
-        expect(email_log).to be_present
-        expect(email_log.status).to eq('sent')
+        with_tenant(organisation) { expect(EmailLog.where(notification: notification).pluck(:status)).to eq(['sent']) }
+        expect(notification.reload.state).to eq('sent')
       end
     end
 

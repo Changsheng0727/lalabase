@@ -134,6 +134,20 @@ class Conversation < ApplicationRecord
     started
   end
 
+  # Whether `user` has yet to read one of the posts `post_ids` names: one of them
+  # stands behind their read mark (last_read_position, the newest post they were
+  # shown). False for somebody who takes no part. The mail about new messages
+  # leaves only while this holds (Notifications::DeliveryRules): written when its
+  # posts were unread, it can reach EmailDeliveryJob much later (handed over
+  # again by Conversations::MailSweepJob, a retry, the admin's resend), and a
+  # mail about messages the person read meanwhile tells nothing new.
+  def unread_among?(user, post_ids)
+    mark = conversation_participants.where(user_id: user.id).pick(:last_read_position)
+    return false if mark.nil?
+
+    conversation_posts.where(id: post_ids).after_position(mark).exists?
+  end
+
   # The people of a conversation with it, for a list or a head that names who
   # takes part: one query for all conversations of a page.
   #

@@ -395,7 +395,10 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
         NotificationSubscription.create!(user: spec.reader, subscribable: spec.conversation, mode: 'mute',
                                          organisation: spec.organisation)
       },
-      'conversations were switched off' => ->(spec) { spec.switch_conversations(on: false) }
+      'conversations were switched off' => ->(spec) { spec.switch_conversations(on: false) },
+      'the person read the messages it carries' => lambda { |spec|
+        spec.read_up_to(spec.email_rows.sole.payload['last_post_id'])
+      }
     }.each do |label, shut|
       it "sends nothing, at any attempt, once #{label}" do
         row = written_row
@@ -408,6 +411,26 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
         expect(row.reload.state).to eq('queued')
       end
     end
+
+    # A mail is about what is unread: one post it carries still behind the read mark
+    # is enough, and the mail carries them all.
+    it 'sends the row while one of its messages is unread' do
+      first = write('Erste Nachricht', at: start + 1.minute)
+      write('Zweite Nachricht', at: start + 2.minutes)
+      run_mail_jobs(at: start + 6.minutes)
+      expect(email_rows.sole.payload['post_ids'].size).to eq(2)
+      read_up_to(first.id)
+
+      deliver_mails
+
+      expect(ActionMailer::Base.deliveries.size).to eq(1)
+    end
+  end
+
+  def read_up_to(post_id)
+    result = Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id),
+                                               current_user: User.find(reader.id), up_to: post_id)
+    expect(result).to be_success
   end
 
   # After the commit of the row: an enqueue that fails is reported and never raised (the job

@@ -152,6 +152,20 @@ RSpec.describe Conversations::MailSweepJob, :ci_guard, :conversations_on, type: 
       expect(jobs(EmailDeliveryJob)).to be_empty
     end
 
+    # Half an hour late, the reader has often met the messages in Lalabase: a
+    # mail about them then tells nothing new, as for a lost clock.
+    it 'is not handed over when the reader read the messages it carries meanwhile' do
+      row = lost_row
+      result = Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id),
+                                                 current_user: User.find(reader.id),
+                                                 up_to: row.payload['last_post_id'])
+      expect(result).to be_success
+
+      sweep(at: row.created_at + lost_after + 1.second)
+
+      expect(jobs(EmailDeliveryJob)).to be_empty
+    end
+
     it 'is not handed over once it is older than a day' do
       row = lost_row
 
@@ -190,6 +204,33 @@ RSpec.describe Conversations::MailSweepJob, :ci_guard, :conversations_on, type: 
 
       sweep(at: other.created_at + lost_after + 1.second)
       expect(jobs(EmailDeliveryJob).map { |job| job[:args] }).to eq([[row.id]])
+    end
+
+    # A row that raises stays in the window for a day, the oldest first: raised,
+    # it ended every run there, and no row behind it was handed over.
+    it 'is handed over behind a row whose question raised, which is reported (in production)' do
+      row = lost_row
+      broken = create(:notification, recipient: reader, organisation: organisation, actor: author,
+                                     notifiable: conversation, created_at: start, updated_at: start,
+                                     event_type: Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED,
+                                     channel: Notifications::Constants::CHANNEL_EMAIL, state: 'queued')
+      allow(EmailDeliveryJob).to receive(:deliverable?).and_call_original
+      allow(EmailDeliveryJob).to receive(:deliverable?).with(having_attributes(id: broken.id))
+                                                       .and_raise(NoMethodError, 'broken row')
+      allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
+
+      sweep(at: row.created_at + lost_after + 1.second)
+
+      expect(jobs(EmailDeliveryJob).map { |job| job[:args] }).to eq([[row.id]])
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(NoMethodError), hash_including(context: { notification_id: broken.id }))
+    end
+
+    it 'raises an unexpected error outside production' do
+      row = lost_row
+      allow(EmailDeliveryJob).to receive(:deliverable?).and_raise(NoMethodError, 'broken row')
+
+      expect { sweep(at: row.created_at + lost_after + 1.second) }.to raise_error(NoMethodError, 'broken row')
     end
 
     it 'is not handed over once EmailDeliveryJob picked it up (its mail log stands)' do

@@ -20,9 +20,11 @@ module Conversations
   #   (EmailDeliveryJob writes one before it sends), never reached that job: it
   #   is handed over again while EmailDeliveryJob.deliverable? says the job
   #   would send it, so a row the job leaves queued on purpose (the reader left
-  #   the conversation, a gate is shut) is not handed over at every sweep. A row
-  #   older than HAND_OVER_GIVEN_UP_AFTER is not: a day late, the mail tells of
-  #   messages the person met in Lalabase long since.
+  #   the conversation, a gate is shut) is not handed over at every sweep, and,
+  #   as for a lost clock, a reader who read its messages meanwhile gets no
+  #   mail (Notifications::DeliveryRules). A row older than
+  #   HAND_OVER_GIVEN_UP_AFTER is not: a day late, the mail tells of messages
+  #   the person met in Lalabase long since.
   #
   # Every run gives at most BATCH clocks a job and hands at most BATCH rows over,
   # the oldest first; the next run takes the rest. The rows are read a page at a
@@ -31,8 +33,10 @@ module Conversations
   # then asked them would find nothing behind as many of them. A job enqueued
   # twice (a queue that runs later than the margin) does no harm: MailJob runs
   # under the lock of the conversation and stops once the clock is closed, and
-  # EmailDeliveryJob skips a row that was sent.
-  # An enqueue that fails here is reported and left for the next run.
+  # EmailDeliveryJob skips a row that was sent, also when two of its runs meet
+  # (EmailDeliveryJob#claim_delivery).
+  # An enqueue that fails here is reported and left for the next run, and so is
+  # a row whose question raised (#hand_over_again).
   class MailSweepJob < ApplicationJob
     include Notifications::Constants
 
@@ -94,15 +98,27 @@ module Conversations
       end
     end
 
-    # Whether the row was handed over.
+    # Whether the row was handed over. A failure is reported and the run goes on
+    # with the next row, as MailJob's own enqueues do (MailJob.schedule): a row
+    # that raises stays in the window for a day, the oldest first, and raised it
+    # would end every run before the rows behind it. Anything but a lost database
+    # or queue is a bug, raised outside production.
     def hand_over_again(row)
       return false unless EmailDeliveryJob.deliverable?(row)
 
       ActsAsTenant.with_tenant(row.organisation) { EmailDeliveryJob.perform_later(row.id) }
       true
     rescue *MailJob::UNREACHABLE, ActiveJob::EnqueueError => e
-      Rails.error.report(e, handled: true, severity: :warning, source: 'conversations.mail_sweep_job',
-                            context: { notification_id: row.id })
+      report(e, row)
+    rescue StandardError => e
+      raise if Rails.application.config.x.actors.reraise_unexpected
+
+      report(e, row)
+    end
+
+    def report(error, row)
+      Rails.error.report(error, handled: true, severity: :warning, source: 'conversations.mail_sweep_job',
+                                context: { notification_id: row.id })
       false
     end
   end
