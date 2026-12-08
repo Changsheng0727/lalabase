@@ -637,7 +637,10 @@ Directory overview (selection):
   organisations the person is a paid user through, the one with their oldest membership row. A
   guest of theirs who is a paid user through another organisation is that one's: not listed, and
   refused as `not_eligible`. A seat stays listed to the admins of its organisation whatever
-  became of its holder (deactivated, removed, paid only elsewhere now). A seat through no
+  became of its holder (deactivated, removed, paid only elsewhere now), and its row asks
+  `Reach#paid_for_viewer?`: to an admin a holder paid only through another organisation reads
+  like one paid nowhere (the row's mark says "of your organisations"); only the owner learns
+  whether the seat opens anything in the account. A seat through no
   organisation (given before the column, or its organisation was deleted) is the owner's, also
   for an admin of every organisation that is left. All of it only while the viewer reaches the
   account at all (`#any?`): a former admin is listed nobody, because `Actors::ReleaseAppSeat`

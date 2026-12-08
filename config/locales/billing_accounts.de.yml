@@ -130,6 +130,7 @@ de:
           last_sign_in: "In der App angemeldet: zuletzt am %{date}"
           not_signed_in: Zurzeit nicht in der App angemeldet
           not_paid: "Zählt nicht: kein bezahlter Nutzer mehr. Der Platz bleibt belegt, bis du ihn freigibst."
+          not_paid_here: "Kein bezahlter Nutzer deiner Organisationen mehr. Der Platz bleibt belegt, bis du ihn freigibst."
       edit:
         title: Rechnungsdaten bearbeiten
         back: Zurück zum Rechnungskonto

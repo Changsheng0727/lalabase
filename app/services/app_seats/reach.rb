@@ -74,6 +74,14 @@ module AppSeats
       paid_user_ids.include?(person.id)
     end
 
+    # A paid user within what the viewer reaches: for the owner the account
+    # (#paid?), for an account admin their organisations. What the page of the
+    # seats says about a person, so a holder who is paid only through another
+    # organisation now reads to an admin like one who is paid nowhere.
+    def paid_for_viewer?(person)
+      whole_account? ? paid?(person) : reached_paid_user_ids.include?(person.id)
+    end
+
     # The organisation a seat for this person goes through (AppSeat#organisation):
     # among those the viewer reaches and the person is a paid user through, the
     # one with the person's oldest membership row. nil for somebody the viewer

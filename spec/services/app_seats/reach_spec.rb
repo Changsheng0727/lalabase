@@ -292,6 +292,21 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
     end
   end
 
+  # What the page of the seats says about a person: the owner learns whether
+  # the seat opens anything in the account, an account admin only whether the
+  # person is paid through their organisations.
+  describe '#paid_for_viewer?' do
+    it 'is paid anywhere in the account for the owner, and through their organisations for an account admin' do
+      moved = paid_member(org_b)
+      paid_member(org_a, user: moved, active: false)
+
+      expect(reach_of(owner).paid_for_viewer?(moved)).to be(true)
+      expect(reach_of(admin_a).paid_for_viewer?(moved)).to be(false)
+      expect(reach_of(admin_a).paid_for_viewer?(person_a)).to be(true)
+      expect(reach_of(owner).paid_for_viewer?(create(:user))).to be(false)
+    end
+  end
+
   # SeatCounter reads every organisation of the account, one statement each.
   # Who is paid and where is one answer, read once per Reach.
   it 'reads the paid users of the account once, whatever it is asked' do
