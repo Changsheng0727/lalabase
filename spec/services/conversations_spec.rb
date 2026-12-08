@@ -301,6 +301,9 @@ RSpec.describe Conversations, :ci_guard do
   # the organisation a conversation lies in; the list asks Conversations.organisations_for)
   # and the list of a token's organisations, which names the switch of each as
   # conversations_enabled so a client knows where to show them.
+  # Since a guest of a conversation is led on from the start of the organisation, the
+  # overview asks the organisation where to lead them: to the list of the conversations,
+  # or to the inbox where they are off there.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -327,6 +330,7 @@ RSpec.describe Conversations, :ci_guard do
         app/components/neo_mobile_nav_component.rb
         app/controllers/api/v1/conversations_controller.rb
         app/controllers/api/v1/organisations_controller.rb
+        app/controllers/organisations/briefings_controller.rb
       ]
     )
   end
