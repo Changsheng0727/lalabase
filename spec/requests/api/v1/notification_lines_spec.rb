@@ -35,8 +35,8 @@ RSpec.describe 'API V1 notification lines', :ci_guard, type: :request do
     in_org { create(:ticket, project: project, organisation: organisation, creator: actor, title: title) }
   end
 
-  def token_of(user)
-    build(:personal_access_token, user: user, organisations: [organisation]).tap do |pat|
+  def token_of(user, organisations = [organisation])
+    build(:personal_access_token, user: user, organisations: organisations).tap do |pat|
       pat.token_hash = nil
       pat.token_prefix = nil
       pat.generate_token!
@@ -44,8 +44,8 @@ RSpec.describe 'API V1 notification lines', :ci_guard, type: :request do
   end
 
   # The rows the reader's token lists.
-  def list(reader, **query)
-    pat = Prosopite.pause { token_of(reader) }
+  def list(reader, organisations = [organisation], **query)
+    pat = Prosopite.pause { token_of(reader, organisations) }
     get '/api/v1/notifications', params: { status: 'all' }.merge(query), headers: { 'Authorization' => "Bearer #{pat.token}" }
     expect(response).to have_http_status(:ok)
     response.parsed_body['data']
@@ -204,6 +204,33 @@ RSpec.describe 'API V1 notification lines', :ci_guard, type: :request do
       row_naming(assignment_in(organisation, ticket))
 
       expect(list(watcher).pluck('line')).to eq([line('Quirin Beispiel hat das Ticket Fritz Fremd zugewiesen')])
+    end
+
+    # One page, two organisations of the reader: the page reads the activities of
+    # both, and each row names only one of its own organisation. The row of the
+    # other organisation that names the same activity is the counter-test.
+    it 'names no one when that activity is of another organisation of the reader, whose row is on the page' do
+      other_project, other_ticket = Prosopite.pause do
+        ActsAsTenant.with_tenant(elsewhere) do
+          place = create(:project, organisation: elsewhere)
+          [place, create(:ticket, project: place, organisation: elsewhere, creator: actor, title: 'Fremdes Ticket')]
+        end
+      end
+      Prosopite.pause { make_token_owner_a_member(watcher, elsewhere, projects: [other_project]) }
+      activity = assignment_in(elsewhere, other_ticket)
+      row_naming(activity)
+      Prosopite.pause do
+        ActsAsTenant.with_tenant(elsewhere) do
+          create(:notification, recipient: watcher, organisation: elsewhere, notifiable: other_ticket, project: other_project,
+                                actor: actor, event_type: 'ticket_assigned',
+                                payload: { 'activity_id' => activity.id, 'action' => 'assigned', 'parameters' => {} })
+        end
+      end
+
+      texts = list(watcher, [organisation, elsewhere]).map { |row| [row.dig('ticket', 'title'), row.dig('line', 'text')] }
+
+      expect(texts).to contain_exactly(['Dachrinne reinigen', 'Quirin Beispiel hat das Ticket zugewiesen'],
+                                       ['Fremdes Ticket', 'Quirin Beispiel hat das Ticket Fritz Fremd zugewiesen'])
     end
   end
 

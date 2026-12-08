@@ -91,7 +91,9 @@ module Notifications
                           quiet: quiet })
     end
 
-    # The person each assignment on the page named: activity id => { id:, name: }.
+    # The person each assignment on the page named: activity id => { id:, name:,
+    # organisation_id: }, the last of the activity, so that a row names only an
+    # activity of its own organisation (RowLine#person).
     # One query over the activities of those rows (the person is their
     # secondary), one over the people. A deleted person is not named: one who is
     # soft-deleted and anonymized is left out by User's default scope
@@ -104,12 +106,12 @@ module Notifications
 
       named = ActsAsTenant.without_tenant do
         Activity.where(id: ids, organisation_id: notifications.map(&:organisation_id).uniq, secondary_type: 'User')
-                .pluck(:id, :secondary_id)
+                .pluck(:id, :organisation_id, :secondary_id)
       end
       people = User.where(id: named.map(&:last).uniq).index_by(&:id)
-      named.each_with_object({}) do |(activity_id, user_id), found|
+      named.each_with_object({}) do |(activity_id, organisation_id, user_id), found|
         person = people[user_id]
-        found[activity_id] = { id: person.id, name: person.display_name } if person
+        found[activity_id] = { id: person.id, name: person.display_name, organisation_id: organisation_id } if person
       end
     end
     private_class_method :assignees

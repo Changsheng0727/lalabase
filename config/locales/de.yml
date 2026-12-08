@@ -1768,6 +1768,12 @@ de:
       created: "%{actor} hat das Ticket angelegt"
       custom_attributes_changed: "%{actor} hat Felder geändert"
       description_changed: "%{actor} hat die Beschreibung geändert"
+      events:
+        index_completed: Der Code-Index ist bereit
+        index_failed: Der Code-Index ist fehlgeschlagen
+        tickets_bulk_changed: "%{actor} hat mehrere Tickets geändert"
+        tickets_bulk_deleted: "%{actor} hat mehrere Tickets gelöscht"
+        tickets_bulk_moved: "%{actor} hat mehrere Tickets verschoben"
       moved: "%{actor} hat das Ticket verschoben"
       post_added: "%{actor} hat kommentiert"
       priority_changed: "%{actor} hat die Priorität geändert"

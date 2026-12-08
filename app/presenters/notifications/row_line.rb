@@ -23,7 +23,10 @@
 # speaks as that event. Every other row (a mention, a conversation, a document,
 # an event of a project, a ticket action without words here) says what the web
 # inbox says (Inbox::ActivityLine#who_did_what), without detail and never
-# quiet: an event this class does not know is never put aside.
+# quiet: an event this class does not know is never put aside. Only the event
+# types the web inbox has no short words for (EVENT_WORDS: a bulk change of
+# tickets, the code index) have words here, because the inbox would name the
+# type in English instead ("Tickets bulk changed").
 #
 # ONE owner of the quiet actions: QUIET_ACTIONS, the SQL a list of bundles counts
 # with (.quiet_condition, Notifications::InboxQuery) and the rule of a bundle
@@ -32,7 +35,9 @@
 # Nothing is loaded per row. Who an assignment named stands in the activity
 # (activity.secondary), never in the payload (no personal data there,
 # TicketTrackable). Notifications::Serializer.rows reads those people once per
-# page for the rows .assignment_activity_ids names and hands them in. "you" only
+# page for the rows .assignment_activity_ids names and hands them in, each with
+# the organisation of its activity: a row names only an activity of its own
+# organisation, though one page holds rows of several. "you" only
 # when the reader is that person: an assignment reaches the ticket's watchers
 # too (Notifications::FanoutService, "Recipients").
 #
@@ -48,6 +53,9 @@ module Notifications
     ASSIGNMENTS = %w[assigned unassigned].freeze
     # The actions of a ticket row that have words of their own (notifications.line.*).
     WORDED = (%w[post_added status_changed priority_changed moved created] + ASSIGNMENTS + QUIET_ACTIONS).freeze
+    # The event types without short words in the web inbox
+    # (views.organisations.notifications.event_short), worded here by type.
+    EVENT_WORDS = %w[tickets_bulk_changed tickets_bulk_moved tickets_bulk_deleted index_completed index_failed].freeze
     # Two actions, one text.
     TEXT_KEYS = { 'subscriber_added' => 'subscribers_changed', 'subscriber_removed' => 'subscribers_changed' }.freeze
 
@@ -85,8 +93,9 @@ module Notifications
     end
 
     # @param viewer [User] whose inbox the row is in
-    # @param people [Hash] activity id => { id:, name: } of the person an
-    #   assignment named, as Serializer.rows read them (missing: not known)
+    # @param people [Hash] activity id => { id:, name:, organisation_id: } of
+    #   the person an assignment named and the organisation of that activity, as
+    #   Serializer.rows read them (missing: not known)
     def initialize(notification, viewer:, people: {})
       @notification = notification
       @viewer = viewer
@@ -98,7 +107,7 @@ module Notifications
     end
 
     def text
-      return Inbox::ActivityLine.new(@notification).who_did_what unless worded?
+      return event_text unless worded?
 
       key = TEXT_KEYS.fetch(action, action)
       key = "#{key}.#{audience}" if ASSIGNMENTS.include?(action)
@@ -118,6 +127,13 @@ module Notifications
 
     private
 
+    def event_text
+      words = Inbox::ActivityLine.new(@notification)
+      return words.who_did_what unless EVENT_WORDS.include?(@notification.event_type.to_s)
+
+      I18n.t("notifications.line.events.#{@notification.event_type}", actor: words.actor_name)
+    end
+
     def worded?
       self.class.ticket_row?(@notification) && WORDED.include?(action)
     end
@@ -132,7 +148,8 @@ module Notifications
     end
 
     def person
-      @people[@notification.payload['activity_id']]
+      found = @people[@notification.payload['activity_id']]
+      found if found && found[:organisation_id] == @notification.organisation_id
     end
 
     def audience

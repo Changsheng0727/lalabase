@@ -22,15 +22,17 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 - Every notification of `GET /api/v1/notifications` (and of the MCP tool
   `list_notifications`) carries `line`, a short line for a client to draw under the
-  subject, in the reader's language: `text` says who did what, without the ticket's
-  number or title; `detail` adds the excerpt of a public comment or is `null`; `quiet`
-  marks an edit that tells less than a comment or an assignment (the description, the
-  title, the fields, the watchers), which a client may draw quieter. An assignment names
-  its person to the other readers and says "you" only to that person; a deleted person is
-  named to no one. With `bundle=subject` every `bundle` adds `quiet`: true when every
-  unread notification in it is quiet, or, with none unread, when the row shown is. The
-  names are read once per page. Capability `notifications.lines`, API version 1.23.0, MCP
-  server version 0.21.0.
+  subject, in the reader's language: `text` says who did what, without the ticket's number
+  or title; `detail` adds the excerpt of a public comment or is `null`; `quiet` marks an
+  edit that tells less than a comment or an assignment (the description, the title, the
+  fields, the watchers, a general change of the ticket), which a client may draw quieter.
+  An assignment names its person to the other readers and says "you" only to that person;
+  a deleted person, or one an assignment of another organisation named, is named to no
+  one. Every type of notification has words of its own in both languages, a bulk change of
+  tickets and the code index too, never the name of the type. With `bundle=subject` every
+  `bundle` adds `quiet`: true when every unread notification in it is quiet, or, with none
+  unread, when the row shown is. The names are read once per page. Capability
+  `notifications.lines`, API version 1.23.0, MCP server version 0.21.0.
 - The notifications of an access token can be read bundled, as the inbox in the browser
   shows them. `GET /api/v1/notifications?bundle=subject` answers one row per subject (a
   ticket, a project, a conversation) instead of one per notification: the row is the

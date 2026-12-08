@@ -72,7 +72,9 @@ RSpec.describe Notifications::RowLine, :ci_guard do
   describe 'an assignment, by who reads it' do
     let(:assignee) { create(:user, first_name: 'Berta', last_name: 'Beispiel') }
     let(:watcher) { create(:user, first_name: 'Wanda', last_name: 'Wache') }
-    let(:people) { { notification.payload['activity_id'] => { id: assignee.id, name: assignee.display_name } } }
+    let(:people) do
+      { notification.payload['activity_id'] => { id: assignee.id, name: assignee.display_name, organisation_id: organisation.id } }
+    end
 
     {
       'assigned' => {
@@ -234,6 +236,75 @@ RSpec.describe Notifications::RowLine, :ci_guard do
       expect(line(conversation_row)).to eq(text: 'Quirin Beispiel hat dir geschrieben', detail: nil, quiet: false)
       expect(line(as_edit)).to eq(text: 'Quirin Beispiel hat dir geschrieben', detail: nil, quiet: false)
       expect(line(conversation_row)[:text]).not_to include(conversation.title)
+    end
+  end
+
+  # The web inbox has no short words for five event types; its line would fall
+  # back to the English name of the type ("Tickets bulk changed"), for a German
+  # reader too.
+  describe 'a row of an event type the web inbox has no short words for' do
+    {
+      'tickets_bulk_changed' => ['Quirin Beispiel hat mehrere Tickets geändert', 'Quirin Beispiel changed several tickets'],
+      'tickets_bulk_moved' => ['Quirin Beispiel hat mehrere Tickets verschoben', 'Quirin Beispiel moved several tickets'],
+      'tickets_bulk_deleted' => ['Quirin Beispiel hat mehrere Tickets gelöscht', 'Quirin Beispiel deleted several tickets']
+    }.each do |event_type, (german, english)|
+      it "says what happened for #{event_type}, in German and in English" do
+        notification = row(event_type, { ticket_ids: [] }, notifiable: project, event_type: event_type)
+
+        expect(line(notification, locale: :de)).to eq(text: german, detail: nil, quiet: false)
+        expect(line(notification, locale: :en)).to eq(text: english, detail: nil, quiet: false)
+      end
+    end
+
+    {
+      'index_completed' => ['Der Code-Index ist bereit', 'The code index is ready'],
+      'index_failed' => ['Der Code-Index ist fehlgeschlagen', 'The code index failed']
+    }.each do |event_type, (german, english)|
+      it "says what happened for #{event_type}, which has no one who acted" do
+        notification = row(nil, {}, notifiable: project, event_type: event_type, payload: {}).tap { |n| n.actor = nil }
+
+        expect(line(notification, locale: :de)).to eq(text: german, detail: nil, quiet: false)
+        expect(line(notification, locale: :en)).to eq(text: english, detail: nil, quiet: false)
+      end
+    end
+
+    Notifications::Constants::VALID_EVENT_TYPES.each do |event_type|
+      it "never falls back to the name of the type for #{event_type}" do
+        notification = row('some_action', {}, notifiable: project, event_type: event_type)
+        english_words = %W[views.organisations.notifications.event_short.#{event_type} notifications.line.events.#{event_type}]
+
+        expect(line(notification, locale: :de)[:text]).not_to include(event_type.humanize)
+        expect(english_words.any? { |key| I18n.exists?(key, :en) }).to be(true)
+      end
+    end
+
+    it 'leaves a type the web inbox has words for to those words (counter-test)' do
+      notification = row('some_action', {}, notifiable: project, event_type: 'document_added')
+
+      expect(line(notification, locale: :de)[:text]).to eq(web_words(notification))
+      expect(line(notification, locale: :en)[:text]).to eq(web_words(notification, locale: :en))
+    end
+  end
+
+  # Serializer.rows reads the people of a whole page at once, across the
+  # organisations of its rows: a row names only an activity of its own organisation.
+  describe 'the person an assignment named, by organisation' do
+    let(:assignee) { create(:user, first_name: 'Berta', last_name: 'Beispiel') }
+    let(:notification) { row('assigned') }
+
+    def people_in(organisation_id)
+      { notification.payload['activity_id'] => { id: assignee.id, name: assignee.display_name,
+                                                 organisation_id: organisation_id } }
+    end
+
+    it 'names no one when the activity is of another organisation' do
+      expect(line(notification, people: people_in(SecureRandom.uuid))[:text])
+        .to eq('Quirin Beispiel hat das Ticket zugewiesen')
+    end
+
+    it "names the person when the activity is of the row's organisation (counter-test)" do
+      expect(line(notification, people: people_in(organisation.id))[:text])
+        .to eq('Quirin Beispiel hat das Ticket Berta Beispiel zugewiesen')
     end
   end
 

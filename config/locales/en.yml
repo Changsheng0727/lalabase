@@ -1692,6 +1692,12 @@ en:
       created: "%{actor} created the ticket"
       custom_attributes_changed: "%{actor} changed fields"
       description_changed: "%{actor} changed the description"
+      events:
+        index_completed: The code index is ready
+        index_failed: The code index failed
+        tickets_bulk_changed: "%{actor} changed several tickets"
+        tickets_bulk_deleted: "%{actor} deleted several tickets"
+        tickets_bulk_moved: "%{actor} moved several tickets"
       moved: "%{actor} moved the ticket"
       post_added: "%{actor} commented"
       priority_changed: "%{actor} changed the priority"

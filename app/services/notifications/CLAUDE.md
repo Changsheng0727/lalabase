@@ -128,9 +128,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `notifications.lines`) every row carries `line` (`text`, `detail`, `quiet`), worded by
   `Notifications::RowLine` (`app/presenters/notifications/row_line.rb`, the ONE owner of the
   quiet actions and of the bundle rule `.bundle_quiet?`). The person an assignment named stands
-  in the activity, not in the payload: `.rows` reads them once per page (two queries), never
-  per row. Guard: `spec/requests/api/v1/notification_lines_spec.rb` (with the counter-test of
-  a read per row).
+  in the activity, not in the payload: `.rows` reads them once per page (two queries), never per
+  row, and a row names only an activity of its own organisation. Guard:
+  `spec/requests/api/v1/notification_lines_spec.rb` (with the counter-test of a read per row).
 * `subject_bundle.rb` (`Notifications::SubjectBundle`): the ONE owner of "one ticket is one
   inbox row". List side: `.listed(rows)` (one representative per `notifiable`, the row whose
   event happened last, ordered by the bundle's newest arrival `bundle_arrived_at`, then the
