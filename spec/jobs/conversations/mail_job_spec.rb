@@ -94,12 +94,21 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       expect(mail_jobs_for(reader).size).to eq(1)
     end
 
-    it 'leaves the message written when the database is away after the commit' do
-      allow(User).to receive(:where).and_call_original
-      allow(User).to receive(:where).with(id: [reader.id]).and_raise(ActiveRecord::ConnectionNotEstablished)
-      allow(Rails.error).to receive(:report)
+    [ActiveRecord::ConnectionNotEstablished, ActiveJob::EnqueueError].each do |error|
+      it "leaves the message written and the clock running when the job cannot be enqueued (#{error})" do
+        configured = instance_double(ActiveJob::ConfiguredJob)
+        allow(configured).to receive(:perform_later).and_raise(error)
+        allow(described_class).to receive(:set).and_return(configured)
+        allow(Rails.error).to receive(:report)
 
-      expect { write('Erste Nachricht', at: start + 1.minute) }.to change(ConversationPost, :count).by(1)
+        post = nil
+        expect { post = write('Erste Nachricht', at: start + 1.minute) }.to change(ConversationPost, :count).by(1)
+
+        expect(described_class).to have_received(:set).with(wait: described_class::FIRST_WAIT)
+        expect(Rails.error).to have_received(:report)
+          .with(an_instance_of(error), hash_including(handled: true, source: 'conversations.mail_job'))
+        expect(participant(reader).mail_open_since).to eq(post.created_at)
+      end
     end
 
     it 'starts again with the next post when it ran longer than a lost job could' do
@@ -168,14 +177,39 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       expect(participant(reader).mail_open_since).to be_nil
     end
 
-    it 'for the posts the reader read, while a later one still goes' do
+    # The job of the first post finds only a later one unread, written a moment ago: the
+    # clock follows that post, and its five minutes count from it, for every setting.
+    { 'always' => 'always', 'when_away' => 'when_away and away' }.each do |setting, label|
+      it "before five minutes after the message that stayed unread (#{label})" do
+        reader.notification_settings.update_conversation_mail(setting)
+        first = write('Erste Nachricht', at: start + 1.minute)
+        Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
+                                          up_to: first.id)
+        later = write('Spätere Nachricht', at: start + 6.minutes - 2.seconds)
+
+        clear_enqueued_jobs
+        travel_to(start + 6.minutes)
+        described_class.perform_now(Conversation.find(conversation.id), User.find(reader.id))
+
+        expect(email_rows).to be_empty
+        expect(participant(reader).mail_open_since).to eq(later.created_at)
+        expect(mail_jobs_for(reader).map { |job| Time.zone.at(job[:at]) }).to eq([later.created_at + 5.minutes])
+
+        run_mail_jobs(at: later.created_at + 5.minutes)
+        expect(email_rows.sole.payload['post_ids']).to eq([later.id])
+      end
+    end
+
+    it 'for the posts the reader read, while a later one still goes, five minutes after it' do
       first = write('Erste Nachricht', at: start + 1.minute)
       second = write('Zweite Nachricht', at: start + 2.minutes)
       Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
                                         up_to: first.id)
 
       run_mail_jobs(at: start + 6.minutes)
+      expect(email_rows).to be_empty
 
+      run_mail_jobs(at: second.created_at + 5.minutes)
       expect(email_rows.sole.payload['post_ids']).to eq([second.id])
     end
 

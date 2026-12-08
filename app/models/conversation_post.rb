@@ -41,7 +41,9 @@
 # row and have no reader of their own. Who makes one, and when a provider is
 # asked: Conversations::PostTranslation.
 class ConversationPost < ApplicationRecord
-  KINDS = %w[message system].freeze
+  MESSAGE = 'message'
+  SYSTEM = 'system'
+  KINDS = [MESSAGE, SYSTEM].freeze
   ORIGINS = %w[web token assistant].freeze
   # A key, never a sentence: lower case, digits and underscores.
   SYSTEM_EVENT_FORMAT = /\A[a-z0-9_]{1,64}\z/

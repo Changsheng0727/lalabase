@@ -19,11 +19,15 @@ module Conversations
   #   says "never", or they muted the conversation: close without a mail;
   # * the in-app row is read, or no post of others is newer than the read mark
   #   and the last mail: close without a mail;
+  # * the clock follows the oldest post the mail would carry when the person
+  #   read the one that started it (forward only, so no wait is cut short), and
+  #   both waits count from it;
+  # * that post has not been unread for FIRST_WAIT yet: come back then, for
+  #   every setting (the job of the first post can find only a post written a
+  #   moment ago);
   # * the setting is not "always", the person is active in Lalabase
-  #   (User#online?) and the oldest post the mail would carry has not been
-  #   unread for AWAY_WAIT yet: come back in FIRST_WAIT, at the latest when
-  #   AWAY_WAIT is over (the clock follows that post when the person read the
-  #   one that started it: forward only, so the hour is never cut short);
+  #   (User#online?) and that post has not been unread for AWAY_WAIT yet: come
+  #   back in FIRST_WAIT, at the latest when AWAY_WAIT is over;
   # * otherwise: write the email row with the ids of the posts it carries, move
   #   the participant's mailed_up_to_position to the newest of them, close the
   #   clock, and hand the row to EmailDeliveryJob after the commit.
@@ -126,7 +130,8 @@ module Conversations
       return close(participant) if posts.empty?
 
       follow_oldest_unread(participant, posts.first)
-      return come_back(participant) if waits_for_reader?(participant)
+      later = next_look(participant)
+      return come_back(later) if later
 
       send_mail(participant, posts)
     end
@@ -135,7 +140,7 @@ module Conversations
     def gates_open?
       Conversations.enabled_in?(conversation.organisation) &&
         conversation.visible_to?(user) &&
-        mail_setting != 'never' &&
+        mail_setting != User::NotificationSettings::CONVERSATION_MAIL_NEVER &&
         !muted?
     end
 
@@ -157,7 +162,8 @@ module Conversations
       return [] unless row
 
       ConversationPost.visible_to(user)
-                      .where(conversation_id: conversation.id, kind: 'message', id: Array(row.payload['post_ids']))
+                      .where(conversation_id: conversation.id, kind: ConversationPost::MESSAGE,
+                             id: Array(row.payload['post_ids']))
                       .where.not(user_id: user.id)
                       .after_position([participant.last_read_position, participant.mailed_up_to_position].max)
                       .in_order.to_a
@@ -168,7 +174,7 @@ module Conversations
                             user, conversation.organisation).unread.first
     end
 
-    # The hour counts from the oldest post this mail would carry. The clock
+    # Both waits count from the oldest post this mail would carry. The clock
     # started with the first post that told the person, and when they read that
     # one in the meantime, a later post is the one that has stayed unread: the
     # clock moves forward to it, never back.
@@ -178,14 +184,25 @@ module Conversations
       participant.update_columns(mail_open_since: oldest.created_at, updated_at: Time.current)
     end
 
+    # When to look again, or nil when the mail goes now. Five minutes after
+    # the post that stayed unread, whatever the setting; then, while the person
+    # is in Lalabase and the hour is not over, every FIRST_WAIT until it is.
+    def next_look(participant)
+      since = participant.mail_open_since
+      return since + FIRST_WAIT if Time.current < since + FIRST_WAIT
+      return unless waits_for_reader?(participant)
+
+      [Time.current + FIRST_WAIT, since + AWAY_WAIT].min
+    end
+
     # The person is in Lalabase and the hour is not over: they may still read it
     # there. "always" does not wait.
     def waits_for_reader?(participant)
-      mail_setting != 'always' && user.online? && Time.current < participant.mail_open_since + AWAY_WAIT
+      mail_setting != User::NotificationSettings::CONVERSATION_MAIL_ALWAYS && user.online? &&
+        Time.current < participant.mail_open_since + AWAY_WAIT
     end
 
-    def come_back(participant)
-      at = [Time.current + FIRST_WAIT, participant.mail_open_since + AWAY_WAIT].min
+    def come_back(at)
       conversation_ref = conversation
       user_ref = user
       ActiveRecord.after_all_transactions_commit do

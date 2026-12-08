@@ -37,7 +37,7 @@ class NotificationUnsubscribesController < ApplicationController
 
   def update
     if conversation_mail?
-      @user.notification_settings.update_conversation_mail('never')
+      @user.notification_settings.update_conversation_mail(User::NotificationSettings::CONVERSATION_MAIL_NEVER)
       return redirect_to unsubscribe_notifications_path(token: params[:token]),
                          notice: t('flash.notification_unsubscribes.conversation_mail_off')
     end

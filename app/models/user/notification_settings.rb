@@ -82,13 +82,16 @@ class User < ApplicationRecord
     # the settings page shows what happens, and the person's next answer takes
     # it away, as switching a mail of any other event on again does.
     CONVERSATION_PREF_KEY = 'conversation_notifications'
-    CONVERSATION_MAIL_CHOICES = %w[never when_away always].freeze
-    CONVERSATION_MAIL_DEFAULT = 'when_away'
+    CONVERSATION_MAIL_NEVER = 'never'
+    CONVERSATION_MAIL_WHEN_AWAY = 'when_away'
+    CONVERSATION_MAIL_ALWAYS = 'always'
+    CONVERSATION_MAIL_CHOICES = [CONVERSATION_MAIL_NEVER, CONVERSATION_MAIL_WHEN_AWAY, CONVERSATION_MAIL_ALWAYS].freeze
+    CONVERSATION_MAIL_DEFAULT = CONVERSATION_MAIL_WHEN_AWAY
 
     # The stored answer, or the default for none and for a value that is no
     # answer (the slot is JSON anybody's code could have written).
     def conversation_mail
-      return 'never' if conversation_mail_stopped_by_delivery?
+      return CONVERSATION_MAIL_NEVER if conversation_mail_stopped_by_delivery?
 
       value = user.preferences.dig(CONVERSATION_PREF_KEY, 'mail')
       CONVERSATION_MAIL_CHOICES.include?(value) ? value : CONVERSATION_MAIL_DEFAULT
