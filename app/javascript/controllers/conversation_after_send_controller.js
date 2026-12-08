@@ -15,10 +15,21 @@ import { drawAfterSend } from "conversation_after_send"
 // ⚠️ In a microtask, like conversation-days: an answer brings several posts at
 // a time, and a line that stood for one frame under a message that is no longer
 // the newest would be read out by a screen reader.
+//
+// ⚠️ Nothing is drawn while disconnected. Stimulus calls disconnect() before it
+// disconnects the targets, so every post that leaves with the conversation asks
+// for one more drawing after the timer was cleared; drawn, it would start a
+// timer of up to an hour on posts no longer on the page
+// (spec/javascript/controllers/conversation_after_send_controller.test.js).
 export default class extends Controller {
   static targets = ["post"]
 
+  connect() {
+    this.disconnected = false
+  }
+
   disconnect() {
+    this.disconnected = true
     clearTimeout(this.timer)
   }
 
@@ -42,6 +53,8 @@ export default class extends Controller {
 
   draw() {
     clearTimeout(this.timer)
+    if (this.disconnected) return
+
     const left = drawAfterSend(this.postTargets, Date.now())
     if (left !== null) this.timer = setTimeout(() => this.draw(), left)
   }
