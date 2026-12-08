@@ -22,7 +22,8 @@ import { Controller } from "@hotwired/stimulus"
 // guessed: without a choice the form has no address and "Senden" stays off.
 //
 // The sentence above "Senden" that says an invitation makes a membership (inviteNote)
-// shows while the part of the form holds an invitation (neo-people-field:changed).
+// shows while the part of the form holds an invitation (neo-people-field:changed, and the
+// part's own fields once it loaded: a part without "An" has no field to say so).
 export default class extends Controller {
   static targets = ["organisation", "recipients", "submit", "hint", "reason", "inviteNote"]
 
@@ -66,6 +67,9 @@ export default class extends Controller {
     this.loading = null
     this.shown = this.loadingOrganisation
     if (this.hasSubmitTarget) this.submitTarget.disabled = false
+    // A part without "An" (nobody to write to and no right to invite there) has no field
+    // that says who stands in it: the sentence follows the part that loaded.
+    this.invited({ detail: { addresses: this.invitedAddresses() } })
   }
 
   // The people field keeps a hidden field per chosen person (and per invited address).

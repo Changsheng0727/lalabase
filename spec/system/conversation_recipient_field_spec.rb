@@ -178,4 +178,57 @@ RSpec.describe 'Choosing the people of a new conversation', type: :system do
     expect(page).to have_css('#ticket_pane #new_conversation_form')
     expect(find_by_id('conversation_body').value).to eq('Ein Entwurf')
   end
+
+  # The field takes Escape only while its list stands on screen and the key is pressed in
+  # the field. The focus on a chip's ✕ closes the list, and a list with nothing to show
+  # (everybody is a chip) takes no Escape either: the first Escape reaches the lane.
+  describe 'Escape where the list does not stand' do
+    def open_lane
+      sign_in ada
+      visit organisation_conversations_path(north, new: 'conversation')
+      expect(page).to have_css('#ticket_pane #new_conversation_form')
+      wait_for_stimulus('[data-controller~="neo-people-field"]', 'neo-people-field')
+      find_by_id('conversation_body').set('Ein Entwurf')
+    end
+
+    it 'reaches the lane from the ✕ of a chip' do
+      open_lane
+      pick_person(ben)
+      field.click
+      expect(page).to have_css(list, visible: true)
+
+      field.send_keys(%i[shift tab])
+      expect(page).to have_css("#{people_field_chip(ben)} button:focus")
+      expect(page).to have_css(list, visible: :hidden)
+      dismiss_confirm { page.send_keys(:escape) }
+      expect(find_by_id('conversation_body').value).to eq('Ein Entwurf')
+    end
+
+    it 'reaches the lane from the field while nobody is left to list' do
+      open_lane
+      [bea, ben, clara].each { |person| pick_person(person) }
+      field.click
+      expect(page).to have_css(list, visible: :hidden)
+
+      dismiss_confirm { field.send_keys(:escape) }
+      expect(find_by_id('conversation_body').value).to eq('Ein Entwurf')
+    end
+  end
+
+  # An input method (Japanese, Chinese, Korean) takes Enter to finish the word, and the
+  # arrow keys to choose among its candidates: while it composes, the field takes no key.
+  it 'leaves the keys of an input method alone while it composes' do
+    open_form
+    field.send_keys('be')
+    expect(page).to have_css("#{people_field_option(bea)}[aria-selected='true']")
+
+    %w[ArrowDown Enter].each do |key|
+      field.execute_script(<<~JS, key)
+        this.dispatchEvent(new KeyboardEvent('keydown', { key: arguments[0], isComposing: true, bubbles: true, cancelable: true }))
+      JS
+    end
+    expect(page).to have_css("#{people_field_option(bea)}[aria-selected='true']")
+    expect(page).to have_no_css(chips)
+    expect(field.value).to eq('be')
+  end
 end

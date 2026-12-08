@@ -122,12 +122,17 @@ Conventions:
   below it, narrowed by the name as shown, the whole name and the SHOWN address. The people came
   with the page: nothing is asked of the server while somebody types. Keys as `neo_autosuggest`
   (arrows, Enter takes the marked row, Escape closes the list and owns that key: `ownsEscape`),
-  Backspace in the empty field takes the last chip out. Where it takes addresses (`addresses:`), a
+  Backspace in the empty field takes the last chip out. `ownsEscape` holds only while the list
+  stands on screen and the focus is in the field (the field's Escape listens there; the focus on
+  a chip's ✕ closes the list). While an input method composes (`isComposing`, keyCode 229) it
+  takes no key: its Enter finishes the word. A typed full address that cannot be offered marks
+  nobody, never a person a part of it finds. Where it takes addresses (`addresses:`), a
   full address that matches nobody listed is the last row of the list and becomes a dashed chip
   (`conversation[invite_emails][]`). The rules are `lib/people_field.js` (pinned as `people_field`,
   node:test). It says who stands in the field (`neo-people-field:changed`, `detail.people` and
   `detail.addresses`), and `conversation_compose#invited` shows the sentence above "Senden" and
-  carries the addresses along when "In" changes. Shown and hidden by the class `hidden`, not the
+  carries the addresses along when "In" changes; once a part loaded, the form asks its fields
+  itself (a part without "An" has no field to say so). Shown and hidden by the class `hidden`, not the
   attribute (a display utility wins over it).
   ⚠️ Enter in the field never sends the form, and text that is no chip is not sent: the field is
   invalid while it holds text, so "Senden" stops there instead of losing a typed name.

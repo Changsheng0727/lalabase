@@ -175,6 +175,28 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
       expect(find("#ticket_pane #{waiting_line}").text.squish)
         .to eq(I18n.t("#{invitations}.waiting", address: address, until: until_text(invitation_of(north))))
     end
+
+    # In an organisation where the person may neither invite nor write to anybody, the part
+    # of the form has no field at all, so no field says who stands in it: the form asks the
+    # part it loaded itself.
+    it 'takes the sentence away where "In" has no field' do
+      west = create(:organisation, :conversations_enabled, name: 'Westwind KG')
+      ActsAsTenant.with_tenant(west) { create(:membership, user: ada, organisation: west, role: Role.guest_for(west), active: true) }
+      sign_in ada
+      visit all_conversations_path(new: 'conversation')
+      expect(page).to have_css('#ticket_pane #new_conversation_form')
+
+      select 'Nord GmbH', from: 'conversation_in'
+      wait_for_stimulus(invite_field, 'neo-people-field')
+      invite(address)
+      expect(page).to have_css(note, visible: true)
+
+      select 'Westwind KG', from: 'conversation_in'
+      dropped = I18n.t("#{invitations}.dropped", count: 1, addresses: address, organisation: 'Westwind KG')
+      expect(page).to have_css('[data-conversation-invites-dropped]', text: dropped)
+      expect(page).to have_no_css('[data-controller~="neo-people-field"]')
+      expect(page).to have_css(note, visible: :hidden)
+    end
   end
 
   describe 'on a phone' do

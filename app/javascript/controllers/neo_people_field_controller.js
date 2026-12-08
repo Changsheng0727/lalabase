@@ -15,6 +15,10 @@ import { OFFER, filled, listFor, stepMark } from "people_field"
 // - Where the field takes addresses (the `offer` target stands), a full address that
 //   matches nobody listed is offered as the last row and becomes a dashed chip.
 // - A chip goes with its ✕, or with Backspace in the empty field.
+// - Escape closes the list. The field takes it (ownsEscape) only while the list stands on
+//   screen and the focus is in the field; the focus on a chip's ✕ closes the list.
+// - While an input method composes (Japanese, Chinese, Korean), its Enter finishes the
+//   word and its arrow keys choose among its candidates: the field takes no key then.
 // - Text that is no chip is not sent. So that a typed name or address is not lost
 //   without a word, the field is invalid while it holds text: "Senden" stops there and
 //   the browser says why (the `pending` text).
@@ -32,6 +36,7 @@ export default class extends Controller {
 
   connect() {
     this.isOpen = false
+    this.listShown = false
     this.marked = null
     this.draw()
     this.announce()
@@ -63,19 +68,23 @@ export default class extends Controller {
     event.preventDefault()
   }
 
-  // The focus left the field and its chips: the list goes. A press in the list keeps
-  // the focus where it was (keepFocus), so this is never the click on a row.
+  // The focus left the field: the list goes, also for a chip's ✕, where the Escape of the
+  // field does not listen. A press in the list keeps the focus where it was (keepFocus),
+  // so this is never the click on a row.
   left(event) {
-    if (!this.element.contains(event.relatedTarget)) this.close()
+    if (event.relatedTarget !== this.fieldTarget) this.close()
   }
 
   // Escape owner (lib/escape_owner.js): the lane behind stays open while this is true.
-  // Its Escape listens on its own field, so only a key pressed there counts.
+  // Its Escape listens on its own field, and closes only a list that stands on screen.
   ownsEscape() {
-    return this.isOpen && this.element.contains(document.activeElement)
+    return this.listShown && document.activeElement === this.fieldTarget
   }
 
   keydown(event) {
+    // keyCode 229: Safari ends the composition before the keydown of its Enter.
+    if (event.isComposing || event.keyCode === 229) return
+
     switch (event.key) {
       case "ArrowDown":
       case "ArrowUp":
@@ -88,7 +97,11 @@ export default class extends Controller {
         if (this.isOpen) this.take(this.marked)
         break
       case "Escape":
-        if (!this.isOpen) return
+        // A list with nothing to show is no list: the lane behind takes this Escape.
+        if (!this.listShown) {
+          this.isOpen = false
+          return
+        }
         event.preventDefault()
         this.close()
         break
@@ -225,6 +238,7 @@ export default class extends Controller {
     this.statusTarget.classList.toggle("hidden", status === "")
 
     const shown = this.isOpen && (order.length > 0 || status !== "")
+    this.listShown = shown
     this.dropdownTarget.classList.toggle("hidden", !shown)
     this.fieldTarget.setAttribute("aria-expanded", String(shown))
     this.drawMark(shown)

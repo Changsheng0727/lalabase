@@ -113,6 +113,26 @@ test("marks the offer where a part of a full address also finds a person", () =>
   assert.equal(found.marked, OFFER)
 })
 
+// A full address that cannot be offered (the field holds the most addresses, or it stands
+// there already) is still typed to be taken: Enter takes nobody a part of it finds, and the
+// list says why it offers nothing.
+test("takes no person a part of a full address finds where the address cannot be offered", () => {
+  const full = listFor("a@example.com", { people, addresses: { ...takesAddresses, taken: ["x@example.com", "y@example.com"] } })
+  assert.deepEqual(full, { people: ["a", "c"], offer: null, marked: null, status: "full" })
+
+  const taken = listFor("a@example.com", { people, addresses: { ...takesAddresses, taken: ["a@example.com"] } })
+  assert.deepEqual(taken, { people: ["a", "c"], offer: null, marked: null, status: "chosen" })
+})
+
+// "da@example.com" is a part of the address Ada shows and the whole address Dan shows: Enter
+// takes Dan, not Ada, who stands above him in the list.
+test("marks the person who shows a typed full address, not one listed above who shows more", () => {
+  const dan = { id: "d", name: "Dan Dax", fullName: "Dan Dax", email: "da@example.com" }
+  const found = listFor("da@example.com", { people: [...people, dan], addresses: takesAddresses })
+  assert.deepEqual(found, { people: ["a", "d"], offer: null, marked: "d", status: "" })
+  assert.equal(listFor("da@example.com", { people: [...people, dan], addresses: takesAddresses, chosen: ["d"] }).marked, null)
+})
+
 test("never offers the reader's own address, an address twice, or one past the limit", () => {
   assert.deepEqual(listFor("ich@example.com", { people, addresses: takesAddresses }),
     { people: [], offer: null, marked: null, status: "empty" })
