@@ -9,6 +9,10 @@
 # brought back from the archive (Conversations::RowBackFromArchive, by hand or
 # by a new message).
 #
+# A row written before rows recorded their posts (until 2026-11-29) names
+# none and stands for nothing unread here: it never raises, because a post
+# that brings an archived row back asks this inside its own transaction.
+#
 # Only ids, the first timestamp and the authors cross the database boundary:
 # never post bodies or an ActiveRecord object for every unread message. Read
 # through ConversationPost.visible_to. The caller holds the lock of the row.
@@ -36,7 +40,7 @@ module Conversations
     # { post_ids:, first_event_at:, actor_ids: }, the shape read_up_to! takes.
     def call
       ids, times, authors = ConversationPost.visible_to(@user).where(conversation_id: @conversation.id)
-                                            .where(id: @row.payload.fetch('post_ids'), kind: 'message')
+                                            .where(id: Array(@row.payload['post_ids']), kind: 'message')
                                             .where.not(user_id: @user.id)
                                             .after_position(@read_position)
                                             .pick(IDS, TIMES, AUTHORS)

@@ -259,6 +259,23 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(returned.map(&:id)).to include(row.id)
     end
 
+    # Rows written before rows recorded their posts (until 2026-11-29) name none.
+    # Such a row cannot tell what was unread: it comes back with this post alone,
+    # and the post is written all the same.
+    it 'brings an archived row back that names no posts with this post alone' do
+      described_class.call(post: post_by(author, at: start + 1.minute))
+      row = row_of(first_reader)
+      row.update!(payload: row.payload.except('post_ids'))
+      row.archive!
+      later = post_by(author, at: start + 2.minutes)
+
+      described_class.call(post: later)
+
+      back = Notification.find(row.id)
+      expect(back).to have_attributes(state: 'queued', group_count: 1)
+      expect(back.payload['post_ids']).to eq([later.id])
+    end
+
     # Every reader's own read mark, in one call: the loop over the recipients
     # reads each mark once and asks the database once per row that comes back.
     it 'brings the archived rows of several readers back, each as its own read mark leaves it' do
