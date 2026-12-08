@@ -38,8 +38,11 @@ module Conversations
     PEOPLE_EVENTS = [Actors::AddConversationParticipant::SYSTEM_EVENT,
                      Actors::RemoveConversationParticipant::SYSTEM_EVENT].freeze
     # The system entries after which the people of a conversation are not the
-    # ones a page drew: an answer that brings one draws the people again.
-    AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, *PEOPLE_EVENTS].freeze
+    # ones a page drew: an answer that brings one draws the people again. The
+    # end of a membership is one of them; its sentence names one person, so it
+    # is no event of "+ Person".
+    AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, ConversationParticipationRelease::SYSTEM_EVENT,
+                       *PEOPLE_EVENTS].freeze
 
     # items: the posts of the page, oldest first (not named `posts`: that word
     # belongs to the comments of a ticket and their guard). older / newer:
