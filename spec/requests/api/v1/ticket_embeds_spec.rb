@@ -162,17 +162,21 @@ RSpec.describe 'API ticket attachments with embedded files', :ci_guard, type: :r
 
   # The url lives to the end of the slot after the one it was signed in
   # (SlotSignedUrl): five minutes at least, ten at most, and url_expires_at is
-  # that moment itself, not an estimate.
+  # that moment itself, not an estimate. The url is signed between asked_at and
+  # answered_at, and a slot can turn in between: five minutes at least from the
+  # first, ten at most from the second.
   it 'names when the signed url stops opening the file, on every row' do
     headers = headers_for(author)
     asked_at = Time.current
     get "/api/v1/tickets/#{ticket.id}/attachments", params: { include_embeds: 'true' }, headers: headers
+    answered_at = Time.current
     listed = response.parsed_body['data']
     expires_at = Time.iso8601(listed.first['url_expires_at'])
     path = URI.parse(listed.find { |entry| entry['filename'] == 'description.png' }['url']).request_uri
 
     expect(listed.pluck('url_expires_at').uniq).to eq([listed.first['url_expires_at']])
-    expect(expires_at - asked_at).to be_between(5.minutes - 1.second, 10.minutes)
+    expect(expires_at - asked_at).to be >= 5.minutes
+    expect(expires_at - answered_at).to be <= 10.minutes
     expect(expires_at.to_i % 5.minutes).to eq(0)
     travel_to(expires_at - 1.second) { get path }
     expect(response).to have_http_status(:ok)
