@@ -20,6 +20,14 @@ module Neo
       ALLOWED_TAGS = Lalabase::SafeMarkdown::ALLOWED_TAGS
       ALLOWED_ATTRIBUTES = Lalabase::SafeMarkdown::ALLOWED_ATTRIBUTES
 
+      # How long a bubble may wait before the transcript stops saying the
+      # assistant is at work (#busy_state). ChatResponseJob ends every answer it
+      # starts with the answer or an error copy; one that never does died with
+      # its worker, and a line that keeps pulsing under it would promise an
+      # answer that will not come. Far above a slow answer with several tool
+      # rounds.
+      BUSY_AT_MOST = 15.minutes
+
       def initialize(chatpost:, current_user: nil, current_organisation: nil, show_delete: false,
                      area_access_cache: nil, last_assistant_id: :derive, citation_targets: nil, analysis_eligibility: nil)
         @chatpost = chatpost
@@ -205,6 +213,25 @@ module Neo
         @chatpost.assistant? && !answer_complete? && @chatpost.analysis_context != { 'provenance' => [] }
       end
 
+      # What the line under the transcript (ChatContainerComponent, shown by
+      # components/assistant_thinking.css) says while THIS bubble is the last
+      # one: 'thinking' before any text of the answer stands, 'writing' while it
+      # streams, nil when nothing is outstanding. It is asked of every bubble,
+      # because which bubble is the last one changes in the browser, with every
+      # append, and only the stylesheet sees that.
+      #
+      # A question waits for the bubble ChatResponseJob creates -- after the
+      # queue and the retrieval, which is the longest silence of all. A question
+      # that started a ticket-suggestion run is answered by the run card it draws
+      # itself, which shows its own progress.
+      def busy_state
+        return if busy_too_long?
+        return 'thinking' if !@chatpost.assistant? && !ticket_suggestion_task?
+        return unless answer_pending?
+
+        @chatpost.content.present? ? 'writing' : 'thinking'
+      end
+
       # Derived from the chatpost itself (org + chat + project), NOT from
       # @current_organisation — so the path is correct even in the job broadcast
       # where Current/@current_* are nil.
@@ -302,6 +329,21 @@ module Neo
       end
 
       private
+
+      # The question carries the run once Actors::StartTicketSuggestionRun has
+      # started one for it; no ChatResponseJob follows such a question.
+      def ticket_suggestion_task?
+        @chatpost.analysis_context.to_h['ticket_suggestion_run_id'].present?
+      end
+
+      # An answer touches its row with every streamed delta (the tool rounds
+      # before the first one do not, which is why BUSY_AT_MOST is generous); a
+      # question was written once. Asked of the row's own clock, so a bubble
+      # rendered by the job's broadcast is never too old.
+      def busy_too_long?
+        stamp = @chatpost.assistant? ? @chatpost.updated_at : @chatpost.created_at
+        stamp.present? && stamp < BUSY_AT_MOST.ago
+      end
 
       # True when this bubble belongs to an org-wide thread (no project). Routes
       # and the render gate branch on this; works in the broadcast.

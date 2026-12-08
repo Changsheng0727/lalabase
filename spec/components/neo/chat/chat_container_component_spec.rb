@@ -50,6 +50,20 @@ RSpec.describe Neo::Chat::ChatContainerComponent, type: :component do
     expect(page).to have_css("##{ActionView::RecordIdentifier.dom_id(chat)}_chatposts")
   end
 
+  # One line for the whole transcript, inside the log (the part that scrolls in the
+  # panel) and after the posts. Whether it shows is the stylesheet's, from the last
+  # bubble's data-assistant-busy (spec/system/assistant_thinking_spec.rb).
+  it 'renders the line of the assistant at work once, inside the log, after the posts' do
+    stub_policy(write: true)
+    render_component
+
+    log = page.find("##{ActionView::RecordIdentifier.dom_id(chat)}_chatposts.chat-log")
+    expect(log).to have_css('[data-testid="assistant-thinking"]', count: 1,
+                                                                  text: I18n.t('views.organisations.chats.chat_show.thinking'))
+    expect(log).to have_css('[data-chat-role] ~ [data-testid="assistant-thinking"]')
+    expect(log).to have_no_css('[data-testid="assistant-thinking"][data-chat-role]')
+  end
+
   it 'renders the composer when policy grants chats:write' do
     stub_policy(write: true)
     render_component

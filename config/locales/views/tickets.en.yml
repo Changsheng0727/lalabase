@@ -753,6 +753,7 @@ en:
           title: New Chat
           errors_title: 'Error creating the chat:'
         chat_show:
+          thinking: Thinking…
           read_only: You have read-only access to this chat.
           ai_transparency: Answers are generated with %{provider}. Your input and project context are transferred there.
           # Package variant (P5): the same statement plus the package's
