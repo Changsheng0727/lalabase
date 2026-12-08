@@ -59,7 +59,7 @@ module Conversations
     # At most this many addresses in one write: each one is a mail to an
     # address nobody has confirmed.
     MAX_ADDRESSES = 10
-    # The longest address taken. The form reads it too (lib/conversation_invite.js).
+    # The longest address taken. The form reads it too (lib/people_field.js).
     MAX_ADDRESS_LENGTH = 255
 
     def self.call(conversation:, current_user:, emails: [], renewing: nil, &)
@@ -89,7 +89,7 @@ module Conversations
 
     # The shape of URI::MailTo::EMAIL_REGEXP and a dot behind the @ (an address
     # mail can reach), at most MAX_ADDRESS_LENGTH characters.
-    # lib/conversation_invite.js offers nothing else in the form.
+    # lib/people_field.js offers nothing else in the form.
     def self.valid_address?(address)
       address.is_a?(String) && address.length <= MAX_ADDRESS_LENGTH && address.match?(URI::MailTo::EMAIL_REGEXP) &&
         address.split('@', 2).last.include?('.')

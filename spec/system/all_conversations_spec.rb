@@ -178,7 +178,7 @@ RSpec.describe 'All messages above the organisations', type: :system do
 
     find_by_id('conversation_body').set('Von oben geschrieben')
     select 'Suedhang AG', from: 'conversation_in'
-    find("#conversation_recipient_#{ben.id}").check
+    pick_person(ben)
     find_by_id('conversation_title').set('Neues Thema')
     find('#new_conversation_form button[type="submit"]').click
 
@@ -219,8 +219,7 @@ RSpec.describe 'All messages above the organisations', type: :system do
     expect(page).to have_css('#ticket_pane #new_conversation_form')
     expect_address(org: south.id, new: 'conversation')
     expect(find_by_id('conversation_in').value).to eq(south.id)
-    expect(page).to have_css("#conversation_recipient_#{ben.id}")
-    find("#conversation_recipient_#{ben.id}").check
+    pick_person(ben)
     find_by_id('conversation_body').set('Nur im Sueden')
     find('#new_conversation_form button[type="submit"]').click
 
@@ -248,7 +247,7 @@ RSpec.describe 'All messages above the organisations', type: :system do
     find('a[data-conversation-new]').click
     expect(page).to have_css('#ticket_pane #new_conversation_form')
     select 'Suedhang AG', from: 'conversation_in'
-    find("#conversation_recipient_#{ben.id}").check
+    pick_person(ben)
     find_by_id('conversation_body').set('Von Seite zwei geschrieben')
     find('#new_conversation_form button[type="submit"]').click
 
@@ -277,7 +276,7 @@ RSpec.describe 'All messages above the organisations', type: :system do
     visit list_path(new: 'conversation')
     expect(page).to have_css('#ticket_pane #new_conversation_form')
     select 'Suedhang AG', from: 'conversation_in'
-    expect(page).to have_css("#conversation_recipient_#{ben.id}")
+    expect(page).to have_css(people_field_option(ben), visible: :all)
     find_by_id('conversation_body').set('Noch ohne Empfaenger')
     expect(page).to have_css('#new_conversation_form button[type="submit"]:not([disabled])')
     find('#new_conversation_form button[type="submit"]').click
@@ -291,8 +290,7 @@ RSpec.describe 'All messages above the organisations', type: :system do
     expect(ActsAsTenant.with_tenant(south) { Conversation.count }).to eq(0)
 
     # The form in the lane is the form again: with a recipient it starts the conversation.
-    expect(page).to have_css("#conversation_recipient_#{ben.id}")
-    find("#conversation_recipient_#{ben.id}").check
+    pick_person(ben)
     expect(page).to have_css('#new_conversation_form button[type="submit"]:not([disabled])')
     find('#new_conversation_form button[type="submit"]').click
     expect(page).to have_css(lane_title, wait: 10)

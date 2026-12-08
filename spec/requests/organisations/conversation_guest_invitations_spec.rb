@@ -58,7 +58,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
   def period_end(time, reader: ben) = I18n.l(time.in_time_zone(reader.time_zone), format: :short)
 
   # The addresses of the chips a form holds (the template of a new chip left out).
-  def chips_in(node) = node.css('[data-conversation-invite-target="chips"] [data-conversation-invite-chip] input').pluck('value')
+  def chips_in(node) = people_field_addresses(node)
 
   def start(recipient_ids: [], invite_emails: [address], body: 'Hallo, hier die Unterlagen.', **extra)
     post organisation_conversations_path(organisation),
@@ -325,15 +325,15 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       ada # an account admin, whom a guest may write to
       sign_in ben
       get new_organisation_conversation_path(organisation)
-      expect(page.at_css('[data-conversation-invite-target="offer"]')).to be_present
-      expect(page.at_css('template[data-conversation-invite-target="template"]')).to be_present
+      expect(page.at_css('[data-neo-people-field-target="offer"]')).to be_present
+      expect(page.at_css('template[data-neo-people-field-target="addressChip"]')).to be_present
       expect(page.at_css('#conversation_recipient_search')['placeholder'])
         .to eq(I18n.t('views.organisations.conversations.invitations.search_label'))
 
       sign_in gina
       get new_organisation_conversation_path(organisation)
-      expect(page.at_css('[data-conversation-invite-target="offer"]')).to be_nil
-      expect(page.at_css('template[data-conversation-invite-target="template"]')).to be_nil
+      expect(page.at_css('[data-neo-people-field-target="offer"]')).to be_nil
+      expect(page.at_css('template[data-neo-people-field-target="addressChip"]')).to be_nil
       expect(page.at_css('#conversation_recipient_search')['placeholder'])
         .to eq(I18n.t('views.organisations.conversations.invitations.search_label_names'))
     end
@@ -357,7 +357,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       expect(kept.at_css('[data-conversation-invites-dropped]')).to be_nil
 
       dropped = recipients_frame(other_organisation, invite_emails: [address], from: organisation.id)
-      expect(dropped.css('[data-conversation-invite-chip]')).to be_empty
+      expect(dropped.css('[data-people-field-chip="address"]')).to be_empty
       expect(dropped.at_css('[data-conversation-invites-dropped]').text.squish)
         .to eq(I18n.t('views.organisations.conversations.invitations.dropped', count: 1, addresses: address, organisation: 'Süd GmbH'))
     end
@@ -368,7 +368,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
 
       frame = recipients_frame(organisation)
 
-      emails = frame.css('[data-conversation-invite-target="person"]').to_h { |row| [row['data-name'], row['data-shown-email']] }
+      emails = frame.css('[data-people-field-option]').to_h { |row| [row['data-name'], row['data-shown-email']] }
       expect(emails.fetch('Ada Autorin')).to eq('')
       expect(frame.to_html).not_to include(ada.email)
     end

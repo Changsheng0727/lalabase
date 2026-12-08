@@ -791,9 +791,12 @@ guard stood before the first reader did.
     `guest_invitation_concurrency_spec.rb` (two connections: two starts of one address, a resend
     beside an acceptance; `:ci_guard`).
   * **Inviting an address** (since 2026-12-08): "An" of the form that starts a conversation
-    takes addresses (`conversation[invite_emails][]`, `conversation-invite`): a full address that
-    matches nobody listed is offered as "… einladen, als Gast, ohne Projekte" and becomes a
-    dashed chip, and a sentence above "Senden" says that an invitation makes a membership.
+    is a people field (`Neo::PeopleFieldComponent`, `neo-people-field`: the chosen as chips in
+    the field, the list of `Conversations::Recipients` below it while somebody types, filtered
+    in the browser) that takes addresses (`conversation[invite_emails][]`): a full address that
+    matches nobody listed is offered as the last row of that list, "… einladen, als Gast, ohne
+    Projekte", and becomes a dashed chip, and a sentence above "Senden" says that an invitation
+    makes a membership.
     `Conversations::GuestInvitation.call(conversation:, emails:, current_user:) { ... }` does the
     write inside the caller's transaction (it raises outside one): before the block it holds the
     addresses and takes and locks the redeemable `conversation_only` guest invitation an address

@@ -155,7 +155,7 @@ RSpec.describe 'The open list of conversations follows what others write', :conv
       visit list_path
       wait_for_stimulus('a[data-conversation-new]', 'lane-link')
       find('a[data-conversation-new]').click
-      find("#conversation_recipient_#{ben.id}").check
+      pick_person(ben)
       find_by_id('conversation_title').set('Budget Nord')
       find_by_id('conversation_body').set('Guten Morgen Ben')
       find('#new_conversation_form button[type="submit"]').click

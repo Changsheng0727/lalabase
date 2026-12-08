@@ -37,7 +37,13 @@ class StyleGuideController < ApplicationController
   end
 
   def forms
-    # Form components showcase (future)
+    # The people of the people field's sample. Unsaved records with an id of their own,
+    # as on the page of the name display: the field renders THE component, without a
+    # tenant or a database row. The first shows no address, as a member may choose.
+    @demo_people = [%w[Anna Beispiel none], %w[Ben Muster login], %w[Clara Sommer login]].map do |first, last, visibility|
+      User.new(id: SecureRandom.uuid, first_name: first, last_name: last, email_visibility: visibility,
+               email: "#{first.downcase}@example.com")
+    end
   end
 
   def colors

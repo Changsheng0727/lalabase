@@ -280,7 +280,7 @@ RSpec.describe 'API V1 conversation recipients', :ci_guard, type: :request do
       sign_in author
       get new_organisation_conversation_path(north)
       expect(response).to have_http_status(:ok)
-      form = Nokogiri::HTML(response.body).css('input[name="conversation[recipient_ids][]"]').pluck('value')
+      form = people_field_offered(Nokogiri::HTML(response.body))
 
       recipients(north, token_for(author), per_page: 100)
 

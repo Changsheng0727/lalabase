@@ -115,13 +115,26 @@ Conventions:
   that names the form is led to the list of the one organisation, or back to `/inbox`); the list of
   an organisation draws it with "In" as plain text. The choice is still drawn for a tab that was
   open before, when a write it sends with the lane value `above` is refused.
-* `conversation_invite` (2026-12-08): the field of "An" in that form, inside the organisation's part
-  (the `recipients` frame). It narrows the people by name or shown address and offers a full address
-  that matches nobody listed as an invitation, a dashed chip with `conversation[invite_emails][]`;
-  the rules are `lib/conversation_invite.js` (pinned as `conversation_invite`, node:test). It says
-  how many chips stand (`conversation-invite:changed`), and `conversation_compose#invited` shows the
-  sentence above "Senden" and carries the addresses along when "In" changes. Shown and hidden by
-  the class `hidden`, not the attribute (a display utility wins over it).
+* `neo_people_field` (2026-12-08, `Neo::PeopleFieldComponent`): a field that takes several people,
+  like "To" of a mail program. "An" of that form is its first user, inside the organisation's part
+  (the `recipients` frame). The chosen stand in the field as chips, each with a hidden field of its
+  own, so what the form sends is what stands there; focus or typing opens the list of the people
+  below it, narrowed by the name as shown, the whole name and the SHOWN address. The people came
+  with the page: nothing is asked of the server while somebody types. Keys as `neo_autosuggest`
+  (arrows, Enter takes the marked row, Escape closes the list and owns that key: `ownsEscape`),
+  Backspace in the empty field takes the last chip out. Where it takes addresses (`addresses:`), a
+  full address that matches nobody listed is the last row of the list and becomes a dashed chip
+  (`conversation[invite_emails][]`). The rules are `lib/people_field.js` (pinned as `people_field`,
+  node:test). It says who stands in the field (`neo-people-field:changed`, `detail.people` and
+  `detail.addresses`), and `conversation_compose#invited` shows the sentence above "Senden" and
+  carries the addresses along when "In" changes. Shown and hidden by the class `hidden`, not the
+  attribute (a display utility wins over it).
+  ⚠️ Enter in the field never sends the form, and text that is no chip is not sent: the field is
+  invalid while it holds text, so "Senden" stops there instead of losing a typed name.
+  ⚠️ The list closes after a pick: open, it lies over the field below. A spec picks through
+  `pick_person` (`spec/support/people_field_helpers.rb`); a request spec reads the offered rows and
+  the chips through `PeopleFieldMarkup` there, never every field of the name (the shell of a new
+  chip stands in a `<template>` with one).
   ⚠️ Like every controller it needs its line in the AUTO PINS block of `config/importmap.rb`:
   outside development nothing is pinned by directory, and a missing line leaves the controller
   unregistered without an error.
