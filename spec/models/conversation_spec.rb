@@ -266,6 +266,106 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     end
   end
 
+  # One owner of what a message meets: the page draws the notice and locks the field by
+  # it, the token API names it, the sweep asks it under the lock. Each "alone" stands
+  # beside the same conversation being open a moment before, so it cannot come from
+  # broken test data; and the actor's own question answers the same in every case.
+  describe '#state_for, the one owner of the state' do
+    let(:writer) { member_of(organisation) }
+    let(:other) { member_of(organisation) }
+
+    before do
+      take_part(writer)
+      take_part(other)
+    end
+
+    def state(user = writer)
+      fresh_conversation = described_class.find(conversation.id)
+      answer = fresh_conversation.state_for(fresh(user))
+      # The actor's own question, asked after frozen_at, answers the same.
+      somebody_else = fresh_conversation.somebody_else_for?(fresh(user))
+      expect(somebody_else).to eq(answer == Conversation::STATE_OPEN) unless answer == Conversation::STATE_FROZEN
+      expect(fresh_conversation.alone_for?(fresh(user))).to eq(answer == Conversation::STATE_ALONE)
+      answer
+    end
+
+    def invite(email, sent_at: 1.hour.ago)
+      invitation = create(:invitation, organisation: organisation, email: email, sent_at: sent_at,
+                                       conversation_only: true, inviter: writer)
+      create(:conversation_invitation, conversation: conversation, invitation: invitation, sent_at: sent_at,
+                                       added_by: writer)
+    end
+
+    it 'is open while somebody else reads it' do
+      expect(state).to eq('open')
+      expect(state(other)).to eq('open')
+    end
+
+    it 'is alone once the other one is deactivated, and open again when they are back' do
+      expect(state).to eq('open')
+
+      membership_of(other).update!(active: false)
+      expect(state).to eq('alone')
+
+      membership_of(other).update!(active: true)
+      expect(state).to eq('open')
+    end
+
+    it 'is alone once the other one left' do
+      expect(state).to eq('open')
+
+      ConversationParticipant.find_by!(conversation_id: conversation.id, user_id: other.id).destroy!
+
+      expect(state).to eq('alone')
+    end
+
+    it 'is open while an invitation into it runs, and alone once its period here ended' do
+      membership_of(other).update!(active: false)
+      row = invite('neu@example.com')
+      expect(state).to eq('open')
+
+      row.update_column(:sent_at, (Invitation::VALIDITY + 1.minute).ago)
+      row.invitation.update_column(:sent_at, (Invitation::VALIDITY + 1.minute).ago)
+
+      expect(state).to eq('alone')
+    end
+
+    # Nobody can tell whose address an invitation names; one to the address the writer
+    # signs in with is accepted by the writer's account alone.
+    it 'counts no invitation to the address the person signs in with' do
+      membership_of(other).update!(active: false)
+      invite(writer.email.upcase)
+      expect(state).to eq('alone')
+
+      # The same invitation is somebody else for the other participant.
+      membership_of(other).update!(active: true)
+      membership_of(writer).update!(active: false)
+      expect(state(other)).to eq('open')
+    end
+
+    # A contact address is a text the person typed: whoever accepts an invitation to it
+    # makes an account of their own.
+    it 'counts an invitation to the contact address as somebody else' do
+      writer.update!(email_visibility: 'contact', contact_email: 'team@example.com')
+      membership_of(other).update!(active: false)
+      expect(state).to eq('alone')
+
+      invite('team@example.com')
+
+      expect(state).to eq('open')
+    end
+
+    it 'is frozen when the conversation is closed, whoever else reads it' do
+      expect(state).to eq('open')
+
+      conversation.update_column(:frozen_at, Time.current)
+
+      expect(state).to eq('frozen')
+      membership_of(other).update!(active: false)
+      expect(state).to eq('frozen')
+    end
+  end
+
   describe 'ConversationPost.visible_to' do
     it 'lists the posts of the conversations the person reads, and no other' do
       participant = member_of(organisation)
