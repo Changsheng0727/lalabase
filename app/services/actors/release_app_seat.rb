@@ -8,7 +8,8 @@ module Actors
   # booked: releasing is the way back below the number.
   #
   # The device of that person keeps working until the proof it holds ends by
-  # itself, at most seven days: a proof that works offline cannot be called back.
+  # itself, at most AppSeat::RELEASE_GRACE_DAYS: a proof that works offline
+  # cannot be called back.
   #
   # The seat is read under a lock on its own row. The erasure of an account
   # removes that person's seats without the lock on the billing account, and a

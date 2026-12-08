@@ -105,6 +105,19 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
       expect(result.code).to eq(:forbidden)
     end
 
+    # The page asks AccountPolicy#show_app_seats? first, but an admin can lose the
+    # role between that question and the lock. The actor decides by itself.
+    it 'refuses a former account admin, also for a seat they gave' do
+      removed = create(:user)
+      give_seat(account, removed, by: admin)
+      Membership.where(user_id: admin.id).update_all(active: false)
+      result = nil
+
+      expect { result = release(removed, by: admin) }.not_to change(AppSeats::Event, :count)
+      expect(result.code).to eq(:forbidden)
+      expect(AppSeat.where(account: account, user: removed)).to exist
+    end
+
     it 'refuses a plain member, also for their own seat' do
       give_seat(account, person)
 

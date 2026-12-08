@@ -144,13 +144,24 @@ RSpec.describe AppSeats::Contract do
       expect { contract.update_columns(ends_at: start - 1.day) }.to raise_error(ActiveRecord::StatementInvalid)
     end
 
+    # Each refusal is drawn from a contract of its own: one without time is never
+    # checked for an overlap. `fallback: false`, because the application falls
+    # back to German and a missing English text would pass as its German twin.
     %i[de en].each do |locale|
       it "says both refusals in #{locale}" do
-        I18n.with_locale(locale) do
-          contract = described_class.new(account: account, seats: 1, starts_at: start, ends_at: start, granted_by_email: operator_email)
-          contract.valid?
+        book(account)
+        no_time = described_class.new(account: account, seats: 1, starts_at: start, ends_at: start, granted_by_email: operator_email)
+        overlapping = described_class.new(account: account, seats: 1, starts_at: finish - 1.day, granted_by_email: operator_email)
+        refusals = { no_time => %i[ends_at not_after_start], overlapping => %i[starts_at overlaps_another_contract] }
 
-          expect(contract.errors.full_messages.join).not_to match(/translation missing/i)
+        I18n.with_locale(locale) do
+          refusals.each do |contract, (attribute, kind)|
+            expected = I18n.t("activerecord.errors.models.app_seats/contract.attributes.#{attribute}.#{kind}",
+                              raise: true, fallback: false)
+
+            expect(contract).not_to be_valid
+            expect(contract.errors.where(attribute, kind).map(&:message)).to eq([expected])
+          end
         end
       end
     end
