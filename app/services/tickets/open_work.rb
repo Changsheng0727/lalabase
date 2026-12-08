@@ -19,7 +19,7 @@
 #
 # Both readers are relations without order or limit: each caller layers its own on top.
 #
-# Entry point: open, assigned
+# Entry point: open, assigned, inactive_status_options
 module Tickets
   class OpenWork
     INACTIVE_SYSTEM_FUNCTIONS = (TicketAttributeDefinition::CLOSED_SYSTEM_FUNCTIONS +
@@ -36,13 +36,28 @@ module Tickets
       @open ||= if project_ids.empty?
                   Ticket.none
                 else
-                  TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids)).resolve.and(open_in_own_project)
+                  inactive = TicketAttributeDefinition.status_values_by_project_with_functions(project_ids, INACTIVE_SYSTEM_FUNCTIONS)
+                  readable.and(status_scope(inactive) { |tickets, values| tickets.excluding_status_values(values) })
                 end
     end
 
     # Open tickets the user may read and is assigned to.
     def assigned
       open.assigned_to(user)
+    end
+
+    # The ticket list's filter matches exact strings. Include configured spellings and any
+    # older spellings still stored on readable tickets after a case-only option rename.
+    def inactive_status_options
+      options = TicketAttributeDefinition.status_options_by_project_with_functions(project_ids, INACTIVE_SYSTEM_FUNCTIONS)
+      return options unless options.values.any?(&:present?)
+
+      inactive = options.transform_values { |values| values.map(&:downcase).uniq }
+      matching = status_scope(inactive) { |tickets, values| tickets.with_status_values(values) }
+      readable.and(matching).distinct.pluck(:project_id, Arel.sql("custom_attributes->>'status'")).each do |id, value|
+        options.fetch(id) << value
+      end
+      options.transform_values(&:uniq)
     end
 
     def project_ids
@@ -53,14 +68,14 @@ module Tickets
 
     attr_reader :user, :organisation
 
-    # One term per set of inactive values, ORed: (project in P1 and status not in V1) or (project
-    # in P2 and status not in V2) ... Projects that agree on their values share a term, so the
-    # statement grows with the number of distinct status setups, not with the number of projects.
-    # A project without an inactive value has the empty set, whose term keeps every status.
-    def open_in_own_project
-      inactive = TicketAttributeDefinition.status_values_by_project_with_functions(project_ids, INACTIVE_SYSTEM_FUNCTIONS)
+    def readable
+      @readable ||= TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids)).resolve
+    end
+
+    # Projects with the same inactive values share a single SQL condition.
+    def status_scope(inactive)
       project_ids.group_by { |id| inactive.fetch(id, []).sort }
-                 .map { |values, ids| Ticket.where(project_id: ids).excluding_status_values(values) }
+                 .map { |values, ids| yield Ticket.where(project_id: ids), values }
                  .reduce(:or)
     end
   end

@@ -144,13 +144,19 @@ class TicketAttributeDefinition < ApplicationRecord
 
   # The same question, answered with the values as the options SPELL them: { project_id => values }.
   # For an address of the ticket list (AdHocFilterService compares the stored value exactly), where
-  # the downcased values above would match nothing that is written in capitals.
+  # the downcased values above would match nothing that is written in capitals. Judged by the
+  # reader above: when two options differ only in case and one of them carries a function, both
+  # spellings are named, as the count that compares without case leaves out tickets of both.
   def self.status_options_by_project_with_functions(project_ids, functions)
     where(project_id: project_ids, active: true, name: 'status', field_type: 'select')
       .pluck(:project_id, :options)
       .to_h do |project_id, opts|
-        values = ((opts || {})['allowed_values'] || []).filter_map do |opt|
-          opt['value'].to_s if Array(opt['system_functions']).intersect?(functions)
+        options = (opts || {})['allowed_values'] || []
+        functions_by_value = Hash.new { |hash, value| hash[value] = [] }
+        options.each { |opt| functions_by_value[opt['value'].to_s.downcase] |= Array(opt['system_functions']) }
+        values = options.filter_map do |opt|
+          value = opt['value'].to_s
+          value if functions_by_value[value.downcase].intersect?(functions)
         end
         [project_id, values.uniq]
       end
