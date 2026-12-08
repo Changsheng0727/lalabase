@@ -36,6 +36,14 @@ module Wiki
     TABLE_CELL_SELECTOR = 'td, th'
     CELL_BREAKING_SELECTOR = CELL_BREAKING_TAGS.join(', ').freeze
 
+    # The GFM that commonmarker 2.x rendered by default. Since 3.0 it renders plain
+    # CommonMark unless each extension is named, so every one we rely on is named here.
+    # Heading anchors (2.x header_ids) stay off on purpose: rich text has no use for them.
+    COMMONMARKER_OPTIONS = {
+      extension: { table: true, strikethrough: true, autolink: true, tasklist: true, tagfilter: true },
+      render: { hardbreaks: true }
+    }.freeze
+
     class BlockContentInTableCellError < StandardError; end
 
     # mention_resolver: responds to #call(sgid) → { type:, id:, title: } or nil.
@@ -68,7 +76,7 @@ module Wiki
     def to_html(markdown)
       return '' if markdown.blank?
 
-      Commonmarker.to_html(markdown.to_s, options: { extension: { table: true } })
+      Commonmarker.to_html(markdown.to_s, options: COMMONMARKER_OPTIONS)
     end
 
     # Checks the content invariant without fully serializing: raises
