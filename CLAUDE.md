@@ -1438,6 +1438,9 @@ History: `docs/letzte_arbeiten/2026_09_08_1_letzte_arbeiten_avatar_adresse_slot.
 - `freeze_time` makes this bug invisible in a spec: all rows then render in the
   same millisecond, and even the old code returns one URL. Such guards run in
   real time.
+- The same holds for a list over the API that is asked again and again
+  (`GET /api/v1/tickets/:id/attachments`, 8 December 2026): `blob.url(expires_in:)` signs
+  another address per call. `SlotSignedUrl` signs one per file and slot.
 
 ---
 
@@ -2036,22 +2039,41 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
 * **The file list names the embedded files on request** (2026-12-08, API 1.21.0, capability
   `tickets.embeds`): `GET /tickets/:id/attachments?include_embeds=true` also lists the files
   embedded in the description and in the comments the reader may read (`readable_by`), after
-  the attached files of the same text, in the order of the text. **One row per file**, so `id`
-  stays unique: a file placed twice is one row. Every row then names `embed_sgid`, the sgid of
-  the file's first node in `description_html` or `body_html`, and `embed_sgids`, the sgids of
-  all its nodes there in order (more than one only when nodes of different ages name the same
-  file), both null on an attached file; and `url_expires_at`, from when its `url` may no
-  longer open the file (5 minutes, `SIGNED_URL_LIFETIME`), for a client that draws the text
-  longer than a download takes and asks again. For a client that draws the text itself: the
-  stored node has no `url` (`RichTextEmbedGuard` strips it). Without the switch the answer is
-  as before. The switch reads like the ticket view's: the key switches, also without a value;
+  the attached files of the same text, in the order of the text. **One row per file per
+  text**, so `id` stays unique: a file placed twice in a text is one row. ⚠️ A file that two
+  texts hold (an image copied from the description into a comment keeps its sgid) is a row
+  under each, with the same `embed_sgid` and another `id`: a client finds the row of a node
+  by `attached_to` + `parent_id` + sgid, never by the sgid alone. Every row then names
+  `embed_sgid`, the sgid of the file's first node in `description_html` or `body_html`, and
+  `embed_sgids`, the sgids of all its nodes there in order (more than one only when nodes of
+  different ages name the same file), both null on an attached file; `url_expires_at`, the
+  moment its `url` stops opening the file; and `width`, `height`, `decode_refused`
+  (`MediaLimits::KnownCanvas`): the canvas as far as the blob's row knows it (a standing
+  `RefusalNote`, else the analysis; null when nobody measured) and whether the server
+  refuses the decode. The `url` is the ORIGINAL, past the decode gate the web stands behind,
+  and `decode_refused: false` is no promise (unmeasured file, client-written metadata): a
+  client bounds its own decode. For a client that draws the text itself: the stored node has
+  no `url` (`RichTextEmbedGuard` strips it). Without the switch the rows have the fields they
+  had. The switch reads like the ticket view's: the key switches, also without a value;
   `true` and `false` count trimmed and in any case; anything else, a list or a hash too, is
-  422 `invalid_input`, checked before the ticket is looked up. Owner: `Tickets::EmbeddedFiles`.
+  422 `invalid_input` in the owner's language (`services.ticket_embeds.*`; a text quoted by
+  its start, a list or an object named by its kind, never `inspect`), checked before the
+  ticket is looked up. Owner: `Tickets::EmbeddedFiles`.
+  ⚠️ **One `url` per file and slot** (`SlotSignedUrl`, with and without the switch): the
+  list is asked again and again, and a `url` signed per call made a client load every image
+  again, each download a request in `requests/ip` (see "Signed Active Storage URLs in
+  Lists"). Signed to the end of the slot after the current one, so it lives 5 to 10 minutes
+  (`SIGNED_URL_LIFETIME` is the slot). Rails signs the Disk address for a span only, so
+  `SlotSignedUrl` signs it itself; its spec compares with the gem's address. The Disk
+  route answers `max-age=0, must-revalidate`: a kept address saves the bytes (304), not the
+  request, so a client keeps the bytes by `id`, which never changes its file. ⚠️ `EmbeddedFiles` asks the preloaded attachments BEFORE the body: `body`, `nil?` and
+  `blank?` of a rich text all parse it, and most comments hold no file.
   ⚠️ An sgid here is the NODE's string, never a fresh `attachable_sgid`: a text stored under
   the Marshal serializer resolves while a new sgid of the same blob reads differently. ⚠️ Only
   a blob attached to that text (its `embeds`) is signed, a node alone proves nothing; a node
   of a previous `secret_key_base` has no row. Guards:
-  `spec/requests/api/v1/ticket_embeds_spec.rb`, `spec/services/tickets/embedded_files_spec.rb`.
+  `spec/requests/api/v1/ticket_embeds_spec.rb`, `spec/services/tickets/embedded_files_spec.rb`,
+  `spec/services/slot_signed_url_spec.rb`, `spec/models/media_limits/known_canvas_spec.rb`.
 
 `GET /api/v1/time_sessions/open` lists the person's own open hours within the token's
 reach, organisations AND projects, and only the rows the web time list shows them

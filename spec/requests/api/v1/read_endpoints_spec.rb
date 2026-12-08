@@ -501,11 +501,18 @@ RSpec.describe 'API V1 Read Endpoints', type: :request do
         expect(response.body).to eq('%PDF-1.4 fake pdf content')
       end
 
-      it 'stops serving it after five minutes' do
+      # Signed to the end of the slot after the one it was asked in (SlotSignedUrl,
+      # 2026-12-08): it serves for five minutes at least and ten at most. Before
+      # that it died five minutes after the call, to the millisecond, and so was
+      # another url in every answer.
+      it 'serves it for five minutes and stops after ten' do
+        asked_at = Time.current
         path = url.path
 
-        travel(5.minutes + 1.second) { get path }
+        travel_to(asked_at + 5.minutes - 1.second) { get path }
+        expect(response).to have_http_status(:ok)
 
+        travel_to(asked_at + 10.minutes + 1.second) { get path }
         expect(response).to have_http_status(:not_found)
       end
     end

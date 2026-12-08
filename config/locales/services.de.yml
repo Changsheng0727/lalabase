@@ -165,6 +165,13 @@ de:
     # them) and the knowledge and meetings lists.
     list_paging:
       invalid_number: "ungültiger Wert für %{name}%{shown} (erwartet ist eine ganze Zahl von 1 bis %{max})"
+    # include_embeds on GET /api/v1/tickets/:id/attachments (API 1.21) that is neither
+    # true nor false: Api::V1::TicketsController#embeds_switch_refusal. %{shown} is the
+    # start of a text or a number, in quotes; a list or an object is named by its kind.
+    ticket_embeds:
+      invalid_value: "ungültiger Wert für include_embeds %{shown} (erwartet ist true oder false)"
+      invalid_list: "ungültiger Wert für include_embeds, eine Liste (erwartet ist true oder false)"
+      invalid_object: "ungültiger Wert für include_embeds, ein Objekt (erwartet ist true oder false)"
     # A search of the people above the organisations over /api/v1 (API 1.19) that is no
     # text: Api::V1::AllPeopleController#query.
     all_people_api:
