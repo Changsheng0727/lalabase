@@ -43,6 +43,11 @@ module Conversations
     # is no event of "+ Person".
     AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, ConversationParticipationRelease::SYSTEM_EVENT,
                        *PEOPLE_EVENTS].freeze
+    # The entries of somebody leaving: removed by a participant, or the end of
+    # their membership. The newest of the AUDIENCE_EVENTS being one of them names
+    # who left in the notice of somebody left alone (_alone) and in its mail.
+    LEAVING_EVENTS = [Actors::RemoveConversationParticipant::SYSTEM_EVENT,
+                      ConversationParticipationRelease::SYSTEM_EVENT].freeze
 
     # items: the posts of the page, oldest first (not named `posts`: that word
     # belongs to the comments of a ticket and their guard). older / newer:

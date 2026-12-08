@@ -294,6 +294,20 @@ class Conversation < ApplicationRecord
     state_for(user) == STATE_ALONE
   end
 
+  # Who left last, for the notice of somebody left alone (_alone) and its mail:
+  # the person of the newest entry after which the people of this conversation
+  # were not the ones they were (Conversations::Timeline::AUDIENCE_EVENTS),
+  # when that entry is somebody leaving (LEAVING_EVENTS); else nil, and the
+  # notice names nobody (a deactivation writes no entry, an invitation that ran
+  # out none either). One query. A deactivated member is never named: the head
+  # still lists them. Returns the entry; its subject_user may be an erased
+  # account (nil).
+  def newest_leaving_entry
+    entry = conversation_posts.where(kind: 'system', system_event: Conversations::Timeline::AUDIENCE_EVENTS)
+                              .in_order.last
+    entry if entry && Conversations::Timeline::LEAVING_EVENTS.include?(entry.system_event)
+  end
+
   private
 
   def normalize_title

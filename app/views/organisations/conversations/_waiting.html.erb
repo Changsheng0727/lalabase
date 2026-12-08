@@ -17,7 +17,14 @@
     A frame of its own: "Erneut einladen" posts from inside it
     (Organisations::ConversationInvitationsController#resend), and its answer is this
     line drawn again, so the reply field and its draft stay. An acceptance draws it again
-    on an open page with the entry it writes (_audience_updates). Full keys. %>
+    on an open page with the entry it writes (_audience_updates). Full keys.
+
+    That answer also draws the notice above the reply field again (_alone): an invitation
+    sent again runs, so whoever was alone with it is not any more, and the field opens.
+    The notice stands elsewhere on the page, so it comes as a stream inside the frame,
+    which Turbo performs once the frame is drawn; only in the answer for this frame
+    itself (the button names its opening, conversation_view, and the stream only that
+    opening), never on a page or in a lane. %>
 <%= turbo_frame_tag dom_id(conversation, :waiting) do %>
   <% rows = conversation.waiting_invitations_in_order.to_a %>
   <% if rows.any? %>
@@ -37,11 +44,15 @@
             <% if may_invite && !Conversations::GuestInvitation.own_address?(invitation.normalized_email, current_user: current_user) %>
               <%= button_to t('views.organisations.conversations.invitations.resend'),
                             resend_organisation_conversation_invitation_path(current_organisation, conversation, invitation),
+                            params: { conversation_view: conversation_view_token },
                             class: 'text-xs text-heading underline', form_class: 'inline' %>
             <% end %>
           <% end %>
         </li>
       <% end %>
     </ul>
+  <% end %>
+  <% if turbo_frame_request_id == dom_id(conversation, :waiting) %>
+    <%= turbo_stream.replace_all conversation_stream_target(conversation, dom_id(conversation, :alone)) do %><%= render 'organisations/conversations/alone', conversation: conversation, alone: conversation.alone_for?(current_user) %><% end %>
   <% end %>
 <% end %>

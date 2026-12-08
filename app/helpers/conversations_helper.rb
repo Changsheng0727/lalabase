@@ -239,9 +239,11 @@ module ConversationsHelper
 
   # The answers that are drawn into the opening that asked, by the token it sent:
   # a reply, a timeline page, and what the head of a conversation sends (its
-  # title and label, archive and mute, the participants panel and its changes).
-  # Every other request draws a new opening.
-  OPENING_ANSWERS = %w[create timeline update archive unarchive mute unmute new destroy].freeze
+  # title and label, archive and mute, the participants panel and its changes),
+  # and "Erneut einladen" of the waiting line, whose answer draws the notice
+  # above the reply field of that opening again. Every other request draws a new
+  # opening.
+  OPENING_ANSWERS = %w[create timeline update archive unarchive mute unmute new destroy resend].freeze
 
   # Every opening owns its replies and timeline pages. A late answer must not
   # touch another conversation, or a fresh draft after reopening the same one.
@@ -259,6 +261,18 @@ module ConversationsHelper
 
   def conversation_stream_target(conversation, id)
     "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{conversation_view_token}'] ##{id}"
+  end
+
+  # The title line of the notice above the reply field of a conversation nobody
+  # else reads (_alone): who left, when the newest change of its people was
+  # somebody leaving (Conversation#newest_leaving_entry), in the reader's
+  # spelling; else the line that names nobody (a deactivation, an invitation
+  # whose period ended).
+  def conversation_alone_title(conversation)
+    entry = conversation.newest_leaving_entry
+    return t('views.organisations.conversations.alone.nobody') unless entry
+
+    t('views.organisations.conversations.show.system_entries.membership_ended', name: viewer_display_name(entry.subject_user))
   end
 
   # The others in a conversation, in the reader's spelling of names. Everybody

@@ -102,6 +102,9 @@ de:
           hint_enter: Enter sendet · Shift+Enter neue Zeile
           hint_button: Enter macht eine neue Zeile
           not_sent: Nicht gesendet.
+        alone:
+          nobody: Gerade liest hier sonst niemand mit.
+          add_someone: Füge jemanden hinzu, damit es weitergeht.
         invitations:
           search_label: Name suchen oder E-Mail-Adresse einladen
           search_label_names: Name suchen

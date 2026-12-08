@@ -102,6 +102,9 @@ en:
           hint_enter: Enter sends · Shift+Enter for a new line
           hint_button: Enter starts a new line
           not_sent: Not sent.
+        alone:
+          nobody: Nobody else reads here at the moment.
+          add_someone: Add someone so the conversation can go on.
         invitations:
           search_label: Search a name or invite an email address
           search_label_names: Search a name

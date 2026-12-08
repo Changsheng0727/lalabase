@@ -933,6 +933,7 @@ jobs:
           spec/system/messages_end_to_end_spec.rb
           spec/system/all_conversations_spec.rb
           spec/system/conversation_head_spec.rb
+          spec/system/conversation_alone_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb
