@@ -162,9 +162,10 @@ module Api
 
       # API 1.21 (tickets.embeds): include_embeds=true also lists the files embedded
       # in the description and in the comments the reader may read, one row per
-      # file with embed_sgid and embed_sgids, the sgids of its nodes in
-      # description_html or body_html (Tickets::EmbeddedFiles), and every row with
-      # url_expires_at. Without it the answer is as before.
+      # file and text with embed_sgid and embed_sgids, the sgids of its nodes in
+      # that text's description_html or body_html (Tickets::EmbeddedFiles), and
+      # every row with url_expires_at and with what is known of its canvas (width,
+      # height, decode_refused). Without it the rows have the fields they had.
       def attachments
         embeds = include_embeds?
         with_readable_ticket(params[:id]) do |ticket|
@@ -214,7 +215,20 @@ module Api
         case value.nil? ? '' : (value.is_a?(String) && value.strip.downcase)
         when '', 'true' then true
         when 'false' then false
-        else raise Tickets::Reading::InvalidOption, "invalid include_embeds #{value.inspect} (true or false)"
+        else raise Tickets::Reading::InvalidOption, embeds_switch_refusal(value)
+        end
+      end
+
+      # In the language of the token's owner. A text or a number is quoted back by
+      # its start only, as ListPaging.strict_number does; a list or an object is
+      # named by its kind, since its inspect shows Ruby's insides
+      # (ActionController::Parameters and whether it was permitted).
+      def embeds_switch_refusal(value)
+        case value
+        when String, Numeric
+          I18n.t('services.ticket_embeds.invalid_value', shown: value.to_s.truncate(ListPaging::QUOTED_LENGTH).inspect)
+        when Array then I18n.t('services.ticket_embeds.invalid_list')
+        else I18n.t('services.ticket_embeds.invalid_object')
         end
       end
 
@@ -419,16 +433,21 @@ module Api
         }
       end
 
-      # How long a row's signed url opens the file.
+      # How long a row's signed url opens the file at least. At most twice that:
+      # the url is the same for every answer within a slot of this length and dies
+      # at the end of the next one (SlotSignedUrl).
       SIGNED_URL_LIFETIME = 5.minutes
+
+      # When every url of this answer stops opening its file. Read once, so a slot
+      # that turns while the rows are built does not give one answer two moments.
+      def url_expires_at
+        @url_expires_at ||= SlotSignedUrl.expires_at(lifetime: SIGNED_URL_LIFETIME)
+      end
 
       # Every row signs a download that needs no session, so a row listed here is a
       # file handed out: the comments come from readable_by, and an embedded file
       # only from a text of the ticket or of one of those comments.
       def collect_attachments(ticket, include_embeds: false)
-        # Taken before the first url is signed, so every url of this answer opens the
-        # file at least until url_expires_at (whole seconds, rounded down).
-        url_expires_at = (Time.current + SIGNED_URL_LIFETIME).iso8601
         documents = []
 
         # Direct ticket attachments via TicketDocument.
@@ -436,7 +455,7 @@ module Api
           blob = td.ticket_document_file&.blob
           next unless blob
 
-          documents << build_attachment(blob, td.ticket_document_file, attached_to: 'ticket')
+          documents << build_attachment(blob, td.ticket_document_file, attached_to: 'ticket', drawn: include_embeds)
         end
         documents.concat(embedded_files(ticket, attached_to: 'ticket')) if include_embeds
 
@@ -455,20 +474,15 @@ module Api
             blob = pd.post_document_file&.blob
             next unless blob
 
-            documents << build_attachment(blob, pd.post_document_file, attached_to: 'post', parent_id: post.id)
+            documents << build_attachment(blob, pd.post_document_file,
+                                          attached_to: 'post', parent_id: post.id, drawn: include_embeds)
           end
           documents.concat(embedded_files(post, attached_to: 'post', parent_id: post.id)) if include_embeds
         end
 
         # With the switch every row names embed_sgid and embed_sgids, null on an
-        # attached file, and when its url stops opening the file: a client that
-        # draws the text keeps the rows longer than a download takes.
-        if include_embeds
-          documents.each do |row|
-            row.reverse_merge!(embed_sgid: nil, embed_sgids: nil)
-            row[:url_expires_at] = url_expires_at
-          end
-        end
+        # attached file.
+        documents.each { |row| row.reverse_merge!(embed_sgid: nil, embed_sgids: nil) } if include_embeds
         documents
       end
 
@@ -476,27 +490,39 @@ module Api
       # attached to it, one row per file in the order of its first node. `id` is
       # the Active Storage attachment's, as on every other row of this list.
       # embed_sgid is the sgid of the file's first node, embed_sgids the sgids of
-      # all its nodes (Tickets::EmbeddedFiles::Entry).
+      # all its nodes (Tickets::EmbeddedFiles::Entry). Per TEXT: a file that two
+      # texts of the ticket hold is a row under each, with the same sgids.
       def embedded_files(record, attached_to:, parent_id: nil)
         Tickets::EmbeddedFiles.call(rich_text: record.rich_text_content).map do |embed|
-          build_attachment(embed.blob, embed.attachment, attached_to: attached_to, parent_id: parent_id)
+          build_attachment(embed.blob, embed.attachment, attached_to: attached_to, parent_id: parent_id, drawn: true)
             .merge(embed_sgid: embed.sgid, embed_sgids: embed.sgids)
         end
       end
 
-      def build_attachment(blob, attachment_proxy, attached_to:, parent_id: nil)
-        {
+      # drawn: the caller asked with include_embeds, so the row may end up decoded
+      # for a screen and names what that takes: until when the url opens the file,
+      # and what is known of the image's canvas (MediaLimits::KnownCanvas; the web
+      # shows a placeholder where decode_refused is true). The url is the original
+      # either way, never a variant.
+      def build_attachment(blob, attachment_proxy, attached_to:, parent_id: nil, drawn: false)
+        row = {
           id: attachment_proxy.id,
           filename: blob.filename.to_s,
           content_type: blob.content_type,
           byte_size: blob.byte_size,
           attached_to: attached_to,
           parent_id: parent_id,
-          # service_url is a directly-signed URL (no Rails redirect),
-          # so that the API client can access it without a browser session.
-          url: blob.url(expires_in: SIGNED_URL_LIFETIME),
+          # Signed for the service itself (no Rails redirect), so that the API
+          # client can access it without a browser session; the same string for
+          # every answer within a slot, so a client can keep what it loaded.
+          url: SlotSignedUrl.call(blob: blob, expires_at: url_expires_at),
           created_at: blob.created_at.iso8601
         }
+        return row unless drawn
+
+        canvas = MediaLimits::KnownCanvas.of(blob)
+        row.merge(url_expires_at: url_expires_at.iso8601,
+                  width: canvas.width, height: canvas.height, decode_refused: canvas.refused)
       end
 
       def serialize_time_session_permissions(perm, admin)

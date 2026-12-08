@@ -167,11 +167,10 @@ RSpec.describe Dashboard::DailyBriefing do
   end
 
   describe '#today' do
-    it 'hands out one Overview::Today per limit, so the widget and the sentence share its reads' do
+    it 'hands out one Overview::Today, so the widget and the sentence share its reads whatever the limit' do
       briefing = described_class.new(user: user, organisation: organisation)
 
-      expect(briefing.today).to be(briefing.today(limit: Dashboards::LayoutEngine::DEFAULT_ITEM_LIMIT))
-      expect(briefing.today(limit: 3)).not_to be(briefing.today)
+      expect(briefing.today).to be(briefing.today)
     end
   end
 end

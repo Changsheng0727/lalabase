@@ -642,6 +642,7 @@ en:
               one: "Open tickets, nothing moved for 1 day"
               other: "Open tickets, nothing moved for %{count} days"
             total: Total
+            hours: "%{hours} h"
     widgets:
       stats_cards: Statistics Cards
       recent_tickets: Recent Tickets

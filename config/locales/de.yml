@@ -698,6 +698,7 @@ de:
               one: "Offene Tickets, seit 1 Tag nichts bewegt"
               other: "Offene Tickets, seit %{count} Tagen nichts bewegt"
             total: Gesamt
+            hours: "%{hours} h"
     widgets:
       stats_cards: Statistik-Karten
       recent_tickets: Aktuelle Tickets

@@ -32,7 +32,13 @@
 # No query per node: the sgid is parsed, never located. A caller with many texts
 # preloads `embeds_attachments: :blob` (with_rich_text_content_and_embeds) and
 # this reads no row; for a single text it reads the attachments with their blobs
-# once.
+# once. The attachments are asked first: a text without a file, which is most
+# comments, costs no parse of its body.
+#
+# One entry per file of ONE text. The same file in two texts (an image copied
+# from the description into a comment keeps its sgid, and RichTextEmbedGuard
+# allows a blob in several texts of an organisation) is an entry of each, with
+# equal sgids and its own attachment.
 #
 # Entry point: call
 module Tickets
@@ -54,7 +60,9 @@ module Tickets
     end
 
     def call
-      return [] if @rich_text.nil? || @rich_text.body.blank?
+      # Not `nil?` or `blank?`: a rich text hands both to its body, and reading
+      # the body is what parses it.
+      return [] if @rich_text.equal?(nil)
 
       attached = attachments.index_by { |attachment| attachment.blob_id.to_s }
       return [] if attached.empty?
@@ -76,8 +84,11 @@ module Tickets
     end
 
     def node_sgids
-      @rich_text.body.fragment.find_all(ActionText::Attachment.tag_name)
-                .filter_map { |node| node['sgid'].presence }.uniq
+      body = @rich_text.body
+      return [] if body.nil?
+
+      body.fragment.find_all(ActionText::Attachment.tag_name)
+          .filter_map { |node| node['sgid'].presence }.uniq
     end
 
     # nil for a sgid that does not verify or names something else (a wiki mention).

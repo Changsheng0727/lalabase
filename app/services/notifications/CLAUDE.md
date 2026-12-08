@@ -25,7 +25,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   ⚠️ `last_event_at` is when the latest event **reached** the row (`RowEvents.arrival`), not when
   it happened (`happened_at`); the file's header has the rule.
   Two more writes serve the one row of a conversation: `RowEvents.reopen!` brings a read or
-  archived row back with a new event (count one, the event's times, actor and payload), and
+  archived row back with a new event (count one, the event's times, actor and payload; a
+  conversation's archived row comes back first as its reader's read mark leaves it,
+  `Conversations::RowBackFromArchive`, and then takes the event through `fold!` or `reopen!`), and
   `RowEvents.read_up_to!` reads a row up to a shown post or leaves it unread with the posts after it.
   Its block queries metadata under the row lock, only for an unread row. Conversation payload
   `post_ids` records the posts that actually notified this recipient and shrinks on partial reads;
