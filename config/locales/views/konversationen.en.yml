@@ -15,6 +15,7 @@ en:
           new_message: New message
           people: Participants
           you: You
+          guest_name: "%{name} (guest)"
           project_label: "Project: %{project}"
         index:
           title: Messages

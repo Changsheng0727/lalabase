@@ -715,6 +715,18 @@ guard stood before the first reader did.
   The rows of `conversation_invitations` name no person and open nothing: reading stays the
   participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
+  * **A guest's side** (since 2026-12-08): a member whose role is the guest role (`Role#guest?`)
+    starts at the list of the conversations, or at the inbox where conversations are off
+    (`Organisations::BriefingsController#show`, carrying the assistant panel's parameters). A guest
+    given the times keeps the overview, as the sidebar offers its row then; a member whose role
+    grants nothing else keeps it too. The sidebar of an organisation opens for every signed-in member and each row keeps
+    its own gate, so a guest sees the inbox and the conversations; without a project the person
+    reads or may create there is no projects section. A participant whose role takes no seat in
+    the conversation's organisation is named "(Gast)" in a row of a list, its last line and the
+    head of the conversation (`ConversationGuestsHelper`: one read per page over the viewer's
+    active organisations, so above the organisations the mark follows each row's organisation).
+    The author of a post is named as before. It marks people the page names already and opens
+    nothing. Guard: `spec/requests/conversation_guest_side_spec.rb` (`:ci_guard`).
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and
