@@ -211,6 +211,15 @@ production:
     class: Conversations::MailSweepJob
     queue: default
     schedule: every 10 minutes
+  # Somebody left alone in a conversation (nobody else reads it, and no
+  # invitation into it waits for somebody else) gets one mail per spell from this
+  # job; it also ends participations whose membership is gone. Hourly
+  # (AloneSweepJob::INTERVAL): an invitation that runs out writes nothing, so no
+  # writer could send it. In BOTH environments, like the mail.
+  conversation_alone_sweep:
+    class: Conversations::AloneSweepJob
+    queue: default
+    schedule: every hour
 
 staging:
   # Here too, so the dry-run log exists somewhere before enforcement is armed.
@@ -294,3 +303,7 @@ staging:
     class: Conversations::MailSweepJob
     queue: default
     schedule: every 10 minutes
+  conversation_alone_sweep:
+    class: Conversations::AloneSweepJob
+    queue: default
+    schedule: every hour

@@ -645,6 +645,22 @@ de:
       group_count:
         one: "Diese Mitteilung fasst %{count} zusammengehörige Aktivität zusammen."
         other: "Diese Mitteilung fasst %{count} zusammengehörige Aktivitäten zusammen."
+  conversation_mailer:
+    left_alone:
+      subject:
+        one: "Du bist in einer Unterhaltung allein"
+        other: "In %{count} Unterhaltungen bist du allein"
+      intro:
+        one: "In einer Unterhaltung in %{organisation} liest außer dir niemand mehr mit."
+        other: "In %{count} Unterhaltungen in %{organisation} liest außer dir niemand mehr mit."
+      unread:
+        one: "Eine deiner Nachrichten dort hat niemand gelesen."
+        other: "%{count} deiner Nachrichten dort hat niemand gelesen."
+      open: "Unterhaltung öffnen"
+      add_someone: "Erst wenn du jemanden hinzufügst, erreicht eine Nachricht dort wieder jemanden."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen niemand mehr mitliest."
+        unsubscribe_type: "Keine Mails zu Unterhaltungen mehr erhalten"
   invitation_mailer:
     invite_email:
       subject: "Du bist zu einer Organisation eingeladen"

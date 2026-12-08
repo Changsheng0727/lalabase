@@ -69,7 +69,12 @@ module ConversationParticipationRelease
   # Ends every participation of the account `user_id` in the conversations of
   # `organisation`, each with an entry written as the person (`entry: false`:
   # without one). The one step of this concern, also for the rows a membership
-  # left behind. Returns the entries written.
+  # left behind (Conversations::AloneSweepJob). Returns the entries written.
+  #
+  # An erased account (a users row with deleted_at) ends its rows without an
+  # entry: nobody reads as that account any more, and an entry would name it.
+  # Such rows are left behind by memberships that ended before this step
+  # existed; the sweep finds them and must not meet them again at every run.
   #
   # Every membership that is created or removed asks, so the common case (no
   # conversation of the person in this organisation) is one existence check and
@@ -80,8 +85,10 @@ module ConversationParticipationRelease
     ActsAsTenant.with_tenant(organisation) do
       next [] unless ConversationParticipant.where(user_id: user_id).exists?
 
-      person = ::User.find_by(id: user_id)
+      person = ::User.find_by(id: user_id) || ::User.deleted.find_by(id: user_id)
       next [] unless person
+
+      entry &&= person.deleted_at.nil?
 
       ids = ConversationParticipant.where(user_id: person.id).pluck(:conversation_id)
       conversations = Conversation.where(id: ids).order(:id).lock('FOR NO KEY UPDATE').preload(:organisation).to_a

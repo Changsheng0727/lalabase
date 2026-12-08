@@ -308,6 +308,19 @@ class Conversation < ApplicationRecord
     entry if entry && Conversations::Timeline::LEAVING_EVENTS.include?(entry.system_event)
   end
 
+  # How many of `user`'s messages nobody else has read: their messages behind
+  # the furthest read mark of anybody else, the people who left
+  # (read_by_departed_position) and every other participant row, a deactivated
+  # member's included. A number and never a name: the one read receipt of a
+  # conversation, in the mail to somebody left alone in it
+  # (ConversationMailer#left_alone). System entries and the messages of others
+  # are not counted. Two queries.
+  def unread_by_others_count(user)
+    others = conversation_participants.where.not(user_id: user.id).maximum(:last_read_position).to_i
+    conversation_posts.where(user_id: user.id, kind: 'message')
+                      .after_position([read_by_departed_position.to_i, others].max).count
+  end
+
   private
 
   def normalize_title

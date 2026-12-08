@@ -13,7 +13,10 @@
 #   leaves: a retry, the sweep that hands a lost row over again, and the admin's
 #   resend meet the same gates as the first send;
 # * Notifications::ConversationNotifier (#wanting), before it starts a clock:
-#   a person who can get no mail gets no clock and no job.
+#   a person who can get no mail gets no clock and no job;
+# * Conversations::AloneSweepJob, before it names a conversation in the mail to
+#   somebody left alone there (ConversationMailer#left_alone): shut, the spell
+#   is marked and nothing is sent.
 #
 # Whether the person still reads the conversation is the read rule, which each
 # of them asks on its own (Conversation#visible_to?, Notification.accessible_for,
