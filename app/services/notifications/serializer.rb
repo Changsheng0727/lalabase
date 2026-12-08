@@ -93,10 +93,11 @@ module Notifications
 
     # The person each assignment on the page named: activity id => { id:, name: }.
     # One query over the activities of those rows (the person is their
-    # secondary), one over the people; a person who is deleted (soft-deleted and
-    # anonymized, or gone) is not named. The activities are read without a
-    # tenant, as the rows were (InboxQuery): only those the rows name, and only
-    # in the rows' organisations.
+    # secondary), one over the people. A deleted person is not named: one who is
+    # soft-deleted and anonymized is left out by User's default scope
+    # (SoftDeletable), and one who is gone has no row. The activities are read
+    # without a tenant, as the rows were (InboxQuery): only those the rows name,
+    # and only in the rows' organisations.
     def self.assignees(notifications)
       ids = Notifications::RowLine.assignment_activity_ids(notifications)
       return {} if ids.empty?
@@ -105,7 +106,7 @@ module Notifications
         Activity.where(id: ids, organisation_id: notifications.map(&:organisation_id).uniq, secondary_type: 'User')
                 .pluck(:id, :secondary_id)
       end
-      people = User.where(id: named.map(&:last).uniq, deleted_at: nil).index_by(&:id)
+      people = User.where(id: named.map(&:last).uniq).index_by(&:id)
       named.each_with_object({}) do |(activity_id, user_id), found|
         person = people[user_id]
         found[activity_id] = { id: person.id, name: person.display_name } if person
