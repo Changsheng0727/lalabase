@@ -29,6 +29,7 @@ de:
       unknown_error: Unbekannter Fehler.
     notifications:
       ticket_settings_saved: Ticket-Einstellungen gespeichert
+      conversation_settings_saved: Einstellung zu Nachrichten gespeichert
       notifiable_deleted: "%{type} (gelöscht)"
     time_session_groups:
       customer_description_updated: Kundenbeschreibung aktualisiert

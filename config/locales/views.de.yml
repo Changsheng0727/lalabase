@@ -5,6 +5,8 @@ de:
   time:
     formats:
       stamp: "%d.%m.%Y %H:%M"
+      # The clock alone (the line after sending a message in a conversation).
+      clock: "%H:%M"
   views:
     # Object chips in rich text (ObjectLinks::Chips): the type is read out before the
     # label, the icon alone says nothing to a screen reader.

@@ -11,13 +11,20 @@
 #
 # The other columns are this person's own state in the conversation: how far
 # they have read (last_read_position, the position of the newest post they
-# were shown; 0 for nothing), their own archive (archived_at), and what a
-# later change records about mail.
+# were shown; 0 for nothing), their own archive (archived_at), and the mail
+# about it: mail_open_since, the time of the first unread message no mail has
+# carried yet (the clock of the one open mail; empty when none is open), and
+# mailed_up_to_position, the newest post a mail carried (0: none yet).
+# Conversation#start_mail_clocks! starts the clock, Conversations::MailJob
+# moves it forward to the oldest post still unread (when the one that started
+# it was read meanwhile) and closes it, with or without a mail.
 class ConversationParticipant < ApplicationRecord
   # The read mark was a time until 2026-11-30 and is a position now
-  # (Conversation.take_post_position! says why). The column is dropped by a
+  # (Conversation.take_post_position! says why). mailed_until was meant as the
+  # time of the last mailed post and was never written; the mail goes by
+  # position as well (mailed_up_to_position). Both columns are dropped by a
   # later migration.
-  self.ignored_columns += %w[last_read_at]
+  self.ignored_columns += %w[last_read_at mailed_until]
 
   # Declared BEFORE acts_as_tenant, and held to the row's organisation by
   # same_organisation_references (see Conversation).

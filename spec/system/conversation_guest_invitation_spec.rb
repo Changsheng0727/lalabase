@@ -47,10 +47,11 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
   def waiting_line = '[data-conversation-waiting] li'
 
   # The end of the period the line shows: the one of the conversation the invitation was
-  # sent for (its link row).
+  # sent for (its link row), in the zone of Ada, who reads the page in every example
+  # (ReaderTimeZone), on the page and in the answer of "Erneut einladen" alike.
   def until_text(invitation)
     row = ActsAsTenant.with_tenant(invitation.organisation) { ConversationInvitation.find_by!(invitation: invitation) }
-    I18n.l(row.expires_at, format: :short)
+    I18n.l(row.expires_at.in_time_zone(ada.time_zone), format: :short)
   end
 
   def invitation_of(organisation) = ActsAsTenant.with_tenant(organisation) { Invitation.find_by!(email: address) }

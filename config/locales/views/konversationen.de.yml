@@ -93,6 +93,7 @@ de:
             participant_added: "%{actor} hat %{name} hinzugefügt."
             participant_removed: "%{actor} hat %{name} entfernt."
           written_at: "geschrieben am %{time}"
+          after_send: "Wer bis %{time} nicht liest, wird nach seinen Einstellungen benachrichtigt."
         composer:
           label: Antwort
           placeholder: Antworten …

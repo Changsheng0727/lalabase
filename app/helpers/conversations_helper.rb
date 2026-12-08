@@ -365,6 +365,17 @@ module ConversationsHelper
     viewport_mode != 'mobile'
   end
 
+  # A wait of the mail about new messages in words ("5 Minuten", "eine
+  # Stunde"), read from Conversations::MailJob (FIRST_WAIT, AWAY_WAIT): the
+  # settings page says what the job does, like the line under one's own message.
+  def conversation_mail_wait(duration)
+    scope = 'views.organisations.notifications.preferences.conversations.waits'
+    seconds = duration.to_i
+    return t("#{scope}.hours", count: seconds / 1.hour) if (seconds % 1.hour).zero?
+
+    t("#{scope}.minutes", count: seconds / 1.minute)
+  end
+
   private
 
   def conversation_translation_recipient

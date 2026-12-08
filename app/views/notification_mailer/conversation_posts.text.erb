@@ -1,0 +1,21 @@
+<% scope = 'notification_mailer.conversation_posts' -%>
+<% if @conversation.title.present? -%>
+<%= t("#{scope}.headline_titled", count: @total_count, title: @conversation.title) %>
+<% else -%>
+<%= t("#{scope}.headline", count: @total_count) %>
+<% end -%>
+<% if @earlier_count.positive? -%>
+<%= t("#{scope}.earlier", count: @earlier_count) %>
+<% end -%>
+
+<% @posts.each do |post| -%>
+<%= conversation_post_author(post) %> · <%= l(post.created_at.in_time_zone(@time_zone), format: :short) %>
+--------
+<%= post.content.to_plain_text %>
+
+<% end -%>
+<%= t("#{scope}.open") %>: <%= @action_url %>
+
+<%= t("#{scope}.no_reply") %>
+
+<%= render 'notification_mailer/text_footer' %>

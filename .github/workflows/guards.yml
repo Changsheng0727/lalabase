@@ -936,6 +936,12 @@ jobs:
           spec/services/conversations/post_translation_spec.rb
           spec/requests/organisations/conversation_post_translations_spec.rb
           spec/system/conversation_message_translate_spec.rb
+          spec/jobs/conversations/mail_job_spec.rb
+          spec/jobs/conversations/mail_sweep_job_spec.rb
+          spec/jobs/email_delivery_job_concurrency_spec.rb
+          spec/requests/notification_unsubscribes_spec.rb
+          spec/requests/conversation_mail_setting_spec.rb
+          spec/system/conversation_after_send_spec.rb
           spec/migrations/add_position_to_conversation_posts_spec.rb
           spec/requests/notification_open_conversation_row_spec.rb
           spec/services/notifications/conversation_row_access_spec.rb

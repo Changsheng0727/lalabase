@@ -8,6 +8,8 @@ de:
       device_name_too_long: "Der Name des Geräts ist zu lang (höchstens %{count} Zeichen)."
       unsupported_media_type: "Die Anmeldung nimmt nur JSON an (Content-Type application/json)."
     actors:
+      conversation_mail:
+        invalid_choice: "Diese Antwort gibt es nicht."
       conversations:
         forbidden: "Das kannst du in dieser Unterhaltung nicht tun."
         no_recipients: "Bitte wähle mindestens eine Person außer dir aus."
@@ -611,6 +613,29 @@ de:
       footer_settings: "Einstellungen für Mitteilungen"
       unsubscribe_type: "Mitteilungen dieser Art per Mail abbestellen"
       all_settings: "Alle Einstellungen für Mitteilungen"
+    # The mail about new messages in a conversation (NotificationMailer#conversation_posts).
+    # footer replaces the reason and the unsubscribe line of the layout for this mail.
+    conversation_posts:
+      subject_untitled:
+        one: "Neue Nachricht von %{names}"
+        other: "Neue Nachrichten von %{names}"
+      headline:
+        one: "Eine neue Nachricht für dich:"
+        other: "%{count} neue Nachrichten für dich:"
+      headline_titled:
+        one: "Eine neue Nachricht in „%{title}“:"
+        other: "%{count} neue Nachrichten in „%{title}“:"
+      headline_titled_html:
+        one: "Eine neue Nachricht in „%{title}“:"
+        other: "%{count} neue Nachrichten in „%{title}“:"
+      open: "Unterhaltung öffnen"
+      earlier:
+        one: "Die älteste davon steht nur in Lalabase."
+        other: "Die %{count} ältesten davon stehen nur in Lalabase."
+      no_reply: "Eine Antwort auf diese E-Mail erreicht niemanden. Antworte in Lalabase."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen Nachrichten ungelesen sind."
+        unsubscribe_type: "Neue Nachrichten nicht mehr per Mail erhalten"
     generic_notification:
       subject: "Neue Mitteilung"
       subject_titled: "Neue Mitteilung: %{title}"

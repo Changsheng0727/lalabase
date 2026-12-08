@@ -45,6 +45,9 @@ pin 'assistant_starter', to: 'lib/assistant_starter.js'
 # Which posts of an open conversation show the line of their day (conversation_days_controller).
 # Pure, node:test.
 pin 'conversation_days', to: 'lib/conversation_days.js'
+# Which post of an open conversation shows the line after sending, and how long
+# (conversation_after_send_controller). Pure, node:test.
+pin 'conversation_after_send', to: 'lib/conversation_after_send.js'
 # What the field of "An" makes of what is typed: the people it shows, the address it offers
 # as an invitation (conversation_invite_controller). Pure, node:test.
 pin 'conversation_invite', to: 'lib/conversation_invite.js'
@@ -187,6 +190,7 @@ else
   pin 'controllers/collapse_controller', to: 'controllers/collapse_controller.js'
   pin 'controllers/column_picker_controller', to: 'controllers/column_picker_controller.js'
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
+  pin 'controllers/conversation_after_send_controller', to: 'controllers/conversation_after_send_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
   pin 'controllers/conversation_days_controller', to: 'controllers/conversation_days_controller.js'
   pin 'controllers/conversation_head_controller', to: 'controllers/conversation_head_controller.js'

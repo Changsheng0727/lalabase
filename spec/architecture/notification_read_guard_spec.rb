@@ -54,6 +54,10 @@ module NotificationReadGuard
     'app/jobs/project_deletion_job.rb' => [1, 'writes: deletes the notifications of a deleted project'],
     'app/jobs/email_delivery_job.rb' =>
       [1, 'loads its own row by id; deliverable_to_recipient? asks accessible_for before any mail goes out'],
+    'app/jobs/conversations/mail_sweep_job.rb' =>
+      [1, 'a system read, across the organisations, of email rows that never reached EmailDeliveryJob; ' \
+          'shows nothing and hands a row on only while EmailDeliveryJob.deliverable? (accessible_for and ' \
+          'the delivery gate of its rule) says that job would send it'],
     'app/services/dashboard/daily_briefing.rb' =>
       [1, 'uses notified subjects only to HIDE activities from another lane, shows none of them'],
     'app/services/notifications/fanout_service.rb' => [1, 'writes: finds the group a new notification joins'],

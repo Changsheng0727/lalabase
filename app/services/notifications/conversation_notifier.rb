@@ -28,18 +28,37 @@
 #
 # Runs inside the transaction of the post, under the lock of the conversation
 # row, which the caller takes first (Actors::PostToConversation): the
-# conversation, then the notification rows. It sends nothing itself. It hands
-# back the rows that are new to their reader (created or reopened); the caller
-# broadcasts them after the commit. A fold sends nothing more: the row was
-# unread before, and its own commit refreshes the unread signals.
+# conversation, then the participant rows, then the notification rows. It sends
+# and enqueues nothing itself. It hands back an Outcome: the rows that are new
+# to their reader (created or reopened), which the caller broadcasts after the
+# commit (a fold sends nothing more: the row was unread before, and its own
+# commit refreshes the unread signals), and the recipients whose mail clock it
+# started, whose jobs the caller enqueues after the commit
+# (Conversations::MailJob.schedule_first_looks).
+#
+# The clock of the one open mail starts for every recipient whose clock does
+# not run (Conversation#start_mail_clocks!); a later post does not move a
+# running one. A recipient who can get no mail about this conversation (the
+# answer "never", a stop of the mail machinery: Conversations::MailGate#wanting)
+# gets no clock and no job; whoever muted it is no recipient at all.
+#
+# Two steps in the order of the locks: the clocks are participant rows, the
+# inbox rows notification rows. A caller that writes participant rows of its
+# own after the post hands that write in as a block, which runs between the two
+# steps (Actors::PostToConversation: the author's read takes the author's
+# participant row and then their notification row).
 #
 # Entry point: call
 module Notifications
   class ConversationNotifier
     include Notifications::Constants
 
-    def self.call(post:)
-      new(post: post).call
+    # rows: the in-app rows to broadcast; mail_clocks: the users whose clock
+    # started, each owed one job.
+    Outcome = Data.define(:rows, :mail_clocks)
+
+    def self.call(post:, &)
+      new(post: post).call(&)
     end
 
     def initialize(post:)
@@ -48,18 +67,41 @@ module Notifications
     end
 
     def call
-      recipients = @conversation.visible_participants.where.not(id: [@post.user_id, *@conversation.muted_user_ids]).to_a
+      mail_clocks = start_mail_clocks
+      yield if block_given?
+      write_rows(mail_clocks)
+    end
+
+    private
+
+    # The first step, on participant rows: the users whose clock started now.
+    def start_mail_clocks
       return [] if recipients.empty?
+
+      wanting = Conversations::MailGate.wanting(conversation: @conversation, users: recipients)
+      started = @conversation.start_mail_clocks!(wanting.map(&:id), at: event_time)
+      wanting.select { |user| started.include?(user.id) }
+    end
+
+    # The second step, on notification rows, handed the clocks the first one
+    # started.
+    def write_rows(mail_clocks)
+      return Outcome.new(rows: [], mail_clocks: mail_clocks) if recipients.empty?
 
       # One query for every recipient's row, locked in id order like the other
       # writers of several rows, then one row at a time.
       rows = Notification.where(notifiable: @conversation, channel: CHANNEL_IN_APP,
                                 recipient_id: recipients.map(&:id))
                          .order(:id).lock.index_by(&:recipient_id)
-      recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) }
+      Outcome.new(rows: recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) },
+                  mail_clocks: mail_clocks)
     end
 
-    private
+    # Read once for both steps: whom the post tells.
+    def recipients
+      @recipients ||= @conversation.visible_participants
+                                   .where.not(id: [@post.user_id, *@conversation.muted_user_ids]).to_a
+    end
 
     # The row to broadcast, or nil for a fold. fold! and reopen! each decide on
     # the row as the database holds it under the row's lock: a row the reader

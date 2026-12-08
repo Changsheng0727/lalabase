@@ -53,6 +53,10 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
 
   def page = Nokogiri::HTML(response.body)
 
+  # The end of a period as a page of the conversations words it: in the zone of the person
+  # who reads (ReaderTimeZone), not in the zone of the application.
+  def period_end(time, reader: ben) = I18n.l(time.in_time_zone(reader.time_zone), format: :short)
+
   # The addresses of the chips a form holds (the template of a new chip left out).
   def chips_in(node) = node.css('[data-conversation-invite-target="chips"] [data-conversation-invite-chip] input').pluck('value')
 
@@ -207,7 +211,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
 
         expect(page.at_css('[data-conversation-waiting] li').text.squish)
           .to eq(I18n.t('views.organisations.conversations.invitations.waiting',
-                        address: address, until: I18n.l(Invitation::VALIDITY.from_now, format: :short)))
+                        address: address, until: period_end(Invitation::VALIDITY.from_now)))
       end
     end
 
@@ -379,7 +383,7 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
     it 'names the address to the person who invited it, and whose invitation it is to everybody else' do
       freeze_time do
         conversation, = waiting_conversation(sent_at: 1.hour.ago, with: [gina, ada])
-        valid_until = I18n.l(1.hour.ago + Invitation::VALIDITY, format: :short)
+        valid_until = period_end(1.hour.ago + Invitation::VALIDITY)
 
         sign_in ben
         get organisation_conversation_path(organisation, conversation)
@@ -511,9 +515,28 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
         # Still Ben's invitation on the line: sending it again shows Ada no address.
         frame = page.at_css("turbo-frame#waiting_conversation_#{conversation.id}")
         expect(frame.at_css('li').text.squish).to eq(I18n.t('views.organisations.conversations.invitations.waiting_by',
-                                                            name: 'Ben Leser', until: I18n.l(Invitation::VALIDITY.from_now, format: :short)))
+                                                            name: 'Ben Leser',
+                                                            until: period_end(Invitation::VALIDITY.from_now, reader: ada)))
       end
       expect(invitation_mails).to eq([{ invitation: invitation, inviter: ada }])
+    end
+
+    # The answer is a piece of the conversation's page, and that page names its times in
+    # the reader's own zone (ReaderTimeZone). Drawn in the zone of the application, the
+    # line said one end of the period before the click and another after it.
+    it 'names the end of the period in the zone the page names it in, the reader\'s own' do
+      ada.update!(timezone: 'Asia/Tokyo')
+      conversation, invitation = waiting_conversation(sent_at: 4.days.ago, with: [ada])
+      sign_in ada
+
+      freeze_time do
+        resend(conversation, invitation)
+        answered = page.at_css("turbo-frame#waiting_conversation_#{conversation.id} li").text.squish
+
+        get organisation_conversation_path(organisation, conversation)
+        expect(answered).to eq(page.at_css('[data-conversation-waiting] li').text.squish)
+        expect(answered).to end_with(I18n.l(Invitation::VALIDITY.from_now.in_time_zone('Asia/Tokyo'), format: :short))
+      end
     end
 
     # One invitation an address can accept per organisation: where another conversation

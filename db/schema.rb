@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -561,7 +561,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "last_read_position", default: 0, null: false
+    t.bigint "mailed_up_to_position", default: 0, null: false
     t.index ["conversation_id", "user_id"], name: "index_conversation_participants_on_conversation_id_and_user_id", unique: true
+    t.index ["mail_open_since"], name: "index_conversation_participants_on_open_mail_clock", where: "(mail_open_since IS NOT NULL)"
     t.index ["user_id"], name: "index_conversation_participants_on_user_id"
   end
 
@@ -1199,6 +1201,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "happened_at"
     t.index "recipient_id, COALESCE(happened_at, last_event_at)", name: "index_notifications_on_recipient_and_happened_at"
     t.index ["actor_id"], name: "index_notifications_on_actor_id"
+    t.index ["created_at"], name: "index_notifications_on_queued_conversation_mail", where: "((event_type = 'conversation_posted'::notification_event_type) AND (channel = 'email'::notification_channel) AND (state = 'queued'::notification_state))"
     t.index ["event_type"], name: "index_notifications_on_event_type"
     t.index ["group_key"], name: "index_notifications_on_group_key"
     t.index ["notifiable_type", "notifiable_id"], name: "idx_notifications_notifiable"

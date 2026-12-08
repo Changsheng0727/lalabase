@@ -28,8 +28,16 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
     'mention' => 'mention', 'project_announcement' => 'project_announcement',
     'system_message' => 'system_message', 'tickets_bulk_changed' => 'tickets_bulk_changed',
     'index_completed' => 'index_completed', 'index_failed' => 'index_failed',
-    'generic_notification' => 'ticket_unassigned'
+    'generic_notification' => 'ticket_unassigned', 'conversation_posts' => 'conversation_posted'
   }.freeze
+
+  # A mail that names its own reason and its own way to end it (@footer_scope of the mailer),
+  # and the word that link ends it by: the mail about new messages is about "Nachrichten", the
+  # place of the conversations, and its link switches off one setting, not the mails of an event.
+  footer_of = Hash.new('notification_mailer.layout').merge(
+    'conversation_posts' => 'notification_mailer.conversation_posts.footer'
+  ).freeze
+  ending_word = Hash.new(nil).merge('conversation_posts' => { de: 'Nachrichten', en: 'messages' }).freeze
 
   # A record's class and the reader a mail asks it for in vain.
   absent = [[Notification, :action_url], [Notification, :notifiable_display_name], [Document, :name]].freeze
@@ -82,8 +90,23 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
     when 'index_completed', 'index_failed' then [repository, { 'full_name' => 'acme/backend' }]
     when 'document_added' then [answering(document, :name, 'Lieferschein'), {}]
     when 'system_message' then [ticket, { 'message' => 'Heute Nacht wird gewartet.' }]
+    when 'conversation_posts' then conversation_with_post
     else [ticket, {}]
     end
+  end
+
+  # A conversation the recipient takes part in, with one message of somebody else: the mail
+  # reads its posts through the rule, as the recipient reads them.
+  def conversation_with_post
+    author = create(:user, first_name: 'Ada', last_name: 'Autorin')
+    [author, recipient].each do |user|
+      create(:membership, user: user, organisation: organisation, role: create(:role, organisation: organisation))
+    end
+    conversation = create(:conversation, creator: author, title: 'Regal wackelt')
+    [author, recipient].each { |user| create(:conversation_participant, conversation: conversation, user: user) }
+    post = Actors::PostToConversation.call(conversation: conversation, params: { body: 'Das Regal steht schief.' },
+                                           current_user: author).resource
+    [conversation, { 'post_ids' => [post.id] }]
   end
 
   # Called inside I18n.with_locale: the recipient reads the language the example draws in,
@@ -133,13 +156,15 @@ RSpec.describe NotificationMailer, 'the words of a notification mail', type: :ma
           foot = html.at_css('.footer').text.squish
 
           expect(mail.subject).to be_present
-          expect(foot).to include(I18n.t('notification_mailer.layout.footer_reason', locale: locale))
-          expect(foot).not_to include(I18n.t('notification_mailer.layout.footer_reason', locale: other))
+          footer = footer_of[action]
+          expect(foot).to include(I18n.t("#{footer}.footer_reason", locale: locale))
+          expect(foot).not_to include(I18n.t("#{footer}.footer_reason", locale: other))
 
           settings = link_named(html, I18n.t('notification_mailer.layout.footer_settings', locale: locale))
           all_settings = link_named(html, I18n.t('notification_mailer.layout.all_settings', locale: locale))
-          unsubscribe = link_named(html, I18n.t('notification_mailer.layout.unsubscribe_type', locale: locale))
-          [settings, all_settings, unsubscribe].each { |link| expect(link.text).to include(new_word.fetch(locale)) }
+          unsubscribe = link_named(html, I18n.t("#{footer}.unsubscribe_type", locale: locale))
+          [settings, all_settings].each { |link| expect(link.text).to include(new_word.fetch(locale)) }
+          expect(unsubscribe.text).to include(ending_word[action]&.fetch(locale) || new_word.fetch(locale))
           expect(settings['href']).to end_with(preferences_organisation_notifications_path(organisation))
           expect(all_settings['href']).to eq(settings['href'])
           expect(unsubscribe['href']).to include('unsubscribe')

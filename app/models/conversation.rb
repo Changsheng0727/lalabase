@@ -155,6 +155,41 @@ class Conversation < ApplicationRecord
     update!(last_post_at: [last_post_at, post.created_at].max)
   end
 
+  # The clock of the one open mail about this conversation, for the
+  # participants `user_ids` a post just told (Conversations::MailJob reads it):
+  # started at `at` where no clock runs, and left alone where one runs, so a
+  # later post never moves it. A clock whose job is gone (an enqueue that failed
+  # after the commit, a job that gave up) is found by Conversations::MailSweepJob,
+  # which gives it a job again (ConversationMailClocks.lost). Called under the
+  # lock of the conversation row, before the rows of the inbox
+  # (Notifications::ConversationNotifier: the conversation, then participant
+  # rows, then notification rows). Returns the ids of the users whose clock
+  # started now; each gets one job.
+  def start_mail_clocks!(user_ids, at:)
+    return [] if user_ids.empty?
+
+    rows = conversation_participants.where(user_id: user_ids, mail_open_since: nil)
+    started = rows.order(:id).lock('FOR NO KEY UPDATE').pluck(:user_id)
+    return [] if started.empty?
+
+    conversation_participants.where(user_id: started).update_all(mail_open_since: at, updated_at: Time.current)
+    started
+  end
+
+  # Whether `user` has yet to read one of the posts `post_ids` names: one of them
+  # stands behind their read mark (last_read_position, the newest post they were
+  # shown). False for somebody who takes no part. The mail about new messages
+  # leaves only while this holds (Notifications::DeliveryRules): written when its
+  # posts were unread, it can reach EmailDeliveryJob much later (handed over
+  # again by Conversations::MailSweepJob, a retry, the admin's resend), and a
+  # mail about messages the person read meanwhile tells nothing new.
+  def unread_among?(user, post_ids)
+    mark = conversation_participants.where(user_id: user.id).pick(:last_read_position)
+    return false if mark.nil?
+
+    conversation_posts.where(id: post_ids).after_position(mark).exists?
+  end
+
   # The people of a conversation with it, for a list or a head that names who
   # takes part: one query for all conversations of a page.
   #

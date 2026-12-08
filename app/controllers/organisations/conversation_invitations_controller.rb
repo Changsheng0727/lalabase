@@ -17,9 +17,13 @@ module Organisations
   # with the invitation locked.
   #
   # The button stands in a frame of its own (the waiting line), so the answer is
-  # that line drawn again: the reply field and its draft stay as they are.
+  # that line drawn again: the reply field and its draft stay as they are. It
+  # names the end of the period, so it runs in the zone the page of the
+  # conversation runs in, the reader's own (ReaderTimeZone): the line must not
+  # say another time after the click than before it.
   class ConversationInvitationsController < BaseController
     include ConversationsSwitch
+    include ReaderTimeZone
 
     def resend
       conversation = policy_scope(Conversation).find(params[:conversation_id])
