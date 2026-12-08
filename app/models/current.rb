@@ -12,6 +12,8 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :notification_source_projects_memo
   attribute :legal_identity
   attribute :object_link_targets_memo
+  # ConversationGuestsHelper: who is a guest in which organisation, read once per request.
+  attribute :conversation_guest_ids_memo
 
   # Request-scoped memo for ProjectPolicy. The dashboard render builds ~9-15 policies per page
   # (every widget's #should_render? plus available_widgets_for), each of which hits the DB. Reuse
