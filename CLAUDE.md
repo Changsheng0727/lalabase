@@ -792,8 +792,8 @@ guard stood before the first reader did.
     beside an acceptance; `:ci_guard`).
   * **Inviting an address** (since 2026-12-08): "An" of the form that starts a conversation
     is a people field (`Neo::PeopleFieldComponent`, `neo-people-field`: the chosen as chips in
-    the field, the list of `Conversations::Recipients` below it while somebody types, filtered
-    in the browser) that takes addresses (`conversation[invite_emails][]`): a full address that
+    the field, the list of `Conversations::Recipients` below it once the field has the focus,
+    narrowed in the browser by what is typed) that takes addresses (`conversation[invite_emails][]`): a full address that
     matches nobody listed is offered as the last row of that list, "… einladen, als Gast, ohne
     Projekte", and becomes a dashed chip, and a sentence above "Senden" says that an invitation
     makes a membership.

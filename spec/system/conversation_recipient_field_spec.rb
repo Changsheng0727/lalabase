@@ -215,6 +215,38 @@ RSpec.describe 'Choosing the people of a new conversation', type: :system do
     end
   end
 
+  # The arrow key that opens a closed list shows the mark Enter would take, and moves it
+  # only once the list stands.
+  it 'opens a closed list with the arrow key on the row that was marked' do
+    open_form
+    field.send_keys('be')
+    expect(page).to have_css("#{people_field_option(bea)}[aria-selected='true']")
+    field.send_keys(:escape)
+    expect(page).to have_css(list, visible: :hidden)
+
+    field.send_keys(:down)
+    expect(page).to have_css(list, visible: true)
+    expect(page).to have_css("#{people_field_option(bea)}[aria-selected='true']")
+    field.send_keys(:down)
+    expect(page).to have_css("#{people_field_option(ben)}[aria-selected='true']")
+  end
+
+  # A held Backspace that empties the field must not go on through the chips: only a
+  # press of its own takes the last one out.
+  it 'takes no chip out with the repeat of a held Backspace' do
+    open_form
+    pick_person(ben)
+    pick_person(clara)
+    field.execute_script(<<~JS)
+      this.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true, cancelable: true }))
+    JS
+    expect(page).to have_css(chips, count: 2)
+
+    field.send_keys(:backspace)
+    expect(page).to have_no_css(people_field_chip(clara))
+    expect(page).to have_css(chips, count: 1)
+  end
+
   # An input method (Japanese, Chinese, Korean) takes Enter to finish the word, and the
   # arrow keys to choose among its candidates: while it composes, the field takes no key.
   it 'leaves the keys of an input method alone while it composes' do

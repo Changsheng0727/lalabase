@@ -14,7 +14,8 @@ import { OFFER, filled, listFor, stepMark } from "people_field"
 //   marked, so Enter takes it. Enter never sends the form from this field.
 // - Where the field takes addresses (the `offer` target stands), a full address that
 //   matches nobody listed is offered as the last row and becomes a dashed chip.
-// - A chip goes with its ✕, or with Backspace in the empty field.
+// - A chip goes with its ✕, or with a press of Backspace in the empty field (not the
+//   repeat of a held one that emptied it).
 // - Escape closes the list. The field takes it (ownsEscape) only while the list stands on
 //   screen and the focus is in the field; the focus on a chip's ✕ closes the list.
 // - While an input method composes (Japanese, Chinese, Korean), its Enter finishes the
@@ -106,16 +107,21 @@ export default class extends Controller {
         this.close()
         break
       case "Backspace":
-        if (this.fieldTarget.value === "") this.dropLastChip()
+        // A press of its own: a held Backspace that emptied the field stops at its text.
+        if (this.fieldTarget.value === "" && !event.repeat) this.dropLastChip()
         break
     }
   }
 
+  // On a list that does not stand yet, the key opens it on the mark Enter would take (the
+  // first or the last row where there is none); only on the open list does it move.
   move(delta) {
-    if (!this.isOpen) this.isOpen = true
+    const opening = !this.listShown
+    this.isOpen = true
     const found = this.found()
     const order = [...found.people, ...(found.offer ? [OFFER] : [])]
-    this.draw(stepMark(order, this.isMarked(order) ? this.marked : null, delta))
+    const current = this.isMarked(order) ? this.marked : null
+    this.draw(opening && current !== null ? current : stepMark(order, current, delta))
     this.rowOf(this.marked)?.scrollIntoView({ block: "nearest" })
   }
 

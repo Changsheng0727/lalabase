@@ -122,7 +122,9 @@ Conventions:
   below it, narrowed by the name as shown, the whole name and the SHOWN address. The people came
   with the page: nothing is asked of the server while somebody types. Keys as `neo_autosuggest`
   (arrows, Enter takes the marked row, Escape closes the list and owns that key: `ownsEscape`),
-  Backspace in the empty field takes the last chip out. `ownsEscape` holds only while the list
+  Backspace in the empty field takes the last chip out (a press of its own, never the repeat of a
+  held one that emptied the field); an arrow key that opens the list shows the mark Enter would
+  take and moves it only on the open list. `ownsEscape` holds only while the list
   stands on screen and the focus is in the field (the field's Escape listens there; the focus on
   a chip's ✕ closes the list). While an input method composes (`isComposing`, keyCode 229) it
   takes no key: its Enter finishes the word. A typed full address that cannot be offered marks
