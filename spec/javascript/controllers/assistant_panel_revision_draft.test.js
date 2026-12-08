@@ -36,6 +36,7 @@ function fixture(original) {
   controller.composerField = () => current
   controller.resyncUrl = () => "/assistant/panel"
   controller.frameTarget = { getAttribute: () => "/assistant/panel", reload() {} }
+  controller.starterLoad = new StarterLoad()
   return { controller, replace(next) { current = next; onLoad() } }
 }
 
@@ -60,6 +61,20 @@ test("a frame response for another chat does not inherit the previous draft or r
   assert.equal(other.inputs.get("chatpost[revision_answer_id]").value, "other-answer")
   assert.equal(other.inputs.get("chatpost[revision_answer_key]").value, "other-key")
   assert.deepEqual(other.events, [])
+})
+
+// A starter's load on its way decides what the lane shows next; fetching the thread still on
+// screen would cancel that load, and the question with it.
+test("a starter's load on its way is not replaced by a fetch of the thread on screen", () => {
+  const f = fixture(field("one"))
+  const requested = []
+  f.controller.frameTarget = { getAttribute: () => "/assistant/panel", reload() { requested.push("reload") }, setAttribute(_name, value) { requested.push(value) } }
+  f.controller.starterLoad.arm("Womit anfangen?", "http://example.com/assistant/panel?new=1")
+
+  f.controller.resyncIfAwaitingAnswer()
+
+  assert.deepEqual(requested, [])
+  assert.equal(f.controller.starterLoad.pending, true)
 })
 
 test("a full draft reference collection explains why an explicit intent was not adopted or activated", () => {

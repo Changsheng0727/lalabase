@@ -1560,6 +1560,11 @@ export default class extends Controller {
   // Draft text and its explicit revision binding live inside the replaced frame.
   // Restore both together, and only into the same conversation form.
   resyncIfAwaitingAnswer() {
+    // Not while a starter's load is on its way (askQuestion): the lane is about to show the new
+    // thread, and a fetch of the thread still on screen would take that load's place. Until
+    // 2026-12-08 it did, after a page visit, and the question was gone.
+    if (this.starterLoad.pending) return
+
     const marker = this.awaitingAnswerMarker()
     if (!marker) return
     if (!this.claimResync(marker)) return

@@ -89,11 +89,8 @@ RSpec.describe 'Starter questions on the overview', type: :system do
     expect(first_question(threads.last)).to include(question)
   end
 
-  # A page visit moves the lane into the next page: Turbo cancels the frame's request on the way
-  # out and asks the same address again on the way in. That is still the load the click started,
-  # so the question goes with it.
-  it 'sends the question when a page visit starts its load again' do
-    visit organisation_root_path(organisation)
+  # Holds every request whose address names a starter until releaseStarter(), and counts them.
+  def hold_starter_requests
     page.execute_script(<<~JS)
       const send = window.fetch
       window.starterGate = new Promise((resolve) => { window.releaseStarter = resolve })
@@ -105,7 +102,11 @@ RSpec.describe 'Starter questions on the overview', type: :system do
       }
       document.body.dataset.before = ""
     JS
+  end
 
+  # Asks, then visits a page while the new thread's load is on its way, then lets it answer.
+  def ask_during_a_page_visit
+    hold_starter_requests
     ask
     expect(page).to have_css('#assistant_panel', visible: true)
     expect(page.evaluate_script('window.starterRequests')).to eq(1)
@@ -114,10 +115,40 @@ RSpec.describe 'Starter questions on the overview', type: :system do
     expect(page).to have_css('#overview nav[data-starter-questions]')
     expect(page.evaluate_script('window.starterRequests')).to be >= 2
     page.execute_script('window.releaseStarter()')
+  end
+
+  # A page visit moves the lane into the next page: Turbo cancels the frame's request on the way
+  # out and asks the same address again on the way in. That is still the load the click started,
+  # so the question goes with it.
+  it 'sends the question when a page visit starts its load again' do
+    visit organisation_root_path(organisation)
+
+    ask_during_a_page_visit
 
     expect(page).to have_css('#assistant_panel [data-chat-role]', text: question)
     expect(threads.size).to eq(1)
     expect(first_question(threads.first)).to include(question)
+  end
+
+  # The thread on screen still waits for its answer, so after a visit the lane fetches it again
+  # (resyncIfAwaitingAnswer). Not while a starter's load is on its way: that fetch took the place
+  # of the load, the old thread came back, and the question was gone.
+  it 'sends the question when the thread on screen still waits for its answer' do
+    ActsAsTenant.with_tenant(organisation) do
+      create(:chat, :org_thread, organisation: organisation, user: user).tap do |chat|
+        chat.chatposts.first.update!(user: user, content: 'Eine fruehere Frage')
+      end
+    end
+    visit organisation_root_path(organisation)
+    find('#assistant-panel-trigger').click
+    expect(page).to have_css('#assistant_panel [data-chat-role]', text: 'Eine fruehere Frage')
+
+    ask_during_a_page_visit
+
+    expect(page).to have_css('#assistant_panel [data-chat-role]', text: question)
+    expect(page).to have_no_css('#assistant_panel [data-chat-role]', text: 'Eine fruehere Frage')
+    expect(threads.size).to eq(2)
+    expect(first_question(threads.last)).to include(question)
   end
 
   # The question waits for the load its click started, and for no other. Until 2026-12-08 it
