@@ -113,7 +113,8 @@ class ChatResponseJob < ApplicationJob
     @regenerate_restore = target && answer_snapshot(target)
     message = target ? reset_for_regeneration(target, initial_citations) : create_assistant_placeholder(chat, initial_citations)
     # a1 (Plan §6): the asker drives the gated live stream. Set AFTER the placeholder is
-    # created — its first broadcast goes to the shared stream as a redacted placeholder;
+    # created — its first broadcast goes to the shared stream as an empty placeholder
+    # (empty prose is never redacted, MessageComponent#redacted?);
     # the delta writes below then stream un-redacted to the asker's OWN stream, while the
     # others get a single page-refresh at completion (see Chatpost#broadcast_updated).
     message.streaming_asker = asker

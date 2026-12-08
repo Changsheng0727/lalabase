@@ -223,7 +223,13 @@ module Neo
       # Current.user nil): a content-bearing answer is redacted there; the authorised HTTP
       # render (current_user present) is what shows it. Code-only answers (citations
       # without an area) are ungated — code context is visible to every chat reader anyway.
+      #
+      # Empty prose has nothing to hide (the bubble before the first token). Its first
+      # broadcast renders without a viewer while it already carries the retrieval's
+      # citations, and the notice stood under every question while the tools ran. The
+      # citations are gated on their own (#visible_citations) and stay hidden there.
       def redacted?
+        return false if @chatpost.content.blank?
         return false if sourced_areas.empty?
         return true if @current_user.nil?
         # Owner short-circuit (S3a, R-H2): the policy guarantees owner == only asker
