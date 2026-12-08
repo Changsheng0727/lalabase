@@ -365,7 +365,8 @@ guard stood before the first reader did.
     organisation's inbox (`InboxLane#lane_conversations_on?`), the kind of a row
     (`Inbox::LaneKind`, the row's organisation, which the lists preload), which rows the lists of
     the notifications leave out (`Inbox::ListedElsewhere`), the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
-    conversation's organisation) and its channel.
+    conversation's organisation) and its channel, and the mail of a conversation
+    (`Conversations::MailJob`: switched off, it closes without a mail).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
     the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
     the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks

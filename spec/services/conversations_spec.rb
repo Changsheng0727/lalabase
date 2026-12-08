@@ -301,6 +301,8 @@ RSpec.describe Conversations, :ci_guard do
   # the organisation a conversation lies in; the list asks Conversations.organisations_for)
   # and the list of a token's organisations, which names the switch of each as
   # conversations_enabled so a client knows where to show them.
+  # Since the conversations send a mail of their own, the job that writes it asks the
+  # organisation of the conversation: a mail shows the messages, so it is a door.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -327,6 +329,7 @@ RSpec.describe Conversations, :ci_guard do
         app/components/neo_mobile_nav_component.rb
         app/controllers/api/v1/conversations_controller.rb
         app/controllers/api/v1/organisations_controller.rb
+        app/jobs/conversations/mail_job.rb
       ]
     )
   end
