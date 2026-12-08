@@ -20,12 +20,6 @@ module Actors
   # read that names an older message than one already read (a second tab, a
   # request that arrives late) puts nothing back among the unread.
   class MarkConversationRead < BaseActor
-    # What is read of the unseen posts, each list in the order of the conversation.
-    UNSEEN_IDS = Arel.sql('ARRAY_AGG(conversation_posts.id ORDER BY conversation_posts.position)')
-    UNSEEN_TIMES = Arel.sql('ARRAY_AGG(conversation_posts.created_at ORDER BY conversation_posts.position)')
-    UNSEEN_AUTHORS = Arel.sql('ARRAY_AGG(conversation_posts.user_id ORDER BY conversation_posts.position)')
-    private_constant :UNSEEN_IDS, :UNSEEN_TIMES, :UNSEEN_AUTHORS
-
     def initialize(conversation:, current_user:, up_to:)
       super()
       @conversation = conversation
@@ -61,10 +55,9 @@ module Actors
       @participant.update!(last_read_position: shown)
     end
 
-    # The person's own row, through the inbox rule. It stands for the messages
-    # of others that actually notified this recipient; the order alone would
-    # also count posts skipped while their membership was inactive. Read the
-    # remaining metadata only after RowEvents locks and checks the current row.
+    # The person's own row, through the inbox rule. What stays unread on it is
+    # cut by Conversations::UnseenPosts, read only after RowEvents locks and
+    # checks the current row.
     def read_row(shown_id)
       row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: current_user.id,
                                                      channel: Notifications::Constants::CHANNEL_IN_APP),
@@ -72,19 +65,9 @@ module Actors
       return unless row
 
       Notifications::RowEvents.read_up_to!(notification: row, seen_last_post_id: shown_id) do |locked_row|
-        unseen_metadata(locked_row)
+        Conversations::UnseenPosts.call(row: locked_row, conversation: @conversation, user: current_user,
+                                        read_position: @participant.last_read_position)
       end
-    end
-
-    # Only ids, the first timestamp and authors cross the database boundary:
-    # never post bodies or an ActiveRecord object for every unread message.
-    # In the order of the conversation, behind the read mark.
-    def unseen_metadata(row)
-      ids, times, authors = readable_posts.where(id: row.payload.fetch('post_ids'), kind: 'message')
-                                          .where.not(user_id: current_user.id)
-                                          .after_position(@participant.last_read_position)
-                                          .pick(UNSEEN_IDS, UNSEEN_TIMES, UNSEEN_AUTHORS)
-      { post_ids: Array(ids), first_event_at: Array(times).first, actor_ids: Array(authors).uniq }
     end
 
     def refuse!(code)

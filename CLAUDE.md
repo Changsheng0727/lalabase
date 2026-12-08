@@ -704,7 +704,50 @@ guard stood before the first reader did.
     two conversations with one title in two organisations are two links.
   * **A phone has no lane.** A row leads to the page of the conversation in its organisation,
     and the "+" exists only where the organisation to write in is clear.
-* **The writers** are called by those two controllers and by nothing else: no mail, no token door.
+* **The head of an open conversation** (since 2026-12-08): the "···" (a title, the project label,
+  mute, archive) and "+ Person" (the participants panel), on the desk, the phone and in the lane of
+  the list above the organisations (`ConversationHead`, `Organisations::ConversationParticipantsController`).
+  Every door finds the conversation through `policy_scope(Conversation)`: whoever does not take
+  part gets the 404, never a 403. The writes are actors that ask `ConversationPolicy` again under
+  the conversation row lock (`ChangeConversationHead` for a title and a label,
+  `AddConversationParticipant`, `RemoveConversationParticipant`, `MuteConversation`,
+  `ArchiveConversation`); a refusal under the lock is the 404 as well, an unexpected error a 500
+  without its text. The label is one rule, `Conversations::Label`, for the head and the change: a
+  project the reader may see (`ProjectPolicy::Scope`) and that is not archived, or the label there
+  is sent back unchanged (an archived one too); a reader who may not see the label leaves it alone.
+  * **Adding** offers whom the form of a new conversation offers (`Conversations::Recipients`)
+    and says that the person reads everything written so far; the actor looks the id up there again.
+  * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
+    for every way out (the read mark folds into `read_by_departed_position`, the row and the mute go,
+    the conversation leaves every invitation still pending to the person's address, a system entry
+    stays). The creator is never removed and nobody removes themselves. A conversation that is
+    closed (`frozen_at`) takes no new person, loses nobody and keeps its title and label (`closed`).
+  * **The participants panel on a page of its own** (without a script, or its address in a tab of
+    its own) is an opening as well (`data-conversation-id`, `data-conversation-view`): the answers
+    of its forms draw the panel there again. "Schließen" is a link to the conversation.
+  * **Mute** is a `NotificationSubscription` in mode `mute` (`Conversation#muted_by?`): a muted
+    participant gets no inbox row (`ConversationNotifier`). **Archive** is the person's own
+    (`archived_at` on their row): "Alle" leaves it out, "Archiviert" (`?archived=1`) lists it, a
+    new message (one's own too) brings it back unless the person muted it; every answer that brings
+    a message draws the person's marks and the two items of the "···" again
+    (`_own_state_updates`). Taken out by hand or by a new message, the inbox row comes back cut
+    by the read mark (`Conversations::RowBackFromArchive`, the cut of a read through
+    `Conversations::UnseenPosts`): unread while a message on it is, and a new message joins what
+    was unread. Until 2026-12-08 a message brought the row back with itself alone, and what was
+    unread before the archive dropped out of the count. A muted
+    conversation moves no count, so the open list does not follow its messages until something
+    else makes it ask. A refusal without a form to show it at says why below the marks. The token
+    API is unchanged.
+  * **Taking part again** (added, or by an invitation sent for the conversation) marks the inbox
+    row kept from an earlier participation read (`Conversations::ReadLeftRow`); a kept row that was
+    archived stays in the archive until the next message brings it back, cut by the new read mark.
+    Both ways in start the person with the read mark at the system entry that says so: nothing is
+    unread.
+  * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
+    `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
+    `spec/system/conversation_head_spec.rb`.
+* **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
+  (the participants panel of the head) and by nothing else: no mail, no token door.
   One more door writes a participant row and a system entry: accepting an invitation sent for a
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
   2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never
@@ -722,7 +765,8 @@ guard stood before the first reader did.
   * **A post notifies through `Notifications::ConversationNotifier`**, inside the post's
     transaction: ONE in-app row per recipient and conversation (`conversation_posted`, recipients
     `visible_participants` without the author), folded while unread (`RowEvents.fold!`), brought
-    back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
+    back once read (`RowEvents.reopen!`), and once archived as the read mark leaves it
+    (`Conversations::RowBackFromArchive`), with the post folded in. The row names no project (a label, never a
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
   * ⚠️ **Nothing after the commit turns a written message into "not sent".** The rows that are new
@@ -1438,6 +1482,9 @@ History: `docs/letzte_arbeiten/2026_09_08_1_letzte_arbeiten_avatar_adresse_slot.
 - `freeze_time` makes this bug invisible in a spec: all rows then render in the
   same millisecond, and even the old code returns one URL. Such guards run in
   real time.
+- The same holds for a list over the API that is asked again and again
+  (`GET /api/v1/tickets/:id/attachments`, 8 December 2026): `blob.url(expires_in:)` signs
+  another address per call. `SlotSignedUrl` signs one per file and slot.
 
 ---
 
@@ -1460,7 +1507,9 @@ CREATE TYPE notification_event_type AS ENUM (
 * Create migrations with `ActiveRecord::Migration[8.1]`
 * Enum extensions: `ALTER TYPE ... ADD VALUE IF NOT EXISTS`
 * Write reversible migrations
-* Avoid long locks (add_column without a default, then UPDATE separately)
+* Avoid long locks (add_column without a default, then UPDATE separately). A constant default
+  (`default: 0, null: false`) is no long lock: PostgreSQL 11 and later store it without rewriting
+  the table, and the schema's `vector` extension needs a newer PostgreSQL anyway
 * Data migrations as tasks/services, **NOT** in schema migrations
 
 ---
@@ -2036,22 +2085,43 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
 * **The file list names the embedded files on request** (2026-12-08, API 1.21.0, capability
   `tickets.embeds`): `GET /tickets/:id/attachments?include_embeds=true` also lists the files
   embedded in the description and in the comments the reader may read (`readable_by`), after
-  the attached files of the same text, in the order of the text. **One row per file**, so `id`
-  stays unique: a file placed twice is one row. Every row then names `embed_sgid`, the sgid of
-  the file's first node in `description_html` or `body_html`, and `embed_sgids`, the sgids of
-  all its nodes there in order (more than one only when nodes of different ages name the same
-  file), both null on an attached file; and `url_expires_at`, from when its `url` may no
-  longer open the file (5 minutes, `SIGNED_URL_LIFETIME`), for a client that draws the text
-  longer than a download takes and asks again. For a client that draws the text itself: the
-  stored node has no `url` (`RichTextEmbedGuard` strips it). Without the switch the answer is
-  as before. The switch reads like the ticket view's: the key switches, also without a value;
+  the attached files of the same text, in the order of the text. **One row per file per
+  text**, so `id` stays unique: a file placed twice in a text is one row. ⚠️ A file that two
+  texts hold (an image copied from the description into a comment keeps its sgid) is a row
+  under each, with the same `embed_sgid` and another `id`: a client finds the row of a node
+  by `attached_to` + `parent_id` + sgid, never by the sgid alone. Every row then names
+  `embed_sgid`, the sgid of the file's first node in `description_html` or `body_html`, and
+  `embed_sgids`, the sgids of all its nodes there in order (more than one only when nodes of
+  different ages name the same file), both null on an attached file; `url_expires_at`, the
+  moment its `url` stops opening the file; and `width`, `height`, `decode_refused`
+  (`MediaLimits::KnownCanvas`): the canvas as far as the blob's row knows it (a standing
+  `RefusalNote`, else the analysis; null when nobody measured; a canvas with a side above
+  `KnownCanvas::LARGEST_SIDE` is not named, its refusal stands) and whether the server
+  refuses the decode. The `url` is the ORIGINAL, past the decode gate the web stands behind,
+  and `decode_refused: false` is no promise (unmeasured file, client-written metadata): a
+  client bounds its own decode. For a client that draws the text itself: the stored node has
+  no `url` (`RichTextEmbedGuard` strips it). Without the switch the rows have the fields they
+  had. The switch reads like the ticket view's: the key switches, also without a value;
   `true` and `false` count trimmed and in any case; anything else, a list or a hash too, is
-  422 `invalid_input`, checked before the ticket is looked up. Owner: `Tickets::EmbeddedFiles`.
+  422 `invalid_input` in the owner's language (`services.ticket_embeds.*`; a text quoted by
+  its start, a list or an object named by its kind, never `inspect`), checked before the
+  ticket is looked up. Owner: `Tickets::EmbeddedFiles`.
+  ⚠️ **One `url` per file and slot** (`SlotSignedUrl`, with and without the switch): the
+  list is asked again and again, and a `url` signed per call made a client load every image
+  again, each download a request in `requests/ip` (see "Signed Active Storage URLs in
+  Lists"). Signed to the end of the slot after the current one, so it lives 5 to 10 minutes
+  (`SIGNED_URL_LIFETIME` is the slot). Only on the Disk service (production's): another
+  service signs per call for the rest of the slot. Rails signs the Disk address for a span only, so
+  `SlotSignedUrl` signs it itself; its spec compares with the gem's address. The Disk
+  route answers `max-age=0, must-revalidate`: a kept address saves the bytes (304), not the
+  request, so a client keeps the bytes by `id`, which never changes its file. ⚠️ `EmbeddedFiles` asks the preloaded attachments BEFORE the body: `body`, `nil?` and
+  `blank?` of a rich text all parse it, and most comments hold no file.
   ⚠️ An sgid here is the NODE's string, never a fresh `attachable_sgid`: a text stored under
   the Marshal serializer resolves while a new sgid of the same blob reads differently. ⚠️ Only
   a blob attached to that text (its `embeds`) is signed, a node alone proves nothing; a node
   of a previous `secret_key_base` has no row. Guards:
-  `spec/requests/api/v1/ticket_embeds_spec.rb`, `spec/services/tickets/embedded_files_spec.rb`.
+  `spec/requests/api/v1/ticket_embeds_spec.rb`, `spec/services/tickets/embedded_files_spec.rb`,
+  `spec/services/slot_signed_url_spec.rb`, `spec/models/media_limits/known_canvas_spec.rb`.
 
 `GET /api/v1/time_sessions/open` lists the person's own open hours within the token's
 reach, organisations AND projects, and only the rows the web time list shows them

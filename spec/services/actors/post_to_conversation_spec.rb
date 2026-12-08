@@ -168,6 +168,24 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(participant(author).last_read_position).to eq(shown.position)
   end
 
+  it 'takes the participant rows before the notification rows when a reply reads and brings back' do
+    shown = post(as: reader).resource
+    post(as: reader, at: start + 2.minutes)
+    participant(reader).update!(archived_at: start)
+    locks = []
+    subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+      sql = payload[:sql]
+      table = sql[/\AUPDATE "(\w+)"/, 1] || (sql[/FROM "(\w+)"/, 1] if sql.include?(' FOR '))
+      locks << table if %w[conversation_participants notifications].include?(table)
+    end
+
+    expect(post(as: author, at: start + 3.minutes, seen_up_to: shown.id)).to be_success
+
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+    expect(locks).to include('conversation_participants', 'notifications')
+    expect(locks.rindex('conversation_participants')).to be < locks.index('notifications')
+  end
+
   it 'reads nothing for a reply that names no shown message, from whatever door' do
     post(as: reader)
     own_row = Notification.find_by!(notifiable: conversation, recipient_id: author.id)
