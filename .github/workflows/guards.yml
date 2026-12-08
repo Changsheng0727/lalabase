@@ -515,6 +515,7 @@ jobs:
           spec/system/people_tab_bar_spec.rb
           spec/system/list_tab_bar_wrap_spec.rb
           spec/system/list_row_inset_spec.rb
+          spec/system/ticket_selection_box_tones_spec.rb
           spec/system/preferences_page_spec.rb
           spec/system/account_layer_spec.rb
           spec/system/browser_window_reset_spec.rb

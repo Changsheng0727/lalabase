@@ -220,6 +220,10 @@
        Lime belongs to the primary action only. — */
   --selected-row: var(--cream-200);
   --selected-row-hover: var(--cream-300);
+  /* — the selection box of the ticket list at rest (views.css): the quietest of its
+       tones, below its hover, focus and head tone (cream-500). A name of its own,
+       because Pop needs another step for it (below). — */
+  --selection-box-rest: var(--cream-300);
 }
 
 /* =====================================================================
@@ -404,6 +408,10 @@
      The selected row therefore keeps its own tone under the pointer; the row still slides
      2px on hover (layout.css .ticket-row:hover), so the feedback is not lost. */
   --selected-row-hover: var(--cream-200);
+  /* Pop's cream-300 is darker than its cream-500 (82 against 90): the selection box would
+     stand at its darkest at rest and lighten under the pointer. cream-400 (140) is quieter
+     than the hover tone and still 3.4:1 on white. */
+  --selection-box-rest: var(--cream-400);
   /* gray/slate stay default (cool-neutral); shadows + status washes stay LOUD = the poppy part */
 }
 .theme-pop .sidebar { background-color: rgb(var(--cream-100)) !important; }
