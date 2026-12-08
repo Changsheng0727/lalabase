@@ -936,6 +936,7 @@ jobs:
           spec/system/messages_end_to_end_spec.rb
           spec/system/all_conversations_spec.rb
           spec/system/conversation_head_spec.rb
+          spec/system/conversation_alone_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb
@@ -945,6 +946,8 @@ jobs:
           spec/system/conversation_message_translate_spec.rb
           spec/jobs/conversations/mail_job_spec.rb
           spec/jobs/conversations/mail_sweep_job_spec.rb
+          spec/jobs/conversations/alone_sweep_job_spec.rb
+          spec/jobs/conversations/alone_sweep_job_concurrency_spec.rb
           spec/jobs/email_delivery_job_concurrency_spec.rb
           spec/requests/notification_unsubscribes_spec.rb
           spec/requests/conversation_mail_setting_spec.rb

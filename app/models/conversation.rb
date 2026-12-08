@@ -41,6 +41,10 @@
 # then let every participant delete.
 class Conversation < ApplicationRecord
   MAX_TITLE_LENGTH = 255
+  # The three answers of #state_for; the token API hands them out as they are.
+  STATE_FROZEN = 'frozen'
+  STATE_OPEN = 'open'
+  STATE_ALONE = 'alone'
 
   # A time of the people who left, from before the order became positions;
   # never written. read_by_departed_position holds that mark now.
@@ -262,12 +266,84 @@ class Conversation < ApplicationRecord
   # names, and one to that address is accepted by the user's account alone; one to
   # their contact address makes the account of whoever accepts it). The one answer
   # for Actors::PostToConversation, which refuses a message as `alone` without, and
-  # for the state a token reads (Api::V1::ConversationsController#state_of).
+  # for the state (#state_for).
   def somebody_else_for?(user)
     visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: [user.login_email_address])
   end
 
+  # What a message `user` writes here meets: STATE_FROZEN (nobody writes any more,
+  # frozen_at), STATE_OPEN (somebody else reads it, or an invitation into it can
+  # still be accepted by somebody else: #somebody_else_for?), else STATE_ALONE.
+  # Waiting for an invitation is no state of its own: it is open, and the line of
+  # the waiting invitations says so.
+  #
+  # The ONE owner of the state, for a person: an invitation to the address
+  # somebody signs in with is nobody else for them. The token API names it
+  # (Api::V1::ConversationsController), the page draws the notice above the reply
+  # field and locks the field by it (organisations/conversations/_alone), and
+  # Conversations::AloneSweepJob asks it again under the lock before it marks a
+  # spell. Actors::PostToConversation refuses by the same two questions, in this
+  # order.
+  def state_for(user)
+    return STATE_FROZEN if frozen_at
+
+    somebody_else_for?(user) ? STATE_OPEN : STATE_ALONE
+  end
+
+  def alone_for?(user)
+    state_for(user) == STATE_ALONE
+  end
+
+  # Whose leaving left `user` alone, for the notice above the reply field (_alone)
+  # and its mail: the newest entry after which the people of this conversation
+  # were not the ones they were (Conversations::Timeline::AUDIENCE_EVENTS), when
+  # that entry is somebody leaving (LEAVING_EVENTS) and nothing that writes no
+  # entry can have kept `user` company after it: no other participant row
+  # stands (a deactivated member keeps theirs, and when the deactivation came is
+  # not known), and no invitation into it ran after that moment that somebody
+  # else could still accept then (the end of its period here writes no entry).
+  # Else nil, and the notice names nobody: in doubt, nobody is named. A
+  # deactivated member is never named: the head still lists them. At most three
+  # queries. Returns the entry; its subject_user may be an erased account (nil),
+  # which the notice and the mail name as nobody. The entry still says whose
+  # leaving it was: an own removal keeps the mail back after an erasure too.
+  #
+  # Not seen: an invitation withdrawn after the entry (its rows go with it), and
+  # the participation of an erased account that Conversations::AloneSweepJob
+  # ends without an entry. The entry then names somebody who did leave, earlier.
+  def departure_that_left_alone(user)
+    entry = conversation_posts.where(kind: 'system', system_event: Conversations::Timeline::AUDIENCE_EVENTS)
+                              .in_order.last
+    return nil unless entry && Conversations::Timeline::LEAVING_EVENTS.include?(entry.system_event)
+    return nil if conversation_participants.where.not(user_id: user.id).exists?
+    return nil if invitation_after?(entry.created_at, user)
+
+    entry
+  end
+
+  # How many of `user`'s messages nobody else has read: their messages behind
+  # the furthest read mark of anybody else, the people who left
+  # (read_by_departed_position) and every other participant row, a deactivated
+  # member's included. A number and never a name: the one read receipt of a
+  # conversation, in the mail to somebody left alone in it
+  # (ConversationMailer#left_alone). System entries and the messages of others
+  # are not counted. Two queries.
+  def unread_by_others_count(user)
+    others = conversation_participants.where.not(user_id: user.id).maximum(:last_read_position).to_i
+    conversation_posts.where(user_id: user.id, kind: 'message')
+                      .after_position([read_by_departed_position.to_i, others].max).count
+  end
+
   private
+
+  # An invitation into it whose period here ran at `moment` or began after it,
+  # not accepted by then, to another address than the one `user` signs in with
+  # (#awaiting_invitation?): it may have waited beside `user` after `moment`.
+  def invitation_after?(moment, user)
+    conversation_invitations.running_at(moment).joins(:invitation)
+                            .where('invitations.accepted_at IS NULL OR invitations.accepted_at > ?', moment)
+                            .merge(Invitation.addressed_to_none_of([user.login_email_address])).exists?
+  end
 
   def normalize_title
     self.title = title.to_s.strip.presence

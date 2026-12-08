@@ -1,0 +1,31 @@
+<%# locals: (conversation:, alone:) %>
+<%# The notice above the reply field of a conversation nobody else reads
+    (Conversation#state_for is 'alone' for the reader, asked once by the caller and
+    handed in as `alone`): who left (or a line that names nobody), that somebody has
+    to be added, and "Person hinzufügen", which asks for the participants panel as
+    "+ Person" of the head does. Empty while somebody else reads the conversation or
+    an invitation into it runs.
+
+    A frame of its own, drawn again by every answer that brings a change of the
+    people (_audience_updates, from somebody else; _head_updates, from the reader's
+    own head). The reply field is never drawn again by those answers (its draft
+    stays): conversation-head reads `data-alone-state` of each new frame and locks or
+    opens the field. Without a script the field stays as it was drawn and a reply
+    is refused by Actors::PostToConversation with its text kept.
+
+    The link leaves any frame (_top) and asks for a stream: the panel comes into the
+    head of this opening, the address stays. Without a script it is the panel on a
+    page of its own. Full keys. %>
+<%= turbo_frame_tag dom_id(conversation, :alone), data: { conversation_head_target: 'alone', alone_state: (alone ? 'alone' : 'open') } do %>
+  <% if alone %>
+    <div class="inbox-lane-notice mb-3" data-conversation-alone>
+      <p class="inbox-lane-notice__title"><%= conversation_alone_title(conversation) %></p>
+      <p class="inbox-lane-notice__body"><%= t('views.organisations.conversations.alone.add_someone') %></p>
+      <%= link_to t('views.organisations.conversations.head.add_person_label'),
+                  new_organisation_conversation_participant_path(current_organisation, conversation, conversation_view: conversation_view_token),
+                  class: 'inbox-lane-notice__link',
+                  data: { turbo_frame: '_top', turbo_stream: true, action: 'conversation-head#panelRequested',
+                          conversation_head_jump_param: true, conversation_alone_add: true } %>
+    </div>
+  <% end %>
+<% end %>

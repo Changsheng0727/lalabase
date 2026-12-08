@@ -308,6 +308,10 @@ RSpec.describe Conversations, :ci_guard do
   # Since a guest of a conversation is led on from the start of the organisation, the
   # overview asks the organisation where to lead them: to the list of the conversations,
   # or to the inbox where they are off there.
+  # Since somebody left alone in a conversation gets a mail, the hourly job that sends it
+  # asks each organisation whether it looks at its conversations at all
+  # (Conversations::AloneSweepJob): a mail names conversations, so it is a door. Its first
+  # step, which ends participations whose membership is gone, asks nothing.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -336,6 +340,7 @@ RSpec.describe Conversations, :ci_guard do
         app/controllers/api/v1/organisations_controller.rb
         app/services/conversations/mail_gate.rb
         app/controllers/organisations/briefings_controller.rb
+        app/jobs/conversations/alone_sweep_job.rb
       ]
     )
   end

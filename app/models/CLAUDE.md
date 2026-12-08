@@ -340,7 +340,18 @@ inferred from the directory layout — this map groups them:
     a link row is taken after its conversation): removing a
     membership (every path, the erasures included) ends the person's participations in that
     organisation with the entry `membership_ended`, and a membership that is created ends the rows
-    an earlier one left. Deactivating ends nothing.
+    an earlier one left. Deactivating ends nothing. An erased account ends its rows without an
+    entry.
+  * **The state for a person** (since 2026-12-08): `Conversation#state_for(user)` (`frozen`, `open`,
+    `alone`) is the one owner; `#alone_for?` asks it, `#departure_that_left_alone(user)` names whose
+    leaving left the person alone (nil in doubt: another row stands, or an invitation ran after it;
+    an erased account in the entry is named by nobody)
+    and `#unread_by_others_count` counts the person's messages nobody else read. Two readers of the
+    system for `Conversations::AloneSweepJob` live beside the models, because the visibility guard
+    keeps every other read of the conversation models to the rule: `conversation_alone_spells.rb`
+    (the rows whose spell began or ended, narrowed in SQL, and `mark!`/`clear!` under the lock of
+    the conversation, then the row) and `conversation_leftovers.rb` (participant rows without a
+    membership row). Both read without a tenant, across the organisations the job names.
   * **The person's own state** (since 2026-12-08): the archive is `archived_at` on the
     participant row (`Conversation.archived_by` / `.not_archived_by`, `#archived_by?`; scopes that
     narrow and stand behind the rule); a new message takes it out of the archive of everybody who

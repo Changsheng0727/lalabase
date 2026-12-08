@@ -373,13 +373,18 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   screen; a 401, a redirect or another refusal is not (a reader who sat still kept a message
   unread until 2026-11-30). One read per post at a time. Node test:
   `spec/javascript/controllers/conversation_read_controller.test.js`.
-* `conversation_head_controller` (since 2026-12-08) is mounted on the head of an open conversation
-  (`organisations/conversations/_conversation`): a "···" item opens its form below the people
-  (`open`, the form named by `data-conversation-head-form-param`), "Abbrechen" closes it, and
+* `conversation_head_controller` (since 2026-12-08) is mounted on the whole opening of a
+  conversation (`organisations/conversations/_conversation`): a "···" item opens its form below the
+  people (`open`, the form named by `data-conversation-head-form-param`), "Abbrechen" closes it, and
   "Schließen" (a link to the conversation, for the panel on a page of its own) empties the
-  participants panel instead. It only flips `hidden`; the forms are ordinary forms,
-  and every answer draws the head again (`ConversationHead#answer_head_change`). Browser guard:
-  `spec/system/conversation_head_spec.rb`.
+  participants panel instead. It only flips `hidden`; the forms are ordinary forms, and every answer
+  draws the head again (`ConversationHead#answer_head_change`). It also locks the reply field of a
+  conversation nobody else reads: each new frame of the notice above the field (`_alone`, target
+  `alone`) says `data-alone-state`, and the controller sets `disabled` on the field's `fieldset`
+  (target `field`) to match; the field itself is never drawn again, so a draft stays. "Person
+  hinzufügen" in the notice asks for the panel and scrolls the head into view (`panelRequested` with
+  `jump`, `jump_to`). Browser guards: `spec/system/conversation_head_spec.rb`,
+  `spec/system/conversation_alone_spec.rb`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
 * `conversation_live_controller` keeps an open conversation up to date. The stream carries a

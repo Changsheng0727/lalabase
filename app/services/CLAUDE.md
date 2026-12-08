@@ -168,8 +168,12 @@ Directory overview (selection):
   and the invitation locked, no conversation; rules: root `CLAUDE.md`, "Inviting an address").
   Both put their mails on the queue through `conversations/invitation_mails.rb`, after the commit:
   a mail that cannot be queued is reported, never raised into the written conversation.
+  `conversations/mail_gate.rb` also decides whether the hourly sweep of conversations nobody else
+  reads (`app/jobs/conversations/alone_sweep_job.rb`, since 2026-12-08) mails a person; the state
+  it asks is `Conversation#state_for` (root `CLAUDE.md`, "Nobody else reads it").
   Their readers live in `conversations/`: `timeline.rb` (the
-  posts a page at a time, by position), `recipients.rb` (whom somebody may write to; since API 1.20
+  posts a page at a time, by position; `LEAVING_EVENTS`, the entries of somebody leaving, name
+  who left last in the notice of a conversation nobody else reads), `recipients.rb` (whom somebody may write to; since API 1.20
   an optional `search:` narrows them by a part of the name, the web form asks without it),
   `last_messages.rb` (the newest message of each conversation of a list, one read for the list and
   one row of the index per conversation, never its history; the list of the conversations is its

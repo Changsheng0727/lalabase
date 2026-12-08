@@ -110,10 +110,13 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
       .to eq(I18n.t("#{invitations}.waiting", address: address, until: until_text(invitation)))
   end
 
+  # Ben reads along: with nobody but an expired invitation, Ada would be alone, and her
+  # reply field locked (spec/system/conversation_alone_spec.rb).
   it 'sends an expired invitation again from the line, and leaves the draft in the reply field' do
     conversation = ActsAsTenant.with_tenant(north) do
       result = Actors::StartConversation.call(organisation: north, current_user: ada,
-                                              params: { title: 'Angebot', body: 'Hallo.', invite_emails: [address] })
+                                              params: { title: 'Angebot', body: 'Hallo.', recipient_ids: [ben.id],
+                                                        invite_emails: [address] })
       result.success? ? result.resource : raise(result.errors.to_s)
     end
     invitation_of(north).update_column(:sent_at, 4.days.ago)

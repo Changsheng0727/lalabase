@@ -636,6 +636,22 @@ en:
       group_count:
         one: "This notification includes %{count} related activity."
         other: "This notification includes %{count} related activities."
+  conversation_mailer:
+    left_alone:
+      subject:
+        one: "You are alone in a conversation"
+        other: "You are alone in %{count} conversations"
+      intro:
+        one: "Nobody but you reads a conversation in %{organisation} any more."
+        other: "Nobody but you reads %{count} conversations in %{organisation} any more."
+      unread:
+        one: "Nobody has read one of your messages there."
+        other: "Nobody has read %{count} of your messages there."
+      open: "Open conversation"
+      add_someone: "A message there reaches somebody again only once you add someone."
+      footer:
+        footer_reason: "You receive this e-mail because nobody else reads one of your conversations any more."
+        unsubscribe_type: "Stop e-mails about conversations"
   invitation_mailer:
     invite_email:
       subject: "You have been invited to an organisation"

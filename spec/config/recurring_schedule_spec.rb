@@ -85,6 +85,18 @@ RSpec.describe 'config/recurring.yml' do
         expect(Fugit.parse(entry['schedule']).to_cron_s).to eq(Fugit.parse("every #{minutes} minutes").to_cron_s)
       end
 
+      # Somebody left alone in a conversation hears of it from this job and from
+      # nothing else: an invitation that runs out writes nothing. Without the
+      # entry the notice stands on the page and no mail ever goes.
+      it 'contains the sweep of conversations nobody else reads, as often as its interval says' do
+        entry = schedule.fetch(env)['conversation_alone_sweep']
+        expect(entry).to be_present
+        expect(entry['class']).to eq('Conversations::AloneSweepJob')
+        minutes = Conversations::AloneSweepJob::INTERVAL.in_minutes.to_i
+        expect(Fugit.parse(entry['schedule']).to_cron_s).to eq(Fugit.parse("every #{minutes} minutes").to_cron_s)
+        expect(Fugit.parse(entry['schedule']).rough_frequency).to eq(Conversations::AloneSweepJob::INTERVAL.to_i)
+      end
+
       it 'contains the acquisition purge (privacy policy § 4.2 retention)' do
         entry = schedule.fetch(env)['acquisition_purge']
         expect(entry).to be_present
