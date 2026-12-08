@@ -388,7 +388,10 @@ guard stood before the first reader did.
     the notifications leave out (`Inbox::ListedElsewhere`), the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
     conversation's organisation) and its channel, the mail of a conversation
     (`Conversations::MailGate`, asked where its clock starts, before `Conversations::MailJob`
-    writes and before `EmailDeliveryJob` sends: switched off, no mail), and where the start of an
+    writes and before `EmailDeliveryJob` sends: switched off, no mail), the hourly sweep of
+    conversations nobody else reads (`Conversations::AloneSweepJob`: an organisation that is off
+    is not looked at for spells; its first step, which ends participations whose membership is
+    gone, asks nothing), and where the start of an
     organisation leads a guest of a conversation (`Organisations::BriefingsController`: the list,
     or the inbox where they are off).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
@@ -776,10 +779,56 @@ guard stood before the first reader did.
   * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
     `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
     `spec/system/conversation_head_spec.rb`.
+* **Nobody else reads it** (since 2026-12-08): ONE owner of the state of a conversation for a
+  person, `Conversation#state_for(user)`: `frozen` (`frozen_at`), `open` (`#somebody_else_for?`:
+  another participant who reads, or an invitation whose period runs here, to another address than
+  the one the person signs in with), else `alone`. The token API (`state`), the page and the sweep
+  ask it; `Actors::PostToConversation` keeps its two refusals in that order.
+  * **The page**: a frame of its own above the reply field (`_alone`, `dom_id(conversation,
+    :alone)`), empty unless alone: who left last (`Conversation#newest_leaving_entry`: the newest
+    entry of `Timeline::AUDIENCE_EVENTS`, when it is one of `LEAVING_EVENTS`), else a line that
+    names nobody (a deactivation, an invitation whose period ended: the head still lists a
+    deactivated member), "Füge jemanden hinzu …" and "Person hinzufügen", which asks for the
+    participants panel as "+ Person" does (a stream into this opening, the address stays). The
+    reply field drawn for an alone conversation is a disabled `fieldset` with the reason in its
+    hint line. `_audience_updates`, `_head_updates` and the answer of "Erneut einladen" (a stream
+    inside the waiting line's own frame, for the opening the button names) draw the frame again,
+    never the field: `conversation-head` reads the frame's `data-alone-state` and switches the
+    `fieldset`, so a draft stays. Without a script the field stays as drawn and the actor refuses.
+    ⚠️ A deactivation writes no entry and sends no signal: an open page learns it with its next
+    full draw or from a refused reply.
+  * **The mail**: `Conversations::AloneSweepJob`, every hour (`config/recurring.yml`, production and
+    staging, as the mail sweep). (1) Participant rows whose person has no membership row in the
+    organisation (`ConversationLeftovers`) end through `ConversationParticipationRelease.release`,
+    under the account lock a removal takes, whatever the switch says; an erased account ends its
+    rows without an entry. (2) In organisations where conversations are on, a marked row
+    (`conversation_participants.alone_notified_at`) whose person is not alone any more loses the
+    mark. (3) An unmarked row of somebody who reads the conversation and is alone in it is marked,
+    under the conversation row lock, then the row's, `state_for` asked again there
+    (`ConversationAloneSpells`, which only narrows in SQL); after the commit ONE mail per person and
+    organisation, `ConversationMailer#left_alone`, names the conversations of that run. The job is
+    the one writer of the mark: one mail per spell, two runs at once send one, a spell that ends and
+    begins again between two runs keeps its mark. Marked without a mail where `MailGate` is shut
+    (the answer "never", a mute) or where the person removed the last other one themselves. At most
+    `BATCH` rows per step; the mail is up to an hour late.
+  * **What the mail says**: a fixed subject that counts and names no conversation (the e-mail log
+    keeps it; the mailer is logged with its organisation, `#email_log_organisation`); per
+    conversation its name as the list names it, who left last or that nobody reads, how many of the
+    person's messages nobody else read (`Conversation#unread_by_others_count`: behind the furthest
+    mark of the people who left and of every other row, a deactivated one's included; above zero
+    only; a number, never a name), and a link to it; in the recipient's language, with the sender,
+    footer and unsubscribe link of the mail about new messages. The mailer reads no conversation:
+    the job hands it values.
+  * Guards: `spec/models/conversation_spec.rb` ("#state_for"), "a conversation nobody else reads" in
+    `spec/requests/organisations/conversations_spec.rb`, `spec/system/conversation_alone_spec.rb`,
+    `spec/jobs/conversations/alone_sweep_job_spec.rb` and `alone_sweep_job_concurrency_spec.rb`
+    (both `:ci_guard`), `spec/mailers/conversation_mailer_spec.rb` (`:ci_guard`).
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
   The end of a membership deletes participant rows and writes their system entries through the one
-  step out (`ConversationParticipationRelease`, above), in the membership's own callbacks.
+  step out (`ConversationParticipationRelease`, above), in the membership's own callbacks, and
+  `Conversations::AloneSweepJob` takes the same step for rows whose membership is gone and is the
+  one writer of `alone_notified_at` (above).
   One more door writes a participant row and a system entry: accepting an invitation sent for a
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
   2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never
