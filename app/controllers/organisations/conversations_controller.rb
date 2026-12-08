@@ -73,6 +73,8 @@ module Organisations
     # that moment, as the page itself would.
     skip_before_action :update_items_per_page_from_params, if: :sent_by_the_page?
 
+    include ReaderTimeZone
+
     before_action :set_viewport_mode
     before_action :set_conversation, only: %i[show timeline read update archive unarchive mute unmute]
 

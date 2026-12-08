@@ -64,7 +64,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
     it 'writes one row per reader and none for the author' do
       post = post_by(author, at: start + 1.minute)
 
-      returned = described_class.call(post: post)
+      returned = described_class.call(post: post).rows
 
       expect(rows.count).to eq(3)
       expect(rows.pluck(:recipient_id)).to match_array(readers.map(&:id))
@@ -141,7 +141,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(conversation.visible_participants).to contain_exactly(author)
       post = post_by(author, at: start + 1.minute)
 
-      expect(described_class.call(post: post)).to eq([])
+      expect(described_class.call(post: post).rows).to eq([])
       expect(rows).not_to exist
     end
   end
@@ -152,7 +152,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       described_class.call(post: first)
       reply = post_by(second_reader, at: start + 2.minutes)
 
-      returned = described_class.call(post: reply)
+      returned = described_class.call(post: reply).rows
 
       row = Notification.find(row_of(first_reader).id)
       expect(row).to have_attributes(group_count: 2, state: 'queued', actor_id: second_reader.id,
@@ -210,7 +210,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(Notification.find(row.id)).to have_attributes(state: 'read', group_count: 2)
       later = post_by(author, at: start + 3.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       reopened = Notification.find(row.id)
       expect(reopened).to have_attributes(state: 'queued', read_at: nil, group_count: 1,
@@ -232,7 +232,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(Notification.find(row.id).state).to eq('archived')
       later = post_by(author, at: start + 2.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       back = Notification.find(row.id)
       expect(back).to have_attributes(state: 'queued', archived_at: nil, group_count: 2,
@@ -251,7 +251,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       row.archive!
       later = post_by(author, at: start + 2.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       back = Notification.find(row.id)
       expect(back).to have_attributes(state: 'queued', archived_at: nil, group_count: 1)
@@ -286,7 +286,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       rows.find_each(&:archive!)
       later = post_by(author, at: start + 2.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       back = rows.index_by(&:recipient_id).values_at(*readers.map(&:id))
       expect(returned.map(&:id)).to match_array(back.map(&:id))
@@ -320,7 +320,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       end
       later = post_by(author, at: start + 2.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       row = row_of(first_reader)
       expect(row.id).not_to eq(old_id)

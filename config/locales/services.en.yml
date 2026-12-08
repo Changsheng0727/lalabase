@@ -8,6 +8,8 @@ en:
       device_name_too_long: "The name of the device is too long (at most %{count} characters)."
       unsupported_media_type: "The sign-in takes JSON only (Content-Type application/json)."
     actors:
+      conversation_mail:
+        invalid_choice: "There is no such answer."
       conversations:
         forbidden: "You cannot do this in this conversation."
         no_recipients: "Please choose at least one person besides yourself."
@@ -598,6 +600,29 @@ en:
       footer_settings: "notification settings"
       unsubscribe_type: "Unsubscribe from mails for this kind of notification"
       all_settings: "All notification settings"
+    # The mail about new messages in a conversation (NotificationMailer#conversation_posts).
+    # footer replaces the reason and the unsubscribe line of the layout for this mail.
+    conversation_posts:
+      subject_untitled:
+        one: "New message from %{names}"
+        other: "New messages from %{names}"
+      headline:
+        one: "A new message for you:"
+        other: "%{count} new messages for you:"
+      headline_titled:
+        one: "A new message in “%{title}”:"
+        other: "%{count} new messages in “%{title}”:"
+      headline_titled_html:
+        one: "A new message in “%{title}”:"
+        other: "%{count} new messages in “%{title}”:"
+      open: "Open conversation"
+      earlier:
+        one: "The oldest of them is only in Lalabase."
+        other: "The %{count} oldest of them are only in Lalabase."
+      no_reply: "A reply to this email reaches nobody. Reply in Lalabase."
+      footer:
+        footer_reason: "You receive this mail because messages in one of your conversations are unread."
+        unsubscribe_type: "Unsubscribe from mails about new messages"
     generic_notification:
       subject: "New notification"
       subject_titled: "New notification: %{title}"

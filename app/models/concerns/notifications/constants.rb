@@ -152,7 +152,9 @@ module Notifications
       EVENT_TYPE_INDEX_FAILED => 'index_failed',
       EVENT_TYPE_TICKETS_BULK_CHANGED => 'tickets_bulk_changed',
       EVENT_TYPE_TICKETS_BULK_MOVED => 'tickets_bulk_changed',
-      EVENT_TYPE_TICKETS_BULK_DELETED => 'tickets_bulk_changed'
+      EVENT_TYPE_TICKETS_BULK_DELETED => 'tickets_bulk_changed',
+      # Only the email rows of Conversations::MailJob; the in-app row sends no mail.
+      EVENT_TYPE_CONVERSATION_POSTED => 'conversation_posts'
     }.freeze
 
     DEFAULT_MAILER_ACTION = 'generic_notification'

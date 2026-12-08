@@ -93,6 +93,7 @@ en:
             participant_added: "%{actor} added %{name}."
             participant_removed: "%{actor} removed %{name}."
           written_at: "written on %{time}"
+          after_send: "Anyone who has not read it by %{time} is notified according to their settings."
         composer:
           label: Reply
           placeholder: Reply …

@@ -45,6 +45,9 @@ pin 'assistant_starter', to: 'lib/assistant_starter.js'
 # Which posts of an open conversation show the line of their day (conversation_days_controller).
 # Pure, node:test.
 pin 'conversation_days', to: 'lib/conversation_days.js'
+# Which post of an open conversation shows the line after sending, and how long
+# (conversation_after_send_controller). Pure, node:test.
+pin 'conversation_after_send', to: 'lib/conversation_after_send.js'
 # What the translate button remembers about its field and what a server answer means
 # (neo_translate_controller). Pure, node:test.
 pin 'translate_draft', to: 'lib/translate_draft.js'
@@ -184,6 +187,7 @@ else
   pin 'controllers/collapse_controller', to: 'controllers/collapse_controller.js'
   pin 'controllers/column_picker_controller', to: 'controllers/column_picker_controller.js'
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
+  pin 'controllers/conversation_after_send_controller', to: 'controllers/conversation_after_send_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
   pin 'controllers/conversation_days_controller', to: 'controllers/conversation_days_controller.js'
   pin 'controllers/conversation_head_controller', to: 'controllers/conversation_head_controller.js'
