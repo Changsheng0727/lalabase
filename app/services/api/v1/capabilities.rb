@@ -65,7 +65,13 @@ module Api
       # form, q and pages), and conversations.create, a conversation with its
       # first message, origin `token`, behind the doors of the conversations and
       # with the same-key lock of conversations.post.
-      API_VERSION = '1.20.0'
+      # 1.21.0 adds tickets.embeds: include_embeds=true on tickets.attachments also
+      # lists the files attached to the description and to the comments the reader
+      # may read whose node there still verifies, one row per file with embed_sgid
+      # and embed_sgids, the sgids of its nodes in description_html or body_html,
+      # a signed url like every row, and on every row url_expires_at. Without it
+      # every answer is as before.
+      API_VERSION = '1.21.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
@@ -129,10 +135,15 @@ module Api
       # and q, Notifications::InboxQuery and Notifications::Kinds), and
       # `notifications.listed_elsewhere` (notifications.list takes
       # listed_elsewhere=exclude, Inbox::ListedElsewhere: a client that shows
-      # conversations in a place of their own lists and counts them there only).
+      # conversations in a place of their own lists and counts them there only), and
+      # `tickets.embeds` (tickets.attachments takes include_embeds=true,
+      # Tickets::EmbeddedFiles: a client that draws description_html and body_html
+      # itself gets a signed address for every file attached to that text whose
+      # node there still verifies; a node naming a file of another text, or signed
+      # with a key no longer accepted, gets none, on purpose).
       FEATURES = %w[idempotency error_codes tickets.paging time_sessions.book posts.plain
                     meetings.glossary_replacements app_sessions notifications.arrival
-                    notifications.filters notifications.listed_elsewhere].freeze
+                    notifications.filters notifications.listed_elsewhere tickets.embeds].freeze
 
       def self.names
         (ENDPOINTS.keys + FEATURES).sort

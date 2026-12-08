@@ -20,6 +20,16 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- The images inside a ticket's description and comments can be loaded with an access
+  token. `GET /api/v1/tickets/:id/attachments?include_embeds=true` also lists the files
+  embedded in the description and in the comments the reader may read, one row per file,
+  each with a signed `url` like every row, with `embed_sgid`, the `sgid` of its first
+  `action-text-attachment` node in `description_html` or `body_html`, and `embed_sgids`,
+  the `sgid` of every node of that file there; an attached file names both as null. With
+  the parameter every row also names `url_expires_at`: the signed `url` opens the file for
+  5 minutes, after that a client asks for the list again. `include_embeds` without a value
+  switches too, `true` and `false` count in any case. Without the parameter the answer is
+  as before. Capability `tickets.embeds`, API version 1.21.0.
 - A conversation can be started with an access token. `GET
   /api/v1/organisations/:organisation_id/conversation_recipients` lists whom the token's
   owner may write to in that organisation (the people the form of a new conversation
