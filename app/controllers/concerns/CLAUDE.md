@@ -190,8 +190,12 @@ list rows as well as table rows.
   `Organisations::ConversationParticipantsController` ("+ Person"). `conversation_head` builds
   what the head shows (`Head`: the label project the reader may see, whether the label is hidden
   from them, the projects to choose, their own mute and archive). The label is read through
-  `policy_scope(Project)`: a reader who may not see the labelled project sees no label and cannot
-  change it (one refusal for every project they may not choose).
+  `Conversations::Label`, the rule `Actors::ChangeConversationHead` decides by as well: a reader
+  who may not see the labelled project sees no label and cannot change it (one refusal for every
+  project they may not choose); an archived label stays chosen in the form (`Head#label_options`).
+* `answered_head_failure?` answers an actor's failure that shows no reason: `:forbidden` (the
+  reader left between the lookup and the lock) is the 404, `:internal_error` a 500 without its
+  text. Every other failure is a reason shown at the form or the panel.
 * `answer_head_change` is the one answer to a change from the head: the conversation again
   through `policy_scope(Conversation)`, the head drawn into the opening that sent it
   (`conversation_view`, `ConversationsHelper::OPENING_ANSWERS`), and the header

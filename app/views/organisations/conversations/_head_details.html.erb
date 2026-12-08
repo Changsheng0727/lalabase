@@ -10,8 +10,10 @@
     from the head (_head_updates), which hides the forms again, but the one a
     refusal names (open), with why (error). The people line
     is also drawn again by the timeline answer that brings a change of the
-    people from somebody else (_audience_updates). Ids are looked for inside
-    the opening only. Full keys. %>
+    people from somebody else (_audience_updates), and the person's own marks
+    by every answer that brings a message (_own_state_updates): a message
+    takes the conversation out of the archive. Ids are looked for inside the
+    opening only. Full keys. %>
 <% token = conversation_view_token %>
 <div id="conversation_details">
   <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
@@ -28,16 +30,9 @@
   <% if head.label_project %>
     <p class="text-xs text-muted" data-conversation-project><%= t('views.organisations.conversations.shared.project_label', project: head.label_project.name) %></p>
   <% end %>
-  <% if head.muted || head.archived %>
-    <p class="mt-1 flex flex-wrap gap-x-3 text-xs text-muted" data-conversation-marks>
-      <% if head.muted %>
-        <span data-conversation-muted><i class="bi bi-bell-slash" aria-hidden="true"></i> <%= t('views.organisations.conversations.head.muted') %></span>
-      <% end %>
-      <% if head.archived %>
-        <span data-conversation-archived><i class="bi bi-archive" aria-hidden="true"></i> <%= t('views.organisations.conversations.head.archived') %></span>
-      <% end %>
-    </p>
-  <% end %>
+  <div id="conversation_marks">
+    <%= render 'organisations/conversations/own_marks', muted: head.muted, archived: head.archived %>
+  </div>
 
   <%= tag.div data: { conversation_head_target: 'form', conversation_head_form: 'title' }, hidden: open != 'title' do %>
     <%= form_with url: organisation_conversation_path(current_organisation, conversation), method: :patch,
@@ -66,7 +61,7 @@
                     scope: :conversation, class: 'conversation-head__form' do |form| %>
         <%= hidden_field_tag :conversation_view, token, id: nil %>
         <%= form.label :project_id, t('views.organisations.conversations.head.label_field'), for: "conversation_project_field_#{token}" %>
-        <%= form.select :project_id, options_for_select(head.projects.map { |project| [project.name, project.id] }, head.label_project&.id),
+        <%= form.select :project_id, options_for_select(head.label_options.map { |project| [conversation_label_option(project), project.id] }, head.label_project&.id),
                         { include_blank: t('views.organisations.conversations.new.no_project') },
                         id: "conversation_project_field_#{token}", class: 'people-input',
                         aria: { describedby: "conversation_project_hint_#{token}" } %>

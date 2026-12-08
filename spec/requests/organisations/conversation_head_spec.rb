@@ -269,6 +269,31 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(current.project_id).to eq(project.id)
     end
 
+    it 'keeps an archived label its reader may see: the form shows it chosen, and sends it back unchanged' do
+      in_org { Conversation.find(conversation.id).update_columns(project_id: closed_project.id) }
+      sign_in ada
+      get organisation_conversation_path(organisation, conversation)
+      chosen = page.at_css('[data-conversation-head-form="project"] select option[selected]')
+      expect(chosen&.[]('value')).to eq(closed_project.id)
+
+      change({ project_id: closed_project.id })
+      expect(response).to have_http_status(:ok)
+      expect(current.project_id).to eq(closed_project.id)
+
+      change({ project_id: project.id })
+      expect(current.project_id).to eq(project.id)
+    end
+
+    # Ada may see every project, the archived one included: only the rule that
+    # a label is an active project refuses it.
+    it 'refuses an archived project to a reader who may see it, while it is not the label there is' do
+      sign_in ada
+      change({ project_id: closed_project.id })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(current.project_id).to eq(project.id)
+    end
+
     it 'leaves a label the reader cannot see alone, and still takes their title' do
       sign_in cleo
       change({ project_id: '' })
@@ -364,6 +389,33 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(row_of(ben).reload).to be_unread
     end
 
+    it 'draws the marks and the archive item again when a live answer brings a message that takes it out' do
+      sign_in ben
+      act(:archive)
+      position = current.last_post_position
+      write(ada, 'Zurück aus dem Archiv?')
+
+      get timeline_organisation_conversation_path(organisation, conversation, after: position, live: 1,
+                                                                              conversation_view: token),
+          headers: stream_headers
+
+      expect(stream_targets).to include("#{opening} #conversation_marks", "#{opening} #conversation_own_actions")
+      expect(page.at_css('[data-conversation-archived]')).to be_nil
+      expect(response.body).to include('Archivieren')
+      expect(response.body).not_to include('Aus dem Archiv holen')
+    end
+
+    it 'draws the marks again with the answer to the reader\'s own reply, which takes it out as well' do
+      sign_in ben
+      act(:archive)
+      post organisation_conversation_posts_path(organisation, conversation),
+           params: { post: { body: 'Doch noch etwas.' }, conversation_view: token }, headers: stream_headers
+
+      expect(archived?(ben)).to be(false)
+      expect(stream_targets).to include("#{opening} #conversation_marks", "#{opening} #conversation_own_actions")
+      expect(page.at_css('[data-conversation-archived]')).to be_nil
+    end
+
     it 'keeps the tabs of the list, and the archived view in the address the open list asks' do
       sign_in ben
       get organisation_conversations_path(organisation, archived: '1')
@@ -401,6 +453,52 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(all_titles(archived: '1')).to eq(['Budget-Giraffe'])
       expect(page.css('[data-conversation-list-tabs] [role="tab"]').map { |tab| tab.text.strip })
         .to eq(%w[Alle Archiviert])
+    end
+
+    it 'keeps the archived view when an organisation is chosen in the select' do
+      sign_in ben
+      get all_conversations_path(archived: '1')
+      form = page.at_css('form[data-all-conversations-tool="organisation"]')
+      expect(form.at_css('input[type="hidden"][name="archived"]')&.[]('value')).to eq('1')
+
+      get all_conversations_path
+      expect(page.at_css('form[data-all-conversations-tool="organisation"] input[name="archived"]')).to be_nil
+    end
+
+    it 'keeps the archived view on the way to the list of the one organisation there is' do
+      sign_in ada
+      get all_conversations_path(archived: '1')
+
+      expect(response).to redirect_to(organisation_conversations_path(organisation, archived: '1'))
+    end
+  end
+
+  # BaseActor answers an unexpected error with :internal_error in production
+  # instead of raising it. That is our failure, not a sign that the reader
+  # left: no 404, and the text of the error stays in the log.
+  describe 'an unexpected failure of a writer' do
+    let(:failure) do
+      Actors::BaseActor::Result.new(success: false, errors: ['PG::ConnectionBad: geheim'], code: :internal_error)
+    end
+
+    it 'answers 500 to a new title or label, without its text' do
+      allow(Actors::ChangeConversationHead).to receive(:call).and_return(failure)
+      sign_in ben
+      change({ title: 'Neu' })
+
+      expect(response).to have_http_status(:internal_server_error)
+      expect(response.body).not_to include('geheim')
+    end
+
+    it 'answers 500 to archive and mute, without its text' do
+      allow(Actors::ArchiveConversation).to receive(:call).and_return(failure)
+      allow(Actors::MuteConversation).to receive(:call).and_return(failure)
+      %i[archive unarchive mute unmute].each do |action|
+        sign_in ben
+        act(action)
+        expect(response).to have_http_status(:internal_server_error), "#{action} answered #{response.status}"
+        expect(response.body).not_to include('geheim')
+      end
     end
   end
 end

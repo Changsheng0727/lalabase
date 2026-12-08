@@ -39,7 +39,6 @@ module Organisations
 
     def new
       authorize @conversation, :add_participant?
-      @head = conversation_head(@conversation)
       respond_to do |format|
         format.turbo_stream { render :new, locals: { panel: panel_locals } }
         format.html { render :new, locals: { panel: panel_locals } }
@@ -48,7 +47,7 @@ module Organisations
 
     def create
       authorize @conversation, :add_participant?
-      result = Actors::AddConversationParticipant.call(conversation: @conversation, user: chosen_user_id,
+      result = Actors::AddConversationParticipant.call(conversation: @conversation, person: chosen_user_id,
                                                        current_user: current_user)
       answer(result)
     end
@@ -56,7 +55,7 @@ module Organisations
     def destroy
       authorize @conversation, :remove_participant?
       person = @conversation.people.find { |each| each.id == params[:id] } || raise(ActiveRecord::RecordNotFound)
-      result = Actors::RemoveConversationParticipant.call(conversation: @conversation, user: person,
+      result = Actors::RemoveConversationParticipant.call(conversation: @conversation, person: person,
                                                           current_user: current_user)
       raise ActiveRecord::RecordNotFound if !result.success? && result.code == :not_participant
 
@@ -82,9 +81,11 @@ module Organisations
       value.is_a?(String) ? value : nil
     end
 
-    # The head and the panel again: on a refusal with why, at the panel.
+    # The head and the panel again: on a refusal with why, at the panel. A person
+    # who reads the conversation no more gets the 404, an unexpected error is a
+    # 500 (ConversationHead#answered_head_failure?).
     def answer(result)
-      raise ActiveRecord::RecordNotFound if !result.success? && result.code == :forbidden
+      return if answered_head_failure?(result)
 
       error = result.errors.to_sentence unless result.success?
       answer_head_change(error: error) { { panel: panel_locals(error: error) } }

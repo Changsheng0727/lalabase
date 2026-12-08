@@ -110,7 +110,7 @@ RSpec.describe Actors::ArchiveConversation, :ci_guard, type: :service do
     newcomer = member_of(role: create(:admin_role, organisation: organisation))
     archive(reader)
 
-    added = Actors::AddConversationParticipant.call(conversation: Conversation.find(conversation.id), user: newcomer,
+    added = Actors::AddConversationParticipant.call(conversation: Conversation.find(conversation.id), person: newcomer,
                                                     current_user: author)
 
     expect(added).to be_success

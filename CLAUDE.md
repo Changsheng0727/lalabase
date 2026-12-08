@@ -709,10 +709,12 @@ guard stood before the first reader did.
   the list above the organisations (`ConversationHead`, `Organisations::ConversationParticipantsController`).
   Every door finds the conversation through `policy_scope(Conversation)`: whoever does not take
   part gets the 404, never a 403. The writes are actors that ask `ConversationPolicy` again under
-  the conversation row lock (`AddConversationParticipant`, `RemoveConversationParticipant`,
-  `MuteConversation`, `ArchiveConversation`); a title or a label is one update in the controller
-  under the same lock, which asks the policy again there as well, and a label is chosen only from
-  `policy_scope(Project)` (a reader who may not see the label leaves it alone).
+  the conversation row lock (`ChangeConversationHead` for a title and a label,
+  `AddConversationParticipant`, `RemoveConversationParticipant`, `MuteConversation`,
+  `ArchiveConversation`); a refusal under the lock is the 404 as well, an unexpected error a 500
+  without its text. The label is one rule, `Conversations::Label`, for the head and the change: a
+  project the reader may see (`ProjectPolicy::Scope`) and that is not archived, or the label there
+  is sent back unchanged (an archived one too); a reader who may not see the label leaves it alone.
   * **Adding** offers whom the form of a new conversation offers (`Conversations::Recipients`)
     and says that the person reads everything written so far; the actor looks the id up there again.
   * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
@@ -721,11 +723,16 @@ guard stood before the first reader did.
   * **Mute** is a `NotificationSubscription` in mode `mute` (`Conversation#muted_by?`): a muted
     participant gets no inbox row (`ConversationNotifier`). **Archive** is the person's own
     (`archived_at` on their row): "Alle" leaves it out, "Archiviert" (`?archived=1`) lists it, a
-    new message (one's own too) brings it back unless the person muted it. The token API is unchanged.
+    new message (one's own too) brings it back unless the person muted it; every answer that brings
+    a message draws the person's marks and the two items of the "···" again
+    (`_own_state_updates`). The token API is unchanged.
+  * **Taking part again** (added, or by an invitation sent for the conversation) marks the inbox
+    row kept from an earlier participation read (`Conversations::ReadLeftRow`).
   * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
-    `conversation_participants_spec.rb` (both `:ci_guard`), the four actor specs,
+    `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
     `spec/system/conversation_head_spec.rb`.
-* **The writers** are called by those two controllers and by nothing else: no mail, no token door.
+* **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
+  (the participants panel of the head) and by nothing else: no mail, no token door.
   One more door writes a participant row and a system entry: accepting an invitation sent for a
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
   2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never
@@ -1481,7 +1488,9 @@ CREATE TYPE notification_event_type AS ENUM (
 * Create migrations with `ActiveRecord::Migration[8.1]`
 * Enum extensions: `ALTER TYPE ... ADD VALUE IF NOT EXISTS`
 * Write reversible migrations
-* Avoid long locks (add_column without a default, then UPDATE separately)
+* Avoid long locks (add_column without a default, then UPDATE separately). A constant default
+  (`default: 0, null: false`) is no long lock: PostgreSQL 11 and later store it without rewriting
+  the table, and the schema's `vector` extension needs a newer PostgreSQL anyway
 * Data migrations as tasks/services, **NOT** in schema migrations
 
 ---

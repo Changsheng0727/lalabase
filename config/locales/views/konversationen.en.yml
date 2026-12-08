@@ -33,6 +33,7 @@ en:
           label_field: Project
           cancel: Cancel
           save: Save
+          archived_project: "%{project} (archived)"
         index:
           title: Messages
           list_label: Your conversations
@@ -50,7 +51,7 @@ en:
             all: All
             archived: Archived
           archived_empty_title: Nothing in the archive
-          archived_empty_text: What you archive stands here until somebody else writes again.
+          archived_empty_text: What you archive stands here until a new message is written in it. What you muted stays here.
         lane:
           empty_title: Choose a conversation on the left.
           missing_title: This conversation does not exist

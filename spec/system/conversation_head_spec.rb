@@ -99,6 +99,29 @@ RSpec.describe 'The head of a conversation', :conversations_on, type: :system do
     expect(conversation.archived_by?(ada)).to be(false)
   end
 
+  # A message takes the conversation out of the archive of everybody who did
+  # not mute it. The page that said "Archiviert" learns it with the message
+  # (the live load), and only the person's own marks and the two items of the
+  # "···" are drawn again: a menu that stands open stays open.
+  it 'drops "Archiviert" from an open head when a message of somebody else takes it out of the archive' do
+    sign_in ben
+    visit organisation_conversations_path(organisation, conversation: conversation.id)
+    choose_in_menu('archive')
+    expect(page).to have_css('[data-conversation-archived]')
+
+    open_menu
+    expect(page).to have_css('[data-conversation-menu][open]', text: head_key('unarchive'))
+    result = Actors::PostToConversation.call(conversation: Conversation.find(conversation.id),
+                                             params: { body: 'Noch eine Frage.' }, current_user: ada)
+    raise result.errors.to_s unless result.success?
+
+    expect(page).to have_css('[data-conversation-post-body]', text: 'Noch eine Frage.')
+    expect(page).to have_no_css('[data-conversation-archived]')
+    expect(page).to have_css('[data-conversation-menu][open]', text: head_key('archive'))
+    expect(page).to have_no_css('[data-conversation-menu]', text: head_key('unarchive'))
+    expect(conversation.archived_by?(ben)).to be(false)
+  end
+
   it 'adds a person after saying what they will read, and removes one only after a question' do
     sign_in ben
     visit organisation_conversations_path(organisation, conversation: conversation.id)

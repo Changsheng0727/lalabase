@@ -149,7 +149,8 @@ Directory overview (selection):
   answer owned by the user, under a row lock, into a private meeting analysis without search visibility,
   with a source snapshot and unique answer key to prevent duplicate saves; no new
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
-  `mark_conversation_read`, and since 2026-12-08 `add_conversation_participant`,
+  `mark_conversation_read`, and since 2026-12-08 `change_conversation_head` (title and label, the
+  label by `conversations/label.rb`), `add_conversation_participant`,
   `remove_conversation_participant` (through `conversations/end_participation.rb`, the one step
   that ends a participation), `mute_conversation` and `archive_conversation`, each taking the
   conversation row lock first and asking `ConversationPolicy` again under it (order and rules: root

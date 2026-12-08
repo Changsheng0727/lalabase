@@ -16,7 +16,8 @@
 #
 # Not touched: the person's inbox row about the conversation. It stays stored
 # and drops out of every list and count by the read rule
-# (Notification.readable), and comes back as read if the person is added again.
+# (Notification.readable), and comes back as read when the person takes part
+# again, added or by an invitation (Conversations::ReadLeftRow).
 #
 # The caller holds the lock of the conversation row (FOR NO KEY UPDATE) inside
 # its transaction and has decided that this participation may end. This locks

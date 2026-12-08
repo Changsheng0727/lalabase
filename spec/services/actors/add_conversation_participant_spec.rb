@@ -46,7 +46,7 @@ RSpec.describe Actors::AddConversationParticipant, :ci_guard, type: :service do
 
   def add(user, as: creator, at: start + 1.minute)
     travel_to(at)
-    described_class.call(conversation: Conversation.find(conversation.id), user: user, current_user: as)
+    described_class.call(conversation: Conversation.find(conversation.id), person: user, current_user: as)
   end
 
   def message(by:, at:)

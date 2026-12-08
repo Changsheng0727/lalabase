@@ -21,10 +21,11 @@ module Actors
   class RemoveConversationParticipant < BaseActor
     SYSTEM_EVENT = 'participant_removed'
 
-    def initialize(conversation:, user:, current_user:)
+    # person: the participant to remove.
+    def initialize(conversation:, person:, current_user:)
       super()
       @conversation = conversation
-      @user = user
+      @person = person
       @current_user = current_user
     end
 
@@ -36,10 +37,10 @@ module Actors
       ActsAsTenant.with_tenant(@conversation.organisation) do
         @conversation.lock!('FOR NO KEY UPDATE')
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).remove_participant?
-        refuse!(:creator) if @user.id == @conversation.creator_id
-        refuse!(:self) if @user.id == current_user.id
+        refuse!(:creator) if @person.id == @conversation.creator_id
+        refuse!(:self) if @person.id == current_user.id
 
-        @entry = Conversations::EndParticipation.call(conversation: @conversation, user: @user,
+        @entry = Conversations::EndParticipation.call(conversation: @conversation, user: @person,
                                                       system_event: SYSTEM_EVENT, author: current_user)
         refuse!(:not_participant) unless @entry
       end

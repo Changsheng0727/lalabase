@@ -205,6 +205,14 @@ module ConversationsHelper
     t('views.organisations.notifications.item.conversation_last_line', author: who, text: text)
   end
 
+  # A project in the form of the label: its name, and that it is archived where it
+  # is (the label there is may stand on an archived project, ConversationHead).
+  def conversation_label_option(project)
+    return project.name unless project.archived?
+
+    t('views.organisations.conversations.head.archived_project', project: project.name)
+  end
+
   # A system entry that says who added or removed whom (the two events of
   # "+ Person"); its sentence names both, read now.
   def conversation_people_event?(post)

@@ -7,9 +7,10 @@
     "Stummschalten" and "Archivieren" are sent at once, each with the opening's
     token, and their answer draws the head again (_head_updates). Drawn again by
     that answer, so it has an id; every id of the head is looked for inside the
-    opening (ConversationsHelper#conversation_stream_target). Full keys. %>
-<% token = conversation_view_token %>
-<% path_params = { conversation_view: token } %>
+    opening (ConversationsHelper#conversation_stream_target). The two items of
+    the person's own state stand in an element of their own, which every answer
+    that brings a message draws again (_own_state_updates) without closing an
+    open menu. Full keys. %>
 <div id="conversation_menu" class="shrink-0">
   <details class="more-menu" data-controller="details-autoclose" data-conversation-menu>
     <summary class="more-menu__trigger" title="<%= t('views.organisations.conversations.head.more_actions') %>"
@@ -23,24 +24,9 @@
           <%= t('views.organisations.conversations.head.label') %>
         </button>
       <% end %>
-      <% if head.muted %>
-        <%= button_to t('views.organisations.conversations.head.unmute'),
-                      unmute_organisation_conversation_path(current_organisation, conversation),
-                      method: :patch, params: path_params %>
-      <% else %>
-        <%= button_to t('views.organisations.conversations.head.mute'),
-                      mute_organisation_conversation_path(current_organisation, conversation),
-                      method: :patch, params: path_params %>
-      <% end %>
-      <% if head.archived %>
-        <%= button_to t('views.organisations.conversations.head.unarchive'),
-                      unarchive_organisation_conversation_path(current_organisation, conversation),
-                      method: :patch, params: path_params %>
-      <% else %>
-        <%= button_to t('views.organisations.conversations.head.archive'),
-                      archive_organisation_conversation_path(current_organisation, conversation),
-                      method: :patch, params: path_params %>
-      <% end %>
+      <div id="conversation_own_actions" class="contents">
+        <%= render 'organisations/conversations/own_actions', conversation: conversation, muted: head.muted, archived: head.archived %>
+      </div>
     </div>
   </details>
 </div>

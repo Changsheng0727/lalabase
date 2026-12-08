@@ -10,12 +10,14 @@
 # participant row and the membership, nothing counts from the moment of joining.
 #
 # Lock order: the actor holds the invitation row; this takes each conversation
-# row (FOR NO KEY UPDATE, in id order) before its participants and its post,
-# the order of every write of a conversation. Nothing locks a conversation
+# row (FOR NO KEY UPDATE, in id order) before its participants, its post and
+# the person's notification row, the order of every write of a conversation. Nothing locks a conversation
 # first and an invitation after it.
 #
 # Somebody who already takes part (an existing member invited by an address
-# that was hidden from the inviter) gets no second row and no entry.
+# that was hidden from the inviter) gets no second row and no entry. Somebody
+# who took part before and was removed finds the inbox row they kept marked
+# read (Conversations::ReadLeftRow), as being added again does.
 #
 # No notification row: the entry is no message, and the others see it the
 # next time they look. Returns what the open pages are told after the commit:
@@ -62,6 +64,7 @@ module Conversations
         kind: 'system', system_event: SYSTEM_EVENT, origin: 'web'
       )
       conversation.advance_last_post_at!(entry)
+      Conversations::ReadLeftRow.call(conversation: conversation, user: @user)
       [conversation, entry.position]
     end
   end

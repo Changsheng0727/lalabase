@@ -51,6 +51,13 @@ module Conversations
         items.any? { |post| AUDIENCE_EVENTS.include?(post.system_event) }
       end
 
+      # A message is among the posts: it took the conversation out of the archive
+      # of everybody who did not mute it, so an answer draws the reader's own
+      # state again (_own_state_updates).
+      def message_arrived?
+        items.any?(&:message?)
+      end
+
       def first_position = items.first&.position
       def last_position = items.last&.position
       def older? = older.present?

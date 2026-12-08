@@ -42,7 +42,7 @@ RSpec.describe Actors::RemoveConversationParticipant, :ci_guard, type: :service 
 
   def remove(user, as: colleague, at: start + 10.minutes)
     travel_to(at)
-    described_class.call(conversation: Conversation.find(conversation.id), user: user, current_user: as)
+    described_class.call(conversation: Conversation.find(conversation.id), person: user, current_user: as)
   end
 
   def message(by:, at:)

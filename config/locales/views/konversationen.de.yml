@@ -33,6 +33,7 @@ de:
           label_field: Projekt
           cancel: Abbrechen
           save: Speichern
+          archived_project: "%{project} (archiviert)"
         index:
           title: Nachrichten
           list_label: Deine Unterhaltungen
@@ -50,7 +51,7 @@ de:
             all: Alle
             archived: Archiviert
           archived_empty_title: Nichts im Archiv
-          archived_empty_text: Was du archivierst, steht hier, bis jemand anderes wieder schreibt.
+          archived_empty_text: Was du archivierst, steht hier, bis eine neue Nachricht darin geschrieben wird. Was du stummgeschaltet hast, bleibt hier.
         lane:
           empty_title: Wähle links eine Unterhaltung.
           missing_title: Diese Unterhaltung gibt es nicht

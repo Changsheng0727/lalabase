@@ -258,4 +258,23 @@ RSpec.describe 'The participants of a conversation', :ci_guard, :conversations_o
       expect(people).to eq([ada.id, ben.id, gus.id].sort)
     end
   end
+
+  # BaseActor answers an unexpected error with :internal_error in production
+  # instead of raising it: a 500, never its text at the panel.
+  describe 'an unexpected failure of a writer' do
+    let(:failure) do
+      Actors::BaseActor::Result.new(success: false, errors: ['PG::ConnectionBad: geheim'], code: :internal_error)
+    end
+
+    it 'answers 500 to adding and removing, without its text' do
+      allow(Actors::AddConversationParticipant).to receive(:call).and_return(failure)
+      allow(Actors::RemoveConversationParticipant).to receive(:call).and_return(failure)
+      { 'adding' => -> { add(finn.id) }, 'removing' => -> { remove(gus.id) } }.each do |door, request|
+        sign_in ben
+        request.call
+        expect(response).to have_http_status(:internal_server_error), "#{door} answered #{response.status}"
+        expect(response.body).not_to include('geheim')
+      end
+    end
+  end
 end

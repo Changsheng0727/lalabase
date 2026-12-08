@@ -177,31 +177,26 @@ module Organisations
       end
     end
 
-    # The title and the label, from the forms of the "···": one update of the
-    # conversation and nothing else (no other row changes, nobody is told), so
-    # it stays here and not in an actor. Only what the form sent changes. The
-    # label is a project the reader may see and that is not archived, or none;
-    # a label the reader cannot see is neither replaced nor taken off by them
-    # (ConversationHead). Every refusal of a label is the one answer that names
-    # no project. Decided under the lock of the conversation row, the first lock
-    # of every write of a conversation, so a label that changed meanwhile is
-    # judged as it stands, and the read rule is asked again there: a
-    # participation that ended meanwhile changes nothing (the 404, as for an
-    # actor's refusal). The fields come as a form, or the request is a 400.
+    # The title and the label, from the forms of the "···"
+    # (Actors::ChangeConversationHead, which asks the read rule again under the
+    # lock of the conversation row: a participation that ended meanwhile changes
+    # nothing, and is answered with the 404). Only what the form sent changes. A
+    # refusal keeps its form open with why. The fields come as a form, or the
+    # request is a 400.
     def update
       authorize @conversation
       changes = head_change_fields
-      error = Conversation.transaction do
-        @conversation.lock!('FOR NO KEY UPDATE')
-        raise ActiveRecord::RecordNotFound unless ConversationPolicy.new(current_user, @conversation).update?
+      result = Actors::ChangeConversationHead.call(conversation: @conversation, changes: changes,
+                                                   current_user: current_user)
+      return if answered_head_failure?(result)
 
-        apply_head_changes(changes)
-      end
+      error = result.errors.to_sentence unless result.success?
       answer_head_change(error: error, open: (head_change_form(changes) if error))
     end
 
     # The person's own archive: the conversation leaves their list ("Alle") for
-    # "Archiviert", until a message of somebody else brings it back.
+    # "Archiviert", until a new message brings it back (one's own as well),
+    # unless the person muted it.
     def archive
       archived(true)
     end
@@ -233,38 +228,14 @@ module Organisations
       head_actor_answer(result)
     end
 
-    # An actor that refuses a person who reads the conversation no more (they left
-    # between the lookup and its lock) is answered like the conversation that does
-    # not exist.
+    # A refusal because the person reads the conversation no more is the 404, an
+    # unexpected error a 500 (ConversationHead#answered_head_failure?). Mute and
+    # archive have no form to show another reason at: the head is drawn as it
+    # stands, without saying that it changed.
     def head_actor_answer(result, counts: false)
-      raise ActiveRecord::RecordNotFound unless result.success?
+      return if answered_head_failure?(result)
 
-      answer_head_change(locals: { counts: counts })
-    end
-
-    # Applies what the form sent to the locked conversation: nil when it was
-    # saved, else the reason, shown at the form.
-    def apply_head_changes(changes)
-      if changes.key?(:project_id)
-        project = changed_label(changes[:project_id])
-        return I18n.t('services.actors.conversations.invalid_project') if project == :refused
-
-        @conversation.project_id = project&.id
-      end
-      @conversation.title = changes[:title] if changes.key?(:title)
-      return if @conversation.save
-
-      @conversation.errors.full_messages.to_sentence
-    end
-
-    # The project a label names, nil to take it off, or :refused: a project the
-    # reader may not label with (not one they may see, archived, unknown,
-    # malformed), and any change of a label they cannot see.
-    def changed_label(value)
-      return :refused if conversation_label_hidden?(@conversation)
-      return if value.blank?
-
-      conversation_label_choices.find_by(id: value.to_s) || :refused
+      answer_head_change(error: (result.errors.to_sentence unless result.success?), locals: { counts: counts })
     end
 
     # The form of the head a refused change came from.
@@ -278,7 +249,7 @@ module Organisations
       fields = params.fetch(:conversation, {})
       raise ActionController::BadRequest unless fields.is_a?(ActionController::Parameters)
 
-      fields.permit(:title, :project_id)
+      fields.permit(:title, :project_id).to_h.symbolize_keys
     end
 
     # What the lane of the list holds, by its address, in the states of InboxLane: a

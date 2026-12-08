@@ -11,8 +11,8 @@
 # * The newcomer reads everything written so far (the dialog says so) and
 #   starts with nothing unread: their read mark stands at the system entry that
 #   says they were added. An inbox row left from an earlier participation is
-#   marked read, so it does not come back with old posts in its count; the next
-#   message brings it back as for everybody.
+#   marked read (Conversations::ReadLeftRow), so it does not come back with old
+#   posts in its count; the next message brings it back as for everybody.
 # * A system entry names the adder and the newcomer by id (ConversationPost),
 #   no message: it notifies nobody and takes nobody's conversation out of
 #   their archive. The open pages are told after the commit and ask for it
@@ -26,16 +26,16 @@
 # for the conversation, and the person joins when it is accepted
 # (Conversations::JoinByInvitation).
 #
-# `user:` is the person or the id a request named; either way it is looked up
-# among the people offered, never taken as it came.
+# `person:` is the person to add, or the id a request named; either way it is
+# looked up among the people offered, never taken as it came.
 module Actors
   class AddConversationParticipant < BaseActor
     SYSTEM_EVENT = 'participant_added'
 
-    def initialize(conversation:, user:, current_user:)
+    def initialize(conversation:, person:, current_user:)
       super()
       @conversation = conversation
-      @user = user
+      @person = person
       @current_user = current_user
     end
 
@@ -56,14 +56,14 @@ module Actors
           organisation: @conversation.organisation, user: newcomer, added_by: current_user,
           last_read_position: @entry.position
         )
-        read_left_row(newcomer)
+        Conversations::ReadLeftRow.call(conversation: @conversation, user: newcomer)
       end
     end
 
     private
 
     def offered_person
-      id = User.type_for_attribute(:id).cast(@user.respond_to?(:id) ? @user.id : @user)
+      id = User.type_for_attribute(:id).cast(@person.respond_to?(:id) ? @person.id : @person)
       return unless id
 
       Conversations::Recipients.for(user: current_user, organisation: @conversation.organisation).find_by(id: id)
@@ -76,18 +76,6 @@ module Actors
       )
       @conversation.advance_last_post_at!(entry)
       entry
-    end
-
-    # A row of an earlier participation: read from here on, under its lock.
-    # Found through the inbox rule, which the newcomer's row just written opens.
-    def read_left_row(newcomer)
-      row = Notification.readable(Notification.where(notifiable: @conversation, recipient_id: newcomer.id,
-                                                     channel: Notifications::Constants::CHANNEL_IN_APP),
-                                  newcomer, @conversation.organisation).first
-      return unless row
-
-      row.lock!
-      row.mark_as_read!
     end
 
     def enqueue_jobs

@@ -115,6 +115,22 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
       expect(invitation.reload.accepted_at).to be_present
     end
 
+    # A participation that ended with a message unread leaves its row stored
+    # (Conversations::EndParticipation): joining again marks it read, as adding
+    # does (Actors::AddConversationParticipant), so the old count does not come back.
+    it 'marks a row left from an earlier participation as read' do
+      create(:conversation_participant, conversation: conversation, user: member)
+      Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: 'Hallo' },
+                                      current_user: inviter)
+      left_row = Notification.find_by!(notifiable: conversation, recipient_id: member.id)
+      expect(left_row).to be_unread
+      ConversationParticipant.where(conversation_id: conversation.id, user_id: member.id).delete_all
+
+      expect(accept(invite(member.email, conversation), as: member)).to be_success
+
+      expect(left_row.reload).to be_state_read
+    end
+
     it 'records the acceptance and no role assignment: the role did not change' do
       accept(invite(member.email, conversation), as: member)
 
