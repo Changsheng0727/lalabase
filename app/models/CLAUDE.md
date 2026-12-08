@@ -36,7 +36,8 @@ inferred from the directory layout — this map groups them:
   guest fallback requires the stored guest flag. Its rights can be edited within the
   permissions allowed for non-billable roles. An invitation sent for a conversation
   (`ConversationInvitation`, below) has immutable `conversation_only` purpose, uses mailbox
-  delivery and falls back to the guest role. Acceptance requires a surviving target.
+  delivery and falls back to the guest role. Acceptance requires a surviving target whose
+  period still runs (`Invitation#acceptable?`, also the sign-up form's question for a token).
   Guards: `role_guest_spec.rb`, `spec/requests/organisations/roles_guest_role_spec.rb`.
   An invitation also carries the language its inviter chose (`invitations.locale`, optional):
   the mail is written in it, and the two pages that take the token open in it by default.
@@ -297,7 +298,11 @@ inferred from the directory layout — this map groups them:
   `conversation`, `conversation_participant`, `conversation_post`, and `conversation_invitation`
   (since 2026-12-07: the conversations an invitation was sent for; accepting it makes the person
   a participant, `Conversations::JoinByInvitation`; the row names no person and opens nothing by
-  itself). For a reader that names the
+  itself; `#waiting_invitations` and `#awaiting_invitation?` are what the conversation waits for,
+  `#somebody_else_for?(user)` whether a message there goes to anybody (the actor and the token state),
+  `#waiting_invitations_in_order` the same as its status line lists them; the period of an
+  invitation runs per conversation, `ConversationInvitation#sent_at`, `#expires_at`, `#running?`,
+  `.running_at`). For a reader that names the
   people of a conversation: `Conversation.with_people` behind the rule and `#people`;
   `#read_position_of(user)` is that person's read mark.
   Messages between members of ONE organisation, for example an agency and its client.

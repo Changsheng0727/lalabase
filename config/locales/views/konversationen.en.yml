@@ -101,6 +101,24 @@ en:
           hint_enter: Enter sends · Shift+Enter for a new line
           hint_button: Enter starts a new line
           not_sent: Not sent.
+        invitations:
+          search_label: Search a name or invite an email address
+          search_label_names: Search a name
+          offer: "Invite %{address}, as a guest, without projects"
+          chip: Invitation
+          chips_label: Invitations
+          remove: "Remove the invitation to %{address}"
+          full: "At most %{count} invitations at once."
+          note: An invitation makes the person a member of this organisation, as a guest without projects. They read the conversation once they accept the invitation.
+          dropped:
+            one: "The invitation to %{addresses} is dropped: you cannot invite in %{organisation}."
+            other: "The invitations to %{addresses} are dropped: you cannot invite in %{organisation}."
+          waiting_label: Invitations
+          waiting: "Waiting for acceptance: %{address} · Invitation valid until %{until}"
+          waiting_by: "Waiting for acceptance: an invitation from %{name} · valid until %{until}"
+          expired: "The invitation to %{address} has expired."
+          expired_by: "An invitation from %{name} has expired."
+          resend: Invite again
       conversation_participants:
         panel:
           title: Participants

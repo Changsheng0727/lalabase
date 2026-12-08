@@ -917,6 +917,7 @@ jobs:
           spec/services/conversations/locate_spec.rb
           spec/services/conversations/last_messages_spec.rb
           spec/channels/conversations/live_channel_spec.rb
+          spec/requests/conversation_invitation_throttle_spec.rb
           spec/requests/conversation_live_throttle_spec.rb
           spec/requests/conversation_list_live_spec.rb
           spec/requests/organisations/conversations_spec.rb
@@ -1102,6 +1103,10 @@ jobs:
           spec/requests/conversation_invitation_spec.rb
           spec/services/actors/accept_invitation_conversations_spec.rb
           spec/migrations/identify_conversation_invitations_and_guest_roles_spec.rb
+          spec/requests/organisations/conversation_guest_invitations_spec.rb
+          spec/services/conversations/guest_invitation_concurrency_spec.rb
+          spec/services/conversations/guest_invitation_spec.rb
+          spec/system/conversation_guest_invitation_spec.rb
           spec/requests/organisations/roles_guest_role_spec.rb
           spec/models/role_spec.rb
           spec/models/role_guest_spec.rb

@@ -367,6 +367,25 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       expect(data['state']).to eq('alone')
     end
 
+    # Actors::PostToConversation takes a message while somebody invited into the
+    # conversation can still accept: the state says what the next message gets.
+    it 'says open while an invitation into it can still be accepted, and alone once its period there ended' do
+      deactivate!(north, author)
+      link = in_org(north) do
+        invitation = create(:invitation, organisation: north, email: 'gast.neu@example.com', inviter: author,
+                                         conversation_only: true, role: Role.guest_for(north), sent_at: 1.hour.ago)
+        create(:conversation_invitation, conversation: Conversation.find(offer.id), invitation: invitation, added_by: author)
+      end
+
+      show(offer.id)
+      expect(data['state']).to eq('open')
+      expect(write(offer, from: reader, body: 'Bis bald.')).to be_present
+
+      in_org(north) { ConversationInvitation.where(id: link.id).update_all(sent_at: (Invitation::VALIDITY + 1.hour).ago) }
+      show(offer.id)
+      expect(data['state']).to eq('alone')
+    end
+
     describe 'a conversation the token does not open' do
       # Each example shows the 404 and, in the same block, the answer the same
       # request gets once the one thing that closed it is put right.

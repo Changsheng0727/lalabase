@@ -18,6 +18,15 @@ module Actors
   # message, inside this transaction. origin is the door the first message
   # came through (ConversationPost::ORIGINS): `web` for the form, `token` for
   # a client over a token (API 1.20 conversations.create).
+  #
+  # The web form may also name addresses (invite_emails): each one is invited
+  # into the conversation as a guest of the organisation
+  # (Conversations::GuestInvitation), and an address counts as a recipient. The
+  # invitations are taken (and an existing one locked) before the conversation
+  # row exists and is locked: the block that saves and locks it runs inside the
+  # service, in the order every write of an invitation keeps, and the link rows
+  # follow the participants. A token never invites: the door of a token names
+  # no addresses, and this actor reads them for the web alone.
   class StartConversation < BaseActor
     def initialize(organisation:, params:, current_user:, origin: 'web')
       super()
@@ -36,11 +45,14 @@ module Actors
         @conversation = Conversation.new(organisation: @organisation, creator: current_user, title: @params[:title])
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).create?
 
-        recipients = resolve_recipients
+        invited = Conversations::GuestInvitation.invited_addresses(invite_emails, current_user: current_user)
+        recipients = resolve_recipients(invited: invited.any?)
         @conversation.project = resolve_project
-        @conversation.save!
-        @conversation.lock!('FOR NO KEY UPDATE')
-        add_participants(recipients)
+        Conversations::GuestInvitation.call(conversation: @conversation, emails: invited, current_user: current_user) do
+          @conversation.save!
+          @conversation.lock!('FOR NO KEY UPDATE')
+          add_participants(recipients)
+        end
         write_first_post
       end
     end
@@ -49,17 +61,25 @@ module Actors
 
     # Ids are compared in the form the database stores them (an id in capitals
     # or without hyphens is the same id); a value that is no id refuses.
-    def resolve_recipients
+    # An invited address counts as a recipient (invited:), so a conversation
+    # may go to invitations alone.
+    def resolve_recipients(invited:)
       uuid = Membership.type_for_attribute(:user_id)
       raw = Array(@params[:recipient_ids]).map(&:to_s).compact_blank
       ids = raw.map { |value| uuid.cast(value) }
       refuse!(:invalid_recipient) if ids.any?(&:nil?)
       ids = ids.uniq - [current_user.id]
-      refuse!(:no_recipients) if ids.empty?
+      refuse!(:no_recipients) if ids.empty? && !invited
+      return [] if ids.empty?
 
       members = Conversations::Recipients.for(user: current_user, organisation: @organisation).where(id: ids).to_a
       refuse!(:invalid_recipient) unless members.size == ids.size
       members
+    end
+
+    # The addresses the form names; none from any other door.
+    def invite_emails
+      @origin == 'web' ? @params[:invite_emails] : nil
     end
 
     def resolve_project

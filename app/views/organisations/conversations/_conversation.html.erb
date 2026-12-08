@@ -69,6 +69,7 @@
       <%= render 'organisations/conversations/head_details', conversation: conversation, head: head %>
       <div id="conversation_people_panel" data-conversation-head-target="panel"></div>
     </header>
+    <%= render 'organisations/conversations/waiting', conversation: conversation %>
 
     <%= render 'organisations/conversations/older', conversation: conversation, page: page %>
 

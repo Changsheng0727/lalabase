@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
 # Makes the person who accepted an invitation a participant of every
-# conversation it was sent for (ConversationInvitation), and writes a system
-# entry `invitation_accepted` into each. Called by Actors::AcceptInvitation
-# inside its transaction, after the membership exists; it writes nothing
-# without one, as a participant row asks for an active member.
+# conversation it was sent for (ConversationInvitation) whose period there still
+# ran when it was accepted, and writes a system entry `invitation_accepted` into
+# each. The period runs per conversation (ConversationInvitation#sent_at): an
+# invitation sent again in one conversation brings its address into that one, not
+# into another it was sent for where nobody sent it again. Called by
+# Actors::AcceptInvitation inside its transaction, after the invitation was marked
+# accepted and the membership exists; it writes nothing without one, as a
+# participant row asks for an active member.
 #
 # The person sees the whole history from here on (K13): reading is the
 # participant row and the membership, nothing counts from the moment of joining.
@@ -53,7 +57,8 @@ module Conversations
     private
 
     def links
-      @invitation.conversation_invitations.joins(:conversation).eager_load(:conversation)
+      @invitation.conversation_invitations.running_at(@invitation.accepted_at || Time.current)
+                 .joins(:conversation).eager_load(:conversation)
                  .order(:conversation_id).lock('FOR NO KEY UPDATE OF conversations').to_a
     end
 
@@ -82,7 +87,7 @@ module Conversations
     # it (Conversations::EndParticipation). A statement of its own reads what
     # was committed.
     def still_sent?(link)
-      ConversationInvitation.exists?(id: link.id)
+      @invitation.conversation_invitations.exists?(id: link.id)
     end
   end
 end

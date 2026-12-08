@@ -140,13 +140,16 @@ RSpec.describe InvitationPolicy, :ci_guard, type: :policy do
   # edit? — an invitation has no edit page (the selects in the list are its form),
   # so this stays false although update? exists (see below)
   # ---------------------------------------------------------------------------
-  it 'keeps conversation tokens mailbox-only and lets an admin resend or edit the invitation' do
+  # Its period runs per conversation (ConversationInvitation#sent_at): the line of a
+  # conversation sends it again there, the members page lists it, edits and withdraws it.
+  it 'keeps conversation tokens mailbox-only and lets an admin edit or withdraw the invitation, not resend it' do
     private_invitation = create(:invitation, organisation: organisation, conversation_only: true)
     policy = described_class.new(admin_user, private_invitation)
 
     expect(policy).not_to be_copy_link
-    expect(policy).to be_resend
+    expect(policy).not_to be_resend
     expect(policy).to be_update
+    expect(policy).to be_destroy
     expect(described_class.new(admin_user, invitation)).to be_copy_link
   end
 
@@ -284,6 +287,19 @@ RSpec.describe InvitationPolicy, :ci_guard, type: :policy do
 
     it 'refuses the admin of another organisation' do
       expect(described_class.new(other_org_admin, invitation).update?).to be false
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # resend?
+  # ---------------------------------------------------------------------------
+  describe '#resend?' do
+    it 'lets an admin send a pending invitation into the organisation again' do
+      expect(described_class.new(admin_user, invitation).resend?).to be true
+    end
+
+    it 'refuses a member without the admin role' do
+      expect(described_class.new(member_user, invitation).resend?).to be false
     end
   end
 end

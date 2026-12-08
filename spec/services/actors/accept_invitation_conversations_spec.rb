@@ -233,6 +233,26 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
     expect(Membership.exists?(user: guest, organisation: organisation)).to be(false)
   end
 
+  # The invitation's own sent_at is the newest of its rows'. The conversation that sent
+  # it last can be deleted, and its row with it: the period left elsewhere may have ended
+  # while the invitation still reads as sent in time. Nothing can be joined then, and the
+  # acceptance refuses with the sentence the join says for it (a sentence, as the
+  # acceptance page shows it), as the pages with the token refuse the token.
+  it 'refuses an invitation no period of which runs any more' do
+    guest = create(:user)
+    later = conversation_with(inviter)
+    invitation = invite(guest.email, conversation, later)
+    ConversationInvitation.where(invitation_id: invitation.id, conversation_id: conversation.id)
+                          .update_all(sent_at: (Invitation::VALIDITY + 1.hour).ago)
+    later.destroy!
+
+    result = accept(invitation, as: guest)
+
+    expect(result.errors).to eq([I18n.t('flash.accept_invitations.invalid_invitation')])
+    expect(invitation.reload).not_to be_accepted
+    expect(Membership.exists?(user: guest, organisation: organisation)).to be(false)
+  end
+
   it 'keeps remaining targets when one conversation disappears' do
     guest = create(:user)
     other = conversation_with(inviter)
@@ -250,6 +270,33 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
 
     expect(link).not_to be_valid
     expect(link.errors[:invitation]).to be_present
+  end
+
+  # The acceptance asks once whether the invitation can still be accepted, and joins the
+  # conversations whose period ran at that same moment: making an account takes time
+  # (its password is hashed), and a period that ended meanwhile must not refuse an
+  # acceptance the check let through.
+  describe 'in the last second of its period' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    after { travel_back }
+
+    it 'joins the conversation however long making the account takes' do
+      invitation = invite('neu@example.com', conversation)
+      last_second = Invitation::VALIDITY.ago + 1.second
+      invitation.update_columns(sent_at: last_second)
+      ConversationInvitation.where(invitation_id: invitation.id).update_all(sent_at: last_second)
+      allow(User).to receive(:new).and_wrap_original do |original, *arguments, **options|
+        travel(2.seconds)
+        original.call(*arguments, **options)
+      end
+
+      result = described_class.new(invitation: invitation, current_user: nil, password: 'securePassword1!',
+                                   password_confirmation: 'securePassword1!', first_name: 'Klara', last_name: 'Kundin').call
+
+      expect(result).to be_success
+      expect(Conversation.visible_to(User.find_by!(email: 'neu@example.com')).pluck(:id)).to eq([conversation.id])
+    end
   end
 
   it 'brings nobody into a conversation after the invitation was withdrawn' do

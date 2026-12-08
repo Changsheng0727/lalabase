@@ -115,6 +115,16 @@ Conventions:
   that names the form is led to the list of the one organisation, or back to `/inbox`); the list of
   an organisation draws it with "In" as plain text. The choice is still drawn for a tab that was
   open before, when a write it sends with the lane value `above` is refused.
+* `conversation_invite` (2026-12-08): the field of "An" in that form, inside the organisation's part
+  (the `recipients` frame). It narrows the people by name or shown address and offers a full address
+  that matches nobody listed as an invitation, a dashed chip with `conversation[invite_emails][]`;
+  the rules are `lib/conversation_invite.js` (pinned as `conversation_invite`, node:test). It says
+  how many chips stand (`conversation-invite:changed`), and `conversation_compose#invited` shows the
+  sentence above "Senden" and carries the addresses along when "In" changes. Shown and hidden by
+  the class `hidden`, not the attribute (a display utility wins over it).
+  ⚠️ Like every controller it needs its line in the AUTO PINS block of `config/importmap.rb`:
+  outside development nothing is pinned by directory, and a missing line leaves the controller
+  unregistered without an error.
 * `neo_translate` (2026-12-04): the translate button of a field somebody writes to others in, mounted
   on the FORM beside the form's own controller (`neo-chat-composer neo-translate`). It sends the
   field's text to the organisation's translation door and writes the answer INTO the field

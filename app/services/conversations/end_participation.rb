@@ -77,8 +77,7 @@ module Conversations
       return if revoked.empty?
 
       links.delete_all
-      emptied = Invitation.where(id: revoked).where.not(id: ConversationInvitation.select(:invitation_id))
-                          .lock('FOR UPDATE SKIP LOCKED').pluck(:id)
+      emptied = Invitation.where(id: revoked).sent_for_no_conversation.lock('FOR UPDATE SKIP LOCKED').pluck(:id)
       Invitation.where(id: emptied).delete_all
     end
 

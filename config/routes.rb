@@ -559,6 +559,11 @@ Rails.application.routes.draw do
         resources :posts, only: :create, controller: 'conversation_posts' do
           resource :translation, only: :create, controller: 'conversation_post_translations'
         end
+        # An invitation into the conversation that expired, sent again
+        # ("Erneut einladen", Actors::ResendConversationInvitation).
+        resources :invitations, only: [], controller: 'conversation_invitations' do
+          post :resend, on: :member
+        end
       end
     end
 

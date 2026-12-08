@@ -222,6 +222,49 @@ class Conversation < ApplicationRecord
         .where(id: Membership.active.where(organisation_id: organisation_id).select(:user_id))
   end
 
+  # Whom this conversation waits for: the rows that sent an invitation for it
+  # (ConversationInvitation, each with its period here), whose invitation
+  # nobody accepted, or was accepted only after the period here had ended
+  # (through another conversation it was sent for: the person joined that one,
+  # not this one, and this one waits as before and learns nothing of the other).
+  # Expired ones too: the line says so and offers to send them again. Only for a
+  # conversation that came through the rule, like its posts.
+  def waiting_invitations
+    conversation_invitations.joins(:invitation)
+                            .where('invitations.accepted_at IS NULL OR ' \
+                                   'conversation_invitations.sent_at < invitations.accepted_at - make_interval(secs => ?)',
+                                   Invitation::VALIDITY.to_i)
+  end
+
+  # The same rows as the status line of the lane lists them: in the order they
+  # were sent for this conversation, then by address (stored stripped and in
+  # lower case: Conversations::GuestInvitation.addresses), with the invitation
+  # and the person who invited.
+  def waiting_invitations_in_order
+    waiting_invitations.preload(:invitation, :added_by)
+                       .order(:sent_at, Invitation.arel_table[:email], :id)
+  end
+
+  # Somebody invited into it can still accept, and its period here runs: the
+  # conversation waits for them, so whoever takes part is not alone in it
+  # (Actors::PostToConversation). `except` leaves invitations to these addresses
+  # out (as Invitation#normalized_email spells them).
+  def awaiting_invitation?(except: [])
+    conversation_invitations.running_at(Time.current).joins(:invitation).merge(Invitation.redeemable)
+                            .merge(Invitation.addressed_to_none_of(except)).exists?
+  end
+
+  # Whether `user` writes to somebody in it: another person reads it, or somebody
+  # invited into it can still accept (#awaiting_invitation?), by an address other
+  # than the one the user signs in with (nobody can tell whose address an invitation
+  # names, and one to that address is accepted by the user's account alone; one to
+  # their contact address makes the account of whoever accepts it). The one answer
+  # for Actors::PostToConversation, which refuses a message as `alone` without, and
+  # for the state a token reads (Api::V1::ConversationsController#state_of).
+  def somebody_else_for?(user)
+    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: [user.login_email_address])
+  end
+
   private
 
   def normalize_title

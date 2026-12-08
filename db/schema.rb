@@ -542,6 +542,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
     t.uuid "added_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "sent_at", null: false
     t.index ["conversation_id", "invitation_id"], name: "index_conversation_invitations_on_conversation_and_invitation", unique: true
     t.index ["invitation_id"], name: "index_conversation_invitations_on_invitation_id"
     t.index ["organisation_id"], name: "index_conversation_invitations_on_organisation_id"

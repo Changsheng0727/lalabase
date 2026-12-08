@@ -6,8 +6,26 @@
     neo_translate_controller). The organisation is handed in: above the organisations
     the page has none of its own. Inside the frame conversation_recipients of
     organisations/conversations/_compose, drawn there or by the organisation's
-    `recipients` route. Full keys. %>
-<fieldset class="people-form__field" <%= 'aria-describedby=conversation-form-error' if error %>>
+    `recipients` route.
+
+    "An" has a field (conversation-invite): what is typed narrows the list by name and by
+    the address a person shows, and where the person may invite here
+    (ConversationPolicy#invite_guest?) a full address that matches nobody listed is
+    offered as an invitation and becomes a dashed chip "Einladung"
+    (organisations/conversations/_invite_chip, conversation[invite_emails][]). The answer
+    on screen is the same for every address: nothing is looked up. Addresses a change of
+    "In" brought along stay chips where the person may invite, and are named as dropped
+    where not. The person's own addresses (login and shown) are never offered: the list
+    leaves the person out, and Conversations::GuestInvitation leaves them out too. Full keys. %>
+<% invite = conversation_invite_allowed?(organisation) %>
+<% invited = conversation_invited_addresses(values) %>
+<fieldset class="people-form__field" <%= 'aria-describedby=conversation-form-error' if error %>
+          data-controller="conversation-invite"
+          data-conversation-invite-offer-value="<%= t('views.organisations.conversations.invitations.offer', address: '%{address}') %>"
+          data-conversation-invite-remove-value="<%= t('views.organisations.conversations.invitations.remove', address: '%{address}') %>"
+          data-conversation-invite-max-value="<%= Conversations::GuestInvitation::MAX_ADDRESSES %>"
+          data-conversation-invite-max-length-value="<%= Conversations::GuestInvitation::MAX_ADDRESS_LENGTH %>"
+          data-conversation-invite-own-value="<%= [current_user.email, current_user.shown_email].compact.uniq.to_json %>">
   <legend class="mb-1 block text-sm font-medium text-cream-800"><%= t('views.organisations.conversations.new.recipients') %></legend>
   <p id="conversation-recipients-hint" class="mb-2 text-xs text-muted"><%= t('views.organisations.conversations.new.recipients_hint') %></p>
   <% if dropped.any? %>
@@ -17,13 +35,48 @@
                                                                        organisation: current_organisation.name) %>
     </p>
   <% end %>
+  <% if invited.any? && !invite %>
+    <p class="mb-2 text-xs text-heading" role="status" data-conversation-invites-dropped>
+      <%= t('views.organisations.conversations.invitations.dropped', count: invited.size, addresses: invited.to_sentence,
+                                                                      organisation: organisation.name) %>
+    </p>
+  <% end %>
+  <% if recipients.any? || invite %>
+    <% search_label = t("views.organisations.conversations.invitations.#{invite ? 'search_label' : 'search_label_names'}") %>
+    <div class="mb-2">
+      <label for="conversation_recipient_search" class="sr-only"><%= search_label %></label>
+      <input type="search" id="conversation_recipient_search" class="people-input" autocomplete="off" spellcheck="false"
+             placeholder="<%= search_label %>"
+             data-conversation-invite-target="field" data-action="input->conversation-invite#search keydown.enter->conversation-invite#enter">
+      <% if invite %>
+        <button type="button" class="mt-1 hidden inline-flex max-w-full items-center gap-1 text-left text-sm text-heading underline"
+                data-conversation-invite-target="offer" data-action="conversation-invite#add">
+          <i class="bi bi-envelope-plus" aria-hidden="true"></i>
+          <span class="break-all" data-conversation-invite-target="offerLabel"></span>
+        </button>
+        <p class="mt-1 hidden text-xs text-muted" data-conversation-invite-target="full">
+          <%= t('views.organisations.conversations.invitations.full', count: Conversations::GuestInvitation::MAX_ADDRESSES) %>
+        </p>
+      <% end %>
+    </div>
+  <% end %>
+  <% if invite %>
+    <ul class="mb-2 flex flex-wrap gap-2" aria-label="<%= t('views.organisations.conversations.invitations.chips_label') %>"
+        aria-live="polite" data-conversation-invite-target="chips">
+      <% invited.each do |address| %>
+        <%= render 'organisations/conversations/invite_chip', address: address %>
+      <% end %>
+    </ul>
+    <template data-conversation-invite-target="template"><%= render 'organisations/conversations/invite_chip', address: '' %></template>
+  <% end %>
   <% if recipients.empty? %>
     <p class="text-sm text-muted"><%= t('views.organisations.conversations.new.no_recipients') %></p>
   <% else %>
     <ul class="space-y-1 text-sm" aria-describedby="conversation-recipients-hint">
       <% chosen = Array(values[:recipient_ids]).map(&:to_s) %>
       <% recipients.each do |person| %>
-        <li class="flex items-baseline gap-2">
+        <li class="flex items-baseline gap-2" data-conversation-invite-target="person"
+            data-name="<%= viewer_display_name(person) %>" data-shown-email="<%= person.shown_email %>">
           <%= check_box_tag 'conversation[recipient_ids][]', person.id, chosen.include?(person.id),
                             id: "conversation_recipient_#{person.id}", class: 'rounded border-cream-300' %>
           <%= label_tag "conversation_recipient_#{person.id}", viewer_display_name(person) %>

@@ -274,12 +274,14 @@ module Api
       end
 
       # Whether a message can be written now, by the two refusals of
-      # Actors::PostToConversation and in its order. A hint for a client: the
+      # Actors::PostToConversation and in its order: `alone` is the actor's own
+      # question (Conversation#somebody_else_for?, which counts an invitation into
+      # the conversation that can still be accepted). A hint for a client: the
       # actor decides again under the lock.
       def state_of(conversation)
         return 'frozen' if conversation.frozen_at
 
-        conversation.visible_participants.where.not(id: current_user.id).exists? ? 'open' : 'alone'
+        conversation.somebody_else_for?(current_user) ? 'open' : 'alone'
       end
 
       # The owner's unread messages in one conversation: the count of their own

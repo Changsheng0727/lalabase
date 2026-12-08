@@ -21,6 +21,10 @@ en:
         invalid_body: "The message contains characters that cannot be read."
         blank_body: "Please write a message."
         invalid_post: "This message is not part of the conversation."
+        invitations_unavailable: "Invitations are not available here."
+        too_many_invitations: "You can invite at most %{count} addresses at once."
+        invalid_invitation: "Please enter full email addresses, for example name@example.com."
+        guest_role_taken: "A custom role carries the name of the guest role. Rename it, then you can invite."
         already_participant: "This person already takes part."
         not_participant: "This person does not take part."
         creator: "Whoever started the conversation stays in it."
@@ -635,3 +639,4 @@ en:
   invitation_mailer:
     invite_email:
       subject: "You have been invited to an organisation"
+      subject_guest: "%{name} has invited you to %{organisation}"

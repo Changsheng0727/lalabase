@@ -412,8 +412,9 @@ module Users
     end
 
     # The invitation this signup may actually REDEEM: present, still in its
-    # 3-day TTL (out_of_date?, an `expired?` never existed on the model) and not
-    # yet accepted. Memoised because the flow asks three times — build_resource
+    # 3-day TTL (out_of_date?, an `expired?` never existed on the model), not
+    # yet accepted and, sent for conversations, with a period that still runs in
+    # one of them (Invitation#acceptable?). Memoised because the flow asks three times — build_resource
     # for the confirmation skip, then the organisation attachment, then the
     # acceptance stamp — and the last call happens after accepted_at was
     # written, where a fresh lookup would answer nil.
@@ -422,7 +423,7 @@ module Users
 
       invitation = invitation_from_token
       @valid_invitation =
-        (invitation if invitation && !invitation.out_of_date? && invitation.accepted_at.nil?)
+        (invitation if invitation&.acceptable?)
     end
 
     # Reads the raw consent checkbox from the sign-up form. `terms_accepted` is not

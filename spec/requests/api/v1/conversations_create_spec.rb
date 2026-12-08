@@ -190,6 +190,46 @@ RSpec.describe 'API V1 a new conversation', :ci_guard, type: :request do
     end
   end
 
+  # The form of the web may invite an address as a guest (Conversations::GuestInvitation);
+  # a token never does. An address a client sends is no recipient: in the list of the
+  # web form's field it is not read at all, among the ids it is refused like any value
+  # that is no id. Either way no invitation is written and no mail goes out.
+  describe 'addresses' do
+    def invitations = Prosopite.pause { ActsAsTenant.without_tenant { Invitation.count } }
+
+    it 'reads no invite_emails: the start goes to the recipients alone, and nobody is invited' do
+      before = invitations
+
+      with_test_queue_adapter do
+        expect do
+          start(north, token_for, recipient_ids: [author.id], invite_emails: ['gast@example.com'], body: 'Hallo.')
+        end.not_to have_enqueued_mail(InvitationMailer, :invite_email)
+      end
+
+      expect(response).to have_http_status(:created)
+      expect(invitations).to eq(before)
+      expect(response.parsed_body['data']['people'].pluck('id')).to contain_exactly(reader.id, author.id)
+    end
+
+    it 'refuses a start with addresses alone like one without anybody, and writes nothing' do
+      before = [counts, invitations]
+
+      start(north, token_for, recipient_ids: [], invite_emails: ['gast@example.com'], body: 'Hallo.')
+
+      refused_with('no_recipients')
+      expect([counts, invitations]).to eq(before)
+    end
+
+    it 'refuses an address among the ids like an entry that is no id, and writes nothing' do
+      before = [counts, invitations]
+
+      start(north, token_for, recipient_ids: [author.id, 'gast@example.com'], body: 'Hallo.')
+
+      refused_with('invalid_recipient')
+      expect([counts, invitations]).to eq(before)
+    end
+  end
+
   describe 'projects it refuses' do
     it 'refuses a project of another organisation, one the owner may not see and one out of the token, and writes nothing' do
       before = counts
