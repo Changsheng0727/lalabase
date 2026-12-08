@@ -23,7 +23,7 @@
 # above the organisations has none of its own. The caller runs under the
 # tenant of that organisation.
 #
-# Entry points: listed, count, sizes, lock
+# Entry point: listed, count, sizes, lock
 module Notifications
   class SubjectBundle
     SUBJECT_SQL = 'notifications.notifiable_type, notifications.notifiable_id'
