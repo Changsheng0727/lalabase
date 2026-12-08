@@ -292,8 +292,20 @@ guard stood before the first reader did.
   part reads nothing either, not a title and not a number. The line other policies open with
   ("an admin of the account sees everything") must not be copied into the rule or the policy.
 * **A participation ends by deleting its row**, never by a flag: a forgotten "and not ended"
-  would be a leak, a missing row cannot be. A member who is deactivated or removed keeps the row
-  and reads nothing until the membership is active again.
+  would be a leak, a missing row cannot be. A member who is deactivated keeps the row and reads
+  nothing until the membership is active again.
+* **The end of a membership ends its participations** (`ConversationParticipationRelease`, a
+  concern of `Membership` AND `Admin::Membership`, since 2026-12-08): `before_destroy` on every
+  path that removes a membership row (the members page, the operator, both erasures, a deleted
+  role, the dependent destroy of a user or an organisation), each conversation through
+  `Conversations::EndParticipation` with the entry `membership_ended`, written as the person
+  (the account itself destroyed: no entry). `after_create` ends what an earlier membership left
+  (a row an add wrote beside a removal), so nothing reopens when the person comes back. Lock
+  order: account, invitations, conversations by id, participant rows, the DELETE. The common
+  case (no conversation there) is one existence check. Guards:
+  `spec/models/concerns/conversation_participation_release_spec.rb`,
+  `spec/requests/conversation_after_removal_spec.rb`,
+  `spec/services/conversations/membership_end_concurrency_spec.rb` (all `:ci_guard`).
 * A row stands in one organisation, and so does what it names: the project of a conversation,
   the invitation of a post and the conversation of a participant or a post are held to the row's
   organisation by the model, also where no tenant is set (the tenant stamps a new row as its own,
@@ -727,7 +739,7 @@ guard stood before the first reader did.
   * **Adding** offers whom the form of a new conversation offers (`Conversations::Recipients`)
     and says that the person reads everything written so far; the actor looks the id up there again.
   * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
-    for every way out (the read mark folds into `read_by_departed_position`, the row and the mute go,
+    for every way out, the end of a membership included (the read mark folds into `read_by_departed_position`, the row and the mute go,
     the conversation leaves every invitation still pending to the person's address, a system entry
     stays). The creator is never removed and nobody removes themselves. A conversation that is
     closed (`frozen_at`) takes no new person, loses nobody and keeps its title and label (`closed`).
@@ -757,6 +769,8 @@ guard stood before the first reader did.
     `spec/system/conversation_head_spec.rb`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
+  The end of a membership deletes participant rows and writes their system entries through the one
+  step out (`ConversationParticipationRelease`, above), in the membership's own callbacks.
   One more door writes a participant row and a system entry: accepting an invitation sent for a
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
   2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never

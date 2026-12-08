@@ -327,14 +327,18 @@ inferred from the directory layout — this map groups them:
     deleted. There is no “ended” field that a reader could forget: a missing row cannot
     cause a leak. When the row is written, the participant is an active member of the
     organisation (`user_must_be_active_member`, only when `user_id` changes, the rule from
-    `person`). If the member is later deactivated or removed, the row remains and can still
-    be saved, and the read rule shows them nothing until their membership becomes active again.
+    `person`). If the member is later deactivated, the row remains and can still be saved,
+    and the read rule shows them nothing until their membership becomes active again.
     ONE step ends a participation, `Conversations::EndParticipation` (since 2026-12-08, called by
-    `Actors::RemoveConversationParticipant`; the end of a membership is to call it too): it folds
-    the person's read mark into `conversations.read_by_departed_position` (never moved back), deletes
-    the row and the person's mute, takes the conversation off the invitations still pending to the
-    person's address (`Invitation.addressed_to_account`), and writes a system entry. Account
-    erasure ends none yet.
+    `Actors::RemoveConversationParticipant` and `concerns/conversation_participation_release.rb`):
+    it folds the person's read mark into `conversations.read_by_departed_position` (never moved
+    back), deletes the row and the person's mute, takes the conversation off the invitations still
+    pending to the person's address (`Invitation.addressed_to_account`), and writes a system entry
+    (none without an author). ⚠️ `concerns/conversation_participation_release.rb` is included in
+    `membership` AND `admin/membership`, after `conversation_invitation_revocation.rb`: removing a
+    membership (every path, the erasures included) ends the person's participations in that
+    organisation with the entry `membership_ended`, and a membership that is created ends the rows
+    an earlier one left. Deactivating ends nothing.
   * **The person's own state** (since 2026-12-08): the archive is `archived_at` on the
     participant row (`Conversation.archived_by` / `.not_archived_by`, `#archived_by?`; scopes that
     narrow and stand behind the rule); a new message takes it out of the archive of everybody who
