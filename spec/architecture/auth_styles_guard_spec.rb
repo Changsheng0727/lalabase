@@ -160,16 +160,26 @@ RSpec.describe 'Sign-in page controls in focus', type: :system do
     %w[border-top-color box-shadow outline-style].map { style(selector, _1) }
   end
 
-  def luminance(rgb)
-    channels = rgb.scan(/\d+(?:\.\d+)?/).first(3).map do |channel|
-      value = channel.to_f / 255
-      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4
-    end
-    channels.zip([0.2126, 0.7152, 0.0722]).sum { |value, weight| value * weight }
+  def channels(color)
+    color.scan(/\d+(?:\.\d+)?/).map(&:to_f)
   end
 
-  def contrast(one, other)
-    light, dark = [luminance(one), luminance(other)].minmax.reverse
+  def luminance(rgb)
+    linear = rgb.map do |channel|
+      value = channel / 255
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4
+    end
+    linear.zip([0.2126, 0.7152, 0.0722]).sum { |value, weight| value * weight }
+  end
+
+  # The edge as it shows over the ground: a transparent edge is the ground, no edge at all.
+  def contrast(edge, ground)
+    values = channels(edge)
+    rgb = values.first(3)
+    alpha = values.fetch(3, 1.0)
+    under = channels(ground).first(3)
+    shown = rgb.zip(under).map { |top, bottom| (top * alpha) + (bottom * (1 - alpha)) }
+    light, dark = [luminance(shown), luminance(under)].minmax.reverse
     (light + 0.05) / (dark + 0.05)
   end
 
