@@ -102,7 +102,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 - The signed `url` of a row of `GET /api/v1/tickets/:id/attachments` is the same in every
   answer within one slot of five minutes (counted from the full hour), where every call
-  used to sign another one for the same file.
+  used to sign another one for the same file. This holds on the Disk service, the
+  default; S3 and the other cloud services still sign another address per call.
   It opens the file to the end of the following five minutes, so for 5 to 10 minutes
   instead of exactly 5. A client that keeps its downloads by address no longer loads every
   file again per call.

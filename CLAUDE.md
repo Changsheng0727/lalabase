@@ -2064,7 +2064,8 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
   list is asked again and again, and a `url` signed per call made a client load every image
   again, each download a request in `requests/ip` (see "Signed Active Storage URLs in
   Lists"). Signed to the end of the slot after the current one, so it lives 5 to 10 minutes
-  (`SIGNED_URL_LIFETIME` is the slot). Rails signs the Disk address for a span only, so
+  (`SIGNED_URL_LIFETIME` is the slot). Only on the Disk service (production's): another
+  service signs per call for the rest of the slot. Rails signs the Disk address for a span only, so
   `SlotSignedUrl` signs it itself; its spec compares with the gem's address. The Disk
   route answers `max-age=0, must-revalidate`: a kept address saves the bytes (304), not the
   request, so a client keeps the bytes by `id`, which never changes its file. ⚠️ `EmbeddedFiles` asks the preloaded attachments BEFORE the body: `body`, `nil?` and
