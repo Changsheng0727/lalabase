@@ -44,8 +44,9 @@ module Conversations
     AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, ConversationParticipationRelease::SYSTEM_EVENT,
                        *PEOPLE_EVENTS].freeze
     # The entries of somebody leaving: removed by a participant, or the end of
-    # their membership. The newest of the AUDIENCE_EVENTS being one of them names
-    # who left in the notice of somebody left alone (_alone) and in its mail.
+    # their membership. The newest of the AUDIENCE_EVENTS being one of them may
+    # name who left in the notice of somebody left alone (_alone) and in its mail
+    # (Conversation#departure_that_left_alone).
     LEAVING_EVENTS = [Actors::RemoveConversationParticipant::SYSTEM_EVENT,
                       ConversationParticipationRelease::SYSTEM_EVENT].freeze
 

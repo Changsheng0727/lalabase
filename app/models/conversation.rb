@@ -294,18 +294,29 @@ class Conversation < ApplicationRecord
     state_for(user) == STATE_ALONE
   end
 
-  # Who left last, for the notice of somebody left alone (_alone) and its mail:
-  # the person of the newest entry after which the people of this conversation
-  # were not the ones they were (Conversations::Timeline::AUDIENCE_EVENTS),
-  # when that entry is somebody leaving (LEAVING_EVENTS); else nil, and the
-  # notice names nobody (a deactivation writes no entry, an invitation that ran
-  # out none either). One query. A deactivated member is never named: the head
-  # still lists them. Returns the entry; its subject_user may be an erased
-  # account (nil).
-  def newest_leaving_entry
+  # Whose leaving left `user` alone, for the notice above the reply field (_alone)
+  # and its mail: the newest entry after which the people of this conversation
+  # were not the ones they were (Conversations::Timeline::AUDIENCE_EVENTS), when
+  # that entry is somebody leaving (LEAVING_EVENTS) and nothing that writes no
+  # entry can have kept `user` company after it: no other participant row
+  # stands (a deactivated member keeps theirs, and when the deactivation came is
+  # not known), and no invitation into it ran after that moment that somebody
+  # else could still accept then (the end of its period here writes no entry).
+  # Else nil, and the notice names nobody: in doubt, nobody is named. A
+  # deactivated member is never named: the head still lists them. At most three
+  # queries. Returns the entry; its subject_user may be an erased account (nil).
+  #
+  # Not seen: an invitation withdrawn after the entry (its rows go with it), and
+  # the participation of an erased account that Conversations::AloneSweepJob
+  # ends without an entry. The entry then names somebody who did leave, earlier.
+  def departure_that_left_alone(user)
     entry = conversation_posts.where(kind: 'system', system_event: Conversations::Timeline::AUDIENCE_EVENTS)
                               .in_order.last
-    entry if entry && Conversations::Timeline::LEAVING_EVENTS.include?(entry.system_event)
+    return nil unless entry && Conversations::Timeline::LEAVING_EVENTS.include?(entry.system_event)
+    return nil if conversation_participants.where.not(user_id: user.id).exists?
+    return nil if invitation_after?(entry.created_at, user)
+
+    entry
   end
 
   # How many of `user`'s messages nobody else has read: their messages behind
@@ -322,6 +333,15 @@ class Conversation < ApplicationRecord
   end
 
   private
+
+  # An invitation into it whose period here ran at `moment` or began after it,
+  # not accepted by then, to another address than the one `user` signs in with
+  # (#awaiting_invitation?): it may have waited beside `user` after `moment`.
+  def invitation_after?(moment, user)
+    conversation_invitations.running_at(moment).joins(:invitation)
+                            .where('invitations.accepted_at IS NULL OR invitations.accepted_at > ?', moment)
+                            .merge(Invitation.addressed_to_none_of([user.login_email_address])).exists?
+  end
 
   def normalize_title
     self.title = title.to_s.strip.presence

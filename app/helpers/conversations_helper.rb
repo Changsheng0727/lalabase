@@ -264,12 +264,11 @@ module ConversationsHelper
   end
 
   # The title line of the notice above the reply field of a conversation nobody
-  # else reads (_alone): who left, when the newest change of its people was
-  # somebody leaving (Conversation#newest_leaving_entry), in the reader's
-  # spelling; else the line that names nobody (a deactivation, an invitation
-  # whose period ended).
+  # else reads (_alone): who left, when their leaving left the reader alone
+  # (Conversation#departure_that_left_alone), in the reader's spelling; else the
+  # line that names nobody (a deactivation, an invitation whose period ended).
   def conversation_alone_title(conversation)
-    entry = conversation.newest_leaving_entry
+    entry = conversation.departure_that_left_alone(current_user)
     return t('views.organisations.conversations.alone.nobody') unless entry
 
     t('views.organisations.conversations.show.system_entries.membership_ended', name: viewer_display_name(entry.subject_user))

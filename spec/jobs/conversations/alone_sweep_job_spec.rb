@@ -226,6 +226,78 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
     end
   end
 
+  # A deactivation and the end of an invitation's period write no entry: an older
+  # departure is named, and an older removal of one's own keeps the mail back, only
+  # where neither can have begun the spell (Conversation#departure_that_left_alone).
+  describe 'whom the mail names' do
+    let(:cem) { member('Cem', 'Gegangen') }
+
+    def remove(person, conversation, by:)
+      in_org do
+        result = Actors::RemoveConversationParticipant.call(conversation: Conversation.find(conversation.id), person: User.find(person.id),
+                                                            current_user: User.find(by.id))
+        raise result.errors.to_s unless result.success?
+      end
+    end
+
+    it 'names nobody where somebody was deactivated after another one left' do
+      shared = conversation_with(ada, ben, cem, title: 'Zu dritt')
+      end_membership(cem)
+      expect(sweep).to be_empty
+
+      travel(30.days) do
+        set_active(ben, false)
+
+        expect(sweep.sole[:conversations].sole).to include('id' => shared.id, 'people_ids' => [ben.id], 'departed_id' => nil)
+      end
+    end
+
+    it 'mails a spell a deactivation began after the person removed somebody themselves' do
+      shared = conversation_with(ada, ben, cem, title: 'Zu dritt')
+      remove(cem, shared, by: ada)
+      expect(sweep).to be_empty
+
+      travel(30.days) do
+        set_active(ben, false)
+
+        expect(sweep.sole[:conversations].sole).to include('id' => shared.id, 'departed_id' => nil)
+      end
+    end
+
+    it 'mails a spell the end of an invitation began after the person removed the last other one' do
+      shared = conversation_with(ada, cem, title: 'Mit Einladung')
+      invite_into(shared, sent_at: 1.hour.ago)
+      remove(cem, shared, by: ada)
+      expect(sweep).to be_empty
+
+      travel(Invitation::VALIDITY) do
+        expect(sweep.sole[:conversations].sole).to include('id' => shared.id, 'departed_id' => nil)
+      end
+    end
+
+    # The one who removed the last other one is gone without an entry (an erased
+    # account, whose row the run ends first): the removal is the newest entry, and
+    # not the person's own.
+    it 'mails where the newest entry is a removal by somebody else' do
+      shared = conversation_with(ada, ben, cem, title: 'Zu dritt')
+      remove(ben, shared, by: cem)
+      expect(sweep).to be_empty
+      Membership.where(user_id: cem.id, organisation_id: organisation.id).delete_all
+      User.where(id: cem.id).update_all(deleted_at: Time.current)
+
+      expect(sweep.sole[:conversations].sole['id']).to eq(shared.id)
+    end
+
+    # Whoever accepted it joined, and left again within its period: its row stays,
+    # and waits for nobody.
+    it 'mails where the invitation into it was accepted' do
+      waiting = conversation_with(ada, title: 'Angenommen')
+      invite_into(waiting, sent_at: 1.hour.ago).invitation.update_column(:accepted_at, 10.minutes.ago)
+
+      expect(sweep.sole[:conversations].sole).to include('id' => waiting.id, 'departed_id' => nil)
+    end
+  end
+
   describe 'the organisations' do
     let(:south) { create(:organisation, name: 'Sued AG') }
 
@@ -262,9 +334,10 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
   describe 'the messages nobody else read' do
     def write_as(user, body) = in_org { create(:conversation_post, conversation: Conversation.find(conversation.id), user: user, body: body) }
 
-    describe 'with a deactivated row beside the departed one' do
+    describe 'with deactivated rows beside the departed one' do
       let(:cara) { member('Cara', 'Chefin') }
-      let(:conversation) { conversation_with(ada, ben, cara, title: 'Zu dritt') }
+      let(:dora) { member('Dora', 'Dritte') }
+      let(:conversation) { conversation_with(ada, ben, cara, dora, title: 'Zu viert') }
 
       it 'counts the person\'s own messages behind the furthest mark, and nothing else' do
         first = write_as(ada, 'Eins')
@@ -274,13 +347,15 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
         in_org do
           row(conversation, ben).update_columns(last_read_position: first.position)
           row(conversation, cara).update_columns(last_read_position: third.position)
+          row(conversation, dora).update_columns(last_read_position: first.position)
         end
         end_membership(ben)
         set_active(cara, false)
+        set_active(dora, false)
 
         # Ben's mark went into the conversation (read_by_departed_position, position 1),
-        # Cara's row stands deactivated at 3: only "Vier" is behind both. Ben's message
-        # and the entry of his departure are no messages of Ada's.
+        # Cara's row stands deactivated at 3 and Dora's at 1: only "Vier" is behind the
+        # furthest. Ben's message and the entry of his departure are no messages of Ada's.
         expect(in_org { Conversation.find(conversation.id).read_by_departed_position }).to eq(first.position)
         expect(sweep.sole[:conversations].sole['unread']).to eq(1)
       end
@@ -336,6 +411,20 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(row(conversation, ben)).to be_present
     end
 
+    # Between the read of the pairs and the lock somebody can become a member again
+    # and take part anew: asked again under the lock of the account, the pair is left.
+    it 'asks the membership again under the lock of the account' do
+      conversation
+      allow(ConversationLeftovers).to receive(:owners).and_return([[organisation, ben.id]])
+      allow(PersonalDataErasure).to receive(:lock_account).and_call_original
+
+      sweep
+
+      expect(PersonalDataErasure).to have_received(:lock_account).with(ben.id, shared: true)
+      expect(row(conversation, ben)).to be_present
+      expect(in_org { ConversationPost.where(conversation_id: conversation.id, kind: 'system') }).to be_empty
+    end
+
     it 'ends those of an erased account without an entry, and tells the one who is left that nobody reads' do
       conversation
       Membership.where(user_id: ben.id, organisation_id: organisation.id).delete_all
@@ -375,6 +464,57 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
         .with(an_instance_of(ActiveJob::EnqueueError), hash_including(source: 'conversations.alone_sweep_job'))
       expect(row(conversation, ada).alone_notified_at).to be_present
       expect(sweep).to be_empty
+    end
+
+    # A mail enqueued inside the transaction of the marks would stay in the queue when
+    # that transaction rolled back, and the next run would send a second one.
+    it 'enqueues the mail once the marks are written, outside their transaction' do
+      conversation
+      end_membership(ben)
+      outside = ApplicationRecord.connection.open_transactions
+      depth = nil
+      allow(ConversationMailer).to receive(:with).and_wrap_original do |original, *arguments, **options|
+        depth = ApplicationRecord.connection.open_transactions
+        original.call(*arguments, **options)
+      end
+
+      expect(sweep.size).to eq(1)
+      expect(depth).to eq(outside)
+    end
+  end
+
+  # The reads only narrow; the job decides under the lock. A row they hand on wrongly is
+  # handed on at every run and takes the place of another in the batch.
+  describe 'the narrowing' do
+    def begun = ActsAsTenant.without_tenant { ConversationAloneSpells.begun(organisation_ids: [organisation.id], limit: 10) }
+
+    it 'hands on no row of somebody who does not read the conversation' do
+      pair = conversation_with(ben, member('Cara', 'Chefin'), title: 'Beide weg')
+      ActsAsTenant.without_tenant { ConversationParticipant.where(conversation_id: pair.id).find_each { |each| set_active(each.user, false) } }
+
+      expect(begun).to be_empty
+    end
+
+    it 'hands on no row of a closed conversation' do
+      conversation
+      set_active(ben, false)
+      expect(begun.map(&:user_id)).to eq([ada.id])
+
+      in_org { Conversation.find(conversation.id).update_column(:frozen_at, Time.current) }
+
+      expect(begun).to be_empty
+    end
+
+    it 'keeps the mark of a row it was handed that is alone again under the lock' do
+      conversation
+      set_active(ben, false)
+      sweep
+      marked = row(conversation, ada)
+
+      cleared = in_org { ApplicationRecord.transaction { ConversationAloneSpells.clear!(marked) } }
+
+      expect(cleared).to be(false)
+      expect(row(conversation, ada).alone_notified_at).to be_present
     end
   end
 
@@ -422,6 +562,20 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       end
 
       expect(runs[2] - runs[1]).to eq(runs[1] - runs[0])
+    end
+
+    # A deactivated member keeps their row: the mail names the people by id and loads
+    # no account of theirs.
+    it 'stays the same for any number of deactivated rows beside one person alone' do
+      runs = [1, 4].map do |count|
+        alone = member("Allein#{count}", 'Autorin')
+        others = Array.new(count) { |i| member("Weg#{count}#{i}", 'Leser') }
+        conversation_with(alone, *others)
+        others.each { |other| set_active(other, false) }
+        capture_sql { sweep }.size
+      end
+
+      expect(runs[1]).to eq(runs[0])
     end
   end
 end

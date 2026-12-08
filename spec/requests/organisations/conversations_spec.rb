@@ -2569,6 +2569,41 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(field(answer)['disabled']).not_to be_nil
     end
 
+    # A deactivation sends no signal: a page drawn open learns it from the refusal,
+    # which locks the field and says the reason once, above it.
+    it 'says the reason once with the refusal of a reply from a page drawn open' do
+      as(ada).get conversation_path
+      expect_open
+      token = page.at_css('[data-conversation-view]')['data-conversation-view']
+
+      in_org { deactivate(ben) }
+      post organisation_conversation_posts_path(organisation, conversation),
+           params: { post: { body: 'Noch da?' }, conversation_view: token }, headers: stream_headers
+
+      expect(response).to have_http_status(:unprocessable_content)
+      answer = Nokogiri::HTML(response.body)
+      expect(field(answer)['disabled']).not_to be_nil
+      expect(answer.at_css('#conversation-composer-error').text).to include(alone_text)
+      expect(answer.at_css('[data-conversation-alone-hint]')).to be_nil
+      expect(response.body.scan(alone_text).size).to eq(1)
+    end
+
+    # Somebody left while another one still read it; the other one was deactivated
+    # later, which writes no entry. The departure did not leave the reader alone.
+    it 'names nobody where somebody was deactivated after another one left' do
+      in_org do
+        create(:conversation_participant, conversation: Conversation.find(conversation.id), user: finn)
+        end_membership(finn)
+      end
+      as(ada).get conversation_path
+      expect_open
+
+      in_org { deactivate(ben) }
+      as(ada).get conversation_path
+
+      expect_alone(I18n.t('views.organisations.conversations.alone.nobody'))
+    end
+
     # The answer of a change of the people from somebody else draws the notice again
     # (_audience_updates); the reply field is no part of it, so its draft stays.
     it 'draws the notice into an open page with the entry that begins the spell, and leaves the field alone' do

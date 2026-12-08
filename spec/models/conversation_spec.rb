@@ -330,6 +330,17 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(state).to eq('alone')
     end
 
+    # Whoever accepted it joined, and left again within its period: its row stays.
+    it 'counts no invitation that was accepted' do
+      membership_of(other).update!(active: false)
+      row = invite('neu@example.com')
+      expect(state).to eq('open')
+
+      row.invitation.update_column(:accepted_at, 10.minutes.ago)
+
+      expect(state).to eq('alone')
+    end
+
     # Nobody can tell whose address an invitation names; one to the address the writer
     # signs in with is accepted by the writer's account alone.
     it 'counts no invitation to the address the person signs in with' do
@@ -363,6 +374,84 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(state).to eq('frozen')
       membership_of(other).update!(active: false)
       expect(state).to eq('frozen')
+    end
+  end
+
+  # Whom the notice above the reply field and the mail name: only somebody whose
+  # leaving left the reader alone. A deactivation and the end of an invitation's
+  # period write no entry, so an older departure is named only where neither can
+  # have kept the reader company after it. In doubt, nobody.
+  describe '#departure_that_left_alone' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:reader) { member_of(organisation) }
+    let(:leaver) { member_of(organisation) }
+
+    before do
+      take_part(reader)
+      take_part(leaver)
+    end
+
+    def leave(user = leaver)
+      ConversationParticipant.find_by!(conversation_id: conversation.id, user_id: user.id).destroy!
+      create(:conversation_post, :system, conversation: conversation, user: user, subject_user: user,
+                                          system_event: ConversationParticipationRelease::SYSTEM_EVENT)
+    end
+
+    def invite(email, sent_at:)
+      invitation = create(:invitation, organisation: organisation, email: email, sent_at: sent_at,
+                                       conversation_only: true, inviter: reader)
+      create(:conversation_invitation, conversation: conversation, invitation: invitation, sent_at: sent_at,
+                                       added_by: reader)
+    end
+
+    def named = described_class.find(conversation.id).departure_that_left_alone(fresh(reader))
+
+    it 'names who left when that left the reader alone' do
+      entry = leave
+
+      expect(named).to eq(entry)
+    end
+
+    it 'names nobody while another row stands beside, a deactivated member\'s' do
+      stayer = member_of(organisation)
+      take_part(stayer)
+      leave
+      membership_of(stayer).update!(active: false)
+
+      expect(named).to be_nil
+    end
+
+    it 'names nobody once an invitation that ran after the departure ended' do
+      invite('neu@example.com', sent_at: 1.hour.ago)
+      leave
+
+      travel(Invitation::VALIDITY) { expect(named).to be_nil }
+    end
+
+    it 'names who left after an invitation whose period ended before' do
+      invite('neu@example.com', sent_at: (Invitation::VALIDITY + 1.hour).ago)
+      entry = leave
+
+      expect(named).to eq(entry)
+    end
+
+    it 'counts neither an invitation accepted before the departure nor one to the address the reader signs in with' do
+      invite('neu@example.com', sent_at: 1.hour.ago).invitation.update_column(:accepted_at, 30.minutes.ago)
+      invite(reader.email.upcase, sent_at: 1.hour.ago)
+      entry = leave
+
+      expect(named).to eq(entry)
+    end
+
+    # An account that was added and then erased: Conversations::AloneSweepJob ends its
+    # row without an entry, and the newest change of the people is somebody joining.
+    it 'names nobody when the newest change of the people is somebody joining' do
+      leave
+      create(:conversation_post, :system, conversation: conversation, user: reader, subject_user: member_of(organisation),
+                                          system_event: Actors::AddConversationParticipant::SYSTEM_EVENT)
+
+      expect(named).to be_nil
     end
   end
 

@@ -103,16 +103,19 @@ module Conversations
 
     # What the mail says of one conversation, as values: the mailer reads no
     # conversation. Nil where the conversation is marked without a mail: the
-    # person removed the last other one themselves, or MailGate is shut.
+    # person's own removal of the last other one left them alone
+    # (Conversation#departure_that_left_alone), or MailGate is shut. The people
+    # are ids, in the order of the head (Conversation#people), without loading
+    # an account: the mailer reads them once for the whole mail.
     def mailed(conversation, user)
-      left = conversation.newest_leaving_entry
+      left = conversation.departure_that_left_alone(user)
       return nil if own_removal?(left, user)
       return nil unless MailGate.open?(conversation: conversation, user: user)
 
       {
         'id' => conversation.id,
         'title' => conversation.title,
-        'people_ids' => conversation.people.map(&:id) - [user.id],
+        'people_ids' => conversation.conversation_participants.order(:created_at, :id).pluck(:user_id) - [user.id],
         'departed_id' => left&.subject_user_id,
         'unread' => conversation.unread_by_others_count(user)
       }

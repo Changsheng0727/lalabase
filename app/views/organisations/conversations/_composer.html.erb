@@ -16,7 +16,8 @@
     Locked while nobody else reads the conversation (Conversation#state_for):
     a fieldset of the form, disabled, keeps the text and says why in the hint
     line: both sentences stand in the markup and the fieldset's state picks one
-    (group-disabled; the two-signs rule). A disabled field takes no focus, so
+    (group-disabled; the two-signs rule). A refused reply says its reason above
+    the field, and the hint line leaves the reason out then. A disabled field takes no focus, so
     the reason is read from the page, not from the field's description. `alone` as the page asked it (_conversation, which draws
     the notice above by the same answer); the answers of a reply, sent or
     refused, hand in nothing and it is asked here. conversation-head locks and
@@ -59,7 +60,9 @@
       <p id="conversation-composer-hint" class="text-xs text-muted group-disabled:hidden">
         <%= conversation_enter_sends?(viewport_mode) ? t('views.organisations.conversations.composer.hint_enter') : t('views.organisations.conversations.composer.hint_button') %>
       </p>
-      <p class="hidden text-xs text-muted group-disabled:block" data-conversation-alone-hint><%= t('services.actors.conversations.alone') %></p>
+      <% if error.blank? %>
+        <p class="hidden text-xs text-muted group-disabled:block" data-conversation-alone-hint><%= t('services.actors.conversations.alone') %></p>
+      <% end %>
     </div>
     <%= render Neo::Translate::SourceComponent.new(organisation: current_organisation, user: current_user) %>
   </fieldset>

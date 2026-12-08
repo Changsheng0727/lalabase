@@ -785,18 +785,22 @@ guard stood before the first reader did.
   the one the person signs in with), else `alone`. The token API (`state`), the page and the sweep
   ask it; `Actors::PostToConversation` keeps its two refusals in that order.
   * **The page**: a frame of its own above the reply field (`_alone`, `dom_id(conversation,
-    :alone)`), empty unless alone: who left last (`Conversation#newest_leaving_entry`: the newest
-    entry of `Timeline::AUDIENCE_EVENTS`, when it is one of `LEAVING_EVENTS`), else a line that
-    names nobody (a deactivation, an invitation whose period ended: the head still lists a
-    deactivated member), "Füge jemanden hinzu …" and "Person hinzufügen", which asks for the
-    participants panel as "+ Person" does (a stream into this opening, the address stays). The
-    reply field drawn for an alone conversation is a disabled `fieldset` with the reason in its
-    hint line. `_audience_updates`, `_head_updates` and the answer of "Erneut einladen" (a stream
+    :alone)`), empty unless alone: whose leaving left the reader alone
+    (`Conversation#departure_that_left_alone(user)`: the newest entry of `Timeline::AUDIENCE_EVENTS`,
+    when it is one of `LEAVING_EVENTS` and nothing without an entry can have kept the reader company
+    after it: no other participant row, no invitation that ran after it), else a line that names
+    nobody (a deactivation, an invitation whose period ended: the head still lists a deactivated
+    member). ⚠️ In doubt, nobody: a deactivation writes no entry, so an older departure named beside
+    it would name the wrong cause, on the page and in the mail. Then "Füge jemanden hinzu …" and
+    "Person hinzufügen", which asks for the participants panel as "+ Person" does (a stream into
+    this opening, the address stays). The reply field drawn for an alone conversation is a
+    disabled `fieldset` with the reason in its hint line. `_audience_updates`, `_head_updates` and the answer of "Erneut einladen" (a stream
     inside the waiting line's own frame, for the opening the button names) draw the frame again,
     never the field: `conversation-head` reads the frame's `data-alone-state` and switches the
     `fieldset`, so a draft stays. Without a script the field stays as drawn and the actor refuses.
     ⚠️ A deactivation writes no entry and sends no signal: an open page learns it with its next
-    full draw or from a refused reply.
+    full draw or from a refused reply, whose answer locks the field and says the reason once,
+    above it (the notice follows with the next full draw, or "+ Person" in the head).
   * **The mail**: `Conversations::AloneSweepJob`, every hour (`config/recurring.yml`, production and
     staging, as the mail sweep). (1) Participant rows whose person has no membership row in the
     organisation (`ConversationLeftovers`) end through `ConversationParticipationRelease.release`,
@@ -809,18 +813,22 @@ guard stood before the first reader did.
     organisation, `ConversationMailer#left_alone`, names the conversations of that run. The job is
     the one writer of the mark: one mail per spell, two runs at once send one, a spell that ends and
     begins again between two runs keeps its mark. Marked without a mail where `MailGate` is shut
-    (the answer "never", a mute) or where the person removed the last other one themselves. At most
+    (the answer "never", a mute) or where the person's own removal of the last other one left them
+    alone (`#departure_that_left_alone`: an old removal of their own beside a later deactivation
+    is no reason to keep the mail back). At most
     `BATCH` rows per step; the mail is up to an hour late.
   * **What the mail says**: a fixed subject that counts and names no conversation (the e-mail log
     keeps it; the mailer is logged with its organisation, `#email_log_organisation`); per
-    conversation its name as the list names it, who left last or that nobody reads, how many of the
-    person's messages nobody else read (`Conversation#unread_by_others_count`: behind the furthest
+    conversation its name as the list names it, whose leaving left the person alone or that nobody
+    reads (the page's rule), how many of the person's messages nobody else read
+    (`Conversation#unread_by_others_count`: behind the furthest
     mark of the people who left and of every other row, a deactivated one's included; above zero
     only; a number, never a name), and a link to it; in the recipient's language, with the sender,
     footer and unsubscribe link of the mail about new messages. The mailer reads no conversation:
     the job hands it values.
-  * Guards: `spec/models/conversation_spec.rb` ("#state_for"), "a conversation nobody else reads" in
-    `spec/requests/organisations/conversations_spec.rb`, `spec/system/conversation_alone_spec.rb`,
+  * Guards: `spec/models/conversation_spec.rb` ("#state_for", "#departure_that_left_alone"), "a
+    conversation nobody else reads" in `spec/requests/organisations/conversations_spec.rb`,
+    `spec/system/conversation_alone_spec.rb`,
     `spec/jobs/conversations/alone_sweep_job_spec.rb` and `alone_sweep_job_concurrency_spec.rb`
     (both `:ci_guard`), `spec/mailers/conversation_mailer_spec.rb` (`:ci_guard`).
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`

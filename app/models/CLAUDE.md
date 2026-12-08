@@ -343,7 +343,8 @@ inferred from the directory layout — this map groups them:
     an earlier one left. Deactivating ends nothing. An erased account ends its rows without an
     entry.
   * **The state for a person** (since 2026-12-08): `Conversation#state_for(user)` (`frozen`, `open`,
-    `alone`) is the one owner; `#alone_for?` asks it, `#newest_leaving_entry` names who left last
+    `alone`) is the one owner; `#alone_for?` asks it, `#departure_that_left_alone(user)` names whose
+    leaving left the person alone (nil in doubt: another row stands, or an invitation ran after it)
     and `#unread_by_others_count` counts the person's messages nobody else read. Two readers of the
     system for `Conversations::AloneSweepJob` live beside the models, because the visibility guard
     keeps every other read of the conversation models to the rule: `conversation_alone_spells.rb`
