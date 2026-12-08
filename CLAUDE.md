@@ -2049,7 +2049,8 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
   different ages name the same file), both null on an attached file; `url_expires_at`, the
   moment its `url` stops opening the file; and `width`, `height`, `decode_refused`
   (`MediaLimits::KnownCanvas`): the canvas as far as the blob's row knows it (a standing
-  `RefusalNote`, else the analysis; null when nobody measured) and whether the server
+  `RefusalNote`, else the analysis; null when nobody measured, a side above
+  `KnownCanvas::LARGEST_SIDE` counts as none) and whether the server
   refuses the decode. The `url` is the ORIGINAL, past the decode gate the web stands behind,
   and `decode_refused: false` is no promise (unmeasured file, client-written metadata): a
   client bounds its own decode. For a client that draws the text itself: the stored node has

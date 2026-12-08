@@ -31,8 +31,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   node by `attached_to`, `parent_id` and the sgid, not by the sgid alone. With the
   parameter every row also names `url_expires_at`, the moment its `url` stops opening the
   file (5 to 10 minutes after the call), and `width`, `height` and `decode_refused`: the
-  canvas of an image as far as the server has measured it (null when it has not), and
+  canvas of an image as far as the file's record names it (null when it does not), and
   whether the server itself refuses to decode it, where the web shows a placeholder. The
+  record holds the server's measurement or what the uploader sent, so the canvas is a
+  hint, and a side above 2147483647 counts as none. The
   `url` is the original file, never a reduced picture, so a client still bounds what it
   decodes. The file behind an `id` never changes: a client keeps what it loaded by `id`
   and needs a fresh `url` only for a file it has not loaded yet. `include_embeds` without
@@ -99,7 +101,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 ### Changed
 
 - The signed `url` of a row of `GET /api/v1/tickets/:id/attachments` is the same in every
-  answer within five minutes, where every call used to sign another one for the same file.
+  answer within one slot of five minutes (counted from the full hour), where every call
+  used to sign another one for the same file.
   It opens the file to the end of the following five minutes, so for 5 to 10 minutes
   instead of exactly 5. A client that keeps its downloads by address no longer loads every
   file again per call.

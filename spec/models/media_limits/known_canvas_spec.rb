@@ -57,13 +57,32 @@ RSpec.describe MediaLimits::KnownCanvas do
     expect(described_class.of(blob_with('width' => 8, 'height' => 8)).refused).to be(false)
   end
 
+  # Other numbers in the note than in the analysis, so the row shows which one it read.
   it 'reads a note that refuses no longer as none: the analysed canvas counts' do
-    expect(described_class.of(blob_with(note.merge('width' => 8, 'height' => 8))))
-      .to eq(described_class.new(width: 8, height: 8, refused: false))
+    expect(described_class.of(blob_with(note.merge('width' => 1024, 'height' => 768))))
+      .to eq(described_class.new(width: 1024, height: 768, refused: false))
   end
 
   it 'knows nothing of a file nobody measured, and refuses nothing for it' do
     expect(described_class.of(blob_with({}))).to eq(described_class.new(width: nil, height: nil, refused: false))
+  end
+
+  # The numbers go out as JSON to a client that reads them into a whole number of
+  # its own; an uploader can write any size into the column.
+  it 'reads a side above the largest a client can hold as nothing known, and takes the largest' do
+    largest = described_class::LARGEST_SIDE
+
+    expect(described_class.of(blob_with('width' => largest + 1, 'height' => 1)))
+      .to eq(described_class.new(width: nil, height: nil, refused: false))
+    expect(described_class.of(blob_with('width' => 1, 'height' => 10**30)))
+      .to eq(described_class.new(width: nil, height: nil, refused: false))
+    expect(described_class.of(blob_with('width' => largest, 'height' => 1)))
+      .to eq(described_class.new(width: largest, height: 1, refused: true))
+  end
+
+  it 'keeps the refusal of a note whose sides are too large to name, without them' do
+    expect(described_class.of(blob_with(note(width: 10**30))))
+      .to eq(described_class.new(width: nil, height: nil, refused: true))
   end
 
   it 'reads numbers of another shape as nothing known' do

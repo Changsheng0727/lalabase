@@ -20,19 +20,34 @@ module MediaLimits
   # first byte.
   #
   # The numbers are read as data of unknown shape, like a note: two whole
-  # numbers above zero, or nothing.
+  # numbers from 1 to LARGEST_SIDE, or nothing. A standing refusal whose sides
+  # are out of that range stays a refusal and names no canvas.
   KnownCanvas = Data.define(:width, :height, :refused) do
+    # The largest side a client may be handed: a signed 32-bit whole number,
+    # which is also the largest side PNG can declare. More was written by hand,
+    # and a client that reads the row into a whole number would fail on it.
+    self::LARGEST_SIDE = (2**31) - 1
+
     def self.of(blob)
       standing = RefusalNote.standing(blob)
-      return new(width: standing.measurement.width, height: standing.measurement.height, refused: true) if standing
+      return new(**sides(standing.measurement.width, standing.measurement.height), refused: true) if standing
 
-      width, height = blob.metadata.values_at('width', 'height')
-      return new(width: nil, height: nil, refused: false) unless [width, height].all? { |side| side.is_a?(Integer) && side.positive? }
+      known = sides(*blob.metadata.values_at('width', 'height'))
+      return new(**known, refused: false) if known[:width].nil?
 
       # One band of one byte: the least this canvas can cost, so only the pixel
       # ceiling can refuse it.
-      least = Measurement.new(width: width, height: height, bands: 1, bytes_per_sample: 1)
-      new(width: width, height: height, refused: MediaLimits.refusal_reason(least).present?)
+      least = Measurement.new(**known, bands: 1, bytes_per_sample: 1)
+      new(**known, refused: MediaLimits.refusal_reason(least).present?)
     end
+
+    def self.sides(width, height)
+      if [width, height].all? { |side| side.is_a?(Integer) && side.between?(1, self::LARGEST_SIDE) }
+        { width: width, height: height }
+      else
+        { width: nil, height: nil }
+      end
+    end
+    private_class_method :sides
   end
 end
