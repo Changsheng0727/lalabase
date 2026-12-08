@@ -158,6 +158,55 @@ RSpec.describe 'API V1 notification lines', :ci_guard, type: :request do
     end
   end
 
+  # The ids the page reads come from the rows' payloads. A payload that named an
+  # activity of another organisation must not bring its person along.
+  describe 'the activity a row names' do
+    let(:ticket) { ticket_titled('Dachrinne reinigen') }
+    let(:stranger) { create(:user, first_name: 'Fritz', last_name: 'Fremd') }
+    let(:elsewhere) { create(:organisation) }
+
+    before { members!(actor, watcher) }
+
+    # The watcher's row about the ticket, naming `activity` as the fanout would.
+    def row_naming(activity)
+      Prosopite.pause do
+        in_org do
+          create(:notification, recipient: watcher, organisation: organisation, notifiable: ticket, project: project,
+                                actor: actor, event_type: 'ticket_assigned',
+                                payload: { 'activity_id' => activity.id, 'action' => 'assigned', 'parameters' => {} })
+        end
+      end
+    end
+
+    def assignment_in(place, of_ticket)
+      Prosopite.pause do
+        ActsAsTenant.with_tenant(place) do
+          Current.user = actor
+          of_ticket.track_assignee_added(stranger)
+          Activity.where(trackable: of_ticket, action: 'assigned').order(:created_at).last
+        end
+      end
+    end
+
+    it 'names no one when that activity is of another organisation' do
+      other_ticket = Prosopite.pause do
+        ActsAsTenant.with_tenant(elsewhere) do
+          other_project = create(:project, organisation: elsewhere)
+          create(:ticket, project: other_project, organisation: elsewhere, creator: actor, title: 'Fremdes Ticket')
+        end
+      end
+      row_naming(assignment_in(elsewhere, other_ticket))
+
+      expect(list(watcher).pluck('line')).to eq([line('Quirin Beispiel hat das Ticket zugewiesen')])
+    end
+
+    it "names the person when that activity is of the row's organisation (counter-test)" do
+      row_naming(assignment_in(organisation, ticket))
+
+      expect(list(watcher).pluck('line')).to eq([line('Quirin Beispiel hat das Ticket Fritz Fremd zugewiesen')])
+    end
+  end
+
   describe 'bundle.quiet' do
     let(:reader) { watcher }
     let(:fence) { ticket_titled('Zaun streichen') }
