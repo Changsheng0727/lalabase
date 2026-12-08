@@ -305,6 +305,9 @@ RSpec.describe Conversations, :ci_guard do
   # organisation of the conversation (Conversations::MailGate, asked by the job that writes
   # the mail and by EmailDeliveryJob before it leaves): a mail shows the messages, so it is
   # a door.
+  # Since a guest of a conversation is led on from the start of the organisation, the
+  # overview asks the organisation where to lead them: to the list of the conversations,
+  # or to the inbox where they are off there.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -332,6 +335,7 @@ RSpec.describe Conversations, :ci_guard do
         app/controllers/api/v1/conversations_controller.rb
         app/controllers/api/v1/organisations_controller.rb
         app/services/conversations/mail_gate.rb
+        app/controllers/organisations/briefings_controller.rb
       ]
     )
   end

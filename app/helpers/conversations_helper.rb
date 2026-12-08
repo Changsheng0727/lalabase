@@ -216,10 +216,10 @@ module ConversationsHelper
   # (today the list of the conversations; the line itself is read by
   # Conversations::LastMessages). An author whose account was erased is no longer
   # loaded: viewer_display_name names them as unknown, as the conversation's page does.
-  def conversation_last_line(text:, author:, own:)
+  def conversation_last_line(text:, author:, own:, organisation_id:)
     return if text.blank?
 
-    who = own ? t('views.organisations.conversations.shared.you') : viewer_display_name(author)
+    who = own ? t('views.organisations.conversations.shared.you') : conversation_person_name(author, organisation_id)
     t('views.organisations.notifications.item.conversation_last_line', author: who, text: text)
   end
 
@@ -268,12 +268,17 @@ module ConversationsHelper
     conversation.people.reject { |person| person.id == current_user.id }
   end
 
+  # The names carry "(Gast)" at a participant whose role takes no seat in the
+  # conversation's organisation (ConversationGuestsHelper).
   def conversation_people_names(conversation)
-    conversation_other_people(conversation).map { |person| viewer_display_name(person) }.to_sentence
+    organisation_id = conversation_organisation_id(conversation)
+    conversation_other_people(conversation).map { |person| conversation_person_name(person, organisation_id) }.to_sentence
   end
 
   def conversation_audience(conversation)
-    ([t('views.organisations.conversations.shared.you')] + conversation_other_people(conversation).map { |person| viewer_display_name(person) }).to_sentence
+    organisation_id = conversation_organisation_id(conversation)
+    others = conversation_other_people(conversation).map { |person| conversation_person_name(person, organisation_id) }
+    ([t('views.organisations.conversations.shared.you')] + others).to_sentence
   end
 
   # What a conversation is called for its reader: its title, else the others

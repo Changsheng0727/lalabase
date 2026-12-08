@@ -365,9 +365,11 @@ guard stood before the first reader did.
     organisation's inbox (`InboxLane#lane_conversations_on?`), the kind of a row
     (`Inbox::LaneKind`, the row's organisation, which the lists preload), which rows the lists of
     the notifications leave out (`Inbox::ListedElsewhere`), the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
-    conversation's organisation) and its channel, and the mail of a conversation
+    conversation's organisation) and its channel, the mail of a conversation
     (`Conversations::MailGate`, asked where its clock starts, before `Conversations::MailJob`
-    writes and before `EmailDeliveryJob` sends: switched off, no mail).
+    writes and before `EmailDeliveryJob` sends: switched off, no mail), and where the start of an
+    organisation leads a guest of a conversation (`Organisations::BriefingsController`: the list,
+    or the inbox where they are off).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
     the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
     the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks
@@ -762,6 +764,18 @@ guard stood before the first reader did.
   The rows of `conversation_invitations` name no person and open nothing: reading stays the
   participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
+  * **A guest's side** (since 2026-12-08): a member whose role is the guest role (`Role#guest?`)
+    starts at the list of the conversations, or at the inbox where conversations are off
+    (`Organisations::BriefingsController#show`, carrying the assistant panel's parameters). A guest
+    given the times keeps the overview, as the sidebar offers its row then; a member whose role
+    grants nothing else keeps it too. The sidebar of an organisation opens for every signed-in member and each row keeps
+    its own gate, so a guest sees the inbox and the conversations; without a project the person
+    reads or may create there is no projects section. A participant whose role takes no seat in
+    the conversation's organisation is named "(Gast)" in a row of a list, its last line and the
+    head of the conversation (`ConversationGuestsHelper`: one read per page over the viewer's
+    active organisations, so above the organisations the mark follows each row's organisation).
+    The author of a post is named as before. It marks people the page names already and opens
+    nothing. Guard: `spec/requests/conversation_guest_side_spec.rb` (`:ci_guard`).
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and

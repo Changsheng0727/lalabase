@@ -45,18 +45,30 @@
 # payload of such a row holds ids only (Notifications::ConversationNotifier).
 # Guard: spec/requests/api/conversation_notifications_spec.rb.
 #
+# A list of bundles (API 1.22, InboxQuery with bundle: 'subject') hands the
+# counts of its page along: such a row is the newest event of its subject and
+# carries `bundle`, how many listed notifications it stands for (`total`), how
+# many of them are unread (`unread`) and the newest arrival among them
+# (`arrived_at`, what the bundles are ordered by). `read` and `state` stay
+# those of the one row that speaks for the bundle. A list of notifications has
+# no such key.
+#
 # Entry point: rows
 module Notifications
   class Serializer
     # @param viewer [User] whose inbox this is; decides the language of `message`
-    def self.rows(notifications, viewer:)
+    # @param bundles [Hash, nil] InboxQuery::Page#bundles of a list of bundles
+    def self.rows(notifications, viewer:, bundles: nil)
       I18n.with_locale(locale_for(viewer)) do
-        notifications.map { |notification| row(notification) }
+        notifications.map { |notification| row(notification, bundle: bundles&.fetch(notification.id)) }
       end
     end
 
-    def self.row(notification)
-      ActsAsTenant.with_tenant(notification.organisation) { new.row(notification) }
+    def self.row(notification, bundle: nil)
+      row = ActsAsTenant.with_tenant(notification.organisation) { new.row(notification) }
+      return row unless bundle
+
+      row.merge(bundle: { total: bundle[:total], unread: bundle[:unread], arrived_at: bundle[:arrived_at].iso8601 })
     end
 
     def self.locale_for(viewer)

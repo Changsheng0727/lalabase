@@ -398,6 +398,7 @@ jobs:
           spec/requests/api/v1/notifications_mark_as_unread_spec.rb
           spec/requests/api/v1/notifications_filters_spec.rb
           spec/requests/api/v1/notifications_listed_elsewhere_spec.rb
+          spec/requests/api/v1/notifications_bundles_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
@@ -1104,6 +1105,7 @@ jobs:
           spec/requests/organisations/roles_guest_role_spec.rb
           spec/models/role_spec.rb
           spec/models/role_guest_spec.rb
+          spec/requests/conversation_guest_side_spec.rb
           spec/models/permission_spec.rb
           spec/requests/organisations/attribute_option_color_xss_spec.rb
           spec/helpers/tickets_helper_spec.rb
