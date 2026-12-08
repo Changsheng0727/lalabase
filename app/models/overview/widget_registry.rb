@@ -69,7 +69,7 @@ module Overview
         units: 2,
         permission: { area: :time_sessions, action: :read }
       },
-      # Tickets the viewer created or follows that lie silent with somebody else (plan 5.5).
+      # Tickets the viewer follows that lie silent with somebody else (plan 5.5).
       'follow_up' => {
         label_key: 'overview.widgets.follow_up',
         component: 'Overview::FollowUpComponent',

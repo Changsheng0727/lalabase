@@ -7,7 +7,7 @@
 #   last_view    when the overview was last opened, written at most every WRITE_EVERY
 #   shown_since  the moment the widget counts from
 #
-# On a visit, a `last_view` older than AWAY_AFTER becomes `shown_since`: the person was away, so
+# On a visit, a `last_view` at least AWAY_AFTER old becomes `shown_since`: the person was away, so
 # what happened since they last looked is what is new. A visit within AWAY_AFTER of the one
 # before moves nothing but `last_view`. So the list stays the same through a working day and
 # moves the next morning; a widget that counted from the last page view would be empty after
