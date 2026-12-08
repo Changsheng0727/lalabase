@@ -195,7 +195,8 @@ list rows as well as table rows.
   project they may not choose); an archived label stays chosen in the form (`Head#label_options`).
 * `answered_head_failure?` answers an actor's failure that shows no reason: `:forbidden` (the
   reader left between the lookup and the lock) is the 404, `:internal_error` a 500 without its
-  text. Every other failure is a reason shown at the form or the panel.
+  text. Every other failure is a reason shown at the form or the panel, and below the marks of the
+  head where no form is drawn for it (mute, archive, a label hidden from the reader meanwhile).
 * `answer_head_change` is the one answer to a change from the head: the conversation again
   through `policy_scope(Conversation)`, the head drawn into the opening that sent it
   (`conversation_view`, `ConversationsHelper::OPENING_ANSWERS`), and the header

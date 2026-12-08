@@ -333,7 +333,8 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
 * `conversation_head_controller` (since 2026-12-08) is mounted on the head of an open conversation
   (`organisations/conversations/_conversation`): a "···" item opens its form below the people
   (`open`, the form named by `data-conversation-head-form-param`), "Abbrechen" closes it, and
-  "Schließen" empties the participants panel. It only flips `hidden`; the forms are ordinary forms,
+  "Schließen" (a link to the conversation, for the panel on a page of its own) empties the
+  participants panel instead. It only flips `hidden`; the forms are ordinary forms,
   and every answer draws the head again (`ConversationHead#answer_head_change`). Browser guard:
   `spec/system/conversation_head_spec.rb`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,

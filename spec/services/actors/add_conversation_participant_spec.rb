@@ -138,6 +138,13 @@ RSpec.describe Actors::AddConversationParticipant, :ci_guard, type: :service do
     expect(participant(admin)).to be_present
   end
 
+  it 'refuses a conversation that is closed, and writes nothing' do
+    conversation.update_columns(frozen_at: start)
+
+    expect { expect(add(newcomer).code).to eq(:closed) }.not_to change(ConversationPost, :count)
+    expect(ConversationParticipant.where(conversation_id: conversation.id, user_id: newcomer.id)).to be_empty
+  end
+
   it 'refuses a person who already takes part, and writes nothing' do
     before_count = written
 

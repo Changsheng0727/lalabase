@@ -327,7 +327,9 @@ inferred from the directory layout — this map groups them:
     ONE step ends a participation, `Conversations::EndParticipation` (since 2026-12-08, called by
     `Actors::RemoveConversationParticipant`; the end of a membership is to call it too): it folds
     the person's read mark into `conversations.read_by_departed_position` (never moved back), deletes
-    the row and the person's mute, and writes a system entry. Account erasure ends none yet.
+    the row and the person's mute, takes the conversation off the invitations still pending to the
+    person's address (`Invitation.addressed_to_account`), and writes a system entry. Account
+    erasure ends none yet.
   * **The person's own state** (since 2026-12-08): the archive is `archived_at` on the
     participant row (`Conversation.archived_by` / `.not_archived_by`, `#archived_by?`; scopes that
     narrow and stand behind the rule); a new message takes it out of the archive of everybody who

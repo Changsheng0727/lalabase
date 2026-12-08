@@ -33,11 +33,6 @@ module Conversations
 
     class InvalidCursor < ArgumentError; end
 
-    # items: the posts of the page, oldest first (not named `posts`: that word
-    # belongs to the comments of a ticket and their guard). older / newer:
-    # whether posts stand beyond this page on that side. An `after` page does
-    # not ask what lies before it (older is nil), the newest page has nothing
-    # behind it.
     # The system entries of "+ Person": somebody added somebody, somebody removed
     # somebody.
     PEOPLE_EVENTS = [Actors::AddConversationParticipant::SYSTEM_EVENT,
@@ -46,6 +41,11 @@ module Conversations
     # ones a page drew: an answer that brings one draws the people again.
     AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, *PEOPLE_EVENTS].freeze
 
+    # items: the posts of the page, oldest first (not named `posts`: that word
+    # belongs to the comments of a ticket and their guard). older / newer:
+    # whether posts stand beyond this page on that side. An `after` page does
+    # not ask what lies before it (older is nil), the newest page has nothing
+    # behind it.
     Page = Struct.new(:items, :older, :newer, keyword_init: true) do
       def audience_changed?
         items.any? { |post| AUDIENCE_EVENTS.include?(post.system_event) }

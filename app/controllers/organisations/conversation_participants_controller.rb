@@ -26,7 +26,8 @@ module Organisations
   # actor writes reaches every open page through the live signal, this one
   # included, and the people line of the others is drawn again by the timeline
   # answer that brings it. Without a script the panel is a page of its own, and
-  # a change leads back to the conversation.
+  # a change leads back to the conversation. That page is an opening too (a tab
+  # of its own with a script): the answer draws the panel there again.
   class ConversationParticipantsController < BaseController
     include ConversationsSwitch
     include ViewportSwitchable

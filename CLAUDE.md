@@ -719,15 +719,25 @@ guard stood before the first reader did.
     and says that the person reads everything written so far; the actor looks the id up there again.
   * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
     for every way out (the read mark folds into `read_by_departed_position`, the row and the mute go,
-    a system entry stays). The creator is never removed and nobody removes themselves.
+    the conversation leaves every invitation still pending to the person's address, a system entry
+    stays). The creator is never removed and nobody removes themselves. A conversation that is
+    closed (`frozen_at`) takes no new person, loses nobody and keeps its title and label (`closed`).
+  * **The participants panel on a page of its own** (without a script, or its address in a tab of
+    its own) is an opening as well (`data-conversation-id`, `data-conversation-view`): the answers
+    of its forms draw the panel there again. "Schließen" is a link to the conversation.
   * **Mute** is a `NotificationSubscription` in mode `mute` (`Conversation#muted_by?`): a muted
     participant gets no inbox row (`ConversationNotifier`). **Archive** is the person's own
     (`archived_at` on their row): "Alle" leaves it out, "Archiviert" (`?archived=1`) lists it, a
     new message (one's own too) brings it back unless the person muted it; every answer that brings
     a message draws the person's marks and the two items of the "···" again
-    (`_own_state_updates`). The token API is unchanged.
+    (`_own_state_updates`). Taken out by hand, the inbox row comes back cut by the read mark
+    (`Conversations::UnseenPosts`, the cut of a read): unread while a message on it is. A muted
+    conversation moves no count, so the open list does not follow its messages until something
+    else makes it ask. A refusal without a form to show it at says why below the marks. The token
+    API is unchanged.
   * **Taking part again** (added, or by an invitation sent for the conversation) marks the inbox
-    row kept from an earlier participation read (`Conversations::ReadLeftRow`).
+    row kept from an earlier participation read (`Conversations::ReadLeftRow`). Both ways in start
+    the person with the read mark at the system entry that says so: nothing is unread.
   * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
     `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
     `spec/system/conversation_head_spec.rb`.

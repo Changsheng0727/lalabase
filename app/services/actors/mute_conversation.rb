@@ -8,7 +8,11 @@
 # participant gets no inbox row for a new message
 # (Notifications::ConversationNotifier) and keeps the conversation in their
 # archive when somebody writes (Actors::PostToConversation). Whether somebody is
-# muted is asked of Conversation#muted_by? and nothing else.
+# muted is asked of Conversation#muted_by? and nothing else. Without a row the
+# count at "Nachrichten" does not move, so the person's open list of the
+# conversations does not follow such a message until something else makes it
+# ask, the tab looked at again or a reply of their own
+# (conversation_list_live_controller).
 #
 # Whoever reads the conversation mutes it for themselves
 # (ConversationPolicy#mute?, under the lock of the conversation row). Asking

@@ -184,6 +184,21 @@ RSpec.describe 'The participants of a conversation', :ci_guard, :conversations_o
       expect(page.at_css('[data-conversation-participants-page]')).to be_present
       expect(offered).to contain_exactly(dora.id, finn.id)
     end
+
+    # With a script the forms of that page are sent by Turbo, and the answer
+    # is a stream into the opening that sent them. The page is such an
+    # opening, so a change shows there; "Schließen" leads back to the
+    # conversation.
+    it 'is an opening of its own, which the answers of its forms are drawn into' do
+      sign_in ben
+      panel(headers: {})
+      expect(page.at_css("#{opening} #conversation_people_panel [data-conversation-candidates]")).to be_present
+      close = page.css('[data-conversation-people-panel] a').find { |link| link.text.strip == 'Schließen' }
+      expect(close&.[]('href')).to eq(organisation_conversation_path(organisation, conversation))
+
+      add(dora.id)
+      expect(stream_targets).to include("#{opening} #conversation_people_panel")
+    end
   end
 
   describe 'adding' do

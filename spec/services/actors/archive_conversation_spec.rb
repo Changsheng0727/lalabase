@@ -69,14 +69,44 @@ RSpec.describe Actors::ArchiveConversation, :ci_guard, type: :service do
     expect(Conversation.not_archived_by(author)).to contain_exactly(conversation)
   end
 
-  it 'takes it out of the archive again and leaves the row read' do
+  # The archive hid the row; taking the conversation out shows it again as the
+  # read mark says, not as read: nobody read the message.
+  it 'takes it out of the archive again with the row unread while a message on it is unread' do
     message
     archive(reader)
 
     expect(archive(reader, archived: false)).to be_success
 
     expect(participant(reader).archived_at).to be_nil
-    expect(row_of(reader)).not_to be_unread
+    expect(row_of(reader)).to be_unread
+    expect(row_of(reader).group_count).to eq(1)
+  end
+
+  it 'counts only what stands behind a read booked while it was archived' do
+    first = message.resource
+    second = message(at: start + 2.minutes).resource
+    archive(reader)
+    Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
+                                      up_to: first.id)
+
+    archive(reader, archived: false, at: start + 6.minutes)
+
+    row = row_of(reader)
+    expect(row).to be_unread
+    expect(row.group_count).to eq(1)
+    expect(row.payload['post_ids']).to eq([second.id])
+  end
+
+  it 'takes it out of the archive with the row read when everything on it was read' do
+    post = message.resource
+    Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
+                                      up_to: post.id)
+    archive(reader)
+
+    archive(reader, archived: false, at: start + 6.minutes)
+
+    expect(row_of(reader)).to be_state_read
+    expect(row_of(reader).archived_at).to be_nil
   end
 
   it 'comes back with a new message of somebody else, row and all' do

@@ -5,7 +5,8 @@
 # * Whoever reads the conversation may remove (ConversationPolicy#remove_participant?,
 #   asked under the lock of the conversation row), but never the creator
 #   (otherwise the last people could leave a conversation nobody sees and
-#   nobody may delete) and never themselves (there is no "leave").
+#   nobody may delete) and never themselves (there is no "leave"). Not from a
+#   conversation that is closed (frozen_at): its people stay as they are.
 # * A person who has no row is refused; a deactivated member, whose row waits
 #   for the membership, can be removed.
 # * The participation ends through Conversations::EndParticipation, the one step
@@ -37,6 +38,7 @@ module Actors
       ActsAsTenant.with_tenant(@conversation.organisation) do
         @conversation.lock!('FOR NO KEY UPDATE')
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).remove_participant?
+        refuse!(:closed) if @conversation.frozen_at
         refuse!(:creator) if @person.id == @conversation.creator_id
         refuse!(:self) if @person.id == current_user.id
 

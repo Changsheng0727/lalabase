@@ -8,13 +8,16 @@
     (Organisations::ConversationParticipantsController#new); without a script
     it is the page of that panel. Drawn again by the answer of every change
     from the head (_head_updates), which hides the forms again, but the one a
-    refusal names (open), with why (error). The people line
+    refusal names (open), with why (error). A refusal without a form drawn to
+    show it at (mute and archive have none; the label's form is gone once the
+    label is hidden from the reader) says why below the marks. The people line
     is also drawn again by the timeline answer that brings a change of the
     people from somebody else (_audience_updates), and the person's own marks
     by every answer that brings a message (_own_state_updates): a message
     takes the conversation out of the archive. Ids are looked for inside the
     opening only. Full keys. %>
 <% token = conversation_view_token %>
+<% form_error = error && (open == 'title' || (open == 'project' && head.label_changeable?)) %>
 <div id="conversation_details">
   <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
     <span>
@@ -33,6 +36,9 @@
   <div id="conversation_marks">
     <%= render 'organisations/conversations/own_marks', muted: head.muted, archived: head.archived %>
   </div>
+  <% if error && !form_error %>
+    <p class="people-callout people-callout--danger" role="alert" data-conversation-head-error><%= error %></p>
+  <% end %>
 
   <%= tag.div data: { conversation_head_target: 'form', conversation_head_form: 'title' }, hidden: open != 'title' do %>
     <%= form_with url: organisation_conversation_path(current_organisation, conversation), method: :patch,
@@ -43,7 +49,7 @@
                                   maxlength: Conversation::MAX_TITLE_LENGTH, class: 'people-input',
                                   aria: { describedby: "conversation_title_hint_#{token}" } %>
       <p id="conversation_title_hint_<%= token %>" class="text-xs text-muted"><%= t('views.organisations.conversations.new.conversation_title_hint') %></p>
-      <% if error && open == 'title' %>
+      <% if form_error && open == 'title' %>
         <p class="people-callout people-callout--danger" role="alert" data-conversation-head-error><%= error %></p>
       <% end %>
       <div class="conversation-head__form-actions">
@@ -66,7 +72,7 @@
                         id: "conversation_project_field_#{token}", class: 'people-input',
                         aria: { describedby: "conversation_project_hint_#{token}" } %>
         <p id="conversation_project_hint_<%= token %>" class="text-xs text-muted"><%= t('views.organisations.conversations.new.project_hint') %></p>
-        <% if error && open == 'project' %>
+        <% if form_error && open == 'project' %>
           <p class="people-callout people-callout--danger" role="alert" data-conversation-head-error><%= error %></p>
         <% end %>
         <div class="conversation-head__form-actions">

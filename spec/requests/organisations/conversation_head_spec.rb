@@ -309,6 +309,21 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(current).to have_attributes(title: 'Von Cleo', project_id: project.id)
       expect(response.body).not_to include('Relaunch-Zebra')
     end
+
+    # Ben had the form open; Ada labelled the conversation with a project Ben
+    # cannot see. His form is not drawn again (the label is hidden from him),
+    # and the reason still stands in the head.
+    it 'says why a label was refused when the form it came from is drawn no more' do
+      in_org { Conversation.find(conversation.id).update_columns(project_id: other_project.id) }
+      sign_in ben
+      change({ project_id: '' })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(current.project_id).to eq(other_project.id)
+      expect(page.at_css('[data-conversation-head-form="project"]')).to be_nil
+      expect(page.at_css('[data-conversation-head-error]')&.text&.strip)
+        .to eq(I18n.t('services.actors.conversations.invalid_project', locale: :de))
+    end
   end
 
   describe 'mute' do
@@ -470,6 +485,22 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       get all_conversations_path(archived: '1')
 
       expect(response).to redirect_to(organisation_conversations_path(organisation, archived: '1'))
+    end
+  end
+
+  # A refusal that is no 404 and no 500 has no form at mute and archive: the
+  # head says why all the same.
+  describe 'a refusal of a writer' do
+    it 'says why archive or mute was refused' do
+      refusal = Actors::BaseActor::Result.new(success: false, errors: ['Das ging nicht.'], code: :validation_failed)
+      allow(Actors::ArchiveConversation).to receive(:call).and_return(refusal)
+      allow(Actors::MuteConversation).to receive(:call).and_return(refusal)
+      %i[archive unarchive mute unmute].each do |action|
+        sign_in ben
+        act(action)
+        expect(response).to have_http_status(:unprocessable_content), "#{action} answered #{response.status}"
+        expect(page.at_css('[data-conversation-head-error]')&.text&.strip).to eq('Das ging nicht.'), action.to_s
+      end
     end
   end
 

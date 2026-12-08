@@ -145,6 +145,53 @@ RSpec.describe Actors::RemoveConversationParticipant, :ci_guard, type: :service 
     expect(state).to eq(before_state)
   end
 
+  it 'refuses a conversation that is closed, and changes nobody' do
+    conversation.update_columns(frozen_at: start)
+    before_state = state
+
+    expect(remove(leaver).code).to eq(:closed)
+    expect(state).to eq(before_state)
+  end
+
+  # An invitation sent for the conversation while the person took part (by an
+  # address the inviter could not tell was theirs) would let them back in.
+  describe 'the invitations the removed person still has for the conversation' do
+    def invite(email, *conversations)
+      create(:invitation, organisation: organisation, email: email, inviter: creator,
+                          role: Role.guest_for(organisation), conversation_only: true, sent_at: 1.hour.ago).tap do |invitation|
+        conversations.each do |each|
+          create(:conversation_invitation, invitation: invitation, conversation: each, added_by: creator)
+        end
+      end
+    end
+
+    it 'takes this conversation off every pending invitation to the address, and nothing else' do
+      other = create(:conversation, creator: creator)
+      create(:conversation_participant, conversation: other, user: creator)
+      both = invite(leaver.email, conversation, other)
+      only_here = invite(leaver.email, conversation)
+      only_here.update_column(:email, " #{leaver.email.upcase}\t")
+      somebody_else = invite(colleague.email, conversation)
+      accepted = invite(leaver.email, conversation)
+      accepted.update_column(:accepted_at, start)
+
+      expect(remove(leaver)).to be_success
+
+      expect(ConversationInvitation.where(invitation_id: both.id).pluck(:conversation_id)).to eq([other.id])
+      expect(Invitation.exists?(only_here.id)).to be(false)
+      expect(ConversationInvitation.where(invitation_id: [somebody_else.id, accepted.id]).count).to eq(2)
+    end
+
+    it 'lets nobody back in through an invitation sent before the removal' do
+      invitation = invite(leaver.email, conversation)
+
+      remove(leaver)
+
+      expect(Actors::AcceptInvitation.new(invitation: invitation, current_user: leaver).call).not_to be_success
+      expect(Conversation.visible_to(leaver)).not_to include(conversation)
+    end
+  end
+
   it 'removes a deactivated member, whose row would otherwise wait for the membership' do
     Membership.where(user_id: leaver.id).update_all(active: false)
 

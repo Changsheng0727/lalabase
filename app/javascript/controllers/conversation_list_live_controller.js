@@ -26,6 +26,10 @@ import { asking, current, due, heard, leaves, lookedAt, readBooked, settled, ver
 //   the event, not an element a stream swaps. Never by the clock. Above the
 //   organisations no such number stands on the page and the mount names none
 //   (`messages` absent): there the list asks for the other reasons alone.
+//   A message that changes no number moves no row until another reason asks:
+//   one in a conversation that is unread already, and every one in a
+//   conversation the person muted (it brings them no inbox row,
+//   Notifications::ConversationNotifier). Accepted: no stream may say more.
 // * It asks once after a reply the reader sent from the lane beside the
 //   list: their own message changes no count, and its row now leads the
 //   list with another last line. The answer of a reply that was written

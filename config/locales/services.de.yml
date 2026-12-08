@@ -14,6 +14,7 @@ de:
         invalid_recipient: "Teilnehmen können nur aktive Mitglieder der Organisation."
         invalid_project: "Dieses Projekt ist nicht verfügbar."
         frozen: "Diese Unterhaltung ist geschlossen. Neue Nachrichten sind nicht möglich."
+        closed: "Diese Unterhaltung ist geschlossen und lässt sich nicht mehr ändern."
         alone: "In dieser Unterhaltung ist sonst niemand mehr."
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."

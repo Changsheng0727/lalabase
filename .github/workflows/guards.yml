@@ -895,6 +895,7 @@ jobs:
           spec/services/actors/mark_conversation_read_spec.rb
           spec/services/actors/add_conversation_participant_spec.rb
           spec/services/actors/remove_conversation_participant_spec.rb
+          spec/services/actors/remove_conversation_participant_concurrency_spec.rb
           spec/services/actors/mute_conversation_spec.rb
           spec/services/actors/archive_conversation_spec.rb
           spec/services/actors/change_conversation_head_spec.rb

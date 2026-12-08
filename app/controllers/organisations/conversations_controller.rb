@@ -231,7 +231,7 @@ module Organisations
     # A refusal because the person reads the conversation no more is the 404, an
     # unexpected error a 500 (ConversationHead#answered_head_failure?). Mute and
     # archive have no form to show another reason at: the head is drawn as it
-    # stands, without saying that it changed.
+    # stands, and says why below the marks (_head_details).
     def head_actor_answer(result, counts: false)
       return if answered_head_failure?(result)
 

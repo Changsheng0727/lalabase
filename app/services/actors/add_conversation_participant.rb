@@ -3,7 +3,8 @@
 # Adds a person to a conversation ("+ Person" in its head).
 #
 # * Whoever reads the conversation may add (ConversationPolicy#add_participant?,
-#   asked under the lock of the conversation row).
+#   asked under the lock of the conversation row), while it is not closed
+#   (frozen_at, as Actors::PostToConversation refuses it).
 # * Only a person the form of a new conversation would offer the adder
 #   (Conversations::Recipients: the active members they may see and the active
 #   account admins). An id outside that list is refused like the id of
@@ -47,6 +48,7 @@ module Actors
       ActsAsTenant.with_tenant(@conversation.organisation) do
         @conversation.lock!('FOR NO KEY UPDATE')
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).add_participant?
+        refuse!(:closed) if @conversation.frozen_at
 
         newcomer = offered_person || refuse!(:invalid_recipient)
         refuse!(:already_participant) if @conversation.conversation_participants.exists?(user_id: newcomer.id)

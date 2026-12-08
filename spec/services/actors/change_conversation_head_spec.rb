@@ -88,6 +88,13 @@ RSpec.describe Actors::ChangeConversationHead, :ci_guard, type: :service do
     expect(current.title).to eq('Budget-Giraffe')
   end
 
+  it 'refuses a conversation that is closed, and changes nothing' do
+    conversation.update_columns(frozen_at: Time.current)
+
+    expect(change({ title: 'Neu', project_id: '' }).code).to eq(:closed)
+    expect(Conversation.find(conversation.id)).to have_attributes(title: 'Budget-Giraffe', project_id: project.id)
+  end
+
   it 'answers a title the model refuses with its reason' do
     result = change({ title: 'x' * (Conversation::MAX_TITLE_LENGTH + 1) })
 

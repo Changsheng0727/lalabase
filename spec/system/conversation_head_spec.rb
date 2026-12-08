@@ -155,6 +155,28 @@ RSpec.describe 'The head of a conversation', :conversations_on, type: :system do
     expect(page).to have_no_css('[data-conversation-people-panel]')
   end
 
+  # The address of "+ Person" opened in a tab of its own: the panel's page, with
+  # a script. Turbo sends its forms and draws the answer into this page.
+  it 'adds and removes on the page of the panel, and "Schließen" leads back to the conversation' do
+    sign_in ada
+    visit new_organisation_conversation_participant_path(organisation, conversation)
+    within('[data-conversation-people-panel]') do
+      select 'Dora Neu', from: panel_key('add_label')
+      click_on panel_key('add')
+    end
+    expect(page).to have_css('[data-conversation-people-panel] [data-participant-name]', text: 'Dora Neu')
+    expect(people_of(conversation)).to include(dora.id)
+
+    remove_gus = "[data-conversation-participant='#{gus.id}'] [data-participant-remove]"
+    accept_confirm(panel_key('confirm_remove', name: 'Gus Kunde')) { find(remove_gus).click }
+    expect(page).to have_no_css("[data-conversation-participant='#{gus.id}']")
+    expect(people_of(conversation)).not_to include(gus.id)
+
+    within('[data-conversation-people-panel]') { click_on panel_key('close') }
+    expect(page).to have_current_path(organisation_conversation_path(organisation, conversation))
+    expect(page).to have_css('[data-conversation-people]', text: 'Dora Neu')
+  end
+
   describe 'on a phone' do
     before do
       page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 390, height: 844,

@@ -6,7 +6,8 @@ import { Controller } from "@hotwired/stimulus"
 // hidden; this only flips `hidden` and puts the caret into the field. The
 // answer to a sent form draws the head again, with every form hidden, and the
 // participants panel ("+ Person") comes as an answer of its own into `panel`,
-// which "Schließen" empties.
+// which "Schließen" empties. "Schließen" is a link to the conversation, for the
+// panel on a page of its own; here it stays where it is.
 //
 // Nothing is sent from here and nothing is stored: the forms are ordinary
 // forms of the page, and what they change is asked of the server.
@@ -35,7 +36,8 @@ export default class extends Controller {
     this.cancel()
   }
 
-  closePanel() {
+  closePanel(event) {
+    event?.preventDefault()
     if (this.hasPanelTarget) this.panelTarget.replaceChildren()
   }
 }
