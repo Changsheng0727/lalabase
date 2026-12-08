@@ -12,7 +12,11 @@
 # * an unread row takes the post (RowEvents.fold!): one more in the count, the
 #   post as its last one. Its first post stays the first one the reader has
 #   not seen; post_ids records exactly which posts notified this recipient;
-# * a read or archived row comes back with this post alone (RowEvents.reopen!);
+# * a read row comes back with this post alone (RowEvents.reopen!);
+# * an archived row comes back as the reader's read mark leaves it
+#   (Conversations::RowBackFromArchive, as when it is taken out of the archive
+#   by hand), and takes the post as above: what they had not read before the
+#   archive stays in the count;
 # * without a row, or when the row is gone, a new row is written.
 #
 # The row names no project (a conversation's project is a label, never a
@@ -60,15 +64,30 @@ module Notifications
     # The row to broadcast, or nil for a fold. fold! and reopen! each decide on
     # the row as the database holds it under the row's lock: a row the reader
     # read or marked unread since it was loaded takes the other way, and a row
-    # that is gone gets a new one.
+    # that is gone gets a new one. An archived row comes back first as the
+    # reader's read mark leaves it (Conversations::RowBackFromArchive): unread
+    # with what they had not read before the archive, which the post folds
+    # into, or read, which the post reopens. New to its reader either way.
     def fold_or_open_row(recipient, row)
       return create_row(recipient) unless row
-      return if RowEvents.fold!(notification: row, at: leading_time(row), actor_id: @post.user_id,
-                                payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
+
+      back = row.state_archived? && Conversations::RowBackFromArchive.call(
+        row: row, conversation: @conversation, user: recipient, read_position: read_positions.fetch(recipient.id, 0)
+      )
+      if RowEvents.fold!(notification: row, at: leading_time(row), actor_id: @post.user_id,
+                         payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
+        return back ? row : nil
+      end
       return row if RowEvents.reopen!(notification: row, at: event_time, actor_id: @post.user_id,
                                       payload: first_payload)
 
       create_row(recipient)
+    end
+
+    # The read marks of the participants, read once, for the rows that come
+    # back from an archive.
+    def read_positions
+      @read_positions ||= @conversation.conversation_participants.pluck(:user_id, :last_read_position).to_h
     end
 
     def create_row(recipient)

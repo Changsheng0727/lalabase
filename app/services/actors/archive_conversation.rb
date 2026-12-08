@@ -9,9 +9,11 @@
 # archived row of the inbox is); the conversation still reads as before. A new
 # message takes the conversation out of everybody's archive unless they muted
 # it, and its row comes back (Actors::PostToConversation,
-# Notifications::RowEvents.reopen!). Taken out by hand, the row shows what is
-# unread on it: the messages behind the person's read mark, as a read would
-# leave the row (#unarchive), and read when there are none.
+# Notifications::ConversationNotifier). Either way out of the archive, by hand
+# or by a message, the row shows what is unread on it: the messages behind the
+# person's read mark, as a read would leave the row
+# (Conversations::RowBackFromArchive), and read when there are none; a message
+# then joins them.
 #
 # Whoever reads the conversation archives it for themselves
 # (ConversationPolicy#archive?). Lock order: the conversation row, the
@@ -51,8 +53,8 @@ module Actors
     end
 
     # The archived row comes back cut by the read mark, the cut of a read
-    # (Notifications::RowEvents.read_up_to!, Conversations::UnseenPosts): what
-    # the person has not read stays unread, also when a read booked in the
+    # (Conversations::RowBackFromArchive, as when a message brings it back):
+    # what the person has not read stays unread, also when a read booked in the
     # archive moved the mark (a read leaves an archived row alone), and a row
     # with nothing behind the mark comes back read.
     def unarchive
@@ -61,13 +63,8 @@ module Actors
       return unless row
 
       row.lock!
-      return unless row.state_archived?
-
-      row.restore_from_archived!
-      Notifications::RowEvents.read_up_to!(notification: row, seen_last_post_id: nil) do |locked_row|
-        Conversations::UnseenPosts.call(row: locked_row, conversation: @conversation, user: current_user,
-                                        read_position: @participant.last_read_position)
-      end
+      Conversations::RowBackFromArchive.call(row: row, conversation: @conversation, user: current_user,
+                                             read_position: @participant.last_read_position)
     end
 
     def own_row

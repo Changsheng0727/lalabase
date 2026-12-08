@@ -122,6 +122,18 @@ RSpec.describe Actors::AddConversationParticipant, :ci_guard, type: :service do
     expect(old_row.reload).to be_unread
   end
 
+  it 'leaves a row archived in an earlier participation archived, and the next message brings it back alone' do
+    old_row = left_unread_row(newcomer)
+    old_row.archive!
+
+    expect(add(newcomer)).to be_success
+    expect(old_row.reload).to be_state_archived
+
+    later = message(by: colleague, at: start + 2.minutes)
+    expect(old_row.reload).to have_attributes(state: 'queued', group_count: 1)
+    expect(old_row.payload['post_ids']).to eq([later.id])
+  end
+
   it 'lets a customer without a project add an account admin, and nobody they may not see' do
     customer = member_of
     admin = member_of(role: admin_role)

@@ -118,6 +118,51 @@ RSpec.describe Actors::ArchiveConversation, :ci_guard, type: :service do
     expect(row_of(reader)).to be_unread
   end
 
+  # Brought back by a message, the row is what it was taken out by hand, with the
+  # new message on it: the messages from before the archive are no less unread.
+  it 'comes back with a new message and keeps the messages from before the archive unread' do
+    first = message.resource
+    second = message(at: start + 2.minutes).resource
+    archive(reader)
+
+    third = message(at: start + 10.minutes).resource
+
+    row = row_of(reader)
+    expect(row).to be_unread
+    expect(row.group_count).to eq(3)
+    expect(row.payload['post_ids']).to eq([first.id, second.id, third.id])
+    expect(row.payload['first_post_id']).to eq(first.id)
+    expect(row.payload['last_post_id']).to eq(third.id)
+  end
+
+  it 'comes back with a new message and counts only what stands behind a read booked in the archive' do
+    first = message.resource
+    second = message(at: start + 2.minutes).resource
+    archive(reader)
+    Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
+                                      up_to: first.id)
+
+    third = message(at: start + 10.minutes).resource
+
+    row = row_of(reader)
+    expect(row.group_count).to eq(2)
+    expect(row.payload['post_ids']).to eq([second.id, third.id])
+  end
+
+  it 'comes back with the new message alone when everything before the archive was read' do
+    post = message.resource
+    Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,
+                                      up_to: post.id)
+    archive(reader)
+
+    third = message(at: start + 10.minutes).resource
+
+    row = row_of(reader)
+    expect(row).to be_unread
+    expect(row.group_count).to eq(1)
+    expect(row.payload['post_ids']).to eq([third.id])
+  end
+
   it 'comes back with a message of the person themselves' do
     archive(author)
 

@@ -152,7 +152,8 @@ Directory overview (selection):
   `mark_conversation_read`, and since 2026-12-08 `change_conversation_head` (title and label, the
   label by `conversations/label.rb`), `add_conversation_participant`,
   `remove_conversation_participant` (through `conversations/end_participation.rb`, the one step
-  that ends a participation), `mute_conversation` and `archive_conversation`, each taking the
+  that ends a participation), `mute_conversation` and `archive_conversation` (its way out of the
+  archive, `conversations/row_back_from_archive.rb`, is the one a new message takes too), each taking the
   conversation row lock first and asking `ConversationPolicy` again under it (order and rules: root
   `CLAUDE.md`, conversation section). `accept_invitation` writes into conversations too, through
   `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation

@@ -730,14 +730,19 @@ guard stood before the first reader did.
     (`archived_at` on their row): "Alle" leaves it out, "Archiviert" (`?archived=1`) lists it, a
     new message (one's own too) brings it back unless the person muted it; every answer that brings
     a message draws the person's marks and the two items of the "···" again
-    (`_own_state_updates`). Taken out by hand, the inbox row comes back cut by the read mark
-    (`Conversations::UnseenPosts`, the cut of a read): unread while a message on it is. A muted
+    (`_own_state_updates`). Taken out by hand or by a new message, the inbox row comes back cut
+    by the read mark (`Conversations::RowBackFromArchive`, the cut of a read through
+    `Conversations::UnseenPosts`): unread while a message on it is, and a new message joins what
+    was unread. Until 2026-12-08 a message brought the row back with itself alone, and what was
+    unread before the archive dropped out of the count. A muted
     conversation moves no count, so the open list does not follow its messages until something
     else makes it ask. A refusal without a form to show it at says why below the marks. The token
     API is unchanged.
   * **Taking part again** (added, or by an invitation sent for the conversation) marks the inbox
-    row kept from an earlier participation read (`Conversations::ReadLeftRow`). Both ways in start
-    the person with the read mark at the system entry that says so: nothing is unread.
+    row kept from an earlier participation read (`Conversations::ReadLeftRow`); a kept row that was
+    archived stays in the archive until the next message brings it back, cut by the new read mark.
+    Both ways in start the person with the read mark at the system entry that says so: nothing is
+    unread.
   * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
     `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
     `spec/system/conversation_head_spec.rb`.
@@ -760,7 +765,8 @@ guard stood before the first reader did.
   * **A post notifies through `Notifications::ConversationNotifier`**, inside the post's
     transaction: ONE in-app row per recipient and conversation (`conversation_posted`, recipients
     `visible_participants` without the author), folded while unread (`RowEvents.fold!`), brought
-    back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
+    back once read (`RowEvents.reopen!`), and once archived as the read mark leaves it
+    (`Conversations::RowBackFromArchive`), with the post folded in. The row names no project (a label, never a
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
   * ⚠️ **Nothing after the commit turns a written message into "not sent".** The rows that are new

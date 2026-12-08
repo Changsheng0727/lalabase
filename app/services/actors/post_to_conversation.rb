@@ -29,7 +29,8 @@ module Actors
   #
   # A message takes the conversation out of the archive of every participant
   # who did not mute it, the author's included, before the notifier
-  # brings their archived row back; a muted participant keeps it archived and
+  # brings their archived row back (as their read mark leaves it, with the
+  # message on it); a muted participant keeps it archived and
   # gets no row (Conversation#muted_by?).
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)

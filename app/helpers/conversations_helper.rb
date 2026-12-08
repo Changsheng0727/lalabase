@@ -57,9 +57,27 @@ module ConversationsHelper
   end
 
   # The address of the list with a conversation open in its lane: what a row links to
-  # and what the lane's frame asks for.
+  # and what the lane's frame asks for. A row of the archive leads into the archive: a
+  # click with a modifier key, a window too narrow for the lane and a page without
+  # scripts follow this address, and until 2026-12-08 it led to "Alle", which showed the
+  # conversation open beside a list without it.
   def conversation_in_list_path(conversation)
-    conversation_list_path(LIST_LANE_PARAM.to_sym => conversation.id)
+    archive = conversation_rows_archived? ? { ARCHIVED_PARAM.to_sym => ARCHIVED_VALUE } : {}
+    conversation_list_path(**archive, LIST_LANE_PARAM.to_sym => conversation.id)
+  end
+
+  # Whether the rows drawn now stand in the archive. A page and its refetch draw their
+  # own list (#conversation_list_archived?); the row a read draws again
+  # (Organisations::ConversationsController#read) goes into the page that read was
+  # asked from, read from its address as #conversation_list_above? reads which list it is.
+  def conversation_rows_archived?
+    return conversation_list_archived? unless action_name == 'read'
+
+    source = URI.parse(request.referer.to_s)
+    source.host == request.host && source.port == request.port &&
+      Rack::Utils.parse_query(source.query.to_s)[ARCHIVED_PARAM] == ARCHIVED_VALUE
+  rescue URI::InvalidURIError
+    false
   end
 
   # The address of the list with the form that starts a conversation in its lane. Above

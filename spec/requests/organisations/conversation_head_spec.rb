@@ -210,6 +210,17 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(form.at_css('[data-conversation-head-error]')).to be_present
     end
 
+    # The database takes no NUL in a text, and the error it raised came back as a 500.
+    it 'refuses a title with a NUL inside and keeps the form open with the reason' do
+      sign_in ben
+      change({ title: "Budget\u0000Neu" })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(current.title).to eq('Budget-Giraffe')
+      expect(Nokogiri::HTML(response.body).at_css('[data-conversation-head-form="title"] [data-conversation-head-error]'))
+        .to be_present
+    end
+
     it 'asks the read rule again under the lock: a participation that ended meanwhile changes nothing' do
       sign_in ben
       allow_any_instance_of(Conversation).to receive(:lock!).and_wrap_original do |original, *args|
@@ -431,6 +442,33 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(page.at_css('[data-conversation-archived]')).to be_nil
     end
 
+    # A click with a modifier key, a window too narrow for the lane and a page
+    # without scripts follow the address of the row; it led to "Alle", which
+    # showed the conversation open beside a list without it.
+    it 'links a row of the archive into the archive, also the row a read draws again' do
+      sign_in ben
+      act(:archive)
+      into_archive = organisation_conversations_path(organisation, archived: '1', conversation: conversation.id)
+
+      get organisation_conversations_path(organisation, archived: '1')
+      link = page.at_css("#conversation_row_#{conversation.id} a")
+      expect([link['href'], link['data-list-row-url-value']]).to eq([into_archive, into_archive])
+
+      scope = page.at_css('[data-controller~="conversation-list-live"]')['data-conversation-list-scope']
+      newest = in_org { ConversationPost.where(conversation_id: conversation.id).in_order.last }
+      patch read_organisation_conversation_path(organisation, conversation),
+            params: { up_to: newest.id, list_scope: scope },
+            headers: stream_headers.merge('Referer' => "http://www.example.com#{into_archive}")
+      row = Nokogiri::HTML5.fragment(response.body).css('turbo-stream')
+                           .find { |stream| stream['targets'].to_s.include?('conversation_row_') }
+      expect(Nokogiri::HTML5.fragment(row.at_css('template').inner_html).at_css('a')['href']).to eq(into_archive)
+
+      sign_in cleo
+      get organisation_conversations_path(organisation)
+      expect(page.at_css("#conversation_row_#{conversation.id} a")['href'])
+        .to eq(organisation_conversations_path(organisation, conversation: conversation.id))
+    end
+
     it 'keeps the tabs of the list, and the archived view in the address the open list asks' do
       sign_in ben
       get organisation_conversations_path(organisation, archived: '1')
@@ -468,6 +506,8 @@ RSpec.describe 'The head of a conversation', :ci_guard, :conversations_on, type:
       expect(all_titles(archived: '1')).to eq(['Budget-Giraffe'])
       expect(page.css('[data-conversation-list-tabs] [role="tab"]').map { |tab| tab.text.strip })
         .to eq(%w[Alle Archiviert])
+      expect(page.at_css("#conversation_row_#{conversation.id} a")['href'])
+        .to eq(all_conversations_path(archived: '1', conversation: conversation.id))
     end
 
     it 'keeps the archived view when an organisation is chosen in the select' do

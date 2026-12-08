@@ -5,8 +5,9 @@
 # actually notified this recipient; the order alone would also count posts
 # skipped while their membership was inactive) that come after the mark, in
 # the order of the conversation. The cut Notifications::RowEvents.read_up_to!
-# makes, for its two callers: a read (Actors::MarkConversationRead) and a
-# conversation taken out of the archive (Actors::ArchiveConversation).
+# makes, for its two callers: a read (Actors::MarkConversationRead) and a row
+# brought back from the archive (Conversations::RowBackFromArchive, by hand or
+# by a new message).
 #
 # Only ids, the first timestamp and the authors cross the database boundary:
 # never post bodies or an ActiveRecord object for every unread message. Read

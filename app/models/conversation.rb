@@ -71,6 +71,8 @@ class Conversation < ApplicationRecord
   before_validation :start_the_clock, on: :create
 
   validates :title, length: { maximum: MAX_TITLE_LENGTH }
+  # The database takes no NUL in a text: refused here, it is the form's answer, not a 500.
+  validates :title, format: { without: /\0/, message: :invalid }
   validates :last_post_at, presence: true
   validate :same_organisation_references
 
