@@ -790,7 +790,8 @@ guard stood before the first reader did.
     * **Waiting**: a conversation with an invitation whose period runs there is not alone (a
       reply is allowed, `Conversation#awaiting_invitation?`; one question for the actor and for
       the `state` a token reads, `Conversation#somebody_else_for?`, where an invitation to the
-      writer's own address, `User#own_email_addresses`, is nobody else). Its status line (`_waiting`, a frame
+      address the writer signs in with, `User#login_email_address`, is nobody else; one to their
+      contact address is, as whoever accepts it makes an account of their own). Its status line (`_waiting`, a frame
       of its own, `Conversation#waiting_invitations_in_order`: in the order they were sent for
       this conversation, then by address) says until when the period here runs, or that it
       ended, with "Erneut einladen" (`POST .../conversations/:id/invitations/:id/resend`).

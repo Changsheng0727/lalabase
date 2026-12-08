@@ -178,13 +178,14 @@ class Conversation < ApplicationRecord
   end
 
   # Whether `user` writes to somebody in it: another person reads it, or somebody
-  # invited into it can still accept (#awaiting_invitation?), by an address that is
-  # not the user's own (nobody can tell whose address an invitation names, and one
-  # to the user brings nobody else in). The one answer for
-  # Actors::PostToConversation, which refuses a message as `alone` without, and
+  # invited into it can still accept (#awaiting_invitation?), by an address other
+  # than the one the user signs in with (nobody can tell whose address an invitation
+  # names, and one to that address is accepted by the user's account alone; one to
+  # their contact address makes the account of whoever accepts it). The one answer
+  # for Actors::PostToConversation, which refuses a message as `alone` without, and
   # for the state a token reads (Api::V1::ConversationsController#state_of).
   def somebody_else_for?(user)
-    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: user.own_email_addresses)
+    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: [user.login_email_address])
   end
 
   private

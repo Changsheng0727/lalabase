@@ -470,6 +470,23 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       expect(response).to have_http_status(:unprocessable_content)
       expect(in_org { conversation.somebody_else_for?(dana) }).to be(false)
     end
+
+    # A contact address is a text Dana typed, not an account: nobody signs in with it.
+    # An invitation to it makes the account of whoever accepts it, somebody other than
+    # Dana's account, so Dana is not alone while it can be accepted.
+    it 'counts an invitation to the writer\'s contact address as somebody else to write to' do
+      dana = person('Dana', 'Dabei', member_role)
+      dana.update!(email_visibility: 'contact', contact_email: 'team@example.com')
+      conversation, = waiting_conversation(sent_at: 1.hour.ago, with: [dana], email: 'Team@example.com', by: ada)
+      in_org { Membership.where(user_id: ada.id).update_all(active: false) }
+      sign_in dana
+
+      post organisation_conversation_posts_path(organisation, conversation), params: { post: { body: 'Hallo?' } },
+                                                                             headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      expect(response).to have_http_status(:ok)
+      expect(in_org { conversation.somebody_else_for?(dana) }).to be(true)
+    end
   end
 
   describe '"Erneut einladen"' do

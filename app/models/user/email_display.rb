@@ -53,10 +53,18 @@ class User < ApplicationRecord
 
     # This account's own addresses, the login one and the one it shows, as an
     # invitation compares an address (Invitation#normalized_email: stripped, in
-    # lower case). Nobody invites themselves (Conversations::GuestInvitation),
-    # and an invitation to them is nobody else (Conversation#somebody_else_for?).
+    # lower case). Nobody invites themselves (Conversations::GuestInvitation).
     def own_email_addresses
       [email, shown_email].compact.map { |each| each.strip.downcase }.uniq
+    end
+
+    # The address this account signs in with, compared the same way. Only this
+    # one brings nobody else in: an invitation to it is accepted by this account
+    # alone (Actors::AcceptInvitation), so it is nobody else to write to
+    # (Conversation#somebody_else_for?). A contact address is a text the member
+    # typed, and whoever accepts an invitation to it makes an account of their own.
+    def login_email_address
+      email.to_s.strip.downcase
     end
   end
 end
