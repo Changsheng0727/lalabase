@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-06)
+# Map: app/controllers/concerns (as of 2026-12-08)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -182,6 +182,21 @@ list rows as well as table rows.
   `Current.organisation` for as long as the lane is drawn, put back afterwards; the session keeps
   its organisation). The only file of the two pages that asks the switch
   (`spec/services/conversations_spec.rb`, "is asked by the doors").
+
+
+## The head of an open conversation: `ConversationHead` (since 2026-12-08)
+
+* Included by `Organisations::ConversationsController` (title, label, mute, archive) and
+  `Organisations::ConversationParticipantsController` ("+ Person"). `conversation_head` builds
+  what the head shows (`Head`: the label project the reader may see, whether the label is hidden
+  from them, the projects to choose, their own mute and archive). The label is read through
+  `policy_scope(Project)`: a reader who may not see the labelled project sees no label and cannot
+  change it (one refusal for every project they may not choose).
+* `answer_head_change` is the one answer to a change from the head: the conversation again
+  through `policy_scope(Conversation)`, the head drawn into the opening that sent it
+  (`conversation_view`, `ConversationsHelper::OPENING_ANSWERS`), and the header
+  `X-Conversation-Changed`, which makes the open list beside the lane ask for its rows
+  (`conversation_list_live_controller`). Without a script, a redirect to the conversation.
 
 ## What counts as a page: `full_page_request?` (since 14 November 2026)
 

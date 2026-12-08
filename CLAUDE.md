@@ -704,6 +704,27 @@ guard stood before the first reader did.
     two conversations with one title in two organisations are two links.
   * **A phone has no lane.** A row leads to the page of the conversation in its organisation,
     and the "+" exists only where the organisation to write in is clear.
+* **The head of an open conversation** (since 2026-12-08): the "···" (a title, the project label,
+  mute, archive) and "+ Person" (the participants panel), on the desk, the phone and in the lane of
+  the list above the organisations (`ConversationHead`, `Organisations::ConversationParticipantsController`).
+  Every door finds the conversation through `policy_scope(Conversation)`: whoever does not take
+  part gets the 404, never a 403. The writes are actors that ask `ConversationPolicy` again under
+  the conversation row lock (`AddConversationParticipant`, `RemoveConversationParticipant`,
+  `MuteConversation`, `ArchiveConversation`); a title or a label is one update in the controller
+  under the same lock, and a label is chosen only from `policy_scope(Project)` (a reader who may
+  not see the label leaves it alone).
+  * **Adding** offers whom the form of a new conversation offers (`Conversations::Recipients`)
+    and says that the person reads everything written so far; the actor looks the id up there again.
+  * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
+    for every way out (the read mark folds into `read_by_departed_position`, the row and the mute go,
+    a system entry stays). The creator is never removed and nobody removes themselves.
+  * **Mute** is a `NotificationSubscription` in mode `mute` (`Conversation#muted_by?`): a muted
+    participant gets no inbox row (`ConversationNotifier`). **Archive** is the person's own
+    (`archived_at` on their row): "Alle" leaves it out, "Archiviert" (`?archived=1`) lists it, a
+    new message (one's own too) brings it back unless the person muted it. The token API is unchanged.
+  * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
+    `conversation_participants_spec.rb` (both `:ci_guard`), the four actor specs,
+    `spec/system/conversation_head_spec.rb`.
 * **The writers** are called by those two controllers and by nothing else: no mail, no token door.
   One more door writes a participant row and a system entry: accepting an invitation sent for a
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since

@@ -430,6 +430,23 @@
   .dark .more-menu__items .more-menu__danger { color: var(--wash-danger-text); }
 }
 
+/* The head of an open conversation (organisations/conversations/_head_details,
+   organisations/conversation_participants/_panel): "+ Person" after the names,
+   the forms the "···" opens below them (a title, the project label), and the
+   participants panel. Flat like the rest of the head; only the main button of
+   a form carries the press shadow (Neo::Buttons). */
+@layer components {
+  .conversation-head__add { @apply inline-flex items-center gap-1 rounded px-1 text-sm text-muted underline-offset-2 hover:text-heading hover:underline; }
+  .conversation-head__form { @apply mt-3 flex flex-col gap-1.5 text-sm; }
+  .conversation-head__form label { @apply font-semibold text-heading; }
+  .conversation-head__form-actions { @apply mt-1 flex items-center justify-end gap-3; }
+  .conversation-people { @apply mt-3 rounded-lg border border-cream-300 bg-surface-raised p-3; }
+  .conversation-people__head { @apply flex items-center justify-between gap-3; }
+  .conversation-people__list { @apply mt-2 divide-y divide-cream-200; }
+  .conversation-people__person { @apply flex items-center gap-3 py-1.5 text-sm text-heading; }
+  .conversation-people__remove { @apply rounded px-1 text-xs text-muted underline hover:text-heading; }
+}
+
 /* Personen: the shared people directory (organisations/people). One column
    of rows, the person in the lane. Hairlines everywhere; only the main action
    (the primary Neo button) carries the hard edge and the offset shadow, as on

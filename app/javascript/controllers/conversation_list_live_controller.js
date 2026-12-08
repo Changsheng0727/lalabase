@@ -29,7 +29,10 @@ import { asking, current, due, heard, leaves, lookedAt, readBooked, settled, ver
 // * It asks once after a reply the reader sent from the lane beside the
 //   list: their own message changes no count, and its row now leads the
 //   list with another last line. The answer of a reply that was written
-//   names its post (X-Conversation-Sent); no other form of the page asks.
+//   names its post (X-Conversation-Sent). So it does after a change the reader
+//   sent from the head of the conversation in the lane (a title, the label,
+//   the archive, the people: X-Conversation-Changed), which a row shows too.
+//   No other form of the page asks.
 //   It goes through the gate of every signal (one request at a time, none
 //   during a pause, none on a page that is over).
 // * A read booked from the lane (conversation-read:read) draws its row by its
@@ -65,6 +68,9 @@ const SUBMIT_END = "turbo:submit-end"
 // The header by which the answer to a reply names the post it wrote
 // (Organisations::ConversationPostsController::SENT_HEADER).
 const SENT = "X-Conversation-Sent"
+// The header by which the answer to a change from the head of a conversation
+// says that the conversation changed (ConversationHead::CHANGED_HEADER).
+const CHANGED = "X-Conversation-Changed"
 // A read was booked from the lane beside the list (conversation_read_controller).
 const READ = "conversation-read:read"
 const LIST = '[data-conversation-list-live-target~="list"]'
@@ -119,9 +125,11 @@ export default class extends Controller {
     this.next()
   }
 
-  // A form of the page ended. Only a reply the server wrote is news to the list.
+  // A form of the page ended. Only a reply the server wrote, or a change of a
+  // conversation it took, is news to the list.
   submitEnded(event) {
-    if (!event.detail?.success || !event.detail.fetchResponse?.header?.(SENT)) return
+    const response = event.detail?.fetchResponse
+    if (!event.detail?.success || !(response?.header?.(SENT) || response?.header?.(CHANGED))) return
 
     this.state = wrote(this.state)
     this.next()

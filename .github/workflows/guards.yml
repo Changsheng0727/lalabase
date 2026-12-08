@@ -893,6 +893,10 @@ jobs:
           spec/services/actors/start_conversation_origin_spec.rb
           spec/services/actors/post_to_conversation_spec.rb
           spec/services/actors/mark_conversation_read_spec.rb
+          spec/services/actors/add_conversation_participant_spec.rb
+          spec/services/actors/remove_conversation_participant_spec.rb
+          spec/services/actors/mute_conversation_spec.rb
+          spec/services/actors/archive_conversation_spec.rb
           spec/services/notifications/conversation_notifier_spec.rb
           spec/services/notifications/announce_rows_spec.rb
           spec/services/conversations/timeline_spec.rb
@@ -905,11 +909,14 @@ jobs:
           spec/requests/conversation_live_throttle_spec.rb
           spec/requests/conversation_list_live_spec.rb
           spec/requests/organisations/conversations_spec.rb
+          spec/requests/organisations/conversation_head_spec.rb
+          spec/requests/organisations/conversation_participants_spec.rb
           spec/system/conversations_spec.rb
           spec/system/conversation_list_live_spec.rb
           spec/system/inbox_conversations_spec.rb
           spec/system/messages_end_to_end_spec.rb
           spec/system/all_conversations_spec.rb
+          spec/system/conversation_head_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb

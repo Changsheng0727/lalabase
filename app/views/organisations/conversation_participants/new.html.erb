@@ -1,0 +1,15 @@
+<%# locals: (panel:) %>
+<%# The participants panel on a page of its own, for "+ Person" without a script:
+    below the section's head and crumb, capped like a form. A change leads back to
+    the conversation. Full keys. %>
+<div data-conversation-participants-page>
+  <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.shared.section'), variant: :organisation) %>
+  <%= render 'organisations/shared/section_crumb',
+             back_label: conversation_name(@conversation),
+             back_path: organisation_conversation_path(current_organisation, @conversation),
+             page: t('views.organisations.conversation_participants.panel.title') %>
+
+  <div class="width-capped">
+    <%= render 'organisations/conversation_participants/panel', conversation: @conversation, page: true, **panel %>
+  </div>
+</div>

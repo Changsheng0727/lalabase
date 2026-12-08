@@ -40,6 +40,22 @@ module ConversationsHelper
     organisation_conversations_path(current_organisation, **query)
   end
 
+  # The parameter of the list's address that shows the person's archive ("Archiviert")
+  # instead of everything else ("Alle"), and its one value.
+  ARCHIVED_PARAM = 'archived'
+  ARCHIVED_VALUE = '1'
+
+  # Whether the list this request draws is the person's archive. Read from the
+  # address the page or the open list asked (the live refetch asks the page's own).
+  # Also asked by the controllers of both lists, with their request.
+  def self.archived_list?(request)
+    request.query_parameters[ARCHIVED_PARAM] == ARCHIVED_VALUE
+  end
+
+  def conversation_list_archived?
+    ConversationsHelper.archived_list?(request)
+  end
+
   # The address of the list with a conversation open in its lane: what a row links to
   # and what the lane's frame asks for.
   def conversation_in_list_path(conversation)
@@ -189,13 +205,25 @@ module ConversationsHelper
     t('views.organisations.notifications.item.conversation_last_line', author: who, text: text)
   end
 
+  # A system entry that says who added or removed whom (the two events of
+  # "+ Person"); its sentence names both, read now.
+  def conversation_people_event?(post)
+    Conversations::Timeline::PEOPLE_EVENTS.include?(post.system_event)
+  end
+
+  # The answers that are drawn into the opening that asked, by the token it sent:
+  # a reply, a timeline page, and what the head of a conversation sends (its
+  # title and label, archive and mute, the participants panel and its changes).
+  # Every other request draws a new opening.
+  OPENING_ANSWERS = %w[create timeline update archive unarchive mute unmute new destroy].freeze
+
   # Every opening owns its replies and timeline pages. A late answer must not
   # touch another conversation, or a fresh draft after reopening the same one.
   # This is presentation identity only; the controllers still ask the read rule.
   def conversation_view_token
     @conversation_view_token ||= begin
       token = params[:conversation_view]
-      if %w[create timeline].include?(action_name) && token.is_a?(String) && token.match?(/\A[0-9a-f]{32}\z/)
+      if OPENING_ANSWERS.include?(action_name) && token.is_a?(String) && token.match?(/\A[0-9a-f]{32}\z/)
         token
       else
         SecureRandom.hex(16)

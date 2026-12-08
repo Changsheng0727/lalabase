@@ -1,4 +1,4 @@
-<%# locals: (conversation:, page:, read_position:, label_project:, viewport_mode:, in_lane: false) %>
+<%# locals: (conversation:, page:, read_position:, head:, viewport_mode:, in_lane: false) %>
 <%# One conversation, for its own page (show.html.erb) and for a lane: the lane of an
     inbox and the lane of the list of conversations
     (ConversationsController#show with frame=content, inside the frame the lane holds):
@@ -54,15 +54,17 @@
   <%= yield if block_given? %>
 
   <div class="<%= in_lane ? 'conversation-lane' : 'width-capped--wide' %>">
-    <header class="mb-4 border-b border-ink pb-3">
-      <h2 id="conversation_title" class="text-lg font-semibold text-heading" data-conversation-name <%= 'data-lane-title' if in_lane %>><%= name %></h2>
-      <p class="text-sm text-muted">
-        <span class="sr-only"><%= t('views.organisations.conversations.shared.people') %>:</span>
-        <span id="conversation_audience" data-conversation-people><%= conversation_audience(conversation) %></span>
-      </p>
-      <% if label_project %>
-        <p class="text-xs text-muted" data-conversation-project><%= t('views.organisations.conversations.shared.project_label', project: label_project.name) %></p>
-      <% end %>
+    <%# The head: the name, the "···" (_head_menu), who takes part with "+ Person",
+        the label and the person's own marks (_head_details), and the place the
+        participants panel is drawn into (Organisations::ConversationParticipantsController).
+        conversation-head opens the forms of the "···" and empties the panel. %>
+    <header class="conversation-head mb-4 border-b border-ink pb-3" data-controller="conversation-head">
+      <div class="flex items-start gap-2">
+        <h2 id="conversation_title" class="min-w-0 flex-1 text-lg font-semibold text-heading" data-conversation-name <%= 'data-lane-title' if in_lane %>><%= name %></h2>
+        <%= render 'organisations/conversations/head_menu', conversation: conversation, head: head %>
+      </div>
+      <%= render 'organisations/conversations/head_details', conversation: conversation, head: head %>
+      <div id="conversation_people_panel" data-conversation-head-target="panel"></div>
     </header>
 
     <%= render 'organisations/conversations/older', conversation: conversation, page: page %>

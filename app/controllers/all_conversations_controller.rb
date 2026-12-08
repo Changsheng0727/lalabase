@@ -249,10 +249,12 @@ class AllConversationsController < ApplicationController
 
   # The rows of the page, read per organisation under its own tenant and handed out as
   # plain values (Conversations::AcrossOrganisations). Its page is the list's own: the
-  # pagination bar reads it as it reads every list's.
+  # pagination bar reads it as it reads every list's. "Alle" leaves out what the
+  # person archived, "Archiviert" (?archived=1) lists that alone.
   def load_list
     @conversations = Conversations::AcrossOrganisations.call(user: current_user, org: params[:org],
-                                                             page: params.permit(:page)[:page], per_page: items_per_page)
+                                                             page: params.permit(:page)[:page], per_page: items_per_page,
+                                                             archived: ConversationsHelper.archived_list?(request))
     @pagy = @conversations.page
   end
 

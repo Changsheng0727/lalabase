@@ -39,6 +39,7 @@ module Organisations
     include Pageable
     include ViewportSwitchable
     include InboxLane
+    include ConversationHead
 
     # On a live answer: more posts stand behind the page it brings
     # (conversation_live_controller asks again).
@@ -73,7 +74,7 @@ module Organisations
     skip_before_action :update_items_per_page_from_params, if: :sent_by_the_page?
 
     before_action :set_viewport_mode
-    before_action :set_conversation, only: %i[show timeline read]
+    before_action :set_conversation, only: %i[show timeline read update archive unarchive mute unmute]
 
     helper_method :list_lane
 
@@ -92,7 +93,7 @@ module Organisations
       @page = Conversations::Timeline.call(conversation: @conversation, user: current_user)
       set_conversation if @page.audience_changed?
       @read_position = @conversation.read_position_of(current_user)
-      @label_project = label_project
+      @head = conversation_head(@conversation)
       render_lane_frame if params[:frame] == 'content'
     end
 
@@ -176,7 +177,96 @@ module Organisations
       end
     end
 
+    # The title and the label, from the forms of the "···": one update of the
+    # conversation and nothing else (no other row changes, nobody is told), so
+    # it stays here and not in an actor. Only what the form sent changes. The
+    # label is a project the reader may see and that is not archived, or none;
+    # a label the reader cannot see is neither replaced nor taken off by them
+    # (ConversationHead). Every refusal of a label is the one answer that names
+    # no project. Decided under the lock of the conversation row, the first lock
+    # of every write of a conversation, so a label that changed meanwhile is
+    # judged as it stands.
+    def update
+      authorize @conversation
+      error = Conversation.transaction do
+        @conversation.lock!('FOR NO KEY UPDATE')
+        apply_head_changes
+      end
+      answer_head_change(error: error, open: (head_change_form if error))
+    end
+
+    # The person's own archive: the conversation leaves their list ("Alle") for
+    # "Archiviert", until a message of somebody else brings it back.
+    def archive
+      archived(true)
+    end
+
+    def unarchive
+      archived(false)
+    end
+
+    # The person's own mute: no inbox row for a new message.
+    def mute
+      muted(true)
+    end
+
+    def unmute
+      muted(false)
+    end
+
     private
+
+    def archived(value)
+      authorize @conversation, :archive?
+      result = Actors::ArchiveConversation.call(conversation: @conversation, current_user: current_user, archived: value)
+      head_actor_answer(result, counts: true)
+    end
+
+    def muted(value)
+      authorize @conversation, :mute?
+      result = Actors::MuteConversation.call(conversation: @conversation, current_user: current_user, muted: value)
+      head_actor_answer(result)
+    end
+
+    # An actor that refuses a person who reads the conversation no more (they left
+    # between the lookup and its lock) is answered like the conversation that does
+    # not exist.
+    def head_actor_answer(result, counts: false)
+      raise ActiveRecord::RecordNotFound unless result.success?
+
+      answer_head_change(locals: { counts: counts })
+    end
+
+    # Applies what the form sent to the locked conversation: nil when it was
+    # saved, else the reason, shown at the form.
+    def apply_head_changes
+      changes = params.fetch(:conversation, {}).permit(:title, :project_id)
+      if changes.key?(:project_id)
+        project = changed_label(changes[:project_id])
+        return I18n.t('services.actors.conversations.invalid_project') if project == :refused
+
+        @conversation.project_id = project&.id
+      end
+      @conversation.title = changes[:title] if changes.key?(:title)
+      return if @conversation.save
+
+      @conversation.errors.full_messages.to_sentence
+    end
+
+    # The project a label names, nil to take it off, or :refused: a project the
+    # reader may not label with (not one they may see, archived, unknown,
+    # malformed), and any change of a label they cannot see.
+    def changed_label(value)
+      return :refused if conversation_label_hidden?(@conversation)
+      return if value.blank?
+
+      conversation_label_choices.find_by(id: value.to_s) || :refused
+    end
+
+    # The form of the head a refused change came from.
+    def head_change_form
+      params.fetch(:conversation, {}).key?(:project_id) ? 'project' : 'title'
+    end
 
     # What the lane of the list holds, by its address, in the states of InboxLane: a
     # conversation (:kind), the form (:compose), or :missing for an id that names nothing
@@ -250,9 +340,16 @@ module Organisations
     # A page behind the end is the last page: the open list asks for its own page
     # again, and a list that got shorter meanwhile (a participation ended) would
     # otherwise say "no conversations" beside conversations, without a link back.
+    # "Alle" leaves out what the person archived, "Archiviert" (?archived=1) lists
+    # that alone: both narrow the rule, neither opens anything.
     def load_list
-      @pagy, @conversations = paginate(policy_scope(Conversation).with_people.order(last_post_at: :desc, id: :desc),
-                                       past_end: :last)
+      readable = policy_scope(Conversation)
+      readable = if ConversationsHelper.archived_list?(request)
+                   readable.archived_by(current_user)
+                 else
+                   readable.not_archived_by(current_user)
+                 end
+      @pagy, @conversations = paginate(readable.with_people.order(last_post_at: :desc, id: :desc), past_end: :last)
       @unread = unread_counts(@conversations)
       @last_messages = last_messages(@conversations)
     end
@@ -294,7 +391,7 @@ module Organisations
       render html: helpers.turbo_frame_tag(Inbox::ObjectFrame::FRAME_ID) {
         helpers.render(partial: 'organisations/conversations/conversation',
                        locals: { conversation: @conversation, page: @page, read_position: @read_position,
-                                 label_project: @label_project, viewport_mode: @viewport_mode, in_lane: true })
+                                 head: @head, viewport_mode: @viewport_mode, in_lane: true })
       }, layout: false
     end
 
@@ -442,14 +539,6 @@ module Organisations
         Conversations::Recipients.for(user: current_user, organisation: from).where(id: ids)
                                  .order(:first_name, :last_name, :id).to_a
       end
-    end
-
-    # The project a conversation is labelled with, only for a reader who may see
-    # that project: the label is its creator's, and gives no right.
-    def label_project
-      return nil unless @conversation.project_id
-
-      policy_scope(Project).find_by(id: @conversation.project_id)
     end
 
     # Unread messages per conversation, by the rule of the inbox: the person's
