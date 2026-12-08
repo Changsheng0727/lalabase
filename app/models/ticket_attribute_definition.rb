@@ -142,6 +142,20 @@ class TicketAttributeDefinition < ApplicationRecord
     end
   end
 
+  # The same question, answered with the values as the options SPELL them: { project_id => values }.
+  # For an address of the ticket list (AdHocFilterService compares the stored value exactly), where
+  # the downcased values above would match nothing that is written in capitals.
+  def self.status_options_by_project_with_functions(project_ids, functions)
+    where(project_id: project_ids, active: true, name: 'status', field_type: 'select')
+      .pluck(:project_id, :options)
+      .to_h do |project_id, opts|
+        values = ((opts || {})['allowed_values'] || []).filter_map do |opt|
+          opt['value'].to_s if Array(opt['system_functions']).intersect?(functions)
+        end
+        [project_id, values.uniq]
+      end
+  end
+
   # The same values pooled across the given projects. Only right while the projects agree
   # on what a value means; across projects (ticket relations) use the per-project variant.
   def self.status_values_with_functions(project_ids, functions)

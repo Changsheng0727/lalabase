@@ -40,6 +40,8 @@ pin 'inbox_live', to: 'lib/inbox_live.js'
 # What an open conversation does with the posts that reach it (conversation_live_controller):
 # order by position, the line "n new messages", which failures to ask again. Pure, node:test.
 pin 'conversation_live', to: 'lib/conversation_live.js'
+# What a starter question of the overview does in the assistant's lane (assistant_panel_controller).
+pin 'assistant_starter', to: 'lib/assistant_starter.js'
 # Which posts of an open conversation show the line of their day (conversation_days_controller).
 # Pure, node:test.
 pin 'conversation_days', to: 'lib/conversation_days.js'

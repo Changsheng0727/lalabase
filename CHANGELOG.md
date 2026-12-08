@@ -80,11 +80,30 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 ### Changed
 
 - The default overview of an organisation opens with "Today": the viewer's open tickets
-  that are overdue, due today, due this week or of high priority, each once, and their
-  unread mentions, in one list whose groups show only when they hold something. A ticket
+  that are overdue, due today, due this week or of high priority, each once, their
+  unread mentions, their meetings of the last two weeks that still hold open ticket
+  suggestions, and their open to-dos (ticked right there), in one list whose groups show
+  only when they hold something. A ticket
   that waits on another stands at the end of its group. While the list is short, other
   open tickets of the organisation fill it. "My open tickets" and "Mentions" leave the
   default; both stay in the editor, and a layout someone saved keeps them.
+- The overview of an organisation opens with one sentence under its head: the greeting
+  (now by the viewer's own time zone), then how many of their tickets are overdue (in
+  red), how much is unread for them and their hours this week, each only when it is above
+  zero; with none of them, "Nothing is pressing." and the number of their open tickets.
+  It stands above every layout, also a saved one. The widgets of the overview now end at
+  1230 px instead of running across a wide screen.
+- Where the assistant can answer (the person may use it, and chat has an AI route), the
+  overview offers three questions under that sentence ("What happened since yesterday?",
+  "What should I start with today?", "Summarise my week."), and so does the empty
+  assistant lane. A click opens the lane and asks the question in a new conversation;
+  a draft already in the lane's field is kept and nothing is sent.
+- The project table of the overview shows per project its open tickets, its overdue
+  tickets (in red), the hours not invoiced yet (one column for both kinds, with time
+  access only) and the last activity. Each number opens the list of exactly those tickets
+  or hours. The last activity is marked when a project has open tickets and none of them
+  moved for 10 days. The project with the most overdue tickets comes first. The unread
+  column is gone; "with entries" now also keeps a project with open tickets.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

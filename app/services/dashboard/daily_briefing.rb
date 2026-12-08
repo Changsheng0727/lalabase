@@ -24,12 +24,22 @@ module Dashboard
       end
     end
 
+    # By the clock of the person (User#time_zone), not of the server: the app runs in UTC, and
+    # 19:30 in Berlin was "Hallo" there.
     def greeting_phrase
-      if now.hour < 11 then I18n.t('dashboard.briefing.greeting.morning')
-      elsif now.hour < 18 then I18n.t('dashboard.briefing.greeting.afternoon')
+      hour = now.in_time_zone(user.time_zone).hour
+      if hour < 11 then I18n.t('dashboard.briefing.greeting.morning')
+      elsif hour < 18 then I18n.t('dashboard.briefing.greeting.afternoon')
       else
         I18n.t('dashboard.briefing.greeting.evening')
       end
+    end
+
+    # One Overview::Today per limit and request: the widget "Heute" and the sentence above the rows
+    # read the same instance, so they share its queries and cannot tell two numbers.
+    def today(limit: Dashboards::LayoutEngine::DEFAULT_ITEM_LIMIT)
+      @today ||= {}
+      @today[limit] ||= Overview::Today.new(organisation: organisation, user: user, limit: limit)
     end
 
     def project_ids
@@ -121,28 +131,33 @@ module Dashboard
       BriefingActivityGroup.aggregate(raw).first(limit)
     end
 
-    # @return [Array<Hash>] per project: { project:, unread_count:, in_billing_hours:,
-    # without_billing_hours: }. Feeds the project table on the overview.
-    #   - unread_count          : unread in-app notifications (like the inbox badge)
-    #   - in_billing_hours       : hours in billing (billed=false, group set)
-    #   - without_billing_hours  : hours not yet billed (billed=false, no group)
-    # Sorting: projects with unread items first, then most open hours, then name.
+    # One row per project the viewer may open (active, ProjectPolicy::Scope), for the project table
+    # of the overview (Overview::ProjectsTableComponent):
+    #
+    #   open_count     open tickets the viewer may read, open by the project's OWN status values
+    #                  (Tickets::OpenWork: neither done nor backlog)
+    #   overdue_count  of those, the ones due before today
+    #   unbilled_hours hours not billed yet, in billing or not (TimeSessionPolicy::Scope)
+    #   unread_count   unread rows of the inbox rule (areas, active projects); the table shows no
+    #                  column for it any more, "with entries" still counts it
+    #   last_activity_at the last change of a ticket the viewer may read
+    #
+    # Each figure is one grouped query for all projects. Sorted by overdue tickets, then by name.
     def projects_overview
       return [] if project_ids.empty?
 
-      # The inbox rule (areas, active projects), so a project row never promises
-      # unread items its inbox link cannot show.
       unread = Notification.inbox_unread(user, organisation)
                            .where(project_id: project_ids)
                            .group(:project_id)
                            .count
 
-      sessions = TimeSessionPolicy::Scope.new(
-        user, TimeSession.where(project_id: project_ids, organisation: organisation)
-      ).resolve.where(billed: false)
+      open_tickets = Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).open
+      open_counts = open_tickets.group(:project_id).count
+      overdue_counts = open_tickets.due_in_past.group(:project_id).count
 
-      in_billing = sessions.where.not(time_session_group_id: nil).group(:project_id).sum(:duration)
-      without_billing = sessions.where(time_session_group_id: nil).group(:project_id).sum(:duration)
+      unbilled = TimeSessionPolicy::Scope.new(
+        user, TimeSession.where(project_id: project_ids, organisation: organisation)
+      ).resolve.where(billed: false).group(:project_id).sum(:duration)
 
       last_activity = TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
                                          .resolve.group(:project_id).maximum(:updated_at)
@@ -150,14 +165,13 @@ module Dashboard
       permitted_projects.map do |project|
         {
           project: project,
+          open_count: open_counts[project.id] || 0,
+          overdue_count: overdue_counts[project.id] || 0,
+          unbilled_hours: ((unbilled[project.id] || 0) / 60.0).round(1),
           unread_count: unread[project.id] || 0,
-          in_billing_hours: ((in_billing[project.id] || 0) / 60.0).round(1),
-          without_billing_hours: ((without_billing[project.id] || 0) / 60.0).round(1),
           last_activity_at: last_activity[project.id]
         }
-      end.sort_by do |e|
-        [-e[:unread_count], -(e[:in_billing_hours] + e[:without_billing_hours]), e[:project].name.to_s.downcase]
-      end
+      end.sort_by { |e| [-e[:overdue_count], e[:project].name.to_s.downcase] }
     end
 
     # Most recently touched project the user has access to. Used for the

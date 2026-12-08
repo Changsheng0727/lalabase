@@ -634,8 +634,13 @@ en:
             other: "%{count} unread"
           table:
             project: Project
-            notifications: Unread
+            open: Open
+            overdue: Overdue
+            unbilled: Not invoiced
             last_activity: Last activity
+            stale:
+              one: "Open tickets, nothing moved for 1 day"
+              other: "Open tickets, nothing moved for %{count} days"
             total: Total
     widgets:
       stats_cards: Statistics Cards
@@ -821,7 +826,7 @@ en:
         mode_all: All projects
         mode_selected: Specific projects
         mode_pinned: All pinned projects
-        mode_with_entries: Projects with entries (notifications or open hours)
+        mode_with_entries: Projects with entries (open tickets, notifications or open hours)
         select_projects: Select projects
         no_projects: No projects available.
     cards:
@@ -847,6 +852,24 @@ en:
       group_due_today: Due today
       group_due_this_week: Due this week
       group_due_next_7_days: Next 7 days
+    starter_questions:
+      label: Questions for the assistant
+      since_yesterday: What happened since yesterday?
+      start_today: What should I start with today?
+      my_week: Summarise my week.
+    sentence:
+      overdue:
+        one: 1 ticket overdue
+        other: "%{count} tickets overdue"
+      unread:
+        one: 1 unread for you
+        other: "%{count} unread for you"
+      hours: "%{hours} h this week"
+      calm: Nothing is pressing.
+      open_tickets:
+        zero: No open tickets assigned to you.
+        one: 1 open ticket assigned to you.
+        other: "%{count} open tickets assigned to you."
     today:
       empty: Nothing is waiting. No open tickets and nothing unread for you.
       group_overdue: Overdue
@@ -854,6 +877,11 @@ en:
       group_due_this_week: Due this week
       group_high_priority: High priority
       group_unread: Unread for you
+      group_meetings: From meetings
+      group_todos: My to-dos
+      open_suggestions:
+        one: 1 open ticket suggestion
+        other: "%{count} open ticket suggestions"
       group_other_open: Other open tickets
     mentions:
       empty: No new mentions
