@@ -67,6 +67,28 @@ RSpec.describe 'Starter questions on the overview', type: :system do
     expect(ActsAsTenant.with_tenant(organisation) { earlier.chatposts.count }).to eq(1)
   end
 
+  it 'sends the question when an earlier thread finishes rendering after the starter request begins' do
+    earlier = ActsAsTenant.with_tenant(organisation) { create(:chat, :org_thread, organisation: organisation, user: user) }
+    visit organisation_root_path(organisation)
+    page.execute_script(<<~JS)
+      const frame = document.getElementById("assistant_panel_body")
+      frame.addEventListener("turbo:before-frame-render", event => {
+        event.preventDefault()
+        frame.dataset.renderPaused = ""
+        frame.addEventListener("turbo:before-fetch-request", () => event.detail.resume(), { once: true })
+      }, { once: true })
+    JS
+    find('#assistant-panel-trigger').click
+    expect(page).to have_css('#assistant_panel_body[data-render-paused]', visible: :all)
+
+    ask
+
+    expect(page).to have_css('#assistant_panel [data-chat-role]', text: question)
+    expect(threads.map(&:id)).to start_with(earlier.id)
+    expect(threads.size).to eq(2)
+    expect(first_question(threads.last)).to include(question)
+  end
+
   # The question waits for the load its click started, and for no other. Until 2026-12-08 it
   # waited for whichever load of the lane came next: after a load that failed, a click on
   # "Neuer Chat" sent the question without anybody asking.

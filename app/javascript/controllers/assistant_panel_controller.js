@@ -215,14 +215,17 @@ export default class extends Controller {
       this.onStarterFrameEvent = (event) => {
         if (event.target !== this.frameTarget || !this.starterLoad.pending) return
         if (event.type === "turbo:before-fetch-request") return this.starterLoad.started(event.detail.url)
-        if (event.type !== "turbo:frame-load") return this.starterLoad.forget()
+        if (event.type === "turbo:fetch-request-error") return this.starterLoad.failed(event.detail.request.url)
+        if (event.type === "turbo:frame-missing") return this.starterLoad.failed(event.detail.response.url)
 
-        const question = this.starterLoad.loaded()
+        const response = event.detail.fetchResponse
+        if (!response.succeeded) return this.starterLoad.failed(response.location)
+        const question = this.starterLoad.rendered(response.location)
         const fresh = this.composerField()
         // No form of a new thread (no AI route: the lane says why instead): nothing to send.
         if (question && this.isNewChatComposer(fresh)) this.sendStarter(fresh, question)
       }
-      for (const type of ["turbo:before-fetch-request", "turbo:fetch-request-error", "turbo:frame-missing", "turbo:frame-load"]) {
+      for (const type of ["turbo:before-fetch-request", "turbo:fetch-request-error", "turbo:frame-missing", "turbo:frame-render"]) {
         this.element.addEventListener(type, this.onStarterFrameEvent)
       }
       this.onPendingMeetingIntentSubmit = (event) => this.guardPendingMeetingIntentSubmit(event)
@@ -424,9 +427,7 @@ export default class extends Controller {
     // fails forgets it, and so does any other load of the chat frame (onStarterFrameEvent).
     const url = new URL(this.srcValue, window.location.origin)
     url.searchParams.set("new", "1")
-    this.starterLoad.arm(question, url)
-    if (this.frameTarget.getAttribute("src") === url.toString()) this.frameTarget.reload()
-    else this.frameTarget.setAttribute("src", url.toString())
+    this.frameTarget.src = this.starterLoad.arm(question, url).href
     this.open()
   }
 

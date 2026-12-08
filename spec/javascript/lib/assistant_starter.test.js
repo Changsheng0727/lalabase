@@ -39,65 +39,65 @@ const OTHER_THREAD = "http://example.com/org/1/assistant_panel?chat_id=7"
 
 function armed(question = "Womit anfangen?") {
   const load = new StarterLoad()
-  load.arm(question, NEW_THREAD)
-  return load
+  return { load, url: load.arm(question, NEW_THREAD) }
 }
 
-test("the load the click started hands over its question, once", () => {
-  const load = armed()
-  load.started(new URL(NEW_THREAD))
+test("only the requested render delivers the question, once", () => {
+  const { load, url } = armed()
+  load.started(url)
 
-  assert.equal(load.loaded(), "Womit anfangen?")
-  assert.equal(load.loaded(), null)
-  assert.equal(load.pending, false)
+  assert.equal(load.rendered(OTHER_THREAD), null)
+  assert.equal(load.rendered(url), "Womit anfangen?")
+  assert.equal(load.rendered(url), null)
 })
 
-test("a load that failed forgets the question, and a later load of the same address sends nothing", () => {
-  const load = armed()
-  load.started(NEW_THREAD)
-  load.forget()
-
-  // "Neuer Chat" asks for the very address the click asked for.
-  load.started(NEW_THREAD)
-  assert.equal(load.loaded(), null)
-})
-
-test("a second load before the first one ended takes the question away", () => {
-  const load = armed()
-  load.started(NEW_THREAD)
+test("a failed request cannot send on a later navigation", () => {
+  const { load, url } = armed()
+  load.started(url)
+  load.failed(url)
   load.started(NEW_THREAD)
 
   assert.equal(load.pending, false)
-  assert.equal(load.loaded(), null)
+  assert.equal(load.rendered(NEW_THREAD), null)
 })
 
-test("a load of another address is not the one the click started", () => {
-  const load = armed()
+test("a second navigation cancels a starter even when it reloads the same URL", () => {
+  const { load, url } = armed()
+  load.started(url)
+  load.started(url)
+
+  assert.equal(load.pending, false)
+  assert.equal(load.rendered(url), null)
+})
+
+test("another navigation before the starter request cancels it", () => {
+  const { load, url } = armed()
   load.started(OTHER_THREAD)
-
   assert.equal(load.pending, false)
-  assert.equal(load.loaded(), null)
+  assert.equal(load.rendered(url), null)
 })
 
-test("a frame that loads without the request starting is not the click's load", () => {
-  const load = armed()
-
-  assert.equal(load.loaded(), null)
+test("a render without the request starting cannot send the question", () => {
+  const { load, url } = armed()
+  assert.equal(load.rendered(url), null)
   assert.equal(load.pending, false)
 })
 
-test("a second click replaces the question the first one left waiting", () => {
-  const load = armed("Erste Frage")
-  load.arm("Zweite Frage", NEW_THREAD)
-  load.started(NEW_THREAD)
+test("an earlier starter's render or error cannot consume its replacement", () => {
+  const { load, url: first } = armed("Erste Frage")
+  load.started(first)
+  const second = load.arm("Zweite Frage", NEW_THREAD)
+  load.started(second)
 
-  assert.equal(load.loaded(), "Zweite Frage")
+  load.failed(first)
+  assert.equal(load.rendered(first), null)
+  assert.equal(load.rendered(second), "Zweite Frage")
 })
 
-test("the order of the parameters does not make another load", () => {
-  const load = new StarterLoad()
-  load.arm("Frage", "http://example.com/org/1/assistant_panel?a=1&new=1")
-  load.started("http://example.com/org/1/assistant_panel?new=1&a=1")
-
-  assert.equal(load.loaded(), "Frage")
+test("the render stays identifiable when pagination adds a parameter", () => {
+  const { load, url } = armed()
+  const responseUrl = new URL(url)
+  responseUrl.searchParams.set("items", "20")
+  load.started(url)
+  assert.equal(load.rendered(responseUrl), "Womit anfangen?")
 })

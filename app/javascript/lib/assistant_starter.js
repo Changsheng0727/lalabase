@@ -15,28 +15,21 @@ export function starterStep({ fieldText = "", referenceCount = 0, submitting = f
   return composerIsNewChat ? "send" : "new_thread"
 }
 
-// The question of a "new_thread" step waits for ONE load of the lane: the load the click
-// started (askQuestion arms it, then points the frame at the form of a new thread). Any other
-// outcome forgets it, never keeps it for a later load:
-//
-//   * another load of the lane starts, before or after the click's own has begun (the person
-//     clicked "Neuer Chat", a thread of the history, or asked another question),
-//   * the click's load fails: no network (turbo:fetch-request-error) or an answer without the
-//     lane (turbo:frame-missing, a sign-in or an error page), and the controller calls forget(),
-//   * the lane loads without the click's request having started.
-//
-// Until 2026-12-08 the question waited for whichever load came next, so after a load that failed
-// a click on "Neuer Chat" sent it without anybody asking.
+// Turbo can finish rendering an earlier response after another request starts.
+// Each click gets its own URL so even two successive new-thread responses are distinguishable.
 export class StarterLoad {
+  #sequence = 0
   #question = null
   #address = null
   #started = false
 
-  // The question waits for a load of `address`.
   arm(question, address) {
+    const url = new URL(address)
+    url.searchParams.set("starter", String(++this.#sequence))
     this.#question = question
-    this.#address = String(address)
+    this.#address = url
     this.#started = false
+    return url
   }
 
   get pending() {
@@ -46,12 +39,17 @@ export class StarterLoad {
   // A request of the lane's frame begins (turbo:before-fetch-request), for `address`.
   started(address) {
     if (!this.pending) return
-    if (!this.#started && sameAddress(address, this.#address)) this.#started = true
+    if (!this.#started && this.#matches(address)) this.#started = true
     else this.forget()
   }
 
-  // The lane loaded (turbo:frame-load): the question to send, or null. Spent either way.
-  loaded() {
+  failed(address) {
+    if (this.#matches(address)) this.forget()
+  }
+
+  // turbo:frame-render carries the URL of the response whose form is now in the DOM.
+  rendered(address) {
+    if (!this.#matches(address)) return null
     const question = this.#started ? this.#question : null
     this.forget()
     return question
@@ -62,14 +60,12 @@ export class StarterLoad {
     this.#address = null
     this.#started = false
   }
-}
 
-// Turbo rebuilds the query of a frame's request, so the parameters are compared, not the text.
-function sameAddress(one, other) {
-  const [a, b] = [one, other].map((address) => {
-    const url = new URL(String(address), "http://localhost")
-    url.searchParams.sort()
-    return url
-  })
-  return a.origin === b.origin && a.pathname === b.pathname && a.search === b.search
+  #matches(address) {
+    if (!this.pending) return false
+    const url = new URL(address)
+    // The global pagination listener can append items= to the request.
+    return url.origin === this.#address.origin && url.pathname === this.#address.pathname &&
+      url.searchParams.get("starter") === this.#address.searchParams.get("starter")
+  }
 }
