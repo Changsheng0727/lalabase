@@ -693,6 +693,28 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       end
     end
 
+    # The link of the mail leads to the acceptance page, which shows its form for any
+    # token it finds. Sent there for an invitation no period of which runs, the refusal
+    # is a sentence, as for an invitation that cannot be accepted.
+    it 'answers the acceptance page of such a token with a sentence' do
+      _elsewhere, invitation = waiting_conversation(sent_at: 50.hours.ago, by: ada)
+      sign_in ben
+      start
+      in_org { Conversation.find(started.id).destroy! }
+      sign_out :user
+
+      travel(30.hours) do
+        patch organisation_accept_invitation_path(organisation_id: organisation.id), params: {
+          invitation: { token: invitation.token, first_name: 'Klara', last_name: 'Kundin', password: 'securePassword1!',
+                        password_confirmation: 'securePassword1!', terms_accepted: '1' }
+        }
+      end
+
+      expect(response.body).to include(CGI.escapeHTML(I18n.t('flash.accept_invitations.invalid_invitation')))
+      expect(response.body).not_to include('invitation_out_of_date')
+      expect(User.find_by(email: address)).to be_nil
+    end
+
     it 'keeps the role of a member Ben may not see, who accepts on the acceptance page' do
       sign_in ben
       start(invite_emails: [cleo.email])

@@ -273,8 +273,11 @@ module Conversations
     def restart(invitations)
       return if invitations.empty?
 
-      Invitation.where(id: invitations.map(&:id)).update_all(sent_at: @now, updated_at: @now)
-      invitations.each { |each| each.sent_at = @now }
+      # Never back: another write may have stamped a row on a server whose clock runs
+      # ahead, and the invitation's sent_at is the newest of its rows'.
+      Invitation.where(id: invitations.map(&:id))
+                .update_all(['sent_at = GREATEST(sent_at, ?), updated_at = ?', @now, @now])
+      invitations.each { |each| each.sent_at = [each.sent_at, @now].compact.max }
     end
 
     # One per new address, with the model's validations and its token: bounded

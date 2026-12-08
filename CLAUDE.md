@@ -758,8 +758,11 @@ guard stood before the first reader did.
       elsewhere keeps waiting (`Conversation#waiting_invitations`). A deleted conversation takes
       its row along, so the invitation's own `sent_at` can outlast every period left: its token
       counts as expired once none runs (`Invitation#acceptable?`, asked by the sign-up form with
-      a token and by the acceptance). A write takes its moment once it holds the addresses, so
-      one that waited there never sets an invitation's `sent_at` back behind another write's row.
+      a token and by the acceptance, which refuses it with the join's sentence
+      `flash.accept_invitations.invalid_invitation`). A write takes its moment once it holds the
+      addresses, and moves an invitation's `sent_at` only forward (`GREATEST`), so neither a write
+      that waited there nor one on a server with a slower clock sets it back behind another
+      write's row.
     * **"Erneut einladen" renews one conversation** (`Actors::ResendConversationInvitation`,
       `GuestInvitation.call(..., renewing: row)`): under the lock of the address and of the
       invitation, the row is read again (`Conversation#waiting_invitations`: one accepted while its

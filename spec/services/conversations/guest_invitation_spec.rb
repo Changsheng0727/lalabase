@@ -163,6 +163,24 @@ RSpec.describe Conversations::GuestInvitation, :ci_guard, type: :service do
     end
   end
 
+  # The invitation's sent_at is the newest of its rows' (its token works while one of
+  # their periods runs). Two writes may run on two servers whose clocks differ by a
+  # little: the later write never sets it back behind a row the earlier one wrote.
+  describe 'the moment of an invitation linked again' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    it 'never moves back, whatever the clock of the write that links it' do
+      first = conversation_of(inviter, reader)
+      invitation = invite_into(first).invitations.sole
+      second = conversation_of(inviter, reader)
+
+      travel(-20.seconds) { invite_into(second) }
+
+      newest = ConversationInvitation.where(invitation_id: invitation.id).maximum(:sent_at)
+      expect(invitation.reload.sent_at).to eq(newest)
+    end
+  end
+
   describe 'the lock order' do
     it 'locks the invitation an address already has before the conversation, when a conversation is started' do
       waiting = conversation_of(inviter, reader)

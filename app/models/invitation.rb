@@ -65,10 +65,10 @@ class Invitation < ApplicationRecord
   VALIDITY = 3.days
 
   scope :pending, -> { where(accepted_at: nil) }
-  # Still open AND still in its TTL, i.e. somebody can actually accept it. The
-  # SQL twin of `!out_of_date? && accepted_at.nil?` (the controller's
-  # valid_invitation). A nil sent_at falls outside the range, so it is excluded,
-  # exactly like out_of_date? treats it.
+  # Still open AND still in its TTL: the SQL twin of `!out_of_date? && accepted_at.nil?`.
+  # A nil sent_at falls outside the range, so it is excluded, exactly like
+  # out_of_date? treats it. For an invitation sent for conversations that is not yet
+  # #acceptable?: that also asks for a period that runs (ConversationInvitation.running_at).
   scope :redeemable, -> { pending.where(sent_at: VALIDITY.ago..) }
 
   # What String#strip takes from the ends of an address, for SQL that compares a
