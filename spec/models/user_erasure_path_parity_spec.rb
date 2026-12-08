@@ -348,14 +348,16 @@ RSpec.describe 'Account erasure path parity', type: :model do
     describe 'app seats of a billing account' do
       let(:account) { create(:account) }
 
-      it 'releases the seat and writes its line in the trail' do
-        create(:app_seat, account: account, user: user, assigned_by: colleague)
+      it 'releases the seat and writes its line in the trail, with the organisation of the seat' do
+        organisation = create(:organisation, account: account)
+        create(:app_seat, account: account, user: user, assigned_by: colleague, organisation: organisation)
 
         expect { record.soft_delete_and_anonymize! }
           .to change { AppSeat.where(user_id: user.id).count }.from(1).to(0)
 
         expect(AppSeats::Event.where(account_id: account.id).last)
-          .to have_attributes(user_id: user.id, action: 'released', acted_by_id: user.id, operator_email: nil)
+          .to have_attributes(user_id: user.id, action: 'released', acted_by_id: user.id, operator_email: nil,
+                              organisation_id: organisation.id)
       end
 
       it "leaves a colleague's seat alone" do

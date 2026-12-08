@@ -96,7 +96,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     it 'does not show an account admin a former member who uses the seat through another organisation' do
       former = paid_member(sibling, user: person_named('Fenja', 'Frueher'))
       paid_member(organisation, user: former, active: false)
-      give_seat(account, former, by: owner)
+      give_seat(account, former, by: owner, through: sibling)
       create(:personal_access_token, :app_session, user: former, last_used_at: 2.days.ago)
       sign_in admin
 
@@ -125,17 +125,17 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
     end
 
-    it 'lets the account admin of the only organisation release the seat of a removed member' do
+    it 'lets an account admin release the seat of a removed member, given through their organisation' do
       single = create(:account)
       only = create(:organisation, account: single)
       only_admin = account_admin(only)
       book_seats(single, seats: 2)
       removed = person_named('Rune', 'Entfernt')
-      give_seat(single, removed, by: only_admin)
+      give_seat(single, removed, by: owner_of(single), through: only)
       sign_in only_admin
 
       get billing_account_app_seats_path(single)
-      expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
+      expect(row_of(removed).text).to include('Rune Entfernt', 'Kein bezahlter Nutzer deiner Organisationen mehr.')
 
       expect { delete billing_account_app_seat_path(single, removed.id) }.to change(AppSeat, :count).by(-1)
     end
@@ -144,7 +144,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     # seats here and have no row left in this account. The admin of what stays
     # reaches every organisation that is left, and still reads no name of theirs.
     it 'does not name the people of an organisation that moved away to the admin of the one that stays' do
-      give_seat(account, beta_person, by: owner)
+      give_seat(account, beta_person, by: owner, through: sibling)
       sibling.update_columns(account_id: create(:account).id)
       sign_in admin
 
@@ -155,6 +155,50 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
 
       expect { delete billing_account_app_seat_path(account, beta_person.id) }.not_to change(AppSeat, :count)
       expect(response).to have_http_status(:not_found)
+    end
+
+    # A guest here, paid through the other organisation: listed, the admin
+    # would learn that the person is paid elsewhere in the account.
+    it 'does not show an account admin a guest of theirs who is a paid user through another organisation' do
+      guest_member(organisation, user: beta_person)
+      sign_in admin
+
+      get seats_page
+      expect(response).to have_http_status(:ok)
+      expect(row_of(alpha_person)).to be_present
+      expect(response.body).not_to include('Bela Beta')
+
+      expect { post seats_page, params: { user_id: beta_person.id } }.not_to change(AppSeat, :count)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # A seat given through this organisation stays the admin's to release when
+    # its holder is a paid user only through the other organisation now. The
+    # row must read as it does for a holder who is paid nowhere: anything else
+    # tells the admin that the person is paid elsewhere in the account.
+    it 'tells an account admin nothing about a holder who is a paid user only through another organisation now' do
+      give_seat(account, alpha_person, by: owner, through: organisation)
+      ActsAsTenant.with_tenant(organisation) { alpha_person.memberships.find_by!(organisation: organisation).update!(active: false) }
+      paid_member(sibling, user: alpha_person)
+      create(:personal_access_token, :app_session, user: alpha_person, last_used_at: 2.days.ago)
+      nowhere = person_named('Nora', 'Nirgends')
+      give_seat(account, nowhere, by: owner, through: organisation)
+      sign_in admin
+
+      get seats_page
+
+      notice = 'Kein bezahlter Nutzer deiner Organisationen mehr. Der Platz bleibt belegt, bis du ihn freigibst.'
+      expect(row_of(alpha_person).text.squish).to eq("Ada Alpha Alpha Werk #{notice} App-Platz")
+      expect(row_of(nowhere).text.squish).to eq("Nora Nirgends #{notice} App-Platz")
+      expect(response.body).not_to include('Beta Werk', 'Zählt nicht')
+
+      get seats_page, params: { locale: 'en' }
+      expect(row_of(alpha_person).text).to include('No longer a paid user of your organisations. The seat stays taken until you release it.')
+
+      sign_in owner
+      get seats_page
+      expect(row_of(alpha_person).text).not_to include('Zählt nicht', 'Kein bezahlter Nutzer')
+      expect(row_of(nowhere).text).to include('Zählt nicht: kein bezahlter Nutzer mehr.')
     end
 
     it 'sends a visitor without a session to the sign-in, for the page and for both writes' do

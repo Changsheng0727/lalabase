@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -325,6 +325,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_090000) do
     t.uuid "acted_by_id"
     t.string "operator_email"
     t.datetime "created_at", null: false
+    t.uuid "organisation_id"
     t.index ["account_id", "created_at"], name: "index_app_seat_events_on_account_and_time"
     t.index ["user_id"], name: "index_app_seat_events_on_user_id"
     t.check_constraint "(acted_by_id IS NULL) <> (operator_email IS NULL)", name: "app_seat_events_one_actor"
@@ -336,8 +337,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_090000) do
     t.uuid "user_id", null: false
     t.uuid "assigned_by_id"
     t.datetime "created_at", null: false
+    t.uuid "organisation_id"
     t.index ["account_id", "user_id"], name: "index_app_seats_on_account_id_and_user_id", unique: true
     t.index ["assigned_by_id"], name: "index_app_seats_on_assigned_by_id"
+    t.index ["organisation_id"], name: "index_app_seats_on_organisation_id"
     t.index ["user_id"], name: "index_app_seats_on_user_id"
   end
 
@@ -2357,6 +2360,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_090000) do
   add_foreign_key "analysis_prompts", "users", column: "creator_id", on_delete: :nullify
   add_foreign_key "app_seat_contracts", "accounts", on_delete: :cascade
   add_foreign_key "app_seats", "accounts", on_delete: :cascade
+  add_foreign_key "app_seats", "organisations", on_delete: :nullify
   add_foreign_key "app_seats", "users", column: "assigned_by_id", on_delete: :nullify
   add_foreign_key "app_seats", "users", on_delete: :cascade
   add_foreign_key "chat_style_preferences", "organisations"
