@@ -5,12 +5,18 @@
 # fanout: like IndexOutcomeNotifier, it writes its rows itself.
 #
 # Who is told is the read rule of the conversation from the other end
-# (Conversation#visible_participants), without the author. Per recipient:
+# (Conversation#visible_participants), without the author and without whoever
+# muted the conversation (Conversation#muted_user_ids: no row, not even a fold
+# into an unread one). Per recipient:
 #
 # * an unread row takes the post (RowEvents.fold!): one more in the count, the
 #   post as its last one. Its first post stays the first one the reader has
 #   not seen; post_ids records exactly which posts notified this recipient;
-# * a read or archived row comes back with this post alone (RowEvents.reopen!);
+# * a read row comes back with this post alone (RowEvents.reopen!);
+# * an archived row comes back as the reader's read mark leaves it
+#   (Conversations::RowBackFromArchive, as when it is taken out of the archive
+#   by hand), and takes the post as above: what they had not read before the
+#   archive stays in the count;
 # * without a row, or when the row is gone, a new row is written.
 #
 # The row names no project (a conversation's project is a label, never a
@@ -33,8 +39,14 @@
 # The clock of the one open mail starts for every recipient whose clock does
 # not run (Conversation#start_mail_clocks!); a later post does not move a
 # running one. A recipient who can get no mail about this conversation (the
-# answer "never", a stop of the mail machinery, the conversation muted:
-# Conversations::MailGate#wanting) gets no clock and no job.
+# answer "never", a stop of the mail machinery: Conversations::MailGate#wanting)
+# gets no clock and no job; whoever muted it is no recipient at all.
+#
+# Two steps in the order of the locks: #start_mail_clocks writes participant
+# rows, #write_rows notification rows. .call runs both. A caller that writes
+# participant rows of its own after the post runs them itself with its write
+# between them (Actors::PostToConversation: the author's read takes the
+# author's participant row and then their notification row).
 #
 # Entry point: call
 module Notifications
@@ -46,7 +58,8 @@ module Notifications
     Outcome = Data.define(:rows, :mail_clocks)
 
     def self.call(post:)
-      new(post: post).call
+      notifier = new(post: post)
+      notifier.write_rows(mail_clocks: notifier.start_mail_clocks)
     end
 
     def initialize(post:)
@@ -54,11 +67,19 @@ module Notifications
       @conversation = post.conversation
     end
 
-    def call
-      recipients = @conversation.visible_participants.where.not(id: @post.user_id).to_a
-      return Outcome.new(rows: [], mail_clocks: []) if recipients.empty?
+    # The first step, on participant rows: the users whose clock started now.
+    def start_mail_clocks
+      return [] if recipients.empty?
 
-      mail_clocks = start_mail_clocks(recipients)
+      wanting = Conversations::MailGate.wanting(conversation: @conversation, users: recipients)
+      started = @conversation.start_mail_clocks!(wanting.map(&:id), at: event_time)
+      wanting.select { |user| started.include?(user.id) }
+    end
+
+    # The second step, on notification rows, handed the clocks the first one
+    # started.
+    def write_rows(mail_clocks:)
+      return Outcome.new(rows: [], mail_clocks: mail_clocks) if recipients.empty?
 
       # One query for every recipient's row, locked in id order like the other
       # writers of several rows, then one row at a time.
@@ -71,26 +92,39 @@ module Notifications
 
     private
 
-    # Before the rows of the inbox: the lock order of a conversation's writes.
-    # The users whose clock started now.
-    def start_mail_clocks(recipients)
-      wanting = Conversations::MailGate.wanting(conversation: @conversation, users: recipients)
-      started = @conversation.start_mail_clocks!(wanting.map(&:id), at: event_time)
-      wanting.select { |user| started.include?(user.id) }
+    # Read once for both steps: whom the post tells.
+    def recipients
+      @recipients ||= @conversation.visible_participants
+                                   .where.not(id: [@post.user_id, *@conversation.muted_user_ids]).to_a
     end
 
     # The row to broadcast, or nil for a fold. fold! and reopen! each decide on
     # the row as the database holds it under the row's lock: a row the reader
     # read or marked unread since it was loaded takes the other way, and a row
-    # that is gone gets a new one.
+    # that is gone gets a new one. An archived row comes back first as the
+    # reader's read mark leaves it (Conversations::RowBackFromArchive): unread
+    # with what they had not read before the archive, which the post folds
+    # into, or read, which the post reopens. New to its reader either way.
     def fold_or_open_row(recipient, row)
       return create_row(recipient) unless row
-      return if RowEvents.fold!(notification: row, at: leading_time(row), actor_id: @post.user_id,
-                                payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
+
+      back = row.state_archived? && Conversations::RowBackFromArchive.call(
+        row: row, conversation: @conversation, user: recipient, read_position: read_positions.fetch(recipient.id, 0)
+      )
+      if RowEvents.fold!(notification: row, at: leading_time(row), actor_id: @post.user_id,
+                         payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
+        return back ? row : nil
+      end
       return row if RowEvents.reopen!(notification: row, at: event_time, actor_id: @post.user_id,
                                       payload: first_payload)
 
       create_row(recipient)
+    end
+
+    # The read marks of the participants, read once, for the rows that come
+    # back from an archive.
+    def read_positions
+      @read_positions ||= @conversation.conversation_participants.pluck(:user_id, :last_read_position).to_h
     end
 
     def create_row(recipient)

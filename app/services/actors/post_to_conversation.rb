@@ -28,6 +28,12 @@ module Actors
   # of its own, a bug included), so nothing after the commit turns the answer
   # into "not sent", and one does not keep another from being sent. Outside
   # production a bug in any raises, so a spec shows it.
+  #
+  # A message takes the conversation out of the archive of every participant
+  # who did not mute it, the author's included, before the notifier
+  # brings their archived row back (as their read mark leaves it, with the
+  # message on it); a muted participant keeps it archived and
+  # gets no row (Conversation#muted_by?).
   class PostToConversation < BaseActor
     def initialize(conversation:, params:, current_user:, origin: 'web', seen_up_to: nil)
       super()
@@ -52,8 +58,13 @@ module Actors
 
         @post = write_post
         @conversation.advance_last_post_at!(@post)
+        bring_back_from_archives
+        # The mail clocks (participant rows) before the author's read takes
+        # their notification row: the order of the locks.
+        notifier = Notifications::ConversationNotifier.new(post: @post)
+        mail_clocks = notifier.start_mail_clocks
         read_up_to_seen
-        @outcome = Notifications::ConversationNotifier.call(post: @post)
+        @outcome = notifier.write_rows(mail_clocks: mail_clocks)
       end
     end
 
@@ -103,6 +114,14 @@ module Actors
         organisation: @conversation.organisation, user: current_user,
         kind: 'message', origin: @origin, content: html
       )
+    end
+
+    # One statement over the participant rows, after the conversation lock and
+    # before the author's read takes a notification row (the order of the locks).
+    def bring_back_from_archives
+      @conversation.conversation_participants.where.not(archived_at: nil)
+                   .where.not(user_id: @conversation.muted_user_ids)
+                   .update_all(archived_at: nil, updated_at: Time.current)
     end
 
     def read_up_to_seen

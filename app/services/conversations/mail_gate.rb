@@ -33,24 +33,19 @@ module Conversations
 
       Conversations.enabled_in?(conversation.organisation) &&
         user.notification_settings.conversation_mail != NEVER &&
-        muted_user_ids(conversation, [user.id]).empty?
+        !conversation.muted_by?(user)
     end
 
     # The users of `users` whose answer and mute let a mail about this
     # conversation go, in their order. Two queries for any number of users (the
-    # stops, the mutes); the answers are read from the loaded users.
+    # stops, the mutes); the answers are read from the loaded users. A mute is
+    # asked of its one owner (Conversation#muted_by?, #muted_user_ids).
     def wanting(conversation:, users:)
       return [] if users.empty?
 
       answers = User::NotificationSettings.conversation_mail_of(users)
-      muted = muted_user_ids(conversation, users.map(&:id))
+      muted = conversation.muted_user_ids.to_set
       users.select { |user| answers.fetch(user.id) != NEVER && muted.exclude?(user.id) }
     end
-
-    # The subscription of the conversation in the mode every muted subject uses.
-    def muted_user_ids(conversation, user_ids)
-      NotificationSubscription.where(user_id: user_ids, subscribable: conversation).mode_mute.pluck(:user_id).to_set
-    end
-    private_class_method :muted_user_ids
   end
 end

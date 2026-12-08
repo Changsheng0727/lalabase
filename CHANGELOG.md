@@ -20,6 +20,27 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- The images inside a ticket's description and comments can be loaded with an access
+  token. `GET /api/v1/tickets/:id/attachments?include_embeds=true` also lists the files
+  embedded in the description and in the comments the reader may read, one row per file
+  and text, each with a signed `url` like every row, with `embed_sgid`, the `sgid` of its
+  first `action-text-attachment` node in that text's `description_html` or `body_html`,
+  and `embed_sgids`, the `sgid` of every node of that file there; an attached file names
+  both as null. A file that two texts hold (an image copied from the description into a
+  comment) is a row under each, with the same `embed_sgid`: a client finds the row of a
+  node by `attached_to`, `parent_id` and the sgid, not by the sgid alone. With the
+  parameter every row also names `url_expires_at`, the moment its `url` stops opening the
+  file (5 to 10 minutes after the call), and `width`, `height` and `decode_refused`: the
+  canvas of an image as far as the file's record names it (null when it does not), and
+  whether the server itself refuses to decode it, where the web shows a placeholder. The
+  record holds the server's measurement or what the uploader sent, so the canvas is a
+  hint; a canvas with a side above 2147483647 is not named, but still refused. The
+  `url` is the original file, never a reduced picture, so a client still bounds what it
+  decodes. The file behind an `id` never changes: a client keeps what it loaded by `id`
+  and needs a fresh `url` only for a file it has not loaded yet. `include_embeds` without
+  a value switches too, `true` and `false` count in any case; anything else is refused in
+  the language of the token's owner. Without the parameter the rows have the fields they
+  had. Capability `tickets.embeds`, API version 1.21.0.
 - A conversation can be started with an access token. `GET
   /api/v1/organisations/:organisation_id/conversation_recipients` lists whom the token's
   owner may write to in that organisation (the people the form of a new conversation
@@ -79,6 +100,13 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Changed
 
+- The signed `url` of a row of `GET /api/v1/tickets/:id/attachments` is the same in every
+  answer within one slot of five minutes (counted from the full hour), where every call
+  used to sign another one for the same file. This holds on the Disk service, the
+  default; S3 and the other cloud services still sign another address per call.
+  It opens the file to the end of the following five minutes, so for 5 to 10 minutes
+  instead of exactly 5. A client that keeps its downloads by address no longer loads every
+  file again per call.
 - The default overview of an organisation opens with "Today": the viewer's open tickets
   that are overdue, due today, due this week or of high priority, each once, their
   unread mentions, their meetings of the last two weeks that still hold open ticket
@@ -100,10 +128,34 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   a draft already in the lane's field is kept and nothing is sent.
 - The project table of the overview shows per project its open tickets, its overdue
   tickets (in red), the hours not invoiced yet (one column for both kinds, with time
-  access only) and the last activity. Each number opens the list of exactly those tickets
-  or hours. The last activity is marked when a project has open tickets and none of them
-  moved for 10 days. The project with the most overdue tickets comes first. The unread
-  column is gone; "with entries" now also keeps a project with open tickets.
+  access only) and the last activity. Each number of a project opens the list of exactly
+  those tickets or hours. The last activity is marked when a project has open tickets and
+  none of them moved for 10 days. The project with the most overdue tickets comes first.
+  The unread column is gone; "with entries" now also keeps a project with open tickets.
+- The default overview shows "Time and billing" beside "Today" (with time access only),
+  in place of "My week" and "Billing". It holds the person's hours this week with the
+  average of the four full weeks before and, for somebody who books on most weekdays, one
+  bar per weekday (a weekday before today without an entry is drawn as an outline). Below
+  them the organisation's hours not invoiced yet that the person may see, and the part of
+  them older than 30 days. Each number opens the time list with exactly those hours.
+  "My week", the week chart and "Billing" stay in the editor's picker, and a stored layout
+  keeps them.
+- The default overview of an organisation has three rows: "Today" and "Time and billing",
+  the project table and "Follow up", "Recently edited" and "Since your last visit". The
+  three new lists are in the editor's picker as well. The key figures and the event feed
+  leave the default; both stay in the picker, and a stored layout keeps them.
+  - "Follow up" lists the open tickets a person created or follows that are assigned to
+    somebody else and were not touched for 5 days, the one silent longest first, with who
+    has it and for how many days. A ticket the person muted is left out. Shown with access
+    to tickets only.
+  - "Since your last visit" says per project what others did since the person's last look
+    at the overview before a break of 8 hours or more, 14 days back at most: new and
+    finished tickets, comments, notes, documents and meetings, each only where the person
+    may read that area, a private comment only for those who may read it. The moment it
+    counts from stands in its head and stays the same through a working day. A row opens
+    the activities of its project.
+  - "Recently edited" lists the tickets, notes, documents and meetings the person last
+    worked on themselves, each once, the newest first.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

@@ -114,9 +114,15 @@ async function fixture({ messages = 0, rows = ["a"], told = true } = {}) {
     controller, requests, timers, visits, reported, focused, answers, document, window, page, listOf,
     count(detail) { window.emit("notifications:count-updated", { detail }) },
     // A form of the page ended (turbo:submit-end). An answer that wrote a reply
-    // names its post in the header X-Conversation-Sent.
-    submitted({ success = true, sent = null, response = true } = {}) {
-      const fetchResponse = response ? { header: (name) => (name === "X-Conversation-Sent" ? sent : null) } : undefined
+    // names its post in the header X-Conversation-Sent; an answer to a change
+    // from the head of a conversation says X-Conversation-Changed.
+    submitted({ success = true, sent = null, changed = null, response = true } = {}) {
+      // A method that reads its own object, as Turbo's FetchResponse#header does:
+      // called without it, it throws.
+      const fetchResponse = response ? {
+        headers: { "X-Conversation-Sent": sent, "X-Conversation-Changed": changed },
+        header(name) { return this.headers[name] ?? null }
+      } : undefined
       document.emit("turbo:submit-end", { detail: { success, fetchResponse } })
     },
     // A read was booked from the lane beside the list (conversation-read:read).
@@ -183,6 +189,25 @@ test("a reply the server wrote asks once for the rows, and no other form does", 
   assert.equal(f.requests.length, 0, "a form that wrote no reply is not the list's business")
 
   f.submitted({ sent: "p1" })
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].url, ADDRESS)
+  const fresh = f.listOf("a")
+  f.answers.set("answer", fresh)
+  await f.answer(0, respond("answer"))
+  assert.equal(f.page.list, fresh)
+  assert.equal(f.requests.length, 1, "once")
+})
+
+// A change from the head of the conversation in the lane (a title, the label,
+// the archive, the people) is shown by its row as well.
+test("a change of a conversation the server took asks once for the rows, a refused one does not", async () => {
+  const f = await fixture({ messages: 1 })
+
+  f.submitted({ changed: "1", success: false })
+  assert.equal(f.requests.length, 0, "a refused change is no news to the list")
+
+  f.submitted({ changed: "1" })
 
   assert.equal(f.requests.length, 1)
   assert.equal(f.requests[0].url, ADDRESS)

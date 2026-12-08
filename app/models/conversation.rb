@@ -26,8 +26,9 @@
 # Guard: spec/architecture/conversation_visibility_guard_spec.rb refuses a read
 # past the rule and the two terms above inside it.
 #
-# The rows are written by three actors (Actors::StartConversation,
-# PostToConversation, MarkConversationRead) and read by the pages of
+# The rows are written by the actors of the conversations in app/services/actors
+# (start, post, read, add and remove a participant, mute, archive) and read by
+# the pages of
 # Organisations::ConversationsController, behind the switch of the conversations
 # (Conversations: the instance switch, else the organisation's own).
 #
@@ -38,6 +39,10 @@
 # then let every participant delete.
 class Conversation < ApplicationRecord
   MAX_TITLE_LENGTH = 255
+
+  # A time of the people who left, from before the order became positions;
+  # never written. read_by_departed_position holds that mark now.
+  self.ignored_columns += %w[read_by_departed_until]
 
   # The references to rows of an organisation, declared BEFORE acts_as_tenant:
   # acts_as_tenant 1.0.1 checks the tenant only of references declared before
@@ -58,11 +63,16 @@ class Conversation < ApplicationRecord
   # The invitations sent for this conversation (P8). The database removes them
   # with the conversation; they hold no rich text.
   has_many :conversation_invitations, dependent: :delete_all
+  # A participant's mute (mode mute, Actors::MuteConversation): the one kind of
+  # subscription a conversation has. Gone with the conversation.
+  has_many :notification_subscriptions, as: :subscribable, dependent: :delete_all
 
   before_validation :normalize_title
   before_validation :start_the_clock, on: :create
 
   validates :title, length: { maximum: MAX_TITLE_LENGTH }
+  # The database takes no NUL in a text: refused here, it is the form's answer, not a 500.
+  validates :title, format: { without: /\0/, message: :invalid }
   validates :last_post_at, presence: true
   validate :same_organisation_references
 
@@ -81,6 +91,38 @@ class Conversation < ApplicationRecord
 
   def visible_to?(user)
     self.class.visible_to(user).exists?(id: id)
+  end
+
+  # The archive is a person's own, on their participant row
+  # (Actors::ArchiveConversation). Both scopes narrow; they open nothing, so
+  # they stand behind the read rule (policy_scope(Conversation).archived_by(user)).
+  scope :archived_by, lambda { |user|
+    where(id: ConversationParticipant.where(user_id: user.id).where.not(archived_at: nil).select(:conversation_id))
+  }
+  scope :not_archived_by, lambda { |user|
+    where.not(id: ConversationParticipant.where(user_id: user.id).where.not(archived_at: nil).select(:conversation_id))
+  }
+
+  # Whether the person put this conversation into their archive.
+  def archived_by?(user)
+    return false if user.nil?
+
+    conversation_participants.where(user_id: user.id).where.not(archived_at: nil).exists?
+  end
+
+  # THE question whether a person muted this conversation: a mute keeps the
+  # inbox row away (Notifications::ConversationNotifier) and, for a sender of
+  # mail, the mail. Asked of the stored subscription and nothing else.
+  def muted_by?(user)
+    return false if user.nil?
+
+    notification_subscriptions.mode_mute.exists?(user_id: user.id)
+  end
+
+  # The same question for every participant at once: the ids of the people who
+  # muted this conversation.
+  def muted_user_ids
+    notification_subscriptions.mode_mute.pluck(:user_id)
   end
 
   # The next position in the conversation `id`: 1, 2, 3, the ONE order of its

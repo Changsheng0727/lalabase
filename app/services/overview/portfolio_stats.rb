@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Overview
-  # Org-wide portfolio aggregates for the overview's portfolio widgets (org_stats_cards +
-  # billing_overview). Deliberately SEPARATE from Dashboard::DailyBriefing: the briefing is
+  # Org-wide portfolio aggregates for the overview's portfolio widgets (org_stats_cards,
+  # billing_overview and the billing block of time_and_billing). Deliberately SEPARATE from Dashboard::DailyBriefing: the briefing is
   # today-focus / me-centric (this week's hours, activity since the daily cutoff), whereas these are
   # org totals with no time window. Keeping them apart stops the two from blurring.
   #
@@ -46,6 +46,13 @@ module Overview
     # org_stats_cards: all not-yet-billed hours (loose + already grouped for billing).
     def unbilled_hours
       to_hours(without_billing_minutes + in_billing_minutes)
+    end
+
+    # The part of unbilled_hours booked on `date` or earlier: the hours that have waited longest. The
+    # bound is the one the time list applies to its end date (end of that day), so the drill-down
+    # with that end date lists exactly these.
+    def unbilled_hours_through(date)
+      to_hours(permitted_time_sessions.where(billed: false).where(occurred_on: ..date.end_of_day).sum(:duration))
     end
 
     # --- billing_overview pipeline (hours; there is no monetary rate in the data model) ---

@@ -57,6 +57,9 @@
     <% if post.system_event == Conversations::JoinByInvitation::SYSTEM_EVENT %>
       <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entries.invitation_accepted',
                                           name: viewer_display_name(post.subject_user)) %></p>
+    <% elsif conversation_people_event?(post) %>
+      <p class="text-xs text-muted"><%= t("views.organisations.conversations.show.system_entries.#{post.system_event}",
+                                          actor: viewer_display_name(post.user), name: viewer_display_name(post.subject_user)) %></p>
     <% else %>
       <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entry') %></p>
     <% end %>

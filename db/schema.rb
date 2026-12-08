@@ -598,6 +598,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "last_post_position", default: 0, null: false
+    t.bigint "read_by_departed_position", default: 0, null: false
     t.index ["creator_id"], name: "index_conversations_on_creator_id"
     t.index ["frozen_at"], name: "index_conversations_on_frozen_at", where: "(frozen_at IS NOT NULL)"
     t.index ["organisation_id", "last_post_at"], name: "index_conversations_on_organisation_id_and_last_post_at", order: { last_post_at: :desc }

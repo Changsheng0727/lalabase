@@ -6,6 +6,8 @@ require 'rails_helper'
 # Why: seats are booked and paid for by number. Each refusal below is a way to hand out
 #   more than was booked, to somebody who cannot have one, or by somebody who may not.
 RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:account) { create(:account) }
   let(:organisation) { create(:organisation, account: account) }
   let(:owner) { owner_of(account) }
@@ -188,10 +190,25 @@ RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
     end
   end
 
+  # The contract in force is read once the locks are held. A request that waited
+  # for them across the start of a smaller contract counts against that one.
+  it 'counts against the contract that stands when it acts, not when it was made' do
+    book_seats(account, seats: 2, starts_at: 1.month.ago, ends_at: 1.hour.from_now)
+    book_seats(account, seats: 1, starts_at: 1.hour.from_now)
+    give_seat(account, paid_member(organisation), by: owner)
+    assignment = described_class.new(account: account, person: person, current_user: owner)
+
+    travel 2.hours do
+      expect { expect_refused(assignment.call, :no_seat_left) }.not_to change(AppSeat, :count)
+    end
+  end
+
+  # `fallback: false`: the application falls back to German (config/initializers/i18n.rb),
+  # and a missing English text would pass as its German twin.
   it 'says every refusal in German and in English' do
     %i[no_contract not_allowed not_eligible no_seat_left already_assigned not_assigned].each do |key|
       %i[de en].each do |locale|
-        expect(I18n.t("services.actors.app_seats.#{key}", locale: locale, raise: true)).to be_present
+        expect(I18n.t("services.actors.app_seats.#{key}", locale: locale, raise: true, fallback: false)).to be_present
       end
     end
   end

@@ -16,9 +16,7 @@ module ConversationInvitationRevocation
     return unless tenant
 
     ActsAsTenant.with_tenant(tenant) do
-      Invitation.pending.where(conversation_only: true)
-                .where('LOWER(BTRIM(email, ?)) IN (?)', " \t\n\v\f\r", User.unscoped.where(id: user_id).select(:email))
-                .delete_all
+      Invitation.pending.where(conversation_only: true).addressed_to_account(user_id).delete_all
     end
   end
 end

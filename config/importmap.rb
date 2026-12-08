@@ -190,6 +190,7 @@ else
   pin 'controllers/conversation_after_send_controller', to: 'controllers/conversation_after_send_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
   pin 'controllers/conversation_days_controller', to: 'controllers/conversation_days_controller.js'
+  pin 'controllers/conversation_head_controller', to: 'controllers/conversation_head_controller.js'
   pin 'controllers/conversation_list_live_controller', to: 'controllers/conversation_list_live_controller.js'
   pin 'controllers/conversation_live_controller', to: 'controllers/conversation_live_controller.js'
   pin 'controllers/conversation_read_controller', to: 'controllers/conversation_read_controller.js'
