@@ -22,7 +22,7 @@
       </div>
     <% end %>
   <% else %>
-    <% event = t("notifications.titles.#{@event_type}", default: @event_type.to_s.humanize) %>
+    <% event = event_title %>
     <h1 class="text-2xl font-bold text-heading"><%= t("#{scope}.event_title", event: event) %></h1>
     <% if @preference.persisted? && !@preference.enabled? %>
       <p data-testid="unsubscribe-state"><%= t("#{scope}.event_off", event: event, organisation: @organisation.name) %></p>

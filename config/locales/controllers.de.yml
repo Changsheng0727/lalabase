@@ -46,7 +46,7 @@ de:
       error: "Fehler beim Löschen: %{error}"
       wrong_password: "Das Passwort ist nicht korrekt. Ihr Account wurde nicht gelöscht."
     notification_unsubscribes:
-      unsubscribed: "Sie bekommen Mitteilungen zu „%{event_type}“ nicht mehr per Mail."
+      unsubscribed: "Du bekommst Mitteilungen zu „%{event_type}“ nicht mehr per Mail."
       conversation_mail_off: "Du bekommst keine E-Mails mehr zu neuen Nachrichten."
       link_expired: "Dieser Abmelde-Link ist abgelaufen."
       link_invalid: "Ungültiger Abmelde-Link."

@@ -95,6 +95,27 @@ RSpec.describe Conversations::MailSweepJob, :ci_guard, :conversations_on, type: 
       expect(ActionMailer::Base.deliveries.size).to eq(1)
     end
 
+    # An erased account is no user (User is soft-deleted), so its job cannot load it
+    # and is discarded, and nothing else closes its clock. Left open, such clocks
+    # stood first in every run and hid the clocks behind them.
+    it 'closes the clocks of erased accounts and reaches the clocks behind them' do
+      stub_const("#{described_class.name}::BATCH", 1)
+      erased = Prosopite.pause do
+        Array.new(2) { member_of(organisation) }.each do |user|
+          create(:conversation_participant, conversation: conversation, user: user)
+        end
+      end
+      first = write('Erste Nachricht', at: start + 1.minute)
+      erased_clocks = conversation.conversation_participants.where(user_id: erased.map(&:id))
+      erased_clocks.update_all(mail_open_since: first.created_at - 1.minute)
+      User.where(id: erased.map(&:id)).update_all(deleted_at: Time.current)
+
+      sweep(at: first.created_at + mail_job::CLOCK_LOST_AFTER + 1.second)
+
+      expect(jobs(mail_job).map { |job| job[:args].last['_aj_globalid'] }).to eq([reader.to_global_id.to_s])
+      expect(erased_clocks.reload.pluck(:mail_open_since)).to eq([nil, nil])
+    end
+
     it 'gets a job that sends nothing when the reader read meanwhile' do
       first = write('Erste Nachricht', at: start + 1.minute)
       Actors::MarkConversationRead.call(conversation: Conversation.find(conversation.id), current_user: reader,

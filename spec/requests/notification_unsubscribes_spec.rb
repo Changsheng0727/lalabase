@@ -147,5 +147,19 @@ RSpec.describe 'The unsubscribe link of a notification mail', :ci_guard, :conver
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t("#{page_scope}.settings_link"))
     end
+
+    # The notice stands above the page's own sentence: both name the event by its
+    # title in the page's language, never by its key.
+    it 'names the event by its title in the notice after the button' do
+      address = unsubscribe_notifications_path(token: token_for(reader, event), locale: 'de')
+
+      patch address
+      follow_redirect!
+
+      notice = I18n.t('flash.notification_unsubscribes.unsubscribed', locale: :de,
+                                                                      event_type: I18n.t("notifications.titles.#{event}", locale: :de))
+      expect(CGI.unescapeHTML(response.body)).to include(notice)
+      expect(response.body).not_to include(event.humanize)
+    end
   end
 end

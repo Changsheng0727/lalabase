@@ -11,9 +11,10 @@ module Conversations
   #   be enqueued, gave up after its retries or failed leaves its clock open,
   #   and an open clock keeps every later post from starting one. A clock older
   #   than MailJob::CLOCK_LOST_AFTER gets a job again, due now
-  #   (ConversationMailClocks.lost). The job decides as always: a reader who
-  #   read meanwhile gets no mail, one who did not gets it, an hour late at
-  #   worst.
+  #   (ConversationMailClocks.lost); one of an erased account, whose job cannot
+  #   load it, is closed (ConversationMailClocks.close_without_account!). The
+  #   job decides as always: a reader who read meanwhile gets no mail, one who
+  #   did not gets it, an hour late at worst.
   # * the hand-over: the job commits the email row, the participant's mark and
   #   the closed clock together, and hands the row to EmailDeliveryJob after the
   #   commit. A row still queued HAND_OVER_LOST_AFTER later, without a mail log
@@ -55,7 +56,9 @@ module Conversations
     private
 
     def give_lost_clocks_a_job
-      ConversationMailClocks.lost(before: Time.current - MailJob::CLOCK_LOST_AFTER, limit: BATCH).each do |participant|
+      before = Time.current - MailJob::CLOCK_LOST_AFTER
+      ConversationMailClocks.close_without_account!(before: before)
+      ConversationMailClocks.lost(before: before, limit: BATCH).each do |participant|
         conversation = participant.conversation
         next unless conversation && participant.user
 

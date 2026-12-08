@@ -50,7 +50,7 @@ class NotificationUnsubscribesController < ApplicationController
     preference.save!
 
     redirect_to unsubscribe_address,
-                notice: t('flash.notification_unsubscribes.unsubscribed', event_type: @event_type.humanize)
+                notice: t('flash.notification_unsubscribes.unsubscribed', event_type: event_title)
   end
 
   private
@@ -65,6 +65,13 @@ class NotificationUnsubscribesController < ApplicationController
     @event_type == Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED
   end
   helper_method :conversation_mail?
+
+  # The event as the page and its notice name it: its title in the page's
+  # language, never its key.
+  def event_title
+    t("notifications.titles.#{@event_type}", default: @event_type.to_s.humanize)
+  end
+  helper_method :event_title
 
   # The address of this page, in the language it is shown in: the mail's link
   # names its language, and the button and the page after it keep it without
