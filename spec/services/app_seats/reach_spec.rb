@@ -96,20 +96,51 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach).not_to be_listed(person_b)
     end
 
-    it 'reaches somebody who is a paid user through another organisation and an active member of theirs' do
+    # A guest of theirs who is paid through another organisation is that
+    # organisation's: listed, the admin would learn that the person is paid
+    # elsewhere in the account, and could give a seat that holds for all of it.
+    it 'does not reach a guest of theirs who is a paid user through another organisation' do
       both = paid_member(org_b)
       guest_member(org_a, user: both)
+      give_seat(account, both, through: org_b)
+      reach = reach_of(admin_a)
 
-      expect(reach_of(admin_a)).to be_assignable(both)
+      expect(reach.within?(both)).to be(true)
+      expect(reach).not_to be_assignable(both)
+      expect(reach).not_to be_listed(both)
+      expect(reach.hidden_seat_count).to eq(1)
     end
 
-    it 'is shown a deactivated member of their organisation who still holds a seat, and cannot give them one' do
+    it 'is shown a deactivated member who holds a seat given through their organisation, and cannot give them one' do
       deactivated = paid_member(org_a, active: false)
-      give_seat(account, deactivated)
+      give_seat(account, deactivated, through: org_a)
       reach = reach_of(admin_a)
 
       expect(reach).to be_listed(deactivated)
       expect(reach).not_to be_assignable(deactivated)
+    end
+
+    # The seat says whose it is, not the row the holder still has somewhere.
+    it 'is not shown a deactivated member of theirs whose seat was given through no organisation of theirs' do
+      deactivated = paid_member(org_a, active: false)
+      give_seat(account, deactivated)
+      reach = reach_of(admin_a)
+
+      expect(reach).not_to be_listed(deactivated)
+      expect(reach.hidden_seat_count).to eq(1)
+    end
+
+    # The rule decides who keeps a seat in view once the holder is no paid user
+    # through that organisation any more: the organisation it was given through.
+    it 'keeps a seat given through their organisation in view after the holder is paid only elsewhere' do
+      both = paid_member(org_a)
+      paid_member(org_b, user: both)
+      give_seat(account, both, through: org_a)
+      Membership.where(organisation_id: org_a.id, user_id: both.id).update_all(active: false)
+
+      expect(reach_of(admin_a)).to be_listed(both)
+      expect(reach_of(admin_a)).not_to be_assignable(both)
+      expect(reach_of(account_admin(org_b))).to be_listed(both)
     end
 
     # E2: an account admin gives and takes seats for the people of their own
@@ -118,7 +149,7 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
     it 'is not shown a former member of theirs who uses the seat through another organisation' do
       elsewhere = paid_member(org_b)
       paid_member(org_a, user: elsewhere, active: false)
-      give_seat(account, elsewhere)
+      give_seat(account, elsewhere, through: org_b)
       reach = reach_of(admin_a)
 
       expect(reach).not_to be_listed(elsewhere)
@@ -137,12 +168,12 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach.hidden_seat_count).to eq(1)
     end
 
-    # A seat an account admin gave is theirs to release, also once the person has
-    # no row left: they knew the name when they gave it.
-    it 'is shown the seat of somebody without a row in the account when it gave that seat itself' do
+    # A seat given through their organisation stays theirs to release once the
+    # person has no row left, whoever of the account gave it.
+    it 'is shown the seat of somebody without a row in the account when it was given through their organisation' do
       org_b
       removed = create(:user)
-      give_seat(account, removed, by: admin_a)
+      give_seat(account, removed, by: owner, through: org_a)
       reach = reach_of(admin_a)
 
       expect(reach).to be_listed(removed)
@@ -150,13 +181,27 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach.hidden_seat_count).to eq(0)
     end
 
+    # Giving a seat is no lasting right over it. Once the giver is no account
+    # admin of the account any more, that seat is the owner's like every other:
+    # the release actor asks #listed? alone, under the lock.
+    it 'is shown nothing once it is no account admin any more, not even a seat it gave' do
+      removed = create(:user)
+      give_seat(account, removed, by: admin_a, through: org_a)
+      Membership.where(user_id: admin_a.id).update_all(active: false)
+      reach = reach_of(admin_a)
+
+      expect(reach).not_to be_any
+      expect(reach).not_to be_listed(removed)
+      expect(reach.listed_user_ids).to be_empty
+    end
+
     # Reaching every organisation says nothing about where a person came from:
     # their organisation may have moved to another account, and its people keep
-    # their seats here. Somebody else's seat without a row stays a number.
-    it 'is not shown such a seat that somebody else gave, although it reaches every organisation' do
+    # their seats here. A seat given through no organisation stays a number.
+    it 'is not shown a seat given through no organisation, although it reaches every organisation' do
       account_admin(org_b, user: admin_a)
       removed = create(:user)
-      give_seat(account, removed, by: owner)
+      give_seat(account, removed, by: admin_a)
       reach = reach_of(admin_a)
 
       expect(reach).not_to be_listed(removed)
@@ -164,7 +209,7 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
     end
 
     it 'does not name the people of an organisation that moved to another account' do
-      give_seat(account, person_b, by: owner)
+      give_seat(account, person_b, by: owner, through: org_b)
       org_b.update_columns(account_id: create(:account).id)
       reach = reach_of(admin_a)
 
@@ -204,6 +249,75 @@ RSpec.describe AppSeats::Reach, :app_seats, :ci_guard do
       expect(reach_of(foreign_admin)).not_to be_any
       expect(reach_of(foreign_admin).listed_user_ids).to be_empty
     end
+
+    it 'reaches nobody without a viewer' do
+      give_seat(account, person_a)
+
+      expect(reach_of(nil).listed_user_ids).to be_empty
+    end
+  end
+
+  describe '#organisation_for' do
+    it 'is the organisation through which the person is a paid user' do
+      expect(reach_of(owner).organisation_for(person_b)).to eq(org_b)
+      expect(reach_of(admin_a).organisation_for(person_a)).to eq(org_a)
+    end
+
+    it 'is the one with the oldest paid membership when there are several' do
+      both = paid_member(org_a)
+      paid_member(org_b, user: both)
+      member_since(org_a, both, 1.month.ago)
+      member_since(org_b, both, 1.year.ago)
+
+      expect(reach_of(owner).organisation_for(both)).to eq(org_b)
+
+      member_since(org_a, both, 2.years.ago)
+      expect(reach_of(owner).organisation_for(both)).to eq(org_a)
+    end
+
+    it 'is only an organisation the viewer reaches' do
+      both = paid_member(org_a)
+      paid_member(org_b, user: both)
+      member_since(org_b, both, 1.year.ago)
+
+      expect(reach_of(admin_a).organisation_for(both)).to eq(org_a)
+    end
+
+    it 'is none for somebody the viewer cannot give a seat' do
+      guest_paid_elsewhere = paid_member(org_b)
+      guest_member(org_a, user: guest_paid_elsewhere)
+
+      expect(reach_of(admin_a).organisation_for(guest_paid_elsewhere)).to be_nil
+      expect(reach_of(person_a).organisation_for(person_a)).to be_nil
+    end
+  end
+
+  # What the page of the seats says about a person: the owner learns whether
+  # the seat opens anything in the account, an account admin only whether the
+  # person is paid through their organisations.
+  describe '#paid_for_viewer?' do
+    it 'is paid anywhere in the account for the owner, and through their organisations for an account admin' do
+      moved = paid_member(org_b)
+      paid_member(org_a, user: moved, active: false)
+
+      expect(reach_of(owner).paid_for_viewer?(moved)).to be(true)
+      expect(reach_of(admin_a).paid_for_viewer?(moved)).to be(false)
+      expect(reach_of(admin_a).paid_for_viewer?(person_a)).to be(true)
+      expect(reach_of(owner).paid_for_viewer?(create(:user))).to be(false)
+    end
+  end
+
+  # SeatCounter reads every organisation of the account, one statement each.
+  # Who is paid and where is one answer, read once per Reach.
+  it 'reads the paid users of the account once, whatever it is asked' do
+    allow(Subscriptions::SeatCounter).to receive(:new).and_call_original
+    reach = reach_of(owner)
+
+    reach.paid?(person_a)
+    reach.listed_user_ids
+    reach.paid_organisations_by_user
+
+    expect(Subscriptions::SeatCounter).to have_received(:new).once
   end
 
   # AccountPolicy#show_app_seats? and this rule answer the same question from two

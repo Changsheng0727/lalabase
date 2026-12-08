@@ -40,9 +40,17 @@ pin 'inbox_live', to: 'lib/inbox_live.js'
 # What an open conversation does with the posts that reach it (conversation_live_controller):
 # order by position, the line "n new messages", which failures to ask again. Pure, node:test.
 pin 'conversation_live', to: 'lib/conversation_live.js'
+# What a starter question of the overview does in the assistant's lane (assistant_panel_controller).
+pin 'assistant_starter', to: 'lib/assistant_starter.js'
 # Which posts of an open conversation show the line of their day (conversation_days_controller).
 # Pure, node:test.
 pin 'conversation_days', to: 'lib/conversation_days.js'
+# Which post of an open conversation shows the line after sending, and how long
+# (conversation_after_send_controller). Pure, node:test.
+pin 'conversation_after_send', to: 'lib/conversation_after_send.js'
+# What a people field makes of what is typed: the people its list shows, the address it
+# offers as an entry of its own, what Enter takes (neo_people_field_controller). Pure, node:test.
+pin 'people_field', to: 'lib/people_field.js'
 # What the translate button remembers about its field and what a server answer means
 # (neo_translate_controller). Pure, node:test.
 pin 'translate_draft', to: 'lib/translate_draft.js'
@@ -182,8 +190,10 @@ else
   pin 'controllers/collapse_controller', to: 'controllers/collapse_controller.js'
   pin 'controllers/column_picker_controller', to: 'controllers/column_picker_controller.js'
   pin 'controllers/contextual_help_drawer_controller', to: 'controllers/contextual_help_drawer_controller.js'
+  pin 'controllers/conversation_after_send_controller', to: 'controllers/conversation_after_send_controller.js'
   pin 'controllers/conversation_compose_controller', to: 'controllers/conversation_compose_controller.js'
   pin 'controllers/conversation_days_controller', to: 'controllers/conversation_days_controller.js'
+  pin 'controllers/conversation_head_controller', to: 'controllers/conversation_head_controller.js'
   pin 'controllers/conversation_list_live_controller', to: 'controllers/conversation_list_live_controller.js'
   pin 'controllers/conversation_live_controller', to: 'controllers/conversation_live_controller.js'
   pin 'controllers/conversation_read_controller', to: 'controllers/conversation_read_controller.js'
@@ -248,6 +258,7 @@ else
   pin 'controllers/neo_mobile_nav_controller', to: 'controllers/neo_mobile_nav_controller.js'
   pin 'controllers/neo_notification_controller', to: 'controllers/neo_notification_controller.js'
   pin 'controllers/neo_pagination_controller', to: 'controllers/neo_pagination_controller.js'
+  pin 'controllers/neo_people_field_controller', to: 'controllers/neo_people_field_controller.js'
   pin 'controllers/neo_personal_access_token_form_controller', to: 'controllers/neo_personal_access_token_form_controller.js'
   pin 'controllers/neo_rich_text_embeds_controller', to: 'controllers/neo_rich_text_embeds_controller.js'
   pin 'controllers/neo_rich_text_zoom_controller', to: 'controllers/neo_rich_text_zoom_controller.js'

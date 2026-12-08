@@ -202,14 +202,17 @@ RSpec.describe 'MCP: one POST runs at most one call', :ci_guard, type: :request 
       end
     end
 
-    # A tool name of bytes that are no UTF-8: the SDK cannot generate the
-    # answer that repeats it and answers an internal error in its place.
-    it 'keeps the answer the SDK gives in place of one it cannot generate' do
+    # A tool name of bytes that are no UTF-8 is refused like every name that
+    # names no tool: the SDK repeats it with those bytes replaced by U+FFFD.
+    # Until mcp 1.13 it could not generate the answer that repeated the bytes
+    # and answered an internal error (-32603) in its place.
+    it 'keeps the refusal of an unknown tool for a tool name of bytes that are no UTF-8' do
       body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"\xFF\",\"arguments\":{}}}".b
       post_mcp(body, content_type: 'text/plain')
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to eq('{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error"}}')
+      expect(response.body).to eq('{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid params",' \
+                                  "\"data\":\"Tool not found: \uFFFD\"}}")
     end
 
     it 'keeps the answer of one tools/list' do

@@ -3,7 +3,11 @@
 # Aggregates the "what's new since the daily cutoff" briefing for a user
 # within an organisation. Cutoff is today at 06:00 local; if it's currently
 # before 06:00, the cutoff is yesterday at 06:00 (so early-morning users still
-# see the previous day's activity).
+# see the previous day's activity). One instance per request, handed to every widget the
+# request draws, so the figures two widgets share are read once.
+#
+# Entry point: greeting_phrase, today, open_work, last_visit, projects_overview, period_hours,
+# new_activities_by_project, recent_activities_others, unread_notifications_count, last_active_project
 module Dashboard
   class DailyBriefing
     DAILY_CUTOFF_HOUR = 6
@@ -24,12 +28,34 @@ module Dashboard
       end
     end
 
+    # By the clock of the person (User#time_zone), not of the server: the app runs in UTC, and
+    # 19:30 in Berlin was "Hallo" there.
     def greeting_phrase
-      if now.hour < 11 then I18n.t('dashboard.briefing.greeting.morning')
-      elsif now.hour < 18 then I18n.t('dashboard.briefing.greeting.afternoon')
+      hour = now.in_time_zone(user.time_zone).hour
+      if hour < 11 then I18n.t('dashboard.briefing.greeting.morning')
+      elsif hour < 18 then I18n.t('dashboard.briefing.greeting.afternoon')
       else
         I18n.t('dashboard.briefing.greeting.evening')
       end
+    end
+
+    # One Overview::Today per request: the widget "Heute" and the sentence above the rows read the
+    # same instance, so they share its queries and cannot tell two numbers. The widget's limit
+    # cuts its rows (Overview::Today#groups), not the instance.
+    def today
+      @today ||= Overview::Today.new(organisation: organisation, user: user)
+    end
+
+    # The open tickets the viewer may read in the projects of the overview (Tickets::OpenWork), one
+    # per request for the widgets that build on them.
+    def open_work
+      @open_work ||= Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids)
+    end
+
+    # From when "Seit dem letzten Besuch" counts (Overview::LastVisit). One per request: the page
+    # notes the visit on it before the widget reads the moment.
+    def last_visit
+      @last_visit ||= Overview::LastVisit.new(user: user, organisation: organisation, fallback: cutoff_time, now: now)
     end
 
     def project_ids
@@ -73,10 +99,36 @@ module Dashboard
     #
     # @param period_key [String] one of Overview::TimePeriod::KEYS (unknown -> DEFAULT)
     # @return [Hash] period_key, title_key, subtitle, tracked, unbilled,
-    #   buckets (Array<Hash{label:, hours:, current:}> for the chart)
+    #   buckets (Array<Hash{label:, hours:, date:, current:}> for the chart)
     def period_hours(period_key = Overview::TimePeriod::DEFAULT)
       @period_hours ||= {}
       @period_hours[Overview::TimePeriod.normalize(period_key)] ||= compute_period_hours(period_key)
+    end
+
+    # The average of the viewer's own hours over the `weeks` full weeks before this one (the same
+    # window rule as period_hours: the app's clock, a week from Monday). For the time widget of the
+    # overview (Overview::TimeAndBillingComponent): a week is read against the person's own usual.
+    def weekly_average_hours(weeks: 4)
+      @weekly_average_hours ||= {}
+      @weekly_average_hours[weeks] ||= begin
+        this_week = now.beginning_of_week
+        minutes = own_time_sessions.where(occurred_on: (this_week - weeks.weeks)...this_week).sum(:duration)
+        (minutes / 60.0 / weeks).round(1)
+      end
+    end
+
+    # On how many of the `count` weekdays (Monday to Friday) before today the viewer booked time.
+    # One query. The overview draws the bars of the week only for somebody who books regularly: the
+    # application knows no holidays and no part-time, so for anybody else a day "without an entry"
+    # would be noise.
+    def booked_weekdays_count(count:)
+      @booked_weekdays_count ||= {}
+      @booked_weekdays_count[count] ||= begin
+        days = weekdays_before(now.to_date, count)
+        booked = own_time_sessions.where(occurred_on: days.last.beginning_of_day..days.first.end_of_day)
+                                  .distinct.pluck(Arel.sql('CAST(occurred_on AS date)'))
+        (booked & days).size
+      end
     end
 
     # The number at "Mitteilungen" in the navigation (Notifications::UnreadSplit:
@@ -121,43 +173,52 @@ module Dashboard
       BriefingActivityGroup.aggregate(raw).first(limit)
     end
 
-    # @return [Array<Hash>] per project: { project:, unread_count:, in_billing_hours:,
-    # without_billing_hours: }. Feeds the project table on the overview.
-    #   - unread_count          : unread in-app notifications (like the inbox badge)
-    #   - in_billing_hours       : hours in billing (billed=false, group set)
-    #   - without_billing_hours  : hours not yet billed (billed=false, no group)
-    # Sorting: projects with unread items first, then most open hours, then name.
+    # One row per project the viewer may open (active, ProjectPolicy::Scope), for the project table
+    # of the overview (Overview::ProjectsTableComponent):
+    #
+    #   open_count     open tickets the viewer may read, open by the project's OWN status values
+    #                  (Tickets::OpenWork: neither done nor backlog)
+    #   overdue_count  of those, the ones due before today
+    #   unbilled_hours hours not billed yet, in billing or not (TimeSessionPolicy::Scope)
+    #   unread_count   unread rows of the inbox rule (areas, active projects); the table shows no
+    #                  column for it any more, "with entries" still counts it
+    #   last_activity_at the last change of a ticket the viewer may read
+    #   open_moved_at  the last change of one of its open tickets (the rule of the stale mark: a
+    #                  done ticket edited yesterday does not make the open ones move)
+    #
+    # Each figure is one grouped query for all projects. Sorted by overdue tickets, then by name.
     def projects_overview
       return [] if project_ids.empty?
 
-      # The inbox rule (areas, active projects), so a project row never promises
-      # unread items its inbox link cannot show.
       unread = Notification.inbox_unread(user, organisation)
                            .where(project_id: project_ids)
                            .group(:project_id)
                            .count
 
-      sessions = TimeSessionPolicy::Scope.new(
-        user, TimeSession.where(project_id: project_ids, organisation: organisation)
-      ).resolve.where(billed: false)
+      open_tickets = Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).open
+      open_stats = open_tickets.group(:project_id).pluck(:project_id, Arel.sql('COUNT(*)'), Ticket.arel_table[:updated_at].maximum)
+                               .to_h { |id, count, moved_at| [id, [count, moved_at]] }
+      overdue_counts = open_tickets.due_in_past.group(:project_id).count
 
-      in_billing = sessions.where.not(time_session_group_id: nil).group(:project_id).sum(:duration)
-      without_billing = sessions.where(time_session_group_id: nil).group(:project_id).sum(:duration)
+      unbilled = TimeSessionPolicy::Scope.new(
+        user, TimeSession.where(project_id: project_ids, organisation: organisation)
+      ).resolve.where(billed: false).group(:project_id).sum(:duration)
 
       last_activity = TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
                                          .resolve.group(:project_id).maximum(:updated_at)
 
       permitted_projects.map do |project|
+        open_count, open_moved_at = open_stats[project.id]
         {
           project: project,
+          open_count: open_count || 0,
+          overdue_count: overdue_counts[project.id] || 0,
+          unbilled_hours: ((unbilled[project.id] || 0) / 60.0).round(1),
           unread_count: unread[project.id] || 0,
-          in_billing_hours: ((in_billing[project.id] || 0) / 60.0).round(1),
-          without_billing_hours: ((without_billing[project.id] || 0) / 60.0).round(1),
-          last_activity_at: last_activity[project.id]
+          last_activity_at: last_activity[project.id],
+          open_moved_at: open_moved_at
         }
-      end.sort_by do |e|
-        [-e[:unread_count], -(e[:in_billing_hours] + e[:without_billing_hours]), e[:project].name.to_s.downcase]
-      end
+      end.sort_by { |e| [-e[:overdue_count], e[:project].name.to_s.downcase] }
     end
 
     # Most recently touched project the user has access to. Used for the
@@ -174,8 +235,7 @@ module Dashboard
 
     def compute_period_hours(period_key)
       period = Overview::TimePeriod.range_for(period_key, now: now)
-      sessions = TimeSession.where(creator: user, organisation: organisation)
-                            .where(occurred_on: period.start_at..period.end_at)
+      sessions = own_time_sessions.where(occurred_on: period.start_at..period.end_at)
       tracked_minutes  = sessions.sum(:duration)
       unbilled_minutes = sessions.where(billed: false).sum(:duration)
 
@@ -189,8 +249,24 @@ module Dashboard
       }
     end
 
+    # The viewer's own bookings in this organisation: every hours figure "of mine" reads these.
+    def own_time_sessions
+      TimeSession.where(creator: user, organisation: organisation)
+    end
+
+    # The `count` weekdays (Monday to Friday) before `date`, newest first.
+    def weekdays_before(date, count)
+      days = []
+      day = date
+      while days.size < count
+        day -= 1
+        days << day unless day.saturday? || day.sunday?
+      end
+      days
+    end
+
     # Time-series buckets for the chart: monthly for the quarter (3 bars),
-    # daily for the shorter periods. Each bucket: { label:, hours:, current: }.
+    # daily for the shorter periods. Each bucket: { label:, hours:, date:, current: }.
     # Aggregated in Ruby from the already-scoped per-user/per-period set (bounded,
     # so no extra query), using occurred_on.to_date for zone-consistent bucketing.
     def build_period_buckets(period, sessions)
@@ -204,13 +280,14 @@ module Dashboard
           month_start = first_month + i.months
           month_end   = month_start.end_of_month
           hours = by_day.select { |d, _| d >= month_start && d <= month_end }.values.sum
-          { label: I18n.l(month_start, format: '%b'), hours: hours.round(1),
+          { label: I18n.l(month_start, format: '%b'), hours: hours.round(1), date: month_start,
             current: today >= month_start && today <= month_end }
         end
       else
         (period.start_at.to_date..period.end_at.to_date).map do |date|
           { label: day_bucket_label(date, period.key),
             hours: (by_day[date] || 0.0).round(1),
+            date: date,
             current: date == today }
         end
       end

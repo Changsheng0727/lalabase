@@ -35,7 +35,7 @@ module BillingAccounts
     def create
       person = listed_person(params[:user_id])
       result = Actors::AssignAppSeat.call(account: @account, person: person, current_user: current_user)
-      answer(result, person, notice: t('controllers.billing_accounts.app_seats.assigned', name: person.display_name))
+      answer(result, person, notice: t('controllers.billing_accounts.app_seats.assigned', name: name_of(person)))
     end
 
     def destroy
@@ -67,7 +67,22 @@ module BillingAccounts
     # one the seat opened nothing.
     def released_notice(person)
       key = contract.present? ? 'released' : 'released_without_contract'
-      t("controllers.billing_accounts.app_seats.#{key}", name: person.display_name, days: AppSeat::RELEASE_GRACE_DAYS)
+      t("controllers.billing_accounts.app_seats.#{key}", name: name_of(person), days: AppSeat::RELEASE_GRACE_DAYS)
+    end
+
+    # Spelled as the viewer chose, like the rows of the list. Asked inside an
+    # action, never in a before_action: `helpers` keeps the instance variables
+    # of the moment it is first called.
+    def name_of(person)
+      helpers.viewer_display_name(person)
+    end
+
+    # Without a contract and without a seat there is no list any more
+    # (#require_seats); the answer leads back to the account.
+    def list_or_account_path
+      return billing_account_path(@account) if contract.nil? && !@account.app_seats.exists?
+
+      billing_account_app_seats_path(@account)
     end
 
     # `to_s`: a list where one id belongs names nobody, like any other text
@@ -92,7 +107,7 @@ module BillingAccounts
                                 locals: { account: @account, roster: roster, focus_person_id: person.id, **message }
           ), status: (result.success? ? :ok : :unprocessable_content)
         end
-        format.html { redirect_to billing_account_app_seats_path(@account), **message }
+        format.html { redirect_to list_or_account_path, **message }
       end
     end
   end

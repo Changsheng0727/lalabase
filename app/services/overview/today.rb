@@ -10,6 +10,11 @@
 #   high_priority  my open tickets of high priority that no group above holds
 #   unread         unread mentions of me, and unread conversation rows where conversations are
 #                  off (where they are on, Inbox::ListedElsewhere lists them under "Nachrichten")
+#   meetings       meetings of the last MEETING_DAYS days with open ticket suggestions, that I
+#                  created or am a linked participant of, in a project where I may write meetings
+#                  (the rule of MeetingPolicy#update?, asked once for the projects): one row per
+#                  meeting with the number of its open suggestions
+#   todos          my open to-dos of the notepad (PersonalTask, mine alone, never an admin's view)
 #   other_open     open tickets of the organisation that are not mine, only while the groups
 #                  above hold fewer than OTHER_OPEN_BELOW rows
 #
@@ -18,14 +23,18 @@
 # names none of the three conversation models. A ticket that waits (Tickets::Waiting) sorts to
 # the end of its group: it is mine, and I cannot work on it now.
 #
-# Every read is memoised, so the widget and a later sentence above it (slice 3) share one set
-# of queries per request.
+# Every read is memoised, and Dashboard::DailyBriefing#today hands one instance per request to
+# both the widget and the sentence above the rows (Overview::FocusSentenceComponent), so they
+# share one set of queries and cannot tell two numbers. The widget's limit cuts its rows
+# (#groups), never the instance: the counts the sentence reads do not depend on it.
 #
-# Entry point: groups
+# Entry point: groups, overdue_count, unread_count, assigned_open_count
 module Overview
   class Today
     TICKET_GROUP_KEYS = %w[overdue due_today due_this_week high_priority].freeze
-    GROUP_KEYS = (TICKET_GROUP_KEYS + %w[unread other_open]).freeze
+    GROUP_KEYS = (TICKET_GROUP_KEYS + %w[unread meetings todos other_open]).freeze
+    # Without the days a suggestion nobody wants would stand here for ever.
+    MEETING_DAYS = 14
     UNREAD_EVENT_TYPES = [
       Notifications::Constants::EVENT_TYPE_MENTION,
       Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED
@@ -35,33 +44,51 @@ module Overview
 
     # One group: its key, the rows the limit left, and how many it holds in all.
     Group = Data.define(:key, :rows, :total)
+    # What a row of the meetings group shows (its title, its project, the link): a meeting's
+    # transcript and notes are long, and none of them is drawn.
+    MEETING_ROW_COLUMNS = %i[id title project_id occurred_at].freeze
 
-    def initialize(organisation:, user:, limit:)
+    def initialize(organisation:, user:)
       @organisation = organisation
       @user = user
-      @limit = limit
     end
 
-    # The groups that hold a row, in GROUP_KEYS order.
-    def groups
-      @groups ||= begin
-        mine = ticket_groups + [unread_group].compact
-        mine + [other_open_group(mine)].compact
+    # The groups that hold a row, in GROUP_KEYS order, each cut to `limit` rows.
+    def groups(limit:)
+      @groups ||= {}
+      @groups[limit] ||= begin
+        mine = ticket_groups(limit) + [unread_group(limit), meetings_group(limit), todos_group(limit)].compact
+        mine + [other_open_group(mine, limit)].compact
       end
     end
 
     # Every ticket shown, for the waiting marks of the rows (one count for all of them).
-    def tickets
-      groups.select { |group| ticket_group?(group.key) }.flat_map(&:rows)
+    def tickets(limit:)
+      groups(limit: limit).select { |group| ticket_group?(group.key) }.flat_map(&:rows)
     end
 
     def ticket_group?(key)
-      key != 'unread'
+      TICKET_GROUP_KEYS.include?(key) || key == 'other_open'
+    end
+
+    # My overdue open tickets, all of them (the group's total, not the rows the limit left).
+    def overdue_count
+      claimed_tickets.fetch('overdue').size
+    end
+
+    # The rows of the unread group, all of them.
+    def unread_count
+      @unread_count ||= unread_rows.count
+    end
+
+    # Every open ticket assigned to me, whatever group holds it or none.
+    def assigned_open_count
+      @assigned_open_count ||= open_work.assigned.count
     end
 
     private
 
-    attr_reader :organisation, :user, :limit
+    attr_reader :organisation, :user
 
     def open_work
       @open_work ||= Tickets::OpenWork.new(user: user, organisation: organisation)
@@ -70,13 +97,9 @@ module Overview
     # Each of my open tickets lands in the first group that matches it. My open tickets are a
     # bounded set, so the groups are read whole and cut after claiming, and a group's total is
     # what it claimed.
-    def ticket_groups
-      seen = Set.new
-      claimed = TICKET_GROUP_KEYS.index_with do |key|
-        read_today_group(key, &:to_a).select { |ticket| seen.add?(ticket.id) }
-      end
-      waiting = waiting_ids(seen.to_a)
-      claimed.filter_map do |key, tickets|
+    def ticket_groups(limit)
+      waiting = waiting_ids(claimed_tickets.values.flatten.map(&:id))
+      claimed_tickets.filter_map do |key, tickets|
         next if tickets.empty?
 
         # A stable partition: waiting tickets keep their order among themselves, at the end.
@@ -85,14 +108,61 @@ module Overview
       end
     end
 
-    def unread_group
-      total = unread_rows.count
+    # key => the tickets that group claimed, in TICKET_GROUP_KEYS order.
+    def claimed_tickets
+      @claimed_tickets ||= begin
+        seen = Set.new
+        TICKET_GROUP_KEYS.index_with do |key|
+          read_today_group(key, &:to_a).select { |ticket| seen.add?(ticket.id) }
+        end
+      end
+    end
+
+    def unread_group(limit)
+      total = unread_count
       return if total.zero?
 
       Group.new(key: 'unread', rows: unread_rows.recent.includes(:actor, :project).limit(limit).to_a, total: total)
     end
 
-    def other_open_group(mine)
+    # Read each meeting's project, suggestion count and the total before LIMIT in one
+    # snapshot. Moving a meeting changes both its project visibility and its open suggestions.
+    def meetings_group(limit)
+      meetings = meetings_with_open_suggestions.joins(:project).group('meetings.id', 'projects.id')
+                                               .select(*MEETING_ROW_COLUMNS, 'projects.name AS project_name',
+                                                       'COUNT(*) AS open_suggestions', 'COUNT(*) OVER () AS total_meetings')
+                                               .order(occurred_at: :desc, id: :asc).limit(limit).to_a
+      return if meetings.empty?
+
+      Group.new(key: 'meetings', rows: meetings, total: meetings.first.total_meetings)
+    end
+
+    def todos_group(limit)
+      todos = PersonalTask.where(user: user).open
+      total = todos.count
+      return if total.zero?
+
+      Group.new(key: 'todos', rows: todos.ordered.limit(limit).to_a, total: total)
+    end
+
+    # Meetings joined to their open suggestions: a meeting stands once per open suggestion, so
+    # the caller groups it. Mine (creator or linked participant), recent, and in a
+    # project where I may write meetings among the active projects I may open.
+    def meetings_with_open_suggestions
+      @meetings_with_open_suggestions ||= begin
+        project_ids = open_work.project_ids &
+                      AccessCheck::ProjectAccessService.accessible_project_ids(user, organisation, action: :write,
+                                                                                                   area: :meetings)
+        mine = Meeting.where(creator_id: user.id)
+                      .or(Meeting.where(id: MeetingParticipant.where(user_id: user.id).select(:meeting_id)))
+        Meeting.joins(:meeting_ticket_suggestions)
+               .merge(MeetingTicketSuggestion.open)
+               .where(project_id: project_ids, occurred_at: MEETING_DAYS.days.ago..)
+               .where(id: mine.select(:id))
+      end
+    end
+
+    def other_open_group(mine, limit)
       return unless mine.sum { |group| group.rows.size } < OTHER_OPEN_BELOW
 
       others = open_work.open.where.not(id: Ticket.assigned_to(user).select(:id))

@@ -81,7 +81,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
     # Ada starts a conversation with Ben.
     find("a[title='#{I18n.t('views.organisations.conversations.shared.new_message')}']", match: :first).click
-    check 'Ben Leser'
+    pick_person(ben)
     fill_in I18n.t('views.organisations.conversations.new.body'), with: 'Guten Morgen Ben'
     fill_in I18n.t('views.organisations.conversations.new.conversation_title'), with: 'Budget Nord'
     click_button I18n.t('views.organisations.conversations.new.submit')
@@ -379,14 +379,14 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
     # leave the date standing in the middle of their day.
     it 'keeps the date once per day, whichever answer brings the posts' do
       stub_const('Conversations::Timeline::DEFAULT_LIMIT', 2)
-      early = Time.zone.local(2026, 3, 4, 9, 5)
+      early = ben.time_zone.local(2026, 3, 4, 9, 5) # the page shows Ben's zone (ReaderTimeZone)
       post_by(ben, 'Am selben Tag')
       post_by(cleo, 'Am Tag darauf')
       ConversationPost.where(conversation_id: started.id).in_order.zip([early, early + 2.hours, early + 1.day])
                       .each { |post, moment| post.update_columns(created_at: moment) }
       first_day = I18n.l(early.to_date)
       second_day = I18n.l(early.to_date + 1)
-      today = I18n.l(Time.zone.today)
+      today = I18n.l(ben.time_zone.today)
 
       # Each post in the order of the page: the words of its day line where
       # one shows, then the text. Read in one step, as shown_texts is.
@@ -725,7 +725,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(page).to have_css(row(earlier))
       expect(Conversation.count).to eq(1)
 
-      find("#conversation_recipient_#{ben.id}").check
+      pick_person(ben)
       find_by_id('conversation_title').set('Neues Thema')
       find('#new_conversation_form button[type="submit"]').click
 

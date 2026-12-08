@@ -273,13 +273,13 @@ module Api
         policy_scope(Project).find_by(id: conversation.project_id)
       end
 
-      # Whether a message can be written now, by the two refusals of
-      # Actors::PostToConversation and in its order. A hint for a client: the
-      # actor decides again under the lock.
+      # Whether a message can be written now: Conversation#state_for, the one
+      # owner of the state, which asks the two refusals of
+      # Actors::PostToConversation in its order (`alone` counts an invitation
+      # into the conversation that can still be accepted). A hint for a client:
+      # the actor decides again under the lock.
       def state_of(conversation)
-        return 'frozen' if conversation.frozen_at
-
-        conversation.visible_participants.where.not(id: current_user.id).exists? ? 'open' : 'alone'
+        conversation.state_for(current_user)
       end
 
       # The owner's unread messages in one conversation: the count of their own

@@ -33,6 +33,9 @@
     --width-capped: 620px;
     --width-capped-wide: 820px;
     --width-text: 70ch;
+    /* The overview's rows of widgets: the wide slot of a row (4 of 6 units)
+       comes out near --width-capped-wide, each widget is read on its own. */
+    --width-overview: 1230px;
 
     /* The inset of a list row (user, 19.11.2026): a row's surface ends at the
        list's lines, never beyond them, and its content stands this far inside,
@@ -1235,6 +1238,12 @@
 }
 .width-text {
   max-width: var(--width-text);
+}
+/* The overview (briefings#show): sentence and rows of widgets end here, the
+   page head above them stays full width. Not a cap of one value per row but
+   of several widgets per row, read one by one, never across 2000 px. */
+.width-overview {
+  max-width: var(--width-overview);
 }
 
 /* The split replaces the limit. A capped list in a lane layout whose lane is

@@ -8,16 +8,27 @@ de:
       device_name_too_long: "Der Name des Geräts ist zu lang (höchstens %{count} Zeichen)."
       unsupported_media_type: "Die Anmeldung nimmt nur JSON an (Content-Type application/json)."
     actors:
+      conversation_mail:
+        invalid_choice: "Diese Antwort gibt es nicht."
       conversations:
         forbidden: "Das kannst du in dieser Unterhaltung nicht tun."
         no_recipients: "Bitte wähle mindestens eine Person außer dir aus."
         invalid_recipient: "Teilnehmen können nur aktive Mitglieder der Organisation."
         invalid_project: "Dieses Projekt ist nicht verfügbar."
         frozen: "Diese Unterhaltung ist geschlossen. Neue Nachrichten sind nicht möglich."
+        closed: "Diese Unterhaltung ist geschlossen und lässt sich nicht mehr ändern."
         alone: "In dieser Unterhaltung ist sonst niemand mehr."
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
         invalid_post: "Diese Nachricht gehört nicht zu der Unterhaltung."
+        invitations_unavailable: "Einladungen sind hier nicht möglich."
+        too_many_invitations: "Du kannst höchstens %{count} Adressen auf einmal einladen."
+        invalid_invitation: "Bitte gib vollständige E-Mail-Adressen ein, zum Beispiel name@example.com."
+        guest_role_taken: "Eine eigene Rolle trägt den Namen der Gastrolle. Benenne sie um, dann kannst du einladen."
+        already_participant: "Diese Person nimmt schon teil."
+        not_participant: "Diese Person nimmt nicht teil."
+        creator: "Wer die Unterhaltung begonnen hat, bleibt dabei."
+        self: "Du kannst dich nicht selbst entfernen."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
@@ -165,6 +176,13 @@ de:
     # them) and the knowledge and meetings lists.
     list_paging:
       invalid_number: "ungültiger Wert für %{name}%{shown} (erwartet ist eine ganze Zahl von 1 bis %{max})"
+    # include_embeds on GET /api/v1/tickets/:id/attachments (API 1.21) that is neither
+    # true nor false: Api::V1::TicketsController#embeds_switch_refusal. %{shown} is the
+    # start of a text or a number, in quotes; a list or an object is named by its kind.
+    ticket_embeds:
+      invalid_value: "ungültiger Wert für include_embeds %{shown} (erwartet ist true oder false)"
+      invalid_list: "ungültiger Wert für include_embeds, eine Liste (erwartet ist true oder false)"
+      invalid_object: "ungültiger Wert für include_embeds, ein Objekt (erwartet ist true oder false)"
     # A search of the people above the organisations over /api/v1 (API 1.19) that is no
     # text: Api::V1::AllPeopleController#query.
     all_people_api:
@@ -595,6 +613,29 @@ de:
       footer_settings: "Einstellungen für Mitteilungen"
       unsubscribe_type: "Mitteilungen dieser Art per Mail abbestellen"
       all_settings: "Alle Einstellungen für Mitteilungen"
+    # The mail about new messages in a conversation (NotificationMailer#conversation_posts).
+    # footer replaces the reason and the unsubscribe line of the layout for this mail.
+    conversation_posts:
+      subject_untitled:
+        one: "Neue Nachricht von %{names}"
+        other: "Neue Nachrichten von %{names}"
+      headline:
+        one: "Eine neue Nachricht für dich:"
+        other: "%{count} neue Nachrichten für dich:"
+      headline_titled:
+        one: "Eine neue Nachricht in „%{title}“:"
+        other: "%{count} neue Nachrichten in „%{title}“:"
+      headline_titled_html:
+        one: "Eine neue Nachricht in „%{title}“:"
+        other: "%{count} neue Nachrichten in „%{title}“:"
+      open: "Unterhaltung öffnen"
+      earlier:
+        one: "Die älteste davon steht nur in Lalabase."
+        other: "Die %{count} ältesten davon stehen nur in Lalabase."
+      no_reply: "Eine Antwort auf diese E-Mail erreicht niemanden. Antworte in Lalabase."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen Nachrichten ungelesen sind."
+        unsubscribe_type: "Neue Nachrichten nicht mehr per Mail erhalten"
     generic_notification:
       subject: "Neue Mitteilung"
       subject_titled: "Neue Mitteilung: %{title}"
@@ -604,6 +645,23 @@ de:
       group_count:
         one: "Diese Mitteilung fasst %{count} zusammengehörige Aktivität zusammen."
         other: "Diese Mitteilung fasst %{count} zusammengehörige Aktivitäten zusammen."
+  conversation_mailer:
+    left_alone:
+      subject:
+        one: "Du bist in einer Unterhaltung allein"
+        other: "In %{count} Unterhaltungen bist du allein"
+      intro:
+        one: "In einer Unterhaltung in %{organisation} liest außer dir niemand mehr mit."
+        other: "In %{count} Unterhaltungen in %{organisation} liest außer dir niemand mehr mit."
+      unread:
+        one: "Eine deiner Nachrichten dort hat niemand gelesen."
+        other: "%{count} deiner Nachrichten dort hat niemand gelesen."
+      open: "Unterhaltung öffnen"
+      add_someone: "Erst wenn du jemanden hinzufügst, erreicht eine Nachricht dort wieder jemanden."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen niemand mehr mitliest."
+        unsubscribe_type: "Keine Mails zu Unterhaltungen mehr erhalten"
   invitation_mailer:
     invite_email:
       subject: "Du bist zu einer Organisation eingeladen"
+      subject_guest: "%{name} hat dich zu %{organisation} eingeladen"

@@ -1184,7 +1184,7 @@ RSpec.describe 'The lane of the inbox above the organisations', :ci_guard, :real
                                                                         'Referer' => "http://www.example.com#{all_inboxes_path}" }
 
       expect(response).to have_http_status(:ok)
-      offered = doc.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }
+      offered = people_field_offered(doc.at_css('turbo-frame#conversation_recipients'))
       expect(offered).to include(colleague.id)
       expect(session[:current_organisation_id]).to eq(north.id)
     end

@@ -33,6 +33,23 @@ module Conversations
 
     class InvalidCursor < ArgumentError; end
 
+    # The system entries of "+ Person": somebody added somebody, somebody removed
+    # somebody.
+    PEOPLE_EVENTS = [Actors::AddConversationParticipant::SYSTEM_EVENT,
+                     Actors::RemoveConversationParticipant::SYSTEM_EVENT].freeze
+    # The system entries after which the people of a conversation are not the
+    # ones a page drew: an answer that brings one draws the people again. The
+    # end of a membership is one of them; its sentence names one person, so it
+    # is no event of "+ Person".
+    AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, ConversationParticipationRelease::SYSTEM_EVENT,
+                       *PEOPLE_EVENTS].freeze
+    # The entries of somebody leaving: removed by a participant, or the end of
+    # their membership. The newest of the AUDIENCE_EVENTS being one of them may
+    # name who left in the notice of somebody left alone (_alone) and in its mail
+    # (Conversation#departure_that_left_alone).
+    LEAVING_EVENTS = [Actors::RemoveConversationParticipant::SYSTEM_EVENT,
+                      ConversationParticipationRelease::SYSTEM_EVENT].freeze
+
     # items: the posts of the page, oldest first (not named `posts`: that word
     # belongs to the comments of a ticket and their guard). older / newer:
     # whether posts stand beyond this page on that side. An `after` page does
@@ -40,7 +57,14 @@ module Conversations
     # behind it.
     Page = Struct.new(:items, :older, :newer, keyword_init: true) do
       def audience_changed?
-        items.any? { |post| post.system_event == JoinByInvitation::SYSTEM_EVENT }
+        items.any? { |post| AUDIENCE_EVENTS.include?(post.system_event) }
+      end
+
+      # A message is among the posts: it took the conversation out of the archive
+      # of everybody who did not mute it, so an answer draws the reader's own
+      # state again (_own_state_updates).
+      def message_arrived?
+        items.any?(&:message?)
       end
 
       def first_position = items.first&.position

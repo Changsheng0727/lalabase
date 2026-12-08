@@ -64,7 +64,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
     it 'writes one row per reader and none for the author' do
       post = post_by(author, at: start + 1.minute)
 
-      returned = described_class.call(post: post)
+      returned = described_class.call(post: post).rows
 
       expect(rows.count).to eq(3)
       expect(rows.pluck(:recipient_id)).to match_array(readers.map(&:id))
@@ -141,7 +141,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(conversation.visible_participants).to contain_exactly(author)
       post = post_by(author, at: start + 1.minute)
 
-      expect(described_class.call(post: post)).to eq([])
+      expect(described_class.call(post: post).rows).to eq([])
       expect(rows).not_to exist
     end
   end
@@ -152,7 +152,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       described_class.call(post: first)
       reply = post_by(second_reader, at: start + 2.minutes)
 
-      returned = described_class.call(post: reply)
+      returned = described_class.call(post: reply).rows
 
       row = Notification.find(row_of(first_reader).id)
       expect(row).to have_attributes(group_count: 2, state: 'queued', actor_id: second_reader.id,
@@ -210,7 +210,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(Notification.find(row.id)).to have_attributes(state: 'read', group_count: 2)
       later = post_by(author, at: start + 3.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       reopened = Notification.find(row.id)
       expect(reopened).to have_attributes(state: 'queued', read_at: nil, group_count: 1,
@@ -222,16 +222,76 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       expect(returned.map(&:id)).to include(row.id)
     end
 
-    it 'brings an archived row back' do
-      described_class.call(post: post_by(author, at: start + 1.minute))
+    # As it comes back when taken out of the archive by hand
+    # (Conversations::RowBackFromArchive): the archive read nothing.
+    it 'brings an archived row back as the read mark leaves it, with this post' do
+      first = post_by(author, at: start + 1.minute)
+      described_class.call(post: first)
       row = row_of(first_reader)
       row.archive!
       expect(Notification.find(row.id).state).to eq('archived')
       later = post_by(author, at: start + 2.minutes)
 
+      returned = described_class.call(post: later).rows
+
+      back = Notification.find(row.id)
+      expect(back).to have_attributes(state: 'queued', archived_at: nil, group_count: 2,
+                                      first_event_at: first.created_at, happened_at: later.created_at)
+      expect(back.payload).to include('first_post_id' => first.id, 'last_post_id' => later.id,
+                                      'post_ids' => [first.id, later.id])
+      expect(returned.map(&:id)).to include(row.id)
+    end
+
+    it 'brings an archived row back with this post alone when its reader had read everything on it' do
+      first = post_by(author, at: start + 1.minute)
+      described_class.call(post: first)
+      ConversationParticipant.where(conversation: conversation, user: first_reader)
+                             .update_all(last_read_position: first.position)
+      row = row_of(first_reader)
+      row.archive!
+      later = post_by(author, at: start + 2.minutes)
+
+      returned = described_class.call(post: later).rows
+
+      back = Notification.find(row.id)
+      expect(back).to have_attributes(state: 'queued', archived_at: nil, group_count: 1)
+      expect(back.payload['post_ids']).to eq([later.id])
+      expect(returned.map(&:id)).to include(row.id)
+    end
+
+    # Rows written before rows recorded their posts (until 2026-11-29) name none.
+    # Such a row cannot tell what was unread: it comes back with this post alone,
+    # and the post is written all the same.
+    it 'brings an archived row back that names no posts with this post alone' do
+      described_class.call(post: post_by(author, at: start + 1.minute))
+      row = row_of(first_reader)
+      row.update!(payload: row.payload.except('post_ids'))
+      row.archive!
+      later = post_by(author, at: start + 2.minutes)
+
       described_class.call(post: later)
 
-      expect(Notification.find(row.id)).to have_attributes(state: 'queued', archived_at: nil, group_count: 1)
+      back = Notification.find(row.id)
+      expect(back).to have_attributes(state: 'queued', group_count: 1)
+      expect(back.payload['post_ids']).to eq([later.id])
+    end
+
+    # Every reader's own read mark, in one call: the loop over the recipients
+    # reads each mark once and asks the database once per row that comes back.
+    it 'brings the archived rows of several readers back, each as its own read mark leaves it' do
+      first = post_by(author, at: start + 1.minute)
+      described_class.call(post: first)
+      ConversationParticipant.where(conversation: conversation, user: second_reader)
+                             .update_all(last_read_position: first.position)
+      rows.find_each(&:archive!)
+      later = post_by(author, at: start + 2.minutes)
+
+      returned = described_class.call(post: later).rows
+
+      back = rows.index_by(&:recipient_id).values_at(*readers.map(&:id))
+      expect(returned.map(&:id)).to match_array(back.map(&:id))
+      expect(back.map { |row| row.payload['post_ids'] }).to eq([[first.id, later.id], [later.id], [first.id, later.id]])
+      expect(back.map(&:state)).to all(eq('queued'))
     end
   end
 
@@ -260,7 +320,7 @@ RSpec.describe Notifications::ConversationNotifier, :ci_guard, type: :service do
       end
       later = post_by(author, at: start + 2.minutes)
 
-      returned = described_class.call(post: later)
+      returned = described_class.call(post: later).rows
 
       row = row_of(first_reader)
       expect(row.id).not_to eq(old_id)

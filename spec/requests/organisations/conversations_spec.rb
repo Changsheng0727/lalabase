@@ -454,7 +454,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row.at_css('[data-conversation-dot]')).to be_present
       expect(row.at_css('.people-row__name').text).to eq(title)
       expect(row.at_css('[data-conversation-unread]').text).to eq(I18n.t('views.organisations.conversations.index.unread', count: 2))
-      expect(row.at_css('time')['datetime']).to eq(in_org { Conversation.find(conversation.id).last_post_at.iso8601 })
+      expect(row.at_css('time')['datetime'])
+        .to eq(in_org { Conversation.find(conversation.id).last_post_at.in_time_zone(ben.time_zone).iso8601 })
       expect(last_line).to eq('Ada Autorin: Zweite Nachricht von Ada')
       expect(row.at_css('a')['href']).to eq(list_path(conversation: conversation.id))
     end
@@ -473,7 +474,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       as(ben).get list_path
       expect(page.css('li[data-conversation-row]').map { |node| node['data-conversation-row'] }).to eq([conversation.id, other.id])
-      expect(row.at_css('time')['datetime']).to eq(message.created_at.iso8601)
+      expect(row.at_css('time')['datetime']).to eq(message.created_at.in_time_zone(ben.time_zone).iso8601)
       expect(last_line).to include(first_text)
     end
 
@@ -623,7 +624,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(form['action']).to eq(organisation_conversations_path(organisation))
       expect(form.at_css('input[name="lane"]')['value']).to eq('messages')
       expect(form.at_css('textarea#conversation_body')).to be_present
-      expect(form.css('input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
+      expect(people_field_offered(form)).to include(ada.id)
       expect(lane.at_css('[data-lane-close]')).to be_present
       expect(page.css('.selected-row')).to be_empty
     end
@@ -637,7 +638,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       form = lane.at_css('form#new_conversation_form')
       expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
       expect(form.at_css('select#conversation_in')).to be_nil
-      expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
+      expect(people_field_offered(form.at_css('turbo-frame#conversation_recipients'))).to include(ada.id)
       expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
       # A typed title is a draft as well.
       expect(form.at_css('input#conversation_title[data-lane-draft]')).to be_present
@@ -874,8 +875,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       Nokogiri::HTML(response.body).at_css('turbo-frame#conversation_recipients')
     end
 
-    def offered(frame) = frame.css('input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }
-    def checked(frame) = frame.css('input[name="conversation[recipient_ids][]"][checked]').map { |box| box['value'] }
+    def offered(frame) = people_field_offered(frame)
+    def chosen(frame) = people_field_chosen(frame)
 
     it 'offers the people the person may write to in this organisation and its projects, not a hidden member' do
       sign_in ben
@@ -891,7 +892,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       sign_in ben
       frame = recipients_frame(recipient_ids: [ada.id, paul.id], from: other_organisation.id)
 
-      expect(checked(frame)).to eq([ada.id])
+      expect(chosen(frame)).to eq([ada.id])
       line = frame.at_css('[data-conversation-dropped]').text.squish
       expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
     end
@@ -902,7 +903,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       sign_in ben
       frame = recipients_frame(recipient_ids: [ada.id, paul.id], from: other_organisation.id)
 
-      expect(checked(frame)).to eq([ada.id])
+      expect(chosen(frame)).to eq([ada.id])
       line = frame.at_css('[data-conversation-dropped]').text.squish
       expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
     end
@@ -917,7 +918,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
        recipients_frame(recipient_ids: [paul.id], from: SecureRandom.uuid)].each do |frame|
         expect(frame.at_css('[data-conversation-dropped]')).to be_nil
         expect(frame.text).not_to include('Krause', 'Sina', 'Cleo')
-        expect(checked(frame)).to eq([])
+        expect(chosen(frame)).to eq([])
       end
     end
 
@@ -1253,7 +1254,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   # (conversation-days; its browser guard is "keeps the date once per day" in
   # spec/system/conversations_spec.rb).
   describe 'the days of the posts', :conversations_on do
-    let(:morning) { Time.zone.local(2026, 3, 4, 9, 5) }
+    let(:morning) { ben.time_zone.local(2026, 3, 4, 9, 5) }
     let(:first_day) { I18n.l(Date.new(2026, 3, 4), locale: :de) }
     let(:second_day) { I18n.l(Date.new(2026, 3, 5), locale: :de) }
 
@@ -1288,6 +1289,20 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(page.css('[data-conversation-post] time').map(&:text).join).not_to include('2026')
     end
 
+    # The page names days and clocks in the reader's zone (ReaderTimeZone), as the mail about
+    # the posts does: in the zone of the application the second post opened a day of its own.
+    it 'names the days and the clocks in the zone of the reader' do
+      utc = ActiveSupport::TimeZone['UTC']
+      moments = [utc.local(2026, 3, 4, 20), utc.local(2026, 3, 5, 2, 30), utc.local(2026, 3, 5, 14), utc.local(2026, 3, 5, 15)]
+      in_org { posts.zip(moments).each { |post, moment| post.update_columns(created_at: moment) } }
+      ben.update!(timezone: 'America/New_York')
+
+      as(ben).get conversation_path
+
+      expect(day_lines).to eq([['2026-03-04', first_day], ['2026-03-04', nil], ['2026-03-05', second_day], ['2026-03-05', nil]])
+      expect(page.css('[data-conversation-post] time').map { |clock| clock.text.strip }).to eq(%w[15:00 21:30 09:00 10:00])
+    end
+
     it 'names the day in the language of the page' do
       ben.update!(language_preference: 'en')
 
@@ -1311,7 +1326,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   end
 
   describe 'starting a conversation', :conversations_on do
-    def offered = page.css('input[name="conversation[recipient_ids][]"]').pluck('value')
+    def offered = people_field_offered(page)
 
     def start(as_user, **fields)
       as(as_user).post organisation_conversations_path(organisation), params: { conversation: { body: 'Guten Morgen' }.merge(fields) }
@@ -2421,6 +2436,274 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       # The one way to conversations there is the person's own, above the organisations
       # (they have conversations in the other one); nothing of this organisation.
       expect(page.css('a[href*="/conversations"]').map { |link| link['href'] }).to eq([all_conversations_path])
+    end
+  end
+
+  # Nobody else reads the conversation (Conversation#state_for): a notice above the reply
+  # field says who left, or names nobody, and the field is locked with the reason in its
+  # hint line. The page and the actor ask the same question, so a reply sent anyway is
+  # refused as before, its text kept. Every "alone" stands beside the same page drawn
+  # open a moment before.
+  describe 'a conversation nobody else reads', :conversations_on do
+    def name_of(user) = user.display_name(mode: User::PreferenceStore::NAME_DISPLAY_DEFAULT)
+    def notice_frame(doc = page, id = conversation.id) = doc.at_css("turbo-frame#alone_conversation_#{id}")
+    def field(doc = page) = doc.at_css('#conversation_composer fieldset[data-conversation-head-target="field"]')
+    def alone_text = I18n.t('services.actors.conversations.alone')
+    def end_membership(user) = Membership.find_by!(user_id: user.id, organisation_id: organisation.id).destroy!
+    def deactivate(user) = Membership.where(user_id: user.id, organisation_id: organisation.id).update_all(active: false)
+
+    def expect_open(doc = page, id = conversation.id)
+      expect(notice_frame(doc, id)['data-alone-state']).to eq('open')
+      expect(notice_frame(doc, id).at_css('[data-conversation-alone]')).to be_nil
+      expect(field(doc)['disabled']).to be_nil
+      expect(field(doc).at_css('textarea#conversation_reply')).to be_present
+      expect(field(doc).at_css('[data-conversation-alone-hint]').text.strip).to eq(alone_text)
+    end
+
+    def expect_alone(title_line, doc = page, id = conversation.id)
+      frame = notice_frame(doc, id)
+      expect(frame['data-alone-state']).to eq('alone')
+      expect(frame.at_css('.inbox-lane-notice__title').text.strip).to eq(title_line)
+      expect(frame.at_css('.inbox-lane-notice__body').text.strip)
+        .to eq(I18n.t('views.organisations.conversations.alone.add_someone'))
+      link = frame.at_css('a[data-conversation-alone-add]')
+      expect(link.text.strip).to eq(I18n.t('views.organisations.conversations.head.add_person_label'))
+      token = doc.at_css('[data-conversation-view]')['data-conversation-view']
+      expect(link['href']).to eq(new_organisation_conversation_participant_path(organisation, id, conversation_view: token))
+      expect(link['data-turbo-frame']).to eq('_top')
+      expect(link['data-turbo-stream']).to eq('true')
+      expect(field(doc)['disabled']).not_to be_nil
+      expect(field(doc).at_css('[data-conversation-alone-hint]').text.strip).to eq(alone_text)
+      frame
+    end
+
+    %w[desk mobile].each do |viewport|
+      describe "drawn for the #{viewport}" do
+        def show(user, viewport) = as(user).get(conversation_path(**(viewport == 'mobile' ? { viewport: 'mobile' } : {})))
+
+        it 'names whose membership ended' do
+          show(ada, viewport)
+          expect_open
+
+          in_org { end_membership(ben) }
+          show(ada, viewport)
+
+          expect(response).to have_http_status(:ok)
+          expect_alone(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
+        end
+
+        it 'names who was removed by a participant' do
+          show(ada, viewport)
+          expect_open
+
+          in_org do
+            result = Actors::RemoveConversationParticipant.call(conversation: Conversation.find(conversation.id), person: ben,
+                                                                current_user: ada)
+            raise result.errors.to_s unless result.success?
+          end
+          show(ada, viewport)
+
+          expect_alone(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
+        end
+
+        # A deactivation writes no entry and may be undone: the line names nobody, and the
+        # head still lists the person.
+        it 'names nobody when the other one is deactivated' do
+          show(ada, viewport)
+          expect_open
+
+          in_org { deactivate(ben) }
+          show(ada, viewport)
+
+          frame = expect_alone(I18n.t('views.organisations.conversations.alone.nobody'))
+          expect(frame.text).not_to include(ben.last_name)
+          expect(page.at_css('#conversation_audience').text).to include(ben.last_name)
+        end
+
+        it 'shows neither while an invitation runs, and names nobody once its period here ended' do
+          waiting = in_org do
+            started = create(:conversation, creator: ada, title: 'Warte-Gnu')
+            create(:conversation_participant, conversation: started, organisation: organisation, user: ada)
+            invitation = create(:invitation, organisation: organisation, email: 'neu@example.com', sent_at: 1.hour.ago,
+                                             conversation_only: true, inviter: ada)
+            create(:conversation_invitation, conversation: started, invitation: invitation, sent_at: 1.hour.ago, added_by: ada)
+            started
+          end
+          path = organisation_conversation_path(organisation, waiting, **(viewport == 'mobile' ? { viewport: 'mobile' } : {}))
+
+          as(ada).get path
+          expect(page.at_css('[data-conversation-waiting]')).to be_present
+          expect_open(page, waiting.id)
+
+          in_org do
+            ConversationInvitation.where(conversation_id: waiting.id).update_all(sent_at: (Invitation::VALIDITY + 1.minute).ago)
+            Invitation.where(email: 'neu@example.com').update_all(sent_at: (Invitation::VALIDITY + 1.minute).ago)
+          end
+          get path
+
+          expect_alone(I18n.t('views.organisations.conversations.alone.nobody'), page, waiting.id)
+        end
+      end
+    end
+
+    it 'shows neither to the other one, whose field is open' do
+      as(ben).get conversation_path
+
+      expect_open
+    end
+
+    it 'refuses a reply sent anyway, keeps its text and draws the field locked again' do
+      in_org { end_membership(ben) }
+      as(ada).get conversation_path
+      expect_alone(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
+      before = posts.size
+
+      post organisation_conversation_posts_path(organisation, conversation),
+           params: { post: { body: 'Hallo, noch da?' }, conversation_view: 'v1' }, headers: stream_headers
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(posts.size).to eq(before)
+      answer = Nokogiri::HTML(response.body)
+      expect(answer.at_css('#conversation-composer-error').text).to include(alone_text)
+      expect(answer.at_css('textarea#conversation_reply').text.strip).to eq('Hallo, noch da?')
+      expect(field(answer)['disabled']).not_to be_nil
+    end
+
+    # A deactivation sends no signal: a page drawn open learns it from the refusal,
+    # which locks the field and says the reason once, above it.
+    it 'says the reason once with the refusal of a reply from a page drawn open' do
+      as(ada).get conversation_path
+      expect_open
+      token = page.at_css('[data-conversation-view]')['data-conversation-view']
+
+      in_org { deactivate(ben) }
+      post organisation_conversation_posts_path(organisation, conversation),
+           params: { post: { body: 'Noch da?' }, conversation_view: token }, headers: stream_headers
+
+      expect(response).to have_http_status(:unprocessable_content)
+      answer = Nokogiri::HTML(response.body)
+      expect(field(answer)['disabled']).not_to be_nil
+      expect(answer.at_css('#conversation-composer-error').text).to include(alone_text)
+      expect(answer.at_css('[data-conversation-alone-hint]')).to be_nil
+      expect(response.body.scan(alone_text).size).to eq(1)
+    end
+
+    # Somebody left while another one still read it; the other one was deactivated
+    # later, which writes no entry. The departure did not leave the reader alone.
+    it 'names nobody where somebody was deactivated after another one left' do
+      in_org do
+        create(:conversation_participant, conversation: Conversation.find(conversation.id), user: finn)
+        end_membership(finn)
+      end
+      as(ada).get conversation_path
+      expect_open
+
+      in_org { deactivate(ben) }
+      as(ada).get conversation_path
+
+      expect_alone(I18n.t('views.organisations.conversations.alone.nobody'))
+    end
+
+    # Deleting an account ends its memberships first (the entry names the person),
+    # then erases it. An erased account is named by nobody, as in the mail.
+    it 'names nobody where the one who left erased the account afterwards' do
+      User.find(ben.id).soft_delete_and_anonymize!
+      as(ada).get conversation_path
+
+      expect_alone(I18n.t('views.organisations.conversations.alone.nobody'))
+    end
+
+    # The answer of a change of the people from somebody else draws the notice again
+    # (_audience_updates); the reply field is no part of it, so its draft stays.
+    it 'draws the notice into an open page with the entry that begins the spell, and leaves the field alone' do
+      as(ada).get conversation_path
+      token = page.at_css('[data-conversation-view]')['data-conversation-view']
+      shown = posts.last.position
+
+      in_org { end_membership(ben) }
+      get timeline_organisation_conversation_path(organisation, conversation, after: shown, live: 1, conversation_view: token),
+          headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      target = "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{token}'] #alone_conversation_#{conversation.id}"
+      stream = Nokogiri::HTML(response.body).css('turbo-stream').find { |each| each['targets'] == target }
+      expect(stream['action']).to eq('replace')
+      drawn = Nokogiri::HTML(stream.at_css('template').inner_html)
+      expect(drawn.at_css('turbo-frame')['data-alone-state']).to eq('alone')
+      expect(drawn.at_css('.inbox-lane-notice__title').text.strip)
+        .to eq(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
+      expect(response.body).not_to include('conversation_composer')
+    end
+
+    # Adding somebody from the panel answers with the head; the notice goes with it.
+    it 'empties the notice with the answer of an add' do
+      in_org { end_membership(ben) }
+      as(ada).get conversation_path
+      token = page.at_css('[data-conversation-view]')['data-conversation-view']
+      expect_alone(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
+
+      post organisation_conversation_participants_path(organisation, conversation),
+           params: { participant: { user_id: dora.id }, conversation_view: token }, headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      target = "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{token}'] #alone_conversation_#{conversation.id}"
+      stream = Nokogiri::HTML(response.body).css('turbo-stream').find { |each| each['targets'] == target }
+      drawn = Nokogiri::HTML(stream.at_css('template').inner_html)
+      expect(drawn.at_css('turbo-frame')['data-alone-state']).to eq('open')
+      expect(drawn.at_css('[data-conversation-alone]')).to be_nil
+      expect(in_org { Conversation.find(conversation.id).state_for(ada) }).to eq('open')
+    end
+
+    # "Erneut einladen" answers its own frame, the waiting line; an invitation sent again
+    # runs, so the notice comes along as a stream inside that frame, for the opening that
+    # sent it. A page draws no such stream.
+    it 'empties the notice with the answer of "Erneut einladen"' do
+      waiting, invitation = in_org do
+        started = create(:conversation, creator: ada, title: 'Warte-Gnu')
+        create(:conversation_participant, conversation: started, organisation: organisation, user: ada)
+        sent = (Invitation::VALIDITY + 1.minute).ago
+        invited = create(:invitation, organisation: organisation, email: 'neu@example.com', sent_at: sent,
+                                      conversation_only: true, inviter: ada, role: Role.guest_for(organisation))
+        create(:conversation_invitation, conversation: started, invitation: invited, sent_at: sent, added_by: ada)
+        [started, invited]
+      end
+      as(ada).get organisation_conversation_path(organisation, waiting)
+      token = page.at_css('[data-conversation-view]')['data-conversation-view']
+      expect_alone(I18n.t('views.organisations.conversations.alone.nobody'), page, waiting.id)
+      line = page.at_css("turbo-frame#waiting_conversation_#{waiting.id}")
+      expect(line.at_css('form input[name="conversation_view"]')['value']).to eq(token)
+      expect(line.at_css('turbo-stream')).to be_nil
+
+      post resend_organisation_conversation_invitation_path(organisation, waiting, invitation),
+           params: { conversation_view: token }, headers: { 'Turbo-Frame' => "waiting_conversation_#{waiting.id}" }
+
+      expect(response).to have_http_status(:ok)
+      line = Nokogiri::HTML(response.body).at_css("turbo-frame#waiting_conversation_#{waiting.id}")
+      expect(line.at_css('[data-conversation-waiting]').text).to include('neu@example.com')
+      stream = line.at_css('turbo-stream')
+      expect(stream['action']).to eq('replace')
+      expect(stream['targets'])
+        .to eq("[data-conversation-id='#{waiting.id}'][data-conversation-view='#{token}'] #alone_conversation_#{waiting.id}")
+      drawn = Nokogiri::HTML(stream.at_css('template').inner_html)
+      expect(drawn.at_css('turbo-frame')['data-alone-state']).to eq('open')
+      expect(drawn.at_css('[data-conversation-alone]')).to be_nil
+      expect(in_org { Conversation.find(waiting.id).state_for(ada) }).to eq('open')
+    end
+
+    # Above the organisations the conversation is drawn in the lane by the same partial,
+    # inside its organisation.
+    it 'shows the notice in the lane of the list above the organisations' do
+      in_org(other_organisation) { create(:membership, user: ada, organisation: other_organisation, role: create(:role, organisation: other_organisation), active: true) }
+      in_org { end_membership(ben) }
+      as(ada).get all_conversations_path(conversation: conversation.id), headers: { 'Turbo-Frame' => 'ticket_pane' }
+      expect(response).to have_http_status(:ok)
+      source = page.at_css('turbo-frame#ticket_display_frame')['src']
+
+      get source, headers: { 'Turbo-Frame' => 'ticket_display_frame',
+                             'Referer' => "http://www.example.com#{all_conversations_path(conversation: conversation.id)}" }
+
+      expect(response).to have_http_status(:ok)
+      expect_alone(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
     end
   end
 end

@@ -46,7 +46,10 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
     expect(workspace.css('input[type="search"]')).to be_empty
   end
 
-  it 'shows the effective fallback and offers mailbox delivery for conversation invitations' do
+  # An invitation sent for conversations is sent again on the line of a conversation, by
+  # somebody who takes part: its period runs per conversation, and one from here would bring
+  # the address into none of them (InvitationPolicy#resend?).
+  it 'shows the effective fallback and offers neither the link nor a resend for conversation invitations' do
     private_invitation = create(:invitation, organisation: organisation, conversation_only: true)
     get organisation_memberships_path(organisation)
 
@@ -54,7 +57,8 @@ RSpec.describe 'Membership management', :ci_guard, type: :request do
     expect(blank_option.call(invitation)).to eq(I18n.t('member_management.default_role'))
     expect(blank_option.call(private_invitation)).to eq(I18n.t('organisations.roles.index.role_labels.guest'))
     expect(response.body).not_to include(copy_link_organisation_invitation_path(organisation, private_invitation))
-    expect(response.body).to include(resend_organisation_invitation_path(organisation, private_invitation))
+    expect(response.body).not_to include(resend_organisation_invitation_path(organisation, private_invitation))
+    expect(response.body).to include(resend_organisation_invitation_path(organisation, invitation))
   end
 
   it 'shows a read-only list without invitation controls or role dropdowns for non-admins' do

@@ -35,6 +35,9 @@ class Membership < ApplicationRecord
   # Removing a member keeps their person row and drops its link.
   include PersonLinkRelease
   include ConversationInvitationRevocation
+  # The end of the membership ends the person's conversation participations
+  # here; a membership that begins ends what an earlier one left behind.
+  include ConversationParticipationRelease
 
   belongs_to :organisation
 

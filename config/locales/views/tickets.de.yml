@@ -753,6 +753,7 @@ de:
           title: Neuer Chat
           errors_title: 'Fehler beim Erstellen des Chats:'
         chat_show:
+          thinking: Denkt nach …
           read_only: Sie haben nur Leserechte in diesem Chat.
           ai_transparency: Antworten werden mit %{provider} generiert. Eingaben und Projektkontext werden dorthin übertragen.
           # Variante mit KI-Paket (P5): dieselbe Aussage plus die Rechtsraum-

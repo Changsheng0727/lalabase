@@ -177,7 +177,7 @@ RSpec.describe 'Translating a message before it is sent', :conversations_on, typ
     it 'translates the message and starts the conversation with the translation' do
       sign_in ada
       visit new_organisation_conversation_path(organisation)
-      check 'Ben Leser'
+      pick_person(ben)
       fill_in sentence('views.organisations.conversations.new.body'), with: "Guten Morgen Ben,\nbis morgen."
 
       click_button button

@@ -348,14 +348,16 @@ RSpec.describe 'Account erasure path parity', type: :model do
     describe 'app seats of a billing account' do
       let(:account) { create(:account) }
 
-      it 'releases the seat and writes its line in the trail' do
-        create(:app_seat, account: account, user: user, assigned_by: colleague)
+      it 'releases the seat and writes its line in the trail, with the organisation of the seat' do
+        organisation = create(:organisation, account: account)
+        create(:app_seat, account: account, user: user, assigned_by: colleague, organisation: organisation)
 
         expect { record.soft_delete_and_anonymize! }
           .to change { AppSeat.where(user_id: user.id).count }.from(1).to(0)
 
         expect(AppSeats::Event.where(account_id: account.id).last)
-          .to have_attributes(user_id: user.id, action: 'released', acted_by_id: user.id, operator_email: nil)
+          .to have_attributes(user_id: user.id, action: 'released', acted_by_id: user.id, operator_email: nil,
+                              organisation_id: organisation.id)
       end
 
       it "leaves a colleague's seat alone" do
@@ -383,8 +385,9 @@ RSpec.describe 'Account erasure path parity', type: :model do
 
     # Nothing is added to the erasure for conversations. What a person wrote there
     # stays as content of the organisation, like a public ticket comment, and reads
-    # as anonymous. The reading ends with the membership, through the one read rule:
-    # the participant row may stay, it opens nothing without a membership.
+    # as anonymous. The participation ends with the membership
+    # (ConversationParticipationRelease, in both membership classes), with an entry
+    # that says so.
     describe 'conversations (the posts stay, the reading ends with the membership)' do
       let(:conversation) { create(:conversation, creator: colleague) }
       let!(:own_message) { create(:conversation_post, conversation: conversation, user: user) }
@@ -415,6 +418,19 @@ RSpec.describe 'Account erasure path parity', type: :model do
         expect(conversation.visible_to?(erased)).to be(false)
         expect(conversation.visible_participants.pluck(:id)).to contain_exactly(colleague.id)
         expect(Conversation.visible_to(User.find(colleague.id))).to contain_exactly(conversation)
+      end
+
+      it 'ends the participation with the membership, with one entry, and leaves the posts' do
+        expect(ConversationParticipant.where(conversation_id: conversation.id).pluck(:user_id))
+          .to contain_exactly(user.id, colleague.id)
+
+        record.soft_delete_and_anonymize!
+
+        expect(ConversationParticipant.where(conversation_id: conversation.id).pluck(:user_id)).to eq([colleague.id])
+        expect(ConversationPost.where(conversation_id: conversation.id, kind: 'system')
+                               .pluck(:system_event, :user_id, :subject_user_id))
+          .to eq([['membership_ended', user.id, user.id]])
+        expect(ConversationPost.where(id: own_message.id)).to exist
       end
     end
 

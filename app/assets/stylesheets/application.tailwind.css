@@ -220,6 +220,10 @@
        Lime belongs to the primary action only. — */
   --selected-row: var(--cream-200);
   --selected-row-hover: var(--cream-300);
+  /* — the selection box of the ticket list at rest (views.css): the quietest of its
+       tones, below its hover, focus and head tone (cream-500). A name of its own,
+       because Pop needs another step for it (below). — */
+  --selection-box-rest: var(--cream-300);
 }
 
 /* =====================================================================
@@ -404,6 +408,10 @@
      The selected row therefore keeps its own tone under the pointer; the row still slides
      2px on hover (layout.css .ticket-row:hover), so the feedback is not lost. */
   --selected-row-hover: var(--cream-200);
+  /* Pop's cream-300 is darker than its cream-500 (82 against 90): the selection box would
+     stand at its darkest at rest and lighten under the pointer. cream-400 (140) is quieter
+     than the hover tone and still 3.4:1 on white. */
+  --selection-box-rest: var(--cream-400);
   /* gray/slate stay default (cool-neutral); shadows + status washes stay LOUD = the poppy part */
 }
 .theme-pop .sidebar { background-color: rgb(var(--cream-100)) !important; }
@@ -428,6 +436,23 @@
   .more-menu__items a, .more-menu__items button { @apply block w-full px-4 py-2 text-left text-sm text-heading hover:bg-cream-100; }
   .more-menu__items .more-menu__danger { color: #B63426; }
   .dark .more-menu__items .more-menu__danger { color: var(--wash-danger-text); }
+}
+
+/* The head of an open conversation (organisations/conversations/_head_details,
+   organisations/conversation_participants/_panel): "+ Person" after the names,
+   the forms the "···" opens below them (a title, the project label), and the
+   participants panel. Flat like the rest of the head; only the main button of
+   a form carries the press shadow (Neo::Buttons). */
+@layer components {
+  .conversation-head__add { @apply inline-flex items-center gap-1 rounded px-1 text-sm text-muted underline-offset-2 hover:text-heading hover:underline; }
+  .conversation-head__form { @apply mt-3 flex flex-col gap-1.5 text-sm; }
+  .conversation-head__form label { @apply font-semibold text-heading; }
+  .conversation-head__form-actions { @apply mt-1 flex items-center justify-end gap-3; }
+  .conversation-people { @apply mt-3 rounded-lg border border-cream-300 bg-surface-raised p-3; }
+  .conversation-people__head { @apply flex items-center justify-between gap-3; }
+  .conversation-people__list { @apply mt-2 divide-y divide-cream-200; }
+  .conversation-people__person { @apply flex items-center gap-3 py-1.5 text-sm text-heading; }
+  .conversation-people__remove { @apply rounded px-1 text-xs text-muted underline hover:text-heading; }
 }
 
 /* Personen: the shared people directory (organisations/people). One column
@@ -496,6 +521,9 @@
      its own ink line (the glossary; the inbox does the same in its block). */
   .list-tab-bar + turbo-frame > .people-list:first-child { border-top-width: 0; }
   .people-columns + .people-list { border-top-width: 0; }
+  /* The lists of the conversations (one organisation, above them) stand on the bar
+     of their two views; the rows sit in the element that follows them live. */
+  .list-tab-bar + [data-controller~="conversation-list-live"] > #conversation_list > .people-list:first-child { border-top-width: 0; }
   /* Over the names: the small avatar (26 px) and the row's gap (12 px). It said 42 until 2026-11-19, 4 px beside the names. */
   .people-columns__head--name { @apply min-w-0 flex-1; padding-inline-start: 38px; }
   .people-columns__head--last { @apply w-[120px] flex-none text-end; }

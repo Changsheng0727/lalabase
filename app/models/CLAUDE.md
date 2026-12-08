@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-07)
+# Map: app/models (as of 2026-12-08)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -36,7 +36,8 @@ inferred from the directory layout — this map groups them:
   guest fallback requires the stored guest flag. Its rights can be edited within the
   permissions allowed for non-billable roles. An invitation sent for a conversation
   (`ConversationInvitation`, below) has immutable `conversation_only` purpose, uses mailbox
-  delivery and falls back to the guest role. Acceptance requires a surviving target.
+  delivery and falls back to the guest role. Acceptance requires a surviving target whose
+  period still runs (`Invitation#acceptable?`, also the sign-up form's question for a token).
   Guards: `role_guest_spec.rb`, `spec/requests/organisations/roles_guest_role_spec.rb`.
   An invitation also carries the language its inviter chose (`invitations.locale`, optional):
   the mail is written in it, and the two pages that take the token open in it by default.
@@ -297,7 +298,11 @@ inferred from the directory layout — this map groups them:
   `conversation`, `conversation_participant`, `conversation_post`, and `conversation_invitation`
   (since 2026-12-07: the conversations an invitation was sent for; accepting it makes the person
   a participant, `Conversations::JoinByInvitation`; the row names no person and opens nothing by
-  itself). For a reader that names the
+  itself; `#waiting_invitations` and `#awaiting_invitation?` are what the conversation waits for,
+  `#somebody_else_for?(user)` whether a message there goes to anybody (the actor and the token state),
+  `#waiting_invitations_in_order` the same as its status line lists them; the period of an
+  invitation runs per conversation, `ConversationInvitation#sent_at`, `#expires_at`, `#running?`,
+  `.running_at`). For a reader that names the
   people of a conversation: `Conversation.with_people` behind the rule and `#people`;
   `#read_position_of(user)` is that person's read mark.
   Messages between members of ONE organisation, for example an agency and its client.
@@ -322,9 +327,38 @@ inferred from the directory layout — this map groups them:
     deleted. There is no “ended” field that a reader could forget: a missing row cannot
     cause a leak. When the row is written, the participant is an active member of the
     organisation (`user_must_be_active_member`, only when `user_id` changes, the rule from
-    `person`). If the member is later deactivated or removed, the row remains and can still
-    be saved, and the read rule shows them nothing until their membership becomes active again.
-    Nothing ends a participation yet, including account erasure.
+    `person`). If the member is later deactivated, the row remains and can still be saved,
+    and the read rule shows them nothing until their membership becomes active again.
+    ONE step ends a participation, `Conversations::EndParticipation` (since 2026-12-08, called by
+    `Actors::RemoveConversationParticipant` and `concerns/conversation_participation_release.rb`):
+    it folds the person's read mark into `conversations.read_by_departed_position` (never moved
+    back), deletes the row and the person's mute, takes the conversation off the invitations still
+    pending to the person's address (`Invitation.addressed_to_account`), and writes a system entry
+    (none without an author). ⚠️ `concerns/conversation_participation_release.rb` is included in
+    `membership` AND `admin/membership`, after `conversation_invitation_revocation.rb` (which holds
+    the person's pending invitations before the release and deletes them after the membership, so
+    a link row is taken after its conversation): removing a
+    membership (every path, the erasures included) ends the person's participations in that
+    organisation with the entry `membership_ended`, and a membership that is created ends the rows
+    an earlier one left. Deactivating ends nothing. An erased account ends its rows without an
+    entry.
+  * **The state for a person** (since 2026-12-08): `Conversation#state_for(user)` (`frozen`, `open`,
+    `alone`) is the one owner; `#alone_for?` asks it, `#departure_that_left_alone(user)` names whose
+    leaving left the person alone (nil in doubt: another row stands, or an invitation ran after it;
+    an erased account in the entry is named by nobody)
+    and `#unread_by_others_count` counts the person's messages nobody else read. Two readers of the
+    system for `Conversations::AloneSweepJob` live beside the models, because the visibility guard
+    keeps every other read of the conversation models to the rule: `conversation_alone_spells.rb`
+    (the rows whose spell began or ended, narrowed in SQL, and `mark!`/`clear!` under the lock of
+    the conversation, then the row) and `conversation_leftovers.rb` (participant rows without a
+    membership row). Both read without a tenant, across the organisations the job names.
+  * **The person's own state** (since 2026-12-08): the archive is `archived_at` on the
+    participant row (`Conversation.archived_by` / `.not_archived_by`, `#archived_by?`; scopes that
+    narrow and stand behind the rule); a new message takes it out of the archive of everybody who
+    did not mute it (`Actors::PostToConversation`). A mute is a `NotificationSubscription` in mode
+    `mute` on the conversation (`#muted_by?`, `#muted_user_ids`): ONE question, asked by the
+    notifier (no inbox row) and the head. The subscription's access branch for a conversation is
+    the read rule (`visible_to?`).
   * **References stay within the row's organisation**: `conversation.project`,
     `conversation_post.invitation` and `conversation` on participants and posts are declared BEFORE
     `acts_as_tenant` and additionally enforced by `same_organisation_references`, even without
@@ -471,7 +505,10 @@ inferred from the directory layout — this map groups them:
   ⚠️ A seat hangs on the ACCOUNT, not on a contract, and releasing it deletes the row (no flag).
   A person who stops being a paid user keeps the row: it stays taken and counts for nothing.
   More rows than booked seats can stand (the number was lowered): everybody keeps the seat, no new
-  one is given. Who sees and moves whose seat is `AppSeats::Reach` (map of `app/services/`).
+  one is given. A seat names the organisation it was given through (`organisation_id`, since
+  2026-12-08; NULL is the owner's seat, and deleting the organisation sets it to NULL), checked
+  against the account when the seat is made; the trail names it too, without a foreign key.
+  Who sees and moves whose seat is `AppSeats::Reach` (map of `app/services/`).
   An erased account releases its seats (`PersonalDataErasure#release_app_seats!`). Contracts are
   written by the operator's console only; nothing in the core writes one. Guards:
   `spec/models/app_seats/contract_spec.rb`, `spec/models/app_seat_spec.rb`.

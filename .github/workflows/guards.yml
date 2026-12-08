@@ -80,12 +80,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           bundler-cache: true
 
       - name: Set up Node for browser assets
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -398,6 +398,8 @@ jobs:
           spec/requests/api/v1/notifications_mark_as_unread_spec.rb
           spec/requests/api/v1/notifications_filters_spec.rb
           spec/requests/api/v1/notifications_listed_elsewhere_spec.rb
+          spec/requests/api/v1/notifications_bundles_spec.rb
+          spec/requests/api/v1/notification_lines_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
@@ -410,6 +412,9 @@ jobs:
           spec/requests/api/v1/read_endpoints_spec.rb
           spec/requests/api/v1/token_organisation_scopes_spec.rb
           spec/requests/api/v1/ticket_attachments_privacy_spec.rb
+          spec/requests/api/v1/ticket_embeds_spec.rb
+          spec/services/tickets/embedded_files_spec.rb
+          spec/services/slot_signed_url_spec.rb
           spec/requests/api/v1/ticket_existence_spec.rb
           spec/requests/api/v1/time_sessions_open_access_spec.rb
           spec/requests/api/v1/write_endpoints_spec.rb
@@ -483,6 +488,8 @@ jobs:
           spec/services/conversations/across_organisations_spec.rb
           spec/requests/notifications_and_messages_wording_spec.rb
           spec/presenters/notification_presenter_fallback_spec.rb
+          spec/presenters/notification_presenter_parameters_spec.rb
+          spec/presenters/notifications/row_line_spec.rb
           spec/requests/sidebar_header_spec.rb
           spec/system/sidebar_header_spec.rb
           spec/system/sidebar_search_field_spec.rb
@@ -499,6 +506,11 @@ jobs:
           spec/requests/organisations/briefings_spec.rb
           spec/services/tickets/open_work_spec.rb
           spec/requests/organisations/overview_today_spec.rb
+          spec/requests/organisations/overview_projects_table_spec.rb
+          spec/requests/organisations/overview_time_and_billing_spec.rb
+          spec/requests/organisations/overview_follow_up_spec.rb
+          spec/requests/organisations/overview_since_last_visit_spec.rb
+          spec/requests/organisations/overview_my_recent_items_spec.rb
           spec/services/dashboard/cross_org_action_summary_spec.rb
           spec/helpers/inbox_helper_spec.rb
           spec/system/inbox_spec.rb
@@ -513,6 +525,7 @@ jobs:
           spec/system/people_tab_bar_spec.rb
           spec/system/list_tab_bar_wrap_spec.rb
           spec/system/list_row_inset_spec.rb
+          spec/system/ticket_selection_box_tones_spec.rb
           spec/system/preferences_page_spec.rb
           spec/system/account_layer_spec.rb
           spec/system/browser_window_reset_spec.rb
@@ -523,6 +536,7 @@ jobs:
           spec/system/browser_resource_timing_spec.rb
           spec/system/note_edit_delete_spec.rb
           spec/system/saved_view_page_size_select_spec.rb
+          spec/system/assistant_thinking_spec.rb
           spec/requests/account_layer_spec.rb
           spec/requests/org_switcher_signal_spec.rb
           spec/requests/notifications_avatar_preload_spec.rb
@@ -793,6 +807,7 @@ jobs:
           spec/jobs/solid_queue_concurrency_spec.rb
           spec/system/assistant_meeting_analyses_spec.rb
           spec/system/assistant_ticket_suggestions_spec.rb
+          spec/system/overview_starter_questions_spec.rb
           spec/services/activities/area_registry_spec.rb
           spec/services/activities/visible_to_spec.rb
           spec/services/assistant/panel_registry_spec.rb
@@ -891,6 +906,15 @@ jobs:
           spec/services/actors/start_conversation_origin_spec.rb
           spec/services/actors/post_to_conversation_spec.rb
           spec/services/actors/mark_conversation_read_spec.rb
+          spec/services/actors/add_conversation_participant_spec.rb
+          spec/services/actors/remove_conversation_participant_spec.rb
+          spec/services/actors/remove_conversation_participant_concurrency_spec.rb
+          spec/models/concerns/conversation_participation_release_spec.rb
+          spec/services/conversations/membership_end_concurrency_spec.rb
+          spec/requests/conversation_after_removal_spec.rb
+          spec/services/actors/mute_conversation_spec.rb
+          spec/services/actors/archive_conversation_spec.rb
+          spec/services/actors/change_conversation_head_spec.rb
           spec/services/notifications/conversation_notifier_spec.rb
           spec/services/notifications/announce_rows_spec.rb
           spec/services/conversations/timeline_spec.rb
@@ -900,14 +924,19 @@ jobs:
           spec/services/conversations/locate_spec.rb
           spec/services/conversations/last_messages_spec.rb
           spec/channels/conversations/live_channel_spec.rb
+          spec/requests/conversation_invitation_throttle_spec.rb
           spec/requests/conversation_live_throttle_spec.rb
           spec/requests/conversation_list_live_spec.rb
           spec/requests/organisations/conversations_spec.rb
+          spec/requests/organisations/conversation_head_spec.rb
+          spec/requests/organisations/conversation_participants_spec.rb
           spec/system/conversations_spec.rb
           spec/system/conversation_list_live_spec.rb
           spec/system/inbox_conversations_spec.rb
           spec/system/messages_end_to_end_spec.rb
           spec/system/all_conversations_spec.rb
+          spec/system/conversation_head_spec.rb
+          spec/system/conversation_alone_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb
@@ -915,6 +944,14 @@ jobs:
           spec/services/conversations/post_translation_spec.rb
           spec/requests/organisations/conversation_post_translations_spec.rb
           spec/system/conversation_message_translate_spec.rb
+          spec/jobs/conversations/mail_job_spec.rb
+          spec/jobs/conversations/mail_sweep_job_spec.rb
+          spec/jobs/conversations/alone_sweep_job_spec.rb
+          spec/jobs/conversations/alone_sweep_job_concurrency_spec.rb
+          spec/jobs/email_delivery_job_concurrency_spec.rb
+          spec/requests/notification_unsubscribes_spec.rb
+          spec/requests/conversation_mail_setting_spec.rb
+          spec/system/conversation_after_send_spec.rb
           spec/migrations/add_position_to_conversation_posts_spec.rb
           spec/requests/notification_open_conversation_row_spec.rb
           spec/services/notifications/conversation_row_access_spec.rb
@@ -1076,9 +1113,16 @@ jobs:
           spec/requests/conversation_invitation_spec.rb
           spec/services/actors/accept_invitation_conversations_spec.rb
           spec/migrations/identify_conversation_invitations_and_guest_roles_spec.rb
+          spec/requests/organisations/conversation_guest_invitations_spec.rb
+          spec/services/conversations/guest_invitation_concurrency_spec.rb
+          spec/services/conversations/guest_invitation_spec.rb
+          spec/system/conversation_guest_invitation_spec.rb
+          spec/components/neo/people_field_component_spec.rb
+          spec/system/conversation_recipient_field_spec.rb
           spec/requests/organisations/roles_guest_role_spec.rb
           spec/models/role_spec.rb
           spec/models/role_guest_spec.rb
+          spec/requests/conversation_guest_side_spec.rb
           spec/models/permission_spec.rb
           spec/requests/organisations/attribute_option_color_xss_spec.rb
           spec/helpers/tickets_helper_spec.rb
@@ -1173,7 +1217,7 @@ jobs:
       # least loud, but it cost this job its first run (29.08.2026). 22 is what the
       # suite is developed against.
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -1208,7 +1252,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           bundler-cache: true
 
@@ -1233,7 +1277,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           bundler-cache: true
 
@@ -1259,7 +1303,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
 
       # Not in the Gemfile on purpose: this tool checks the lockfile, so it must not be
       # pinned by it. The advisory database has to be the current one on every run, not

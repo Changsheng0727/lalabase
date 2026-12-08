@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { FULL_PAGE_BELOW_PX } from "list_row/address"
+import { starterStep, StarterLoad } from "assistant_starter"
 
 // How often the panel re-fetches the transcript for ONE outstanding answer
 // after a Turbo transplant dropped its cable subscription. See claimResync.
@@ -83,6 +84,7 @@ export default class extends Controller {
       this.mobileQuery.addEventListener('change', this.onMobileChange)
       this.onToggleRequest = () => this.toggle()
       this.onAdoptRequest = (event) => this.adoptContext(event)
+      this.onAskRequest = (event) => this.askQuestion(event)
       this.onKeydown = (event) => this.handleKeydown(event)
       // Scroll events do not bubble, so capture:true on the document is what
       // catches scrolling of ANY container — the window as well as the inner
@@ -124,6 +126,7 @@ export default class extends Controller {
       document.addEventListener("scroll", this.onScroll, true)
       window.addEventListener("assistant-panel:toggle", this.onToggleRequest)
       window.addEventListener("assistant-panel:adopt", this.onAdoptRequest)
+      window.addEventListener("assistant-panel:ask", this.onAskRequest)
       // The offer's SECOND hook (step 5b). connect() alone would miss most
       // navigations that matter: the ticket detail is loaded into
       // #ticket_display_frame, so going from one ticket to the next in the list
@@ -205,6 +208,26 @@ export default class extends Controller {
         this.settleAfterScopeWrite({ ours: ours, key: key, refused: refused })
       }
       this.element.addEventListener("turbo:submit-end", this.onContextSubmitEnd)
+      // A starter question waiting for the form of a new thread (askQuestion) waits for the
+      // load of the chat frame its click started, and for no other (lib/assistant_starter.js).
+      // Only the frame's own requests count: a form inside it is a request of the form.
+      this.starterLoad = new StarterLoad()
+      this.onStarterFrameEvent = (event) => {
+        if (event.target !== this.frameTarget || !this.starterLoad.pending) return
+        if (event.type === "turbo:before-fetch-request") return this.starterLoad.started(event.detail.url)
+        if (event.type === "turbo:fetch-request-error") return this.starterLoad.failed(event.detail.request.url)
+        if (event.type === "turbo:frame-missing") return this.starterLoad.failed(event.detail.response.url)
+
+        const response = event.detail.fetchResponse
+        if (!response.succeeded) return this.starterLoad.failed(response.location)
+        const question = this.starterLoad.rendered(response.location)
+        const fresh = this.composerField()
+        // No form of a new thread (no AI route: the lane says why instead): nothing to send.
+        if (question && this.isNewChatComposer(fresh)) this.sendStarter(fresh, question)
+      }
+      for (const type of ["turbo:before-fetch-request", "turbo:fetch-request-error", "turbo:frame-missing", "turbo:frame-render"]) {
+        this.element.addEventListener(type, this.onStarterFrameEvent)
+      }
       this.onPendingMeetingIntentSubmit = (event) => this.guardPendingMeetingIntentSubmit(event)
       this.element.addEventListener("submit", this.onPendingMeetingIntentSubmit, true)
       window.addEventListener("keydown", this.onKeydown)
@@ -369,6 +392,60 @@ export default class extends Controller {
       field.dispatchEvent(new Event("input", { bubbles: true }))
       if (!hadDraft) field.form?.requestSubmit()
     })
+  }
+
+  // A starter question (the overview, the lane's empty state) asks it as the first message of
+  // a thread of its own: the capsule's way of sending (fill the field, submit its form), only
+  // never into the thread that happens to be open. A draft wins: with text or a reference in
+  // the field, or a message on its way, the click only opens the lane
+  // (lib/assistant_starter.js). The question is text the server rendered; nothing here
+  // decides whether the person may ask, the form's own door does.
+  askQuestion(event) {
+    const question = (event.detail?.question || "").trim()
+    if (!question || !this.canOpen()) return
+
+    const field = this.composerField()
+    const step = starterStep({
+      fieldText: field?.value || "",
+      referenceCount: this.hasDraftReferencesTarget ? this.draftReferencesTarget.querySelectorAll("input").length : 0,
+      submitting: this.draftSubmitting(),
+      composerIsNewChat: this.isNewChatComposer(field),
+    })
+    if (step === "send") {
+      this.starterLoad.forget()
+      this.open()
+      return this.sendStarter(field, question)
+    }
+    if (step === "open") {
+      // A question an earlier click left waiting is not this click's either.
+      this.starterLoad.forget()
+      return this.open()
+    }
+
+    // The src is set before open(), so loadFrame finds one and does not fetch the default
+    // thread first. The question goes with the load this sets off, and with no other: one that
+    // fails forgets it, and so does any other load of the chat frame (onStarterFrameEvent).
+    const url = new URL(this.srcValue, window.location.origin)
+    url.searchParams.set("new", "1")
+    this.frameTarget.src = this.starterLoad.arm(question, url).href
+    this.open()
+  }
+
+  // The first message of a thread posts to the collection (assistant_chats#create), a reply
+  // to one thread below it: the form's address tells them apart.
+  isNewChatComposer(field) {
+    const action = field?.form?.getAttribute("action")
+    if (!action || !this.threadUrlValue) return false
+
+    const path = (address) => new URL(address, window.location.origin).pathname.replace(/\/$/, "")
+    return path(action) === path(this.threadUrlValue)
+  }
+
+  sendStarter(field, question) {
+    field.value = question
+    field.focus()
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    field.form?.requestSubmit()
   }
 
   openFromMini() {
@@ -1044,6 +1121,7 @@ export default class extends Controller {
       document.removeEventListener("scroll", this.onScroll, true)
       window.removeEventListener("assistant-panel:toggle", this.onToggleRequest)
       window.removeEventListener("assistant-panel:adopt", this.onAdoptRequest)
+      window.removeEventListener("assistant-panel:ask", this.onAskRequest)
       window.removeEventListener("keydown", this.onKeydown)
       this.mobileQuery.removeEventListener("change", this.onMobileChange)
       this.pageObserver.disconnect()
@@ -1482,6 +1560,11 @@ export default class extends Controller {
   // Draft text and its explicit revision binding live inside the replaced frame.
   // Restore both together, and only into the same conversation form.
   resyncIfAwaitingAnswer() {
+    // Not while a starter's load is on its way (askQuestion): the lane is about to show the new
+    // thread, and a fetch of the thread still on screen would take that load's place. Until
+    // 2026-12-08 it did, after a page visit, and the question was gone.
+    if (this.starterLoad.pending) return
+
     const marker = this.awaitingAnswerMarker()
     if (!marker) return
     if (!this.claimResync(marker)) return

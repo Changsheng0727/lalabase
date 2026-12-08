@@ -117,7 +117,7 @@ RSpec.describe 'A message reaches its reader in the place of the messages', :ci_
       visit list_path
       wait_for_stimulus('a[data-conversation-new]', 'lane-link')
       find('a[data-conversation-new]').click
-      find("#conversation_recipient_#{ada.id}").check
+      pick_person(ada)
       find_by_id('conversation_title').set('Messestand')
       find_by_id('conversation_body').set('Wer baut am Montag auf?')
       find('#new_conversation_form button[type="submit"]').click

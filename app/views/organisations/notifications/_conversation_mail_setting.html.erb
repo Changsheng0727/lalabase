@@ -1,0 +1,33 @@
+<%# The mail about new messages in a conversation (Conversations::MailJob): one
+    question, three answers, for every organisation of the person
+    (User::NotificationSettings#conversation_mail). A row of segments, the shape
+    of organisations/ai_settings/_package_filter_row: one answer of three, the
+    chosen one tinted with an ink edge and a check. Radio buttons, so the keyboard and a screen reader get a group
+    with one choice; the segment is the label around its button.
+    Locals: current (the stored answer). %>
+<% scope = 'views.organisations.notifications.preferences.conversations' %>
+<section class="mb-8" aria-labelledby="conversation_mail_heading">
+  <div class="mb-3">
+    <h2 id="conversation_mail_heading" class="text-lg font-bold text-gray-900"><%= t("#{scope}.title") %></h2>
+  </div>
+
+  <fieldset class="border border-slate-200 rounded-lg px-4 py-3 bg-surface-raised">
+    <%# float + full width keeps the legend inside the box, above the segments %>
+    <legend class="float-left w-full mb-3 font-semibold text-gray-900 text-sm"><%= t("#{scope}.mail_question") %></legend>
+    <div class="clear-left flex flex-col gap-3">
+      <div class="inline-flex flex-wrap" data-testid="conversation-mail-choices">
+        <% User::NotificationSettings::CONVERSATION_MAIL_CHOICES.each do |choice| %>
+          <label class="group relative -ml-px first:ml-0 first:rounded-l-md last:rounded-r-md inline-flex min-h-8 cursor-pointer items-center gap-1.5 border border-cream-300 bg-surface-raised px-4 py-1 text-sm text-body hover:bg-cream-100 has-[:checked]:z-10 has-[:checked]:border-ink has-[:checked]:bg-cream-200 has-[:checked]:font-semibold has-[:checked]:text-heading has-[:focus-visible]:z-20 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink">
+            <%= radio_button_tag 'conversation_notifications[mail]', choice, current == choice, class: 'sr-only' %>
+            <i class="bi bi-check2 hidden group-has-[:checked]:inline" aria-hidden="true"></i>
+            <%= t("#{scope}.choices.#{choice}") %>
+          </label>
+        <% end %>
+      </div>
+      <p class="text-xs text-gray-500 width-text">
+        <%= t("#{scope}.explanation", first_wait: conversation_mail_wait(Conversations::MailJob::FIRST_WAIT),
+                                      away_wait: conversation_mail_wait(Conversations::MailJob::AWAY_WAIT)) %>
+      </p>
+    </div>
+  </fieldset>
+</section>

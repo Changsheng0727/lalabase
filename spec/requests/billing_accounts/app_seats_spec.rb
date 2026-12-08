@@ -34,6 +34,11 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     Nokogiri::HTML(response.body).at_css("#app_seat_person_#{person.id}")
   end
 
+  # The same row inside the template of a Turbo Stream answer.
+  def row_of_stream(person)
+    Nokogiri::HTML.fragment(response.body[%r{<template>(.*)</template>}m, 1]).at_css("#app_seat_person_#{person.id}")
+  end
+
   # A 404 in a request spec is the debug page of Rails, and it ends the session.
   def expect_not_found(as:)
     expect(response).to have_http_status(:not_found)
@@ -91,7 +96,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     it 'does not show an account admin a former member who uses the seat through another organisation' do
       former = paid_member(sibling, user: person_named('Fenja', 'Frueher'))
       paid_member(organisation, user: former, active: false)
-      give_seat(account, former, by: owner)
+      give_seat(account, former, by: owner, through: sibling)
       create(:personal_access_token, :app_session, user: former, last_used_at: 2.days.ago)
       sign_in admin
 
@@ -120,17 +125,17 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
     end
 
-    it 'lets the account admin of the only organisation release the seat of a removed member' do
+    it 'lets an account admin release the seat of a removed member, given through their organisation' do
       single = create(:account)
       only = create(:organisation, account: single)
       only_admin = account_admin(only)
       book_seats(single, seats: 2)
       removed = person_named('Rune', 'Entfernt')
-      give_seat(single, removed, by: only_admin)
+      give_seat(single, removed, by: owner_of(single), through: only)
       sign_in only_admin
 
       get billing_account_app_seats_path(single)
-      expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
+      expect(row_of(removed).text).to include('Rune Entfernt', 'Kein bezahlter Nutzer deiner Organisationen mehr.')
 
       expect { delete billing_account_app_seat_path(single, removed.id) }.to change(AppSeat, :count).by(-1)
     end
@@ -139,7 +144,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     # seats here and have no row left in this account. The admin of what stays
     # reaches every organisation that is left, and still reads no name of theirs.
     it 'does not name the people of an organisation that moved away to the admin of the one that stays' do
-      give_seat(account, beta_person, by: owner)
+      give_seat(account, beta_person, by: owner, through: sibling)
       sibling.update_columns(account_id: create(:account).id)
       sign_in admin
 
@@ -150,6 +155,50 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
 
       expect { delete billing_account_app_seat_path(account, beta_person.id) }.not_to change(AppSeat, :count)
       expect(response).to have_http_status(:not_found)
+    end
+
+    # A guest here, paid through the other organisation: listed, the admin
+    # would learn that the person is paid elsewhere in the account.
+    it 'does not show an account admin a guest of theirs who is a paid user through another organisation' do
+      guest_member(organisation, user: beta_person)
+      sign_in admin
+
+      get seats_page
+      expect(response).to have_http_status(:ok)
+      expect(row_of(alpha_person)).to be_present
+      expect(response.body).not_to include('Bela Beta')
+
+      expect { post seats_page, params: { user_id: beta_person.id } }.not_to change(AppSeat, :count)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # A seat given through this organisation stays the admin's to release when
+    # its holder is a paid user only through the other organisation now. The
+    # row must read as it does for a holder who is paid nowhere: anything else
+    # tells the admin that the person is paid elsewhere in the account.
+    it 'tells an account admin nothing about a holder who is a paid user only through another organisation now' do
+      give_seat(account, alpha_person, by: owner, through: organisation)
+      ActsAsTenant.with_tenant(organisation) { alpha_person.memberships.find_by!(organisation: organisation).update!(active: false) }
+      paid_member(sibling, user: alpha_person)
+      create(:personal_access_token, :app_session, user: alpha_person, last_used_at: 2.days.ago)
+      nowhere = person_named('Nora', 'Nirgends')
+      give_seat(account, nowhere, by: owner, through: organisation)
+      sign_in admin
+
+      get seats_page
+
+      notice = 'Kein bezahlter Nutzer deiner Organisationen mehr. Der Platz bleibt belegt, bis du ihn freigibst.'
+      expect(row_of(alpha_person).text.squish).to eq("Ada Alpha Alpha Werk #{notice} App-Platz")
+      expect(row_of(nowhere).text.squish).to eq("Nora Nirgends #{notice} App-Platz")
+      expect(response.body).not_to include('Beta Werk', 'Zählt nicht')
+
+      get seats_page, params: { locale: 'en' }
+      expect(row_of(alpha_person).text).to include('No longer a paid user of your organisations. The seat stays taken until you release it.')
+
+      sign_in owner
+      get seats_page
+      expect(row_of(alpha_person).text).not_to include('Zählt nicht', 'Kein bezahlter Nutzer')
+      expect(row_of(nowhere).text).to include('Zählt nicht: kein bezahlter Nutzer mehr.')
     end
 
     it 'sends a visitor without a session to the sign-in, for the page and for both writes' do
@@ -218,6 +267,8 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       sign_in owner
 
       get seats_page
+      expect(response).to have_http_status(:ok)
+      expect(row_of(alpha_person)).to be_present
       expect(response.body).not_to include('Gero Gast')
 
       expect { post seats_page, params: { user_id: guest.id } }.not_to change(AppSeat, :count)
@@ -360,6 +411,25 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(response).to have_http_status(:not_found)
     end
 
+    # Without Turbo the answer is a redirect, and the list it led to answered 404.
+    it 'leads a page without Turbo to the account once the last seat is released' do
+      delete billing_account_app_seat_path(account, ada.id)
+
+      expect(response).to redirect_to(billing_account_path(account))
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(I18n.t('controllers.billing_accounts.app_seats.released_without_contract',
+                                              name: 'Ada Alpha', locale: :de))
+    end
+
+    it 'stays on the list without Turbo while another seat is still taken' do
+      give_seat(account, bela, by: owner)
+
+      delete billing_account_app_seat_path(account, ada.id)
+
+      expect(response).to redirect_to(seats_page)
+    end
+
     it 'keeps the section on the account page, with the number still taken' do
       get billing_account_path(account)
 
@@ -424,6 +494,33 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(roster_text).to include("ab #{I18n.l(contract.starts_at.to_date, format: :long, locale: :de)}")
 
       expect { post seats_page, params: { user_id: ada.id } }.to change(AppSeat, :count).by(1)
+    end
+
+    it 'names the first and the last day of a contract that has not started and has an end' do
+      contract = create(:app_seat_contract, :upcoming, account: account, seats: 2, ends_at: 3.months.from_now)
+
+      get seats_page
+
+      expect(roster_text).to include(I18n.t('views.billing_accounts.app_seats.period.from_until', locale: :de,
+                                                                                                  from: I18n.l(contract.starts_at.to_date, format: :long, locale: :de),
+                                                                                                  until: I18n.l(contract.last_day, format: :long, locale: :de)))
+    end
+
+    # The names of the list and of the notices follow how the viewer chose to
+    # read names (the profile's setting), like every list of people does.
+    it 'spells the names as the viewer chose' do
+      book_seats(account, seats: 3)
+      owner.update!(preferences: owner.preferences.merge('name_display' => 'initial_last'))
+
+      get seats_page
+      expect(row_of(ada).text.squish).to include('A. Alpha')
+      expect(row_of(ada).text).not_to include('Ada Alpha')
+
+      post seats_page, params: { user_id: ada.id }, headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+      expect(response.body).to include('A. Alpha hat jetzt einen App-Platz.')
+
+      delete billing_account_app_seat_path(account, ada.id), headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+      expect(response.body).to include('Der App-Platz von A. Alpha ist frei.')
     end
 
     # E4: the operator lowered the number below what is handed out.
@@ -635,6 +732,36 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
 
       fragment = Nokogiri::HTML.fragment(response.body[%r{<template>(.*)</template>}m, 1])
       expect(fragment.css('[autofocus]').map { |node| node.ancestors('li').first['id'] }).to eq(["app_seat_person_#{ada.id}"])
+    end
+
+    # Turbo focuses the first `[autofocus]` it can focus; a disabled switch is
+    # none. Without one the focus falls to the page's body, and a keyboard user
+    # starts again from the top.
+    def focused_after_answer
+      fragment = Nokogiri::HTML.fragment(response.body[%r{<template>(.*)</template>}m, 1])
+      fragment.css('[autofocus]').reject { |node| node.matches?('[disabled]') }
+    end
+
+    it 'gives the message the focus when the switch comes back switched off' do
+      give_seat(account, ada, by: owner)
+      sign_in owner
+
+      post seats_page, params: { user_id: bela.id }, headers: turbo
+
+      expect(row_of_stream(bela).at_css('[role="switch"]')['disabled']).to be_present
+      expect(focused_after_answer.map { |node| [node['role'], node['tabindex']] }).to eq([%w[alert -1]])
+    end
+
+    it 'gives the message the focus when the released row is gone' do
+      former = guest_member(organisation, user: person_named('Gero', 'Gast'))
+      give_seat(account, former, by: owner)
+      sign_in owner
+
+      delete billing_account_app_seat_path(account, former.id), headers: turbo
+
+      expect(response).to have_http_status(:ok)
+      expect(row_of_stream(former)).to be_nil
+      expect(focused_after_answer.map { |node| [node['role'], node['tabindex']] }).to eq([%w[status -1]])
     end
   end
 end

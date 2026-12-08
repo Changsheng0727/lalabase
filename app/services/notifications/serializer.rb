@@ -45,25 +45,82 @@
 # payload of such a row holds ids only (Notifications::ConversationNotifier).
 # Guard: spec/requests/api/conversation_notifications_spec.rb.
 #
+# A list of bundles (API 1.22, InboxQuery with bundle: 'subject') hands the
+# counts of its page along: such a row is the newest event of its subject and
+# carries `bundle`, how many listed notifications it stands for (`total`), how
+# many of them are unread (`unread`) and the newest arrival among them
+# (`arrived_at`, what the bundles are ordered by). `read` and `state` stay
+# those of the one row that speaks for the bundle. A list of notifications has
+# no such key. Since API 1.23 `bundle.quiet` says whether a client may draw the
+# bundle quieter: every unread row in it is quiet, or, without unread rows, the
+# row that speaks for it is (Notifications::RowLine.bundle_quiet?).
+#
+# Every row carries `line` (API 1.23, capability notifications.lines): the short
+# line a client shows under the subject, {text, detail, quiet}, worded by
+# Notifications::RowLine in the viewer's language. An assignment names its
+# person, who stands in the activity and not in the payload: .rows reads them
+# once per page (.assignees, two queries whatever the page holds), never per
+# row.
+#
 # Entry point: rows
 module Notifications
   class Serializer
     # @param viewer [User] whose inbox this is; decides the language of `message`
-    def self.rows(notifications, viewer:)
+    #   and `line`, and who `line` calls "you"
+    # @param bundles [Hash, nil] InboxQuery::Page#bundles of a list of bundles
+    def self.rows(notifications, viewer:, bundles: nil)
       I18n.with_locale(locale_for(viewer)) do
-        notifications.map { |notification| row(notification) }
+        people = assignees(notifications)
+        notifications.map do |notification|
+          row(notification, viewer: viewer, people: people, bundle: bundles&.fetch(notification.id))
+        end
       end
     end
 
-    def self.row(notification)
-      ActsAsTenant.with_tenant(notification.organisation) { new.row(notification) }
+    # One row. Without `people` an assignment's line names no person (.rows hands
+    # them in); without `viewer` it never says "you".
+    def self.row(notification, viewer: nil, people: {}, bundle: nil)
+      row = ActsAsTenant.with_tenant(notification.organisation) do
+        new.row(notification, line: Notifications::RowLine.new(notification, viewer: viewer, people: people).to_h)
+      end
+      return row unless bundle
+
+      quiet = Notifications::RowLine.bundle_quiet?(unread: bundle[:unread], unread_loud: bundle[:unread_loud],
+                                                   shown: row[:line][:quiet])
+      row.merge(bundle: { total: bundle[:total], unread: bundle[:unread], arrived_at: bundle[:arrived_at].iso8601,
+                          quiet: quiet })
     end
+
+    # The person each assignment on the page named: activity id => { id:, name:,
+    # organisation_id: }, the last of the activity, so that a row names only an
+    # activity of its own organisation (RowLine#person).
+    # One query over the activities of those rows (the person is their
+    # secondary), one over the people. A deleted person is not named: one who is
+    # soft-deleted and anonymized is left out by User's default scope
+    # (SoftDeletable), and one who is gone has no row. The activities are read
+    # without a tenant, as the rows were (InboxQuery): only those the rows name,
+    # and only in the rows' organisations.
+    def self.assignees(notifications)
+      ids = Notifications::RowLine.assignment_activity_ids(notifications)
+      return {} if ids.empty?
+
+      named = ActsAsTenant.without_tenant do
+        Activity.where(id: ids, organisation_id: notifications.map(&:organisation_id).uniq, secondary_type: 'User')
+                .pluck(:id, :organisation_id, :secondary_id)
+      end
+      people = User.where(id: named.map(&:last).uniq).index_by(&:id)
+      named.each_with_object({}) do |(activity_id, organisation_id, user_id), found|
+        person = people[user_id]
+        found[activity_id] = { id: person.id, name: person.display_name, organisation_id: organisation_id } if person
+      end
+    end
+    private_class_method :assignees
 
     def self.locale_for(viewer)
       viewer&.language_preference.presence || I18n.default_locale
     end
 
-    def row(notification)
+    def row(notification, line:)
       {
         id: notification.id,
         event_type: notification.event_type,
@@ -73,6 +130,7 @@ module Notifications
         read_at: notification.read_at&.iso8601,
         group_count: notification.group_count,
         message: NotificationPresenter.new(notification).message,
+        line: line,
         actor: actor(notification),
         organisation: { id: notification.organisation_id, name: notification.organisation&.name },
         project: project(notification),

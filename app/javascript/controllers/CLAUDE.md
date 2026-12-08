@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-12-06)
+# Map: app/javascript/controllers (as of 2026-12-08)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -115,6 +115,37 @@ Conventions:
   that names the form is led to the list of the one organisation, or back to `/inbox`); the list of
   an organisation draws it with "In" as plain text. The choice is still drawn for a tab that was
   open before, when a write it sends with the lane value `above` is refused.
+* `neo_people_field` (2026-12-08, `Neo::PeopleFieldComponent`): a field that takes several people,
+  like "To" of a mail program. "An" of that form is its first user, inside the organisation's part
+  (the `recipients` frame). The chosen stand in the field as chips, each with a hidden field of its
+  own, so what the form sends is what stands there; focus or typing opens the list of the people
+  below it, narrowed by the name as shown, the whole name and the SHOWN address. The people came
+  with the page: nothing is asked of the server while somebody types. Keys as `neo_autosuggest`
+  (arrows, Enter takes the marked row, Escape closes the list and owns that key: `ownsEscape`),
+  Backspace in the empty field takes the last chip out (a press of its own, never the repeat of a
+  held one that emptied the field); an arrow key that opens the list shows the mark Enter would
+  take and moves it only on the open list. `ownsEscape` holds only while the list
+  stands on screen and the focus is in the field (the field's Escape listens there; the focus on
+  a chip's ✕ closes the list). While an input method composes (`isComposing`, keyCode 229) it
+  takes no key: its Enter finishes the word. A typed full address marks the person who shows it
+  or the offer, else nobody, never a person a part of it finds; also in a field that takes no
+  addresses. Where it takes addresses (`addresses:`), a
+  full address that matches nobody listed is the last row of the list and becomes a dashed chip
+  (`conversation[invite_emails][]`). The rules are `lib/people_field.js` (pinned as `people_field`,
+  node:test). It says who stands in the field (`neo-people-field:changed`, `detail.people` and
+  `detail.addresses`), and `conversation_compose#invited` shows the sentence above "Senden" and
+  carries the addresses along when "In" changes; once a part loaded, the form asks its fields
+  itself (a part without "An" has no field to say so). Shown and hidden by the class `hidden`, not the
+  attribute (a display utility wins over it).
+  ⚠️ Enter in the field never sends the form, and text that is no chip is not sent: the field is
+  invalid while it holds text, so "Senden" stops there instead of losing a typed name.
+  ⚠️ The list closes after a pick: open, it lies over the field below. A spec picks through
+  `pick_person` (`spec/support/people_field_helpers.rb`); a request spec reads the offered rows and
+  the chips through `PeopleFieldMarkup` there, never every field of the name (the shell of a new
+  chip stands in a `<template>` with one).
+  ⚠️ Like every controller it needs its line in the AUTO PINS block of `config/importmap.rb`:
+  outside development nothing is pinned by directory, and a missing line leaves the controller
+  unregistered without an error.
 * `neo_translate` (2026-12-04): the translate button of a field somebody writes to others in, mounted
   on the FORM beside the form's own controller (`neo-chat-composer neo-translate`). It sends the
   field's text to the organisation's translation door and writes the answer INTO the field
@@ -156,6 +187,18 @@ Conventions:
   line that stood for one frame in the middle of its day would flicker with every reply. The
   days are compared as the server wrote them, never read as dates. Browser guard: "keeps the
   date once per day" in `spec/system/conversations_spec.rb`.
+* `conversation_after_send` (2026-12-08): the line under the reader's own newest message ("Wer
+  bis 11:34 nicht liest, ..."), mounted on the CONVERSATION with every post as its target, the
+  pattern of `conversation_days`. Each own message brings the line empty
+  (`_after_send.html.erb`: words and deadline as data); the controller
+  writes the words into the newest message while it is the reader's own and empties it with the
+  next message of anybody (a system entry does not count) or at the deadline, a timer
+  (`lib/conversation_after_send.js`, pinned by hand, Node tests). The timer is clamped
+  (`timerDelay`): a browser runs a delay above 2^31-1 ms at once, and a clock far behind looped.
+  ⚠️ A screen reader hears the line through ONE live region of the conversation (target
+  `announcer`, standing from the first draw), never through the line: a line that arrives with
+  its words inside a Turbo answer is not announced. A line is said once, the first draw after
+  connect says nothing. Browser guard: `spec/system/conversation_after_send_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain
@@ -330,6 +373,18 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   screen; a 401, a redirect or another refusal is not (a reader who sat still kept a message
   unread until 2026-11-30). One read per post at a time. Node test:
   `spec/javascript/controllers/conversation_read_controller.test.js`.
+* `conversation_head_controller` (since 2026-12-08) is mounted on the whole opening of a
+  conversation (`organisations/conversations/_conversation`): a "···" item opens its form below the
+  people (`open`, the form named by `data-conversation-head-form-param`), "Abbrechen" closes it, and
+  "Schließen" (a link to the conversation, for the panel on a page of its own) empties the
+  participants panel instead. It only flips `hidden`; the forms are ordinary forms, and every answer
+  draws the head again (`ConversationHead#answer_head_change`). It also locks the reply field of a
+  conversation nobody else reads: each new frame of the notice above the field (`_alone`, target
+  `alone`) says `data-alone-state`, and the controller sets `disabled` on the field's `fieldset`
+  (target `field`) to match; the field itself is never drawn again, so a draft stays. "Person
+  hinzufügen" in the notice asks for the panel and scrolls the head into view (`panelRequested` with
+  `jump`, `jump_to`). Browser guards: `spec/system/conversation_head_spec.rb`,
+  `spec/system/conversation_alone_spec.rb`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
 * `conversation_live_controller` keeps an open conversation up to date. The stream carries a
@@ -378,7 +433,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   the number the rows were drawn with; a changed `count` alone asks nothing), the tab being
   looked at again, or a reply the reader sent from the lane beside the list (`turbo:submit-end` on
   the document, only when the answer names the post it wrote in `X-Conversation-Sent`: their own
-  message changes no number, and no other form of the page asks). Above the organisations the
+  message changes no number), or a change sent from the head of the conversation in the lane (a
+  title, the label, the archive, the people; its answer says `X-Conversation-Changed`). No other
+  form of the page asks. ⚠️ Call `header()` on Turbo's FetchResponse, never a copy of it: the
+  method reads its object, and a bare copy threw inside the listener without a word. Above the organisations the
   mount names no `messages` (no such number stands on that page), so the list asks for the other
   reasons alone, and for one more: a read the page booked (`conversation-read:read`, heard on the
   document). On both lists a booked read marks the request under way stale (`readBooked`,
@@ -530,6 +588,13 @@ while the sidebar row is in navigation. They therefore do NOT share a Stimulus s
   position distinguishes them. The jump is therefore deliberately NOT smooth: an
   ongoing smooth scroll would have no reliable reference position, and following
   would overwrite it (the former grace period `JUMP_SETTLE_MS` no longer exists).
+* **"Denkt nach …" has no controller** (2026-12-08): the line under the transcript while an
+  answer is outstanding is one element at the end of the log, shown by
+  `components/assistant_thinking.css` from the LAST bubble's `data-assistant-busy`
+  (`MessageComponent#busy_state`). The log is a flex column and the line is drawn last by
+  `order`, because a broadcast appends posts behind it in the markup. It carries no
+  `data-chat-role` and is never added at run time, so the resync marker and the jump above
+  never take it for a post. Browser guard: `spec/system/assistant_thinking_spec.rb`.
 * **Showing the end on opening** (10 September 2026) belongs to the PANEL controller, not the
   scroll controller: `showTranscriptEnd` runs in `open()` and on the chat frame's `turbo:frame-load`.
   ⚠️ Not in the scroll controller's `connect()`: that fires on every

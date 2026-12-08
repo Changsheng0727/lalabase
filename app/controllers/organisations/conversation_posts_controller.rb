@@ -28,6 +28,8 @@ module Organisations
     # makes it ask for its rows once (conversation_list_live_controller).
     SENT_HEADER = 'X-Conversation-Sent'
 
+    include ReaderTimeZone
+
     before_action :set_viewport_mode
     before_action :set_conversation
 

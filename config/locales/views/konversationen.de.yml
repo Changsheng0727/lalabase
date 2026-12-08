@@ -15,7 +15,26 @@ de:
           new_message: Neue Nachricht
           people: Teilnehmer
           you: Du
+          guest_name: "%{name} (Gast)"
           project_label: "Projekt: %{project}"
+        head:
+          more_actions: Weitere Aktionen
+          give_title: Titel geben
+          rename: Titel ändern
+          label: Projekt zuordnen
+          mute: Stummschalten
+          unmute: Stummschaltung aufheben
+          archive: Archivieren
+          unarchive: Aus dem Archiv holen
+          add_person: Person
+          add_person_label: Person hinzufügen
+          muted: Stummgeschaltet
+          archived: Archiviert
+          title_field: Titel
+          label_field: Projekt
+          cancel: Abbrechen
+          save: Speichern
+          archived_project: "%{project} (archiviert)"
         index:
           title: Nachrichten
           list_label: Deine Unterhaltungen
@@ -28,6 +47,12 @@ de:
             one: "%{count} neue Nachricht"
             other: "%{count} neue Nachrichten"
           open: "%{name} öffnen"
+          tabs:
+            label: Ansicht der Unterhaltungen
+            all: Alle
+            archived: Archiviert
+          archived_empty_title: Nichts im Archiv
+          archived_empty_text: Was du archivierst, steht hier, bis eine neue Nachricht darin geschrieben wird. Was du stummgeschaltet hast, bleibt hier.
         lane:
           empty_title: Wähle links eine Unterhaltung.
           missing_title: Diese Unterhaltung gibt es nicht
@@ -65,7 +90,11 @@ de:
           system_entry: Die Unterhaltung wurde geändert.
           system_entries:
             invitation_accepted: "%{name} hat die Einladung angenommen und nimmt jetzt teil."
+            participant_added: "%{actor} hat %{name} hinzugefügt."
+            participant_removed: "%{actor} hat %{name} entfernt."
+            membership_ended: "%{name} ist nicht mehr dabei."
           written_at: "geschrieben am %{time}"
+          after_send: "Wer bis %{time} nicht liest, wird nach seinen Einstellungen benachrichtigt."
         composer:
           label: Antwort
           placeholder: Antworten …
@@ -73,3 +102,37 @@ de:
           hint_enter: Enter sendet · Shift+Enter neue Zeile
           hint_button: Enter macht eine neue Zeile
           not_sent: Nicht gesendet.
+        alone:
+          nobody: Gerade liest hier sonst niemand mit.
+          add_someone: Füge jemanden hinzu, damit es weitergeht.
+        invitations:
+          search_label: Name suchen oder E-Mail-Adresse einladen
+          search_label_names: Name suchen
+          offer: "%{address} einladen, als Gast, ohne Projekte"
+          chip: Einladung
+          remove: "Einladung an %{address} entfernen"
+          full: "Höchstens %{count} Einladungen auf einmal."
+          note: Eine Einladung macht die Person zum Mitglied dieser Organisation, als Gast ohne Projekte. Sie liest die Unterhaltung, sobald sie die Einladung annimmt.
+          dropped:
+            one: "Die Einladung an %{addresses} entfällt: In %{organisation} kannst du nicht einladen."
+            other: "Die Einladungen an %{addresses} entfallen: In %{organisation} kannst du nicht einladen."
+          waiting_label: Einladungen
+          waiting: "Wartet auf Annahme: %{address} · Einladung gilt bis %{until}"
+          waiting_by: "Wartet auf Annahme: eine Einladung von %{name} · gilt bis %{until}"
+          expired: "Die Einladung an %{address} ist abgelaufen."
+          expired_by: "Eine Einladung von %{name} ist abgelaufen."
+          resend: Erneut einladen
+      conversation_participants:
+        panel:
+          title: Teilnehmer
+          close: Schließen
+          creator: hat die Unterhaltung begonnen
+          you: du
+          remove: Entfernen
+          remove_label: "%{name} entfernen"
+          confirm_remove: "%{name} aus der Unterhaltung entfernen? %{name} liest danach nichts mehr darin."
+          add_label: Person hinzufügen
+          choose: Person wählen
+          history_warning: Die Person sieht alles, was bisher geschrieben wurde.
+          add: Hinzufügen
+          no_candidates: Hier ist niemand mehr, den du hinzufügen kannst.

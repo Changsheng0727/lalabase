@@ -514,6 +514,80 @@ end</pre>
     </div>
   </div>
 
+  <!-- Neo::PeopleFieldComponent -->
+  <div class="border-2 border-black rounded-lg bg-white p-8 mb-8 shadow-[2px_2px_0_0_#000000]">
+    <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">
+      <i class="bi bi-people text-lime-500"></i>
+      Neo::PeopleFieldComponent
+    </h2>
+    <p class="text-gray-600 mb-6">
+      Ein Feld für mehrere Personen, wie „An“ in einem Mailprogramm: Wer gewählt ist, steht als Chip im Feld,
+      und beim Tippen klappt darunter die Liste der Personen auf. Die Liste kommt mit der Seite und wird im
+      Browser gefiltert, nach dem Namen und der Adresse, die eine Person zeigt. Pfeiltasten wählen, Enter
+      übernimmt, Escape schließt, die Rücktaste im leeren Feld nimmt den letzten Chip heraus.
+    </p>
+
+    <div class="mb-8">
+      <h3 class="text-lg font-semibold mb-4">Personen wählen</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 bg-gray-50 rounded border">
+        <div>
+          <p class="mb-2 text-sm text-gray-600">Leer: Der Platzhalter nennt das Feld.</p>
+          <%= render Neo::PeopleFieldComponent.new(
+            name: "example_people[]",
+            people: @demo_people,
+            input_id: "style_guide_people",
+            label: "Name suchen"
+          ) %>
+        </div>
+        <div>
+          <p class="mb-2 text-sm text-gray-600">Mit Auswahl: Die Gewählten fehlen in der Liste.</p>
+          <%= render Neo::PeopleFieldComponent.new(
+            name: "example_chosen[]",
+            people: @demo_people,
+            selected_ids: [@demo_people.first.id],
+            input_id: "style_guide_people_chosen",
+            label: "Name suchen"
+          ) %>
+        </div>
+      </div>
+    </div>
+
+    <div class="mb-8">
+      <h3 class="text-lg font-semibold mb-4">Mit Adressen</h3>
+      <p class="mb-4 text-sm text-gray-600">
+        Mit <code class="px-1 py-0.5 bg-gray-100 rounded text-xs">addresses:</code> nimmt das Feld auch eine vollständige
+        Adresse, die niemand aus der Liste zeigt: Sie steht als letzte Zeile der Liste und wird ein gestrichelter Chip
+        mit eigenem Feldnamen.
+      </p>
+      <div class="p-6 bg-gray-50 rounded border md:w-1/2">
+        <%= render Neo::PeopleFieldComponent.new(
+          name: "example_invited[]",
+          people: @demo_people,
+          input_id: "style_guide_people_addresses",
+          label: "Name suchen oder Adresse eingeben",
+          addresses: { name: "example_addresses[]", values: ["gast@example.com"], max: 3, max_length: 255, own: [],
+                       offer: "#{Neo::PeopleFieldComponent::ADDRESS_TOKEN} einladen",
+                       remove: "Einladung an #{Neo::PeopleFieldComponent::ADDRESS_TOKEN} entfernen",
+                       chip: "Einladung", full: "Höchstens 3 Adressen." }
+        ) %>
+      </div>
+    </div>
+
+    <!-- Code Example -->
+    <div class="bg-black text-lime-400 p-4 rounded font-mono text-sm overflow-x-auto">
+      <pre>render Neo::PeopleFieldComponent.new(
+  name: "conversation[recipient_ids][]",
+  people: recipients,              # preload avatar_attachment: :blob
+  selected_ids: values[:recipient_ids],
+  input_id: "conversation_recipient_search",
+  label: "Name suchen"
+)
+
+# The form sends one hidden field per chip. Who stands in the field:
+# neo-people-field:changed, detail.people and detail.addresses</pre>
+    </div>
+  </div>
+
   <!-- Best Practices -->
   <div class="border-2 border-black rounded-lg bg-lime-50 p-8 shadow-[2px_2px_0_0_#000000]">
     <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">

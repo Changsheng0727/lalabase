@@ -164,6 +164,130 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     end
   end
 
+  describe 'meetings with open ticket suggestions' do
+    def meeting(title, creator: reader, occurred_at: 2.days.ago, suggestions: [:open], in_project: project)
+      Prosopite.pause do
+        created = create(:meeting, organisation: organisation, project: in_project, creator: creator,
+                                   title: title, occurred_at: occurred_at)
+        suggestions.each { |status| create(:meeting_ticket_suggestion, meeting: created, status: status) }
+        created
+      end
+    end
+
+    def write_meetings(user, in_project)
+      Prosopite.pause { ProjectPermission.find_by!(user: user, project: in_project).update!(meetings_access: 'read_write') }
+    end
+
+    before { write_meetings(reader, project) }
+
+    it 'lists the recent meetings of mine that still hold open suggestions, one row each with the number' do
+      mine = meeting('Kickoff Kunde', suggestions: %i[open open dismissed])
+      joined = meeting('Planung mit Ben', creator: colleague)
+      Prosopite.pause { create(:meeting_participant, meeting: joined, user: reader, display_name: 'Ich') }
+      meeting('Nur Kollegen', creator: colleague)
+      meeting('Alles entschieden', suggestions: %i[accepted dismissed])
+      meeting('Vor drei Wochen', occurred_at: 21.days.ago)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+
+      rows = section.css('li').map { |row| row.text.squish }
+      expect(rows).to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 2)),
+                                      a_string_including('Planung mit Ben', I18n.t('overview.today.open_suggestions', count: 1)))
+      expect(section.css('a').map { |link| link['href'] })
+        .to include(organisation_project_meeting_path(organisation, project, mine))
+    end
+
+    # A suggestion created after the SELECT belongs to the next view of the widget.
+    it 'draws the meetings it counted when another one gains open suggestions meanwhile' do
+      meeting('Kickoff Kunde')
+      late = meeting('Gerade analysiert', suggestions: [])
+      injected = false
+      inject = lambda do |*, payload|
+        next if injected || !payload[:sql].match?(/COUNT\(\*\).*meeting_ticket_suggestions/m)
+
+        injected = true
+        Prosopite.pause { create(:meeting_ticket_suggestion, meeting: late, status: :open) }
+      end
+
+      widget = ActiveSupport::Notifications.subscribed(inject, 'sql.active_record') { today_widget }
+
+      expect(injected).to be(true)
+      section = widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+      expect(section.css('li').map { |row| row.text.squish })
+        .to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 1)))
+    end
+
+    # A layout of this widget alone: other widgets of the default (Seit dem letzten Besuch) read
+    # meetings too, and the question is the statements of this one.
+    it 'reads meeting fields and suggestion counts together in the scoped query, without the meeting texts' do
+      Prosopite.pause do
+        create(:overview_configuration, user: reader, organisation: organisation,
+                                        layout: [{ 'widgets' => [{ 'key' => 'today' }] }])
+      end
+      meeting('Kickoff Kunde')
+      statements = []
+      collect = ->(*, payload) { statements << payload[:sql] if payload[:sql].match?(/FROM "meetings"/) }
+
+      ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') { today_widget }
+
+      expect(statements.size).to eq(1)
+      expect(statements.first).to include('meeting_ticket_suggestions', '"meetings"."project_id"', 'COUNT(*)')
+      expect(statements.first).not_to include('DISTINCT', '"meetings".*')
+    end
+
+    it 'counts every eligible meeting before limiting the rows to the most recent five' do
+      6.times { |index| meeting("Planung #{index}", occurred_at: index.days.ago) }
+      meeting('Private Planung', in_project: closed_project)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+
+      expect(section.text.squish).to include("#{label('meetings')} (6)")
+      expect(section.css('li').map { |row| row.text[/Planung \d+/] }).to eq((0..4).map { |index| "Planung #{index}" })
+      expect(section.text).not_to include('Private Planung', closed_project.name)
+    end
+
+    it 'leaves out a meeting in a project where the reader may not write meetings' do
+      Prosopite.pause { ProjectPermission.find_by!(user: reader, project: project).update!(meetings_access: 'read_only') }
+      meeting('Nur lesbar')
+
+      expect(group_names(today_widget)).not_to include(label('meetings'))
+    end
+  end
+
+  describe 'my to-dos' do
+    def todo(title, user: reader, done: false)
+      Prosopite.pause do
+        create(:personal_task, organisation: organisation, user: user, title: title,
+                               completed_at: (Time.current if done))
+      end
+    end
+
+    it 'lists my open to-dos and nobody else\'s' do
+      todo('Angebot schreiben')
+      todo('Schon erledigt', done: true)
+      todo('Gehoert Kollegin', user: colleague)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('todos') }
+
+      expect(section.css('li').map { |row| row.text.squish }).to eq(['Angebot schreiben'])
+    end
+
+    it 'ticks a to-do with the notepad\'s own request, whose answer redraws the row here' do
+      task = todo('Angebot schreiben')
+      row_id = "overview_today_personal_task_#{task.id}"
+      expect(today_widget.css("##{row_id} form").first['action'])
+        .to eq(organisation_personal_task_path(organisation, task))
+
+      patch organisation_personal_task_path(organisation, task), params: { toggle_completed: 1 },
+                                                                 headers: { 'Accept' => 'text/vnd.turbo-stream.html' }
+
+      expect(task.reload).to be_completed
+      stream = Nokogiri::HTML(response.body).css("turbo-stream[action='replace'][target='#{row_id}']")
+      expect(stream).to be_present
+      expect(stream.first.inner_html).to include('line-through')
+    end
+  end
+
   it 'fills a quiet list with the other open tickets of the organisation, not a busy one' do
     ticket('Von jemand anderem', assignee: colleague)
     ticket('Im geschlossenen Projekt', assignee: colleague, in_project: closed_project)
@@ -175,6 +299,55 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
     5.times { |i| ticket("Mein Termin #{i}", due_date: Date.current - 1) }
 
     expect(group_names(today_widget)).to eq([label('overdue')])
+  end
+
+  describe 'the sentence above the rows' do
+    def sentence
+      today_widget
+      Nokogiri::HTML(response.body).at_css('p[data-overview-sentence]').text.squish
+    end
+
+    it 'tells the numbers of the widget, and nothing the widget leaves out' do
+      ticket('Gestern faellig', due_date: Date.current - 1)
+      ticket('Vorgestern faellig', due_date: Date.current - 2)
+      ticket('Heute faellig', due_date: Date.current)
+      ticket('Im geschlossenen Projekt', due_date: Date.current - 1, in_project: closed_project)
+      mention
+      mention(read: true)
+
+      text = sentence
+
+      expect(text).to include(I18n.t('overview.sentence.overdue', count: 2), I18n.t('overview.sentence.unread', count: 1))
+      expect(today_widget.text.squish).to include("#{label('overdue')} (2)", "#{label('unread')} (1)")
+    end
+
+    it 'reads them from the same Overview::Today as the widget, once per request' do
+      allow(Overview::Today).to receive(:new).and_call_original
+      ticket('Gestern faellig', due_date: Date.current - 1)
+
+      sentence
+
+      expect(Overview::Today).to have_received(:new).once
+    end
+
+    it 'shares that one Overview::Today with a widget that shows more rows than the default' do
+      Prosopite.pause do
+        create(:overview_configuration, user: reader, organisation: organisation,
+                                        layout: [{ 'widgets' => [{ 'key' => 'today', 'limit' => 10 }] }])
+      end
+      allow(Overview::Today).to receive(:new).and_call_original
+      ticket('Gestern faellig', due_date: Date.current - 1)
+
+      sentence
+
+      expect(Overview::Today).to have_received(:new).once
+    end
+
+    it 'says that nothing presses, with the number of my open tickets' do
+      ticket('Irgendwann')
+
+      expect(sentence).to end_with("#{I18n.t('overview.sentence.calm')} #{I18n.t('overview.sentence.open_tickets', count: 1)}")
+    end
   end
 
   it 'says once that nothing is waiting' do

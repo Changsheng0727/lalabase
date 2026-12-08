@@ -309,12 +309,88 @@ RSpec.describe ConversationPolicy, :ci_guard, type: :policy do
     end
   end
 
+  # Inviting an address (as a guest of the organisation) makes a membership, so it is for
+  # the people whose own role takes a seat: a guest, or any role that is not billable,
+  # never invites, and the conversation must be one the person reads.
+  describe 'invite_guest?' do
+    let(:free_role) { role_in(organisation, title: 'Freie Rolle', billable: false) }
+
+    def new_conversation = Conversation.new(organisation: organisation)
+
+    it 'says yes to an active member whose role takes a seat, for a new conversation and for one they read' do
+      expect(described_class.new(creator, new_conversation).invite_guest?).to be(true)
+      expect(described_class.new(creator, conversation).invite_guest?).to be(true)
+    end
+
+    it 'says no to a guest and to a role that takes no seat, though they take part' do
+      guest = member_of(organisation, role: Role.guest_for(organisation))
+      free = member_of(organisation, role: free_role)
+      [guest, free].each do |user|
+        take_part(user)
+        expect(yes_to(user)).to eq(participant_questions)
+        expect(described_class.new(user, new_conversation).invite_guest?).to be(false)
+        expect(described_class.new(user, conversation).invite_guest?).to be(false)
+      end
+    end
+
+    it 'says no to a member whose role takes a seat but who does not take part, an account admin included' do
+      member = member_of(organisation)
+      admin = member_of(organisation, role: admin_role)
+
+      [member, admin].each do |user|
+        expect(described_class.new(user, new_conversation).invite_guest?).to be(true)
+        expect(described_class.new(user, conversation).invite_guest?).to be(false)
+      end
+    end
+
+    it 'says no once the membership is deactivated, and asks for the seat in the organisation of the conversation' do
+      expect(described_class.new(creator, conversation).invite_guest?).to be(true)
+      ActsAsTenant.with_tenant(other_organisation) do
+        create(:membership, user: creator, organisation: other_organisation, role: role_in(other_organisation), active: true)
+      end
+      membership_of(creator).update!(role: free_role)
+      expect(described_class.new(fresh(creator), conversation).invite_guest?).to be(false)
+
+      membership_of(creator).update!(role: role_in(organisation))
+      membership_of(creator).update!(active: false)
+      expect(described_class.new(fresh(creator), new_conversation).invite_guest?).to be(false)
+      expect(described_class.new(fresh(creator), conversation).invite_guest?).to be(false)
+    end
+  end
+
+  # A new conversation is started in the organisation of the request (create? asks the
+  # tenant). Asked under the tenant of another organisation, nobody invites into it, and
+  # the seat is read in that organisation, not through a join that follows the tenant
+  # (Role is tenanted).
+  describe 'invite_guest? for a new conversation under the tenant of another organisation' do
+    it 'says yes only in the organisation of the request, to whoever holds a seat there' do
+      seated_here = member_of(organisation)
+      seated_elsewhere = member_of(organisation, role: role_in(organisation, title: 'Freie Rolle', billable: false))
+      ActsAsTenant.with_tenant(other_organisation) do
+        create(:membership, user: seated_here, organisation: other_organisation,
+                            role: role_in(other_organisation, title: 'Gast dort', billable: false), active: true)
+        create(:membership, user: seated_elsewhere, organisation: other_organisation, role: role_in(other_organisation),
+                            active: true)
+      end
+      here = fresh(seated_here)
+      elsewhere = fresh(seated_elsewhere)
+
+      answers = [organisation, other_organisation].map do |tenant|
+        ActsAsTenant.with_tenant(tenant) do
+          [here, elsewhere].map { |user| described_class.new(user, Conversation.new(organisation: organisation)).invite_guest? }
+        end
+      end
+
+      expect(answers).to eq([[true, false], [false, false]])
+    end
+  end
+
   describe 'what the policy does not answer yet' do
-    it 'defines no question of its own for a list, for inviting a guest or for a successor' do
+    it 'defines no question of its own for a list or for a successor' do
       defined = described_class.instance_methods(false) + described_class.private_instance_methods(false)
 
-      expect(defined).to include(:show?, :create?, :destroy?)
-      expect(defined).not_to include(:index?, :invite_guest?, :decide_successor?)
+      expect(defined).to include(:show?, :create?, :destroy?, :invite_guest?)
+      expect(defined).not_to include(:index?, :decide_successor?)
       expect(described_class.new(creator, conversation).index?).to be(false)
     end
   end

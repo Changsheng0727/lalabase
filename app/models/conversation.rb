@@ -16,8 +16,10 @@
 #   a title and not a number. A conversation is correspondence between the
 #   people in it.
 # * No participant row, no reading. A participation ends by deleting its row.
-# * No active membership, no reading. A deactivated or removed member keeps
-#   the row and reads nothing until the membership is back.
+# * No active membership, no reading. A deactivated member keeps the row and
+#   reads nothing until the membership is active again. The end of a
+#   membership ends the person's participations in the organisation
+#   (ConversationParticipationRelease).
 # * No account, no reading. An erased account is not among the users any more.
 #
 # #visible_to? asks the scope and has no rule of its own. #visible_participants
@@ -26,8 +28,9 @@
 # Guard: spec/architecture/conversation_visibility_guard_spec.rb refuses a read
 # past the rule and the two terms above inside it.
 #
-# The rows are written by three actors (Actors::StartConversation,
-# PostToConversation, MarkConversationRead) and read by the pages of
+# The rows are written by the actors of the conversations in app/services/actors
+# (start, post, read, add and remove a participant, mute, archive) and read by
+# the pages of
 # Organisations::ConversationsController, behind the switch of the conversations
 # (Conversations: the instance switch, else the organisation's own).
 #
@@ -38,6 +41,14 @@
 # then let every participant delete.
 class Conversation < ApplicationRecord
   MAX_TITLE_LENGTH = 255
+  # The three answers of #state_for; the token API hands them out as they are.
+  STATE_FROZEN = 'frozen'
+  STATE_OPEN = 'open'
+  STATE_ALONE = 'alone'
+
+  # A time of the people who left, from before the order became positions;
+  # never written. read_by_departed_position holds that mark now.
+  self.ignored_columns += %w[read_by_departed_until]
 
   # The references to rows of an organisation, declared BEFORE acts_as_tenant:
   # acts_as_tenant 1.0.1 checks the tenant only of references declared before
@@ -58,11 +69,16 @@ class Conversation < ApplicationRecord
   # The invitations sent for this conversation (P8). The database removes them
   # with the conversation; they hold no rich text.
   has_many :conversation_invitations, dependent: :delete_all
+  # A participant's mute (mode mute, Actors::MuteConversation): the one kind of
+  # subscription a conversation has. Gone with the conversation.
+  has_many :notification_subscriptions, as: :subscribable, dependent: :delete_all
 
   before_validation :normalize_title
   before_validation :start_the_clock, on: :create
 
   validates :title, length: { maximum: MAX_TITLE_LENGTH }
+  # The database takes no NUL in a text: refused here, it is the form's answer, not a 500.
+  validates :title, format: { without: /\0/, message: :invalid }
   validates :last_post_at, presence: true
   validate :same_organisation_references
 
@@ -81,6 +97,38 @@ class Conversation < ApplicationRecord
 
   def visible_to?(user)
     self.class.visible_to(user).exists?(id: id)
+  end
+
+  # The archive is a person's own, on their participant row
+  # (Actors::ArchiveConversation). Both scopes narrow; they open nothing, so
+  # they stand behind the read rule (policy_scope(Conversation).archived_by(user)).
+  scope :archived_by, lambda { |user|
+    where(id: ConversationParticipant.where(user_id: user.id).where.not(archived_at: nil).select(:conversation_id))
+  }
+  scope :not_archived_by, lambda { |user|
+    where.not(id: ConversationParticipant.where(user_id: user.id).where.not(archived_at: nil).select(:conversation_id))
+  }
+
+  # Whether the person put this conversation into their archive.
+  def archived_by?(user)
+    return false if user.nil?
+
+    conversation_participants.where(user_id: user.id).where.not(archived_at: nil).exists?
+  end
+
+  # THE question whether a person muted this conversation: a mute keeps the
+  # inbox row away (Notifications::ConversationNotifier) and, for a sender of
+  # mail, the mail. Asked of the stored subscription and nothing else.
+  def muted_by?(user)
+    return false if user.nil?
+
+    notification_subscriptions.mode_mute.exists?(user_id: user.id)
+  end
+
+  # The same question for every participant at once: the ids of the people who
+  # muted this conversation.
+  def muted_user_ids
+    notification_subscriptions.mode_mute.pluck(:user_id)
   end
 
   # The next position in the conversation `id`: 1, 2, 3, the ONE order of its
@@ -111,6 +159,41 @@ class Conversation < ApplicationRecord
   # never move a conversation backwards in the list.
   def advance_last_post_at!(post)
     update!(last_post_at: [last_post_at, post.created_at].max)
+  end
+
+  # The clock of the one open mail about this conversation, for the
+  # participants `user_ids` a post just told (Conversations::MailJob reads it):
+  # started at `at` where no clock runs, and left alone where one runs, so a
+  # later post never moves it. A clock whose job is gone (an enqueue that failed
+  # after the commit, a job that gave up) is found by Conversations::MailSweepJob,
+  # which gives it a job again (ConversationMailClocks.lost). Called under the
+  # lock of the conversation row, before the rows of the inbox
+  # (Notifications::ConversationNotifier: the conversation, then participant
+  # rows, then notification rows). Returns the ids of the users whose clock
+  # started now; each gets one job.
+  def start_mail_clocks!(user_ids, at:)
+    return [] if user_ids.empty?
+
+    rows = conversation_participants.where(user_id: user_ids, mail_open_since: nil)
+    started = rows.order(:id).lock('FOR NO KEY UPDATE').pluck(:user_id)
+    return [] if started.empty?
+
+    conversation_participants.where(user_id: started).update_all(mail_open_since: at, updated_at: Time.current)
+    started
+  end
+
+  # Whether `user` has yet to read one of the posts `post_ids` names: one of them
+  # stands behind their read mark (last_read_position, the newest post they were
+  # shown). False for somebody who takes no part. The mail about new messages
+  # leaves only while this holds (Notifications::DeliveryRules): written when its
+  # posts were unread, it can reach EmailDeliveryJob much later (handed over
+  # again by Conversations::MailSweepJob, a retry, the admin's resend), and a
+  # mail about messages the person read meanwhile tells nothing new.
+  def unread_among?(user, post_ids)
+    mark = conversation_participants.where(user_id: user.id).pick(:last_read_position)
+    return false if mark.nil?
+
+    conversation_posts.where(id: post_ids).after_position(mark).exists?
   end
 
   # The people of a conversation with it, for a list or a head that names who
@@ -145,7 +228,122 @@ class Conversation < ApplicationRecord
         .where(id: Membership.active.where(organisation_id: organisation_id).select(:user_id))
   end
 
+  # Whom this conversation waits for: the rows that sent an invitation for it
+  # (ConversationInvitation, each with its period here), whose invitation
+  # nobody accepted, or was accepted only after the period here had ended
+  # (through another conversation it was sent for: the person joined that one,
+  # not this one, and this one waits as before and learns nothing of the other).
+  # Expired ones too: the line says so and offers to send them again. Only for a
+  # conversation that came through the rule, like its posts.
+  def waiting_invitations
+    conversation_invitations.joins(:invitation)
+                            .where('invitations.accepted_at IS NULL OR ' \
+                                   'conversation_invitations.sent_at < invitations.accepted_at - make_interval(secs => ?)',
+                                   Invitation::VALIDITY.to_i)
+  end
+
+  # The same rows as the status line of the lane lists them: in the order they
+  # were sent for this conversation, then by address (stored stripped and in
+  # lower case: Conversations::GuestInvitation.addresses), with the invitation
+  # and the person who invited.
+  def waiting_invitations_in_order
+    waiting_invitations.preload(:invitation, :added_by)
+                       .order(:sent_at, Invitation.arel_table[:email], :id)
+  end
+
+  # Somebody invited into it can still accept, and its period here runs: the
+  # conversation waits for them, so whoever takes part is not alone in it
+  # (Actors::PostToConversation). `except` leaves invitations to these addresses
+  # out (as Invitation#normalized_email spells them).
+  def awaiting_invitation?(except: [])
+    conversation_invitations.running_at(Time.current).joins(:invitation).merge(Invitation.redeemable)
+                            .merge(Invitation.addressed_to_none_of(except)).exists?
+  end
+
+  # Whether `user` writes to somebody in it: another person reads it, or somebody
+  # invited into it can still accept (#awaiting_invitation?), by an address other
+  # than the one the user signs in with (nobody can tell whose address an invitation
+  # names, and one to that address is accepted by the user's account alone; one to
+  # their contact address makes the account of whoever accepts it). The one answer
+  # for Actors::PostToConversation, which refuses a message as `alone` without, and
+  # for the state (#state_for).
+  def somebody_else_for?(user)
+    visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: [user.login_email_address])
+  end
+
+  # What a message `user` writes here meets: STATE_FROZEN (nobody writes any more,
+  # frozen_at), STATE_OPEN (somebody else reads it, or an invitation into it can
+  # still be accepted by somebody else: #somebody_else_for?), else STATE_ALONE.
+  # Waiting for an invitation is no state of its own: it is open, and the line of
+  # the waiting invitations says so.
+  #
+  # The ONE owner of the state, for a person: an invitation to the address
+  # somebody signs in with is nobody else for them. The token API names it
+  # (Api::V1::ConversationsController), the page draws the notice above the reply
+  # field and locks the field by it (organisations/conversations/_alone), and
+  # Conversations::AloneSweepJob asks it again under the lock before it marks a
+  # spell. Actors::PostToConversation refuses by the same two questions, in this
+  # order.
+  def state_for(user)
+    return STATE_FROZEN if frozen_at
+
+    somebody_else_for?(user) ? STATE_OPEN : STATE_ALONE
+  end
+
+  def alone_for?(user)
+    state_for(user) == STATE_ALONE
+  end
+
+  # Whose leaving left `user` alone, for the notice above the reply field (_alone)
+  # and its mail: the newest entry after which the people of this conversation
+  # were not the ones they were (Conversations::Timeline::AUDIENCE_EVENTS), when
+  # that entry is somebody leaving (LEAVING_EVENTS) and nothing that writes no
+  # entry can have kept `user` company after it: no other participant row
+  # stands (a deactivated member keeps theirs, and when the deactivation came is
+  # not known), and no invitation into it ran after that moment that somebody
+  # else could still accept then (the end of its period here writes no entry).
+  # Else nil, and the notice names nobody: in doubt, nobody is named. A
+  # deactivated member is never named: the head still lists them. At most three
+  # queries. Returns the entry; its subject_user may be an erased account (nil),
+  # which the notice and the mail name as nobody. The entry still says whose
+  # leaving it was: an own removal keeps the mail back after an erasure too.
+  #
+  # Not seen: an invitation withdrawn after the entry (its rows go with it), and
+  # the participation of an erased account that Conversations::AloneSweepJob
+  # ends without an entry. The entry then names somebody who did leave, earlier.
+  def departure_that_left_alone(user)
+    entry = conversation_posts.where(kind: 'system', system_event: Conversations::Timeline::AUDIENCE_EVENTS)
+                              .in_order.last
+    return nil unless entry && Conversations::Timeline::LEAVING_EVENTS.include?(entry.system_event)
+    return nil if conversation_participants.where.not(user_id: user.id).exists?
+    return nil if invitation_after?(entry.created_at, user)
+
+    entry
+  end
+
+  # How many of `user`'s messages nobody else has read: their messages behind
+  # the furthest read mark of anybody else, the people who left
+  # (read_by_departed_position) and every other participant row, a deactivated
+  # member's included. A number and never a name: the one read receipt of a
+  # conversation, in the mail to somebody left alone in it
+  # (ConversationMailer#left_alone). System entries and the messages of others
+  # are not counted. Two queries.
+  def unread_by_others_count(user)
+    others = conversation_participants.where.not(user_id: user.id).maximum(:last_read_position).to_i
+    conversation_posts.where(user_id: user.id, kind: 'message')
+                      .after_position([read_by_departed_position.to_i, others].max).count
+  end
+
   private
+
+  # An invitation into it whose period here ran at `moment` or began after it,
+  # not accepted by then, to another address than the one `user` signs in with
+  # (#awaiting_invitation?): it may have waited beside `user` after `moment`.
+  def invitation_after?(moment, user)
+    conversation_invitations.running_at(moment).joins(:invitation)
+                            .where('invitations.accepted_at IS NULL OR invitations.accepted_at > ?', moment)
+                            .merge(Invitation.addressed_to_none_of([user.login_email_address])).exists?
+  end
 
   def normalize_title
     self.title = title.to_s.strip.presence

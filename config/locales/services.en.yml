@@ -8,16 +8,27 @@ en:
       device_name_too_long: "The name of the device is too long (at most %{count} characters)."
       unsupported_media_type: "The sign-in takes JSON only (Content-Type application/json)."
     actors:
+      conversation_mail:
+        invalid_choice: "There is no such answer."
       conversations:
         forbidden: "You cannot do this in this conversation."
         no_recipients: "Please choose at least one person besides yourself."
         invalid_recipient: "Only active members of the organisation can take part."
         invalid_project: "This project is not available."
         frozen: "This conversation is closed. New messages cannot be added."
+        closed: "This conversation is closed and can no longer be changed."
         alone: "Nobody else takes part in this conversation any more."
         invalid_body: "The message contains characters that cannot be read."
         blank_body: "Please write a message."
         invalid_post: "This message is not part of the conversation."
+        invitations_unavailable: "Invitations are not available here."
+        too_many_invitations: "You can invite at most %{count} addresses at once."
+        invalid_invitation: "Please enter full email addresses, for example name@example.com."
+        guest_role_taken: "A custom role carries the name of the guest role. Rename it, then you can invite."
+        already_participant: "This person already takes part."
+        not_participant: "This person does not take part."
+        creator: "Whoever started the conversation stays in it."
+        self: "You cannot remove yourself."
       save_ai_configuration:
         unknown_provider: "Unknown provider."
         incomplete: "%{provider} still needs: %{fields}. Without them the own access would be incomplete, and AI would count as not configured for the organisation."
@@ -165,6 +176,13 @@ en:
     # them) and the knowledge and meetings lists.
     list_paging:
       invalid_number: "invalid %{name}%{shown} (expected a whole number from 1 to %{max})"
+    # include_embeds on GET /api/v1/tickets/:id/attachments (API 1.21) that is neither
+    # true nor false: Api::V1::TicketsController#embeds_switch_refusal. %{shown} is the
+    # start of a text or a number, in quotes; a list or an object is named by its kind.
+    ticket_embeds:
+      invalid_value: "invalid include_embeds %{shown} (expected true or false)"
+      invalid_list: "invalid include_embeds, a list (expected true or false)"
+      invalid_object: "invalid include_embeds, an object (expected true or false)"
     # A search of the people above the organisations over /api/v1 (API 1.19) that is no
     # text: Api::V1::AllPeopleController#query.
     all_people_api:
@@ -586,6 +604,29 @@ en:
       footer_settings: "notification settings"
       unsubscribe_type: "Unsubscribe from mails for this kind of notification"
       all_settings: "All notification settings"
+    # The mail about new messages in a conversation (NotificationMailer#conversation_posts).
+    # footer replaces the reason and the unsubscribe line of the layout for this mail.
+    conversation_posts:
+      subject_untitled:
+        one: "New message from %{names}"
+        other: "New messages from %{names}"
+      headline:
+        one: "A new message for you:"
+        other: "%{count} new messages for you:"
+      headline_titled:
+        one: "A new message in “%{title}”:"
+        other: "%{count} new messages in “%{title}”:"
+      headline_titled_html:
+        one: "A new message in “%{title}”:"
+        other: "%{count} new messages in “%{title}”:"
+      open: "Open conversation"
+      earlier:
+        one: "The oldest of them is only in Lalabase."
+        other: "The %{count} oldest of them are only in Lalabase."
+      no_reply: "A reply to this email reaches nobody. Reply in Lalabase."
+      footer:
+        footer_reason: "You receive this mail because messages in one of your conversations are unread."
+        unsubscribe_type: "Unsubscribe from mails about new messages"
     generic_notification:
       subject: "New notification"
       subject_titled: "New notification: %{title}"
@@ -595,6 +636,23 @@ en:
       group_count:
         one: "This notification includes %{count} related activity."
         other: "This notification includes %{count} related activities."
+  conversation_mailer:
+    left_alone:
+      subject:
+        one: "You are alone in a conversation"
+        other: "You are alone in %{count} conversations"
+      intro:
+        one: "Nobody but you reads a conversation in %{organisation} any more."
+        other: "Nobody but you reads %{count} conversations in %{organisation} any more."
+      unread:
+        one: "Nobody has read one of your messages there."
+        other: "Nobody has read %{count} of your messages there."
+      open: "Open conversation"
+      add_someone: "A message there reaches somebody again only once you add someone."
+      footer:
+        footer_reason: "You receive this e-mail because nobody else reads one of your conversations any more."
+        unsubscribe_type: "Stop e-mails about conversations"
   invitation_mailer:
     invite_email:
       subject: "You have been invited to an organisation"
+      subject_guest: "%{name} has invited you to %{organisation}"

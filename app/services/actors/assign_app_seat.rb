@@ -2,7 +2,8 @@
 
 module Actors
   # Gives one person an app seat of a billing account: the seat (AppSeat) and its
-  # line in the trail (AppSeats::Event), written together.
+  # line in the trail (AppSeats::Event), written together, both naming the
+  # organisation the seat goes through (AppSeats::Reach#organisation_for).
   #
   # Everything is decided under the account's row lock, so two people who hand
   # out the last seat at the same moment cannot both pass the count: the second
@@ -15,18 +16,22 @@ module Actors
   # * `forbidden`: the acting person does not reach this person
   #   (AppSeats::Reach). Asked BEFORE whether the person is a paid user, so the
   #   answer tells an account admin nothing about people of other organisations.
-  # * `not_eligible`: no paid user of the account: a guest, a deactivated member.
+  # * `not_eligible`: no paid user through an organisation the acting person
+  #   reaches: a guest, a deactivated member, a guest here who is paid through
+  #   another organisation (that one's to give).
   # * `already_assigned`
   # * `no_seat_left`: as many seats are taken as are booked, or more. More can
   #   be taken than booked after the operator lowered the number; everybody
   #   keeps their seat then, and nobody gets a new one until the count is below.
+  #
+  # The contract is read once the locks are held, at that moment: a request that
+  # waited for them across the start of a smaller contract counts against that one.
   class AssignAppSeat < BaseActor
-    def initialize(account:, person:, current_user:, now: Time.current)
+    def initialize(account:, person:, current_user:)
       super()
       @account = account
       @person = person
       @current_user = current_user
-      @now = now
     end
 
     def perform
@@ -35,16 +40,18 @@ module Actors
       # erases, and a seat written while it runs would stay taken for good.
       PersonalDataErasure.lock_account(@person.id, shared: true)
       @account.lock!
-      contract = AppSeats::Contract.standing_for(@account, at: @now)
+      contract = AppSeats::Contract.standing_for(@account)
       refuse!(:no_contract) if contract.nil?
       reach = AppSeats::Reach.call(account: @account, viewer: current_user)
       refuse!(:not_allowed, code: :forbidden) unless reach.within?(@person)
-      refuse!(:not_eligible) unless reach.paid?(@person)
+      refuse!(:not_eligible) unless reach.assignable?(@person)
       refuse!(:already_assigned) if @account.app_seats.exists?(user_id: @person.id)
       refuse!(:no_seat_left) if @account.app_seats.count >= contract.seats
 
-      @seat = AppSeat.create!(account: @account, user: @person, assigned_by: current_user)
-      AppSeats::Event.record!(account: @account, person: @person, action: AppSeats::Event::ASSIGNED, acted_by: current_user)
+      organisation = reach.organisation_for(@person)
+      @seat = AppSeat.create!(account: @account, user: @person, assigned_by: current_user, organisation: organisation)
+      AppSeats::Event.record!(account: @account, person: @person, action: AppSeats::Event::ASSIGNED,
+                              acted_by: current_user, organisation_id: organisation.id)
     end
 
     def record

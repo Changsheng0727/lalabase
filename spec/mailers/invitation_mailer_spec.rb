@@ -102,6 +102,64 @@ RSpec.describe InvitationMailer, type: :mailer do
     end
   end
 
+  # An invitation sent for a conversation (as a guest) names who invited this time and the
+  # organisation, and nothing of the conversation: whoever holds the address learns who
+  # asked and where, not what was written.
+  describe 'an invitation into a conversation' do
+    let(:resender) { create(:user, first_name: 'Rita', last_name: 'Rückfrage') }
+    let(:guest_invitation) do
+      ActsAsTenant.with_tenant(organisation) do
+        create(:invitation, organisation: organisation, inviter: inviter, email: 'gast@example.com',
+                            role: Role.guest_for(organisation), conversation_only: true, locale: 'de').tap do |invitation|
+          conversation = create(:conversation, organisation: organisation, creator: inviter, title: 'Angebot Herbstkatalog')
+          create(:conversation_post, conversation: conversation, user: inviter, body: 'Die Preise stehen auf Seite vier.')
+          create(:conversation_invitation, conversation: conversation, invitation: invitation, added_by: inviter)
+        end
+      end
+    end
+
+    def text_of(mail) = Nokogiri::HTML(mail.html_part&.body&.decoded || mail.body.decoded).text.squish
+
+    it 'names the person who invited this time and the organisation, in subject and body' do
+      mail = described_class.with(invitation: guest_invitation, inviter: resender).invite_email
+
+      expect(mail.subject).to eq('Rita Rückfrage hat dich zu Acme eingeladen')
+      expect(text_of(mail)).to include(
+        I18n.t('views.organisations.invitation_mailer.invite_email.intro_guest', name: 'Rita Rückfrage', organisation: 'Acme',
+                                                                                 locale: :de)
+      )
+      expect(text_of(mail)).not_to include('Wilma')
+    end
+
+    it 'names the inviter of the invitation where the caller names nobody' do
+      mail = described_class.with(invitation: guest_invitation).invite_email
+
+      expect(mail.subject).to eq('Wilma Putzen hat dich zu Acme eingeladen')
+    end
+
+    # The name everybody else is shown (User#display_name), never an empty one.
+    it 'names an inviter without a name as the others see them' do
+      resender.update_columns(first_name: '', last_name: '')
+      mail = described_class.with(invitation: guest_invitation, inviter: resender).invite_email
+      name = resender.display_name
+
+      expect(name).to be_present
+      expect(mail.subject).to eq("#{name} hat dich zu Acme eingeladen")
+      expect(text_of(mail)).to include(
+        I18n.t('views.organisations.invitation_mailer.invite_email.intro_guest', name: name, organisation: 'Acme', locale: :de)
+      )
+    end
+
+    it 'carries nothing of the conversation' do
+      mail = described_class.with(invitation: guest_invitation, inviter: resender).invite_email
+      whole = "#{mail.subject} #{mail.body.decoded}"
+
+      expect(whole).not_to include('Herbstkatalog')
+      expect(whole).not_to include('Seite vier')
+      expect(whole).to include(guest_invitation.token)
+    end
+  end
+
   it 'does not sign off with a placeholder app name' do
     expect(mail.body.encoded).not_to match(/DeineApp|YourApp/)
   end

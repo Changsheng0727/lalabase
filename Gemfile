@@ -21,7 +21,7 @@ gem 'turbo-rails'               # Hotwire's SPA-like page accelerator
 gem 'tailwindcss-rails', '~> 3.3.2'
 gem 'tailwindcss-ruby', '< 4'
 # gem 'sassc-rails'               # SassC for asset pipeline - temporarily disabled due to build issues
-gem 'commonmarker', '~> 2.10'   # GFM-Markdown → HTML (comrak/Rust, GFM-nativ) für den Wiki-Rückweg
+gem 'commonmarker', '~> 3.0'    # GFM-Markdown → HTML (comrak/Rust, GFM-nativ) für den Wiki-Rückweg
 gem 'diff-lcs', '~> 1.6'        # Line diff for Wiki note version history (prod: was test-only transitive)
 # lexxy is held at 0.9.18: 0.9.33 turns the guard against foreign hosts red
 # (no_runtime_cdn_guard_spec; a comment in its script quotes an image address of Google's
@@ -109,9 +109,9 @@ end
 # tenant_mismatch. Dependabot ignores it from 2 on.
 gem 'acts_as_tenant', '~> 1.0'  # Multi-tenancy support for Rails
 gem 'annotaterb'
-gem 'anthropic', '~> 2.14'      # Anthropic Claude API wrapper (official)
+gem 'anthropic', '~> 2.17'      # Anthropic Claude API wrapper (official)
 gem 'googleauth', '~> 1.17'     # Service-account OAuth2 token mint for Vertex AI (pure Ruby, no google-cloud SDK)
-gem 'mcp', '~> 1.11'            # Official Model Context Protocol SDK (MCP server, Claude Code -> Lalabase)
+gem 'mcp', '~> 1.13'            # Official Model Context Protocol SDK (MCP server, Claude Code -> Lalabase)
 gem 'parser', '~> 3.3'          # Ruby AST parser (M6 — Layer-1 code symbol extraction)
 gem 'pry-rails'                 # Enhanced Rails console with Pry
 gem 'ruby-openai', '~> 8.3'     # OpenAI API wrapper

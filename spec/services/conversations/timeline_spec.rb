@@ -203,4 +203,14 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
     expect(drawn.size).to eq(5)
     expect(drawn.map(&:last)).to eq(['Stand 1', 'Stand 2', 'Stand 3', 'Stand 1', 'Stand 2'])
   end
+
+  # The end of a membership changes the people of a conversation: an answer that
+  # brings its entry draws them again. Its sentence names one person, so it is no
+  # event of "+ Person".
+  describe 'the events after which the people are drawn again' do
+    it 'counts the end of a membership among them, and not among the events of "+ Person"' do
+      expect(described_class::AUDIENCE_EVENTS).to include('membership_ended')
+      expect(described_class::PEOPLE_EVENTS).not_to include('membership_ended')
+    end
+  end
 end

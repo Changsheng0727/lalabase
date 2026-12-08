@@ -18,6 +18,9 @@
 # → Uses a template with ticket context and comment details
 
 class NotificationMailer < ApplicationMailer
+  # The Reply-To of a mail whose answer belongs in Lalabase (#noreply_address).
+  NOREPLY_ADDRESS_VAR = 'MAILER_NOREPLY_ADDRESS'
+
   # Set default sender and layout
   default from: -> { default_sender }
   layout 'notification_mailer'
@@ -197,6 +200,37 @@ class NotificationMailer < ApplicationMailer
     )
   end
 
+  # The one mail about new messages in a conversation (Conversations::MailJob):
+  # every post the row was written with, in full, with its author and time, read
+  # through the rule as the recipient reads them now (ConversationPost.visible_to).
+  # The row carries the newest Conversations::MailJob::MAX_POSTS of the posts it
+  # is about (group_count): the mail counts the older ones, which stand only in
+  # Lalabase.
+  # The text is the message as written, never a translation kept at it. One
+  # button into the conversation, the sentence that a reply by mail reaches
+  # nobody, and a Reply-To that makes it true (#noreply_address): the sender is
+  # a mailbox somebody may read (SMTP_USERNAME, or the organisation's own), and
+  # a reply that landed there would be correspondence beside the conversation.
+  # Never an author's login address. The subject is the conversation's title,
+  # which is for the people in it: this mail goes to one of them only (the job
+  # asks the read rule, and EmailDeliveryJob asks it again before the mail leaves).
+  def conversation_posts(notification, options = {})
+    setup_notification_email(notification, options)
+
+    @conversation = @notification.notifiable
+    @posts = ConversationPost.visible_to(@recipient)
+                             .where(conversation_id: @conversation.id, id: Array(@notification.payload['post_ids']))
+                             .with_rich_text_content.includes(:user).in_order.to_a
+    @author_names = @posts.map { |post| conversation_post_author(post) }.uniq
+    @earlier_count = [@notification.group_count.to_i - Array(@notification.payload['post_ids']).size, 0].max
+    @total_count = @posts.size + @earlier_count
+    @time_zone = @recipient.time_zone
+    @action_url = conversation_mail_url(@conversation)
+    @footer_scope = 'notification_mailer.conversation_posts.footer'
+
+    mail(to: @recipient_email, reply_to: noreply_address, subject: options[:subject] || conversation_mail_subject)
+  end
+
   def generic_notification(notification, options = {})
     setup_notification_email(notification, options)
 
@@ -209,6 +243,48 @@ class NotificationMailer < ApplicationMailer
   end
 
   private
+
+  # Where a reply goes that belongs in Lalabase and not in a mailbox: the
+  # address in MAILER_NOREPLY_ADDRESS, else noreply@ the host the links of a
+  # mail name (MAILER_DEFAULT_URL_HOST or the instance's host, without a port).
+  # Read at every mail, like the sender. Whether a reply there bounces or is
+  # dropped is the mail server's to say; it must reach no person.
+  def noreply_address
+    ENV[NOREPLY_ADDRESS_VAR].to_s.strip.presence ||
+      "noreply@#{default_url_options[:host].to_s.sub(/:\d+\z/, '').presence || 'localhost'}"
+  end
+
+  # The title of the conversation, or who wrote when it has none.
+  def conversation_mail_subject
+    title = @conversation.title
+    return default_subject(title) if title.present?
+
+    default_subject(I18n.t('notification_mailer.conversation_posts.subject_untitled',
+                           count: @total_count, names: @author_names.to_sentence))
+  end
+
+  # The author as the page names them to the recipient: User#display_name in the
+  # recipient's spelling (User::PreferenceStore#name_display_mode), which falls
+  # back to the address the author shows. An erased account is no user any more:
+  # its posts read as written by somebody unknown.
+  def conversation_post_author(post)
+    return I18n.t('notification_mailer.shared.unknown_person') unless post.user
+
+    post.user.display_name(mode: @recipient.preference_store.name_display_mode)
+  end
+  helper_method :conversation_post_author
+
+  # The list of the conversations with this one open (the lane on a desk, its
+  # page on a phone), on the instance's main host like every link of these mails:
+  # that host leads a member on to the organisation's own one.
+  def conversation_mail_url(conversation)
+    Rails.application.routes.url_helpers.organisation_conversations_url(
+      organisation_identifier,
+      ConversationsHelper::LIST_LANE_PARAM => conversation.id,
+      host: default_url_options[:host],
+      protocol: default_url_options[:protocol]
+    )
+  end
 
   def recipient_locale(notification)
     language = notification.try(:recipient)&.language_preference
@@ -254,7 +330,9 @@ class NotificationMailer < ApplicationMailer
   end
 
   # Only records whose name every recipient of such a mail may read. A conversation is never
-  # named (its title is for the people in it), nor anything else the mail is not about.
+  # named here (its title is for the people in it), nor anything else the mail is not about.
+  # The one mail that names a conversation is #conversation_posts, which goes to one of its
+  # readers and carries the messages themselves.
   def subject_title(notifiable)
     case notifiable
     when Ticket, Note then notifiable.title
@@ -451,9 +529,13 @@ class NotificationMailer < ApplicationMailer
     nil
   end
 
+  # The page behind the link has no session, so it would take its language from
+  # the browser: the link names the language this mail is written in
+  # (InRecipientLanguage), and the page remembers it for its button.
   def generate_unsubscribe_url(recipient, event_type)
     Rails.application.routes.url_helpers.unsubscribe_notifications_url(
-      token: generate_unsubscribe_token(recipient, event_type)
+      token: generate_unsubscribe_token(recipient, event_type),
+      locale: I18n.locale.to_s
     )
   rescue StandardError
     '#'

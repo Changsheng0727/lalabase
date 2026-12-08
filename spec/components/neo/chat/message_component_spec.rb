@@ -624,6 +624,25 @@ RSpec.describe Neo::Chat::MessageComponent, type: :component do
       expect(rendered_content).to include(I18n.t('views.organisations.chats.message.redacted'))
     end
 
+    # The bubble ChatResponseJob creates before the first token already carries the
+    # retrieval's citations, and its first broadcast renders without a viewer. Empty
+    # prose hides nothing, so it must read as an answer on its way, not as a refusal:
+    # until 2026-12-08 the asker saw "Diese Antwort stützt sich auf Projektinhalte, für
+    # die dir die Leseberechtigung fehlt." under every question while the tools ran. The
+    # citation gate is a filter of its own and still hides the cited title.
+    it 'does not show the notice on the empty placeholder before the first token (broadcast)' do
+      placeholder = chat.chatposts.create!(
+        organisation: organisation, role: 'assistant', content: '',
+        source_citations: [{ 'type' => 'ticket', 'area' => 'tickets', 'id' => SecureRandom.uuid,
+                             'project_id' => project.id, 'number' => 42, 'title' => 'GeheimerTitel' }]
+      )
+      render_inline(described_class.new(chatpost: placeholder))
+
+      expect(rendered_content).not_to include(I18n.t('views.organisations.chats.message.redacted'))
+      expect(rendered_content).not_to include('GeheimerTitel')
+      expect(page).to have_css('[data-answer-pending="true"]')
+    end
+
     # The remaining differentiator, and the reason #redacted? still asks anything at all:
     # an answer that cites no content area has nothing to redact, so it stays readable
     # even for a non-owner. Code citations carry no area on purpose.
@@ -1080,6 +1099,87 @@ RSpec.describe Neo::Chat::MessageComponent, type: :component do
         expect(page).to have_css('[data-testid="citation-numbers"]', text: '[2]', visible: :all)
         expect(page).to have_no_css('[data-testid="citation-numbers"]', text: '[1]', visible: :all)
       end
+    end
+  end
+
+  # The line under the transcript (ChatContainerComponent, components/assistant_thinking.css)
+  # reads this attribute off the LAST bubble. Every bubble carries it, because which one is
+  # the last changes in the browser with every append.
+  describe '#busy_state (the assistant at work)' do
+    def assistant_post(content:, model_used: nil)
+      chat.chatposts.create!(organisation: organisation, role: 'assistant', content: content, model_used: model_used)
+    end
+
+    def busy_of(post)
+      described_class.new(chatpost: post).busy_state
+    end
+
+    it 'says thinking under the opening question, which set_initial_role makes a system post' do
+      expect(chatpost.role).to eq('system')
+      expect(busy_of(chatpost)).to eq('thinking')
+    end
+
+    it 'says thinking under a follow-up question' do
+      question = chat.chatposts.create!(organisation: organisation, user: user, content: 'Und dann?')
+      expect(question.role).to eq('user')
+
+      expect(busy_of(question)).to eq('thinking')
+    end
+
+    it 'says nothing under a question whose ticket-suggestion run answers it with a card of its own' do
+      chatpost.update!(analysis_context: { 'ticket_suggestion_run_id' => SecureRandom.uuid })
+
+      expect(busy_of(chatpost)).to be_nil
+    end
+
+    it 'says thinking while the answer bubble is still empty (queue, retrieval, tool rounds)' do
+      expect(busy_of(assistant_post(content: ''))).to eq('thinking')
+    end
+
+    it 'says writing while the answer streams in' do
+      expect(busy_of(assistant_post(content: 'Die ersten Wör'))).to eq('writing')
+    end
+
+    it 'says nothing once the answer is complete' do
+      expect(busy_of(assistant_post(content: 'Fertig.', model_used: 'gpt-x'))).to be_nil
+    end
+
+    it 'says nothing under error copy, which ends the wait without completing the answer' do
+      error = assistant_post(content: 'Der Dienst ist nicht erreichbar.')
+      error.update!(analysis_context: { 'provenance' => [] })
+
+      expect(busy_of(error)).to be_nil
+    end
+
+    # A job that died with its worker never writes the answer or the error. A line
+    # that keeps pulsing under such a thread would promise an answer that will not come.
+    it 'says nothing under a question nobody answered for longer than BUSY_AT_MOST' do
+      chatpost.update_columns(created_at: (described_class::BUSY_AT_MOST + 1.minute).ago)
+
+      expect(busy_of(chatpost)).to be_nil
+    end
+
+    it 'says nothing under an answer that stopped moving for longer than BUSY_AT_MOST' do
+      stuck = assistant_post(content: 'Halb geschr')
+      stuck.update_columns(updated_at: (described_class::BUSY_AT_MOST + 1.minute).ago)
+
+      expect(busy_of(stuck)).to be_nil
+    end
+
+    it 'keeps an old answer busy while its deltas keep touching the row' do
+      streaming = assistant_post(content: 'Lange Antwort')
+      streaming.update_columns(created_at: 1.hour.ago, updated_at: 5.seconds.ago)
+
+      expect(busy_of(streaming)).to eq('writing')
+    end
+
+    it 'writes the state on the bubble, and no attribute at all when nothing is outstanding' do
+      render_inline(described_class.new(chatpost: assistant_post(content: '')))
+      expect(page).to have_css('[data-chat-role="assistant"][data-assistant-busy="thinking"]')
+
+      render_inline(described_class.new(chatpost: assistant_post(content: 'Fertig.', model_used: 'gpt-x')))
+      expect(page).to have_css('[data-chat-role="assistant"]')
+      expect(page).to have_no_css('[data-assistant-busy]')
     end
   end
 end

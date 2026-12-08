@@ -40,10 +40,44 @@ module ConversationsHelper
     organisation_conversations_path(current_organisation, **query)
   end
 
+  # The parameter of the list's address that shows the person's archive ("Archiviert")
+  # instead of everything else ("Alle"), and its one value.
+  ARCHIVED_PARAM = 'archived'
+  ARCHIVED_VALUE = '1'
+
+  # Whether the list this request draws is the person's archive. Read from the
+  # address the page or the open list asked (the live refetch asks the page's own).
+  # Also asked by the controllers of both lists, with their request.
+  def self.archived_list?(request)
+    request.query_parameters[ARCHIVED_PARAM] == ARCHIVED_VALUE
+  end
+
+  def conversation_list_archived?
+    ConversationsHelper.archived_list?(request)
+  end
+
   # The address of the list with a conversation open in its lane: what a row links to
-  # and what the lane's frame asks for.
+  # and what the lane's frame asks for. A row of the archive leads into the archive: a
+  # click with a modifier key, a window too narrow for the lane and a page without
+  # scripts follow this address, and until 2026-12-08 it led to "Alle", which showed the
+  # conversation open beside a list without it.
   def conversation_in_list_path(conversation)
-    conversation_list_path(LIST_LANE_PARAM.to_sym => conversation.id)
+    archive = conversation_rows_archived? ? { ARCHIVED_PARAM.to_sym => ARCHIVED_VALUE } : {}
+    conversation_list_path(**archive, LIST_LANE_PARAM.to_sym => conversation.id)
+  end
+
+  # Whether the rows drawn now stand in the archive. A page and its refetch draw their
+  # own list (#conversation_list_archived?); the row a read draws again
+  # (Organisations::ConversationsController#read) goes into the page that read was
+  # asked from, read from its address as #conversation_list_above? reads which list it is.
+  def conversation_rows_archived?
+    return conversation_list_archived? unless action_name == 'read'
+
+    source = URI.parse(request.referer.to_s)
+    source.host == request.host && source.port == request.port &&
+      Rack::Utils.parse_query(source.query.to_s)[ARCHIVED_PARAM] == ARCHIVED_VALUE
+  rescue URI::InvalidURIError
+    false
   end
 
   # The address of the list with the form that starts a conversation in its lane. Above
@@ -182,12 +216,34 @@ module ConversationsHelper
   # (today the list of the conversations; the line itself is read by
   # Conversations::LastMessages). An author whose account was erased is no longer
   # loaded: viewer_display_name names them as unknown, as the conversation's page does.
-  def conversation_last_line(text:, author:, own:)
+  def conversation_last_line(text:, author:, own:, organisation_id:)
     return if text.blank?
 
-    who = own ? t('views.organisations.conversations.shared.you') : viewer_display_name(author)
+    who = own ? t('views.organisations.conversations.shared.you') : conversation_person_name(author, organisation_id)
     t('views.organisations.notifications.item.conversation_last_line', author: who, text: text)
   end
+
+  # A project in the form of the label: its name, and that it is archived where it
+  # is (the label there is may stand on an archived project, ConversationHead).
+  def conversation_label_option(project)
+    return project.name unless project.archived?
+
+    t('views.organisations.conversations.head.archived_project', project: project.name)
+  end
+
+  # A system entry that says who added or removed whom (the two events of
+  # "+ Person"); its sentence names both, read now.
+  def conversation_people_event?(post)
+    Conversations::Timeline::PEOPLE_EVENTS.include?(post.system_event)
+  end
+
+  # The answers that are drawn into the opening that asked, by the token it sent:
+  # a reply, a timeline page, and what the head of a conversation sends (its
+  # title and label, archive and mute, the participants panel and its changes),
+  # and "Erneut einladen" of the waiting line, whose answer draws the notice
+  # above the reply field of that opening again. Every other request draws a new
+  # opening.
+  OPENING_ANSWERS = %w[create timeline update archive unarchive mute unmute new destroy resend].freeze
 
   # Every opening owns its replies and timeline pages. A late answer must not
   # touch another conversation, or a fresh draft after reopening the same one.
@@ -195,7 +251,7 @@ module ConversationsHelper
   def conversation_view_token
     @conversation_view_token ||= begin
       token = params[:conversation_view]
-      if %w[create timeline].include?(action_name) && token.is_a?(String) && token.match?(/\A[0-9a-f]{32}\z/)
+      if OPENING_ANSWERS.include?(action_name) && token.is_a?(String) && token.match?(/\A[0-9a-f]{32}\z/)
         token
       else
         SecureRandom.hex(16)
@@ -207,6 +263,18 @@ module ConversationsHelper
     "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{conversation_view_token}'] ##{id}"
   end
 
+  # The title line of the notice above the reply field of a conversation nobody
+  # else reads (_alone): who left, when their leaving left the reader alone
+  # (Conversation#departure_that_left_alone), in the reader's spelling; else the
+  # line that names nobody (a deactivation, an invitation whose period ended, an
+  # account erased since, which the mail leaves out as well).
+  def conversation_alone_title(conversation)
+    departed = conversation.departure_that_left_alone(current_user)&.subject_user
+    return t('views.organisations.conversations.alone.nobody') unless departed
+
+    t('views.organisations.conversations.show.system_entries.membership_ended', name: viewer_display_name(departed))
+  end
+
   # The others in a conversation, in the reader's spelling of names. Everybody
   # with a participant row: a conversation loaded with its people
   # (Conversation.with_people) costs no query here.
@@ -214,12 +282,17 @@ module ConversationsHelper
     conversation.people.reject { |person| person.id == current_user.id }
   end
 
+  # The names carry "(Gast)" at a participant whose role takes no seat in the
+  # conversation's organisation (ConversationGuestsHelper).
   def conversation_people_names(conversation)
-    conversation_other_people(conversation).map { |person| viewer_display_name(person) }.to_sentence
+    organisation_id = conversation_organisation_id(conversation)
+    conversation_other_people(conversation).map { |person| conversation_person_name(person, organisation_id) }.to_sentence
   end
 
   def conversation_audience(conversation)
-    ([t('views.organisations.conversations.shared.you')] + conversation_other_people(conversation).map { |person| viewer_display_name(person) }).to_sentence
+    organisation_id = conversation_organisation_id(conversation)
+    others = conversation_other_people(conversation).map { |person| conversation_person_name(person, organisation_id) }
+    ([t('views.organisations.conversations.shared.you')] + others).to_sentence
   end
 
   # What a conversation is called for its reader: its title, else the others
@@ -304,6 +377,17 @@ module ConversationsHelper
   # phone Enter is a new line and the button sends.
   def conversation_enter_sends?(viewport_mode)
     viewport_mode != 'mobile'
+  end
+
+  # A wait of the mail about new messages in words ("5 Minuten", "eine
+  # Stunde"), read from Conversations::MailJob (FIRST_WAIT, AWAY_WAIT): the
+  # settings page says what the job does, like the line under one's own message.
+  def conversation_mail_wait(duration)
+    scope = 'views.organisations.notifications.preferences.conversations.waits'
+    seconds = duration.to_i
+    return t("#{scope}.hours", count: seconds / 1.hour) if (seconds % 1.hour).zero?
+
+    t("#{scope}.minutes", count: seconds / 1.minute)
   end
 
   private

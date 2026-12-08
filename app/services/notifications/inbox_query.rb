@@ -39,6 +39,16 @@
 # the page. Without it, and with `include`, the token inbox lists and counts
 # them as before; the web's readers and .relation never take it.
 #
+# bundle (API 1.22, notifications.bundles), on the same path only: `subject`
+# answers one row per subject (ticket, project, conversation) instead of one
+# per notification, the list the web inbox shows. Which row speaks for a bundle
+# and where it stands is Notifications::SubjectBundle's rule, shared with the
+# web. A bundle is made of the rows the request lets through (rights, status,
+# filters, listed_elsewhere): with status=unread it holds unread rows only.
+# `total` counts bundles then; `unread_total` and `by_organisation` keep
+# counting notifications. The two cursors cut rows, not bundles, and are
+# refused with it. Without it, and with `none`, every answer is as before.
+#
 # Entry point: call
 module Notifications
   class InboxQuery
@@ -46,6 +56,8 @@ module Notifications
     DEFAULT_STATUS = 'unread'
     # Whether the page lists the rows that have a place of their own; the first is the default.
     LISTED_ELSEWHERE = %w[include exclude].freeze
+    # Whether the page lists notifications or one row per subject; the first is the default.
+    BUNDLES = %w[none subject].freeze
     MAX_PER_PAGE = 100
     DEFAULT_PER_PAGE = 25
     # Distinct choices after canonicalizing UUIDs and kind names.
@@ -81,16 +93,38 @@ module Notifications
     # by_organisation: [{ id:, name:, unread: }] per organisation in view (#organisations_in_view),
     # the unread_total slice split by organisation, zeros included. With an all-organisations
     # token it is the cockpit tile of every organisation (unread_count_parity_spec.rb).
+    #
+    # bundles: nil for a list of notifications. For a list of bundles
+    # { row id => { total:, unread:, unread_loud:, arrived_at: } }: how many of the
+    # listed rows the row stands for, how many of them are unread, how many of
+    # those are not quiet (Notifications::RowLine.quiet_condition; the serializer
+    # turns it into bundle.quiet), and the newest arrival among them (what the
+    # bundles are ordered by).
     Page = Struct.new(:rows, :page, :per_page, :total, :unread_total, :since, :arrived_since, :by_organisation,
-                      keyword_init: true)
+                      :bundles, keyword_init: true)
 
     # @return [Page] rows newest first (#relation says by which time), with actor/organisation/project/notifiable preloaded
     def self.call(user:, reach:, status: nil, since: nil, arrived_since: nil, project_id: nil, organisation_id: nil,
-                  organisation_ids: nil, kinds: nil, search: nil, listed_elsewhere: nil, page: nil, per_page: nil)
+                  organisation_ids: nil, kinds: nil, search: nil, listed_elsewhere: nil, bundle: nil, page: nil,
+                  per_page: nil)
       new(user: user, reach: reach, status: status, since: since, arrived_since: arrived_since, project_id: project_id,
           organisation_id: organisation_id, organisation_ids: organisation_ids, kinds: kinds, search: search,
-          listed_elsewhere: listed_elsewhere)
+          listed_elsewhere: listed_elsewhere, bundle: bundle)
         .page(page: page, per_page: per_page)
+    end
+
+    # Whether a `bundle` value asks for bundles, read like status (trimmed, any
+    # case): absent, blank and `none` do not, `subject` does. Anything else is
+    # refused, a list or a hash too. One reader for the list and for the row
+    # actions that take the parameter (Api::V1::NotificationsController).
+    def self.bundled?(value)
+      return false if value.nil?
+
+      raw = value.is_a?(String) ? value.strip.downcase : nil
+      return false if raw && (raw.empty? || raw == BUNDLES.first)
+      return true if raw == BUNDLES.last
+
+      raise InvalidArgument, "invalid bundle #{value.inspect} (expected one of #{BUNDLES.join(', ')})"
     end
 
     # The unpaginated rows for a bulk write or a member lookup. Lazy: the caller
@@ -173,7 +207,8 @@ module Notifications
     end
 
     def initialize(user:, reach:, status: nil, since: nil, arrived_since: nil, project_id: nil, organisation_id: nil,
-                   organisation_ids: nil, kinds: nil, search: nil, listed_elsewhere: nil, include_archived: false)
+                   organisation_ids: nil, kinds: nil, search: nil, listed_elsewhere: nil, bundle: nil,
+                   include_archived: false)
       @user = user
       @reach = reach
       @status = parse_status(status)
@@ -185,6 +220,7 @@ module Notifications
       @kinds = parse_kinds(kinds)
       @search = parse_search(search)
       @without_listed_elsewhere = parse_listed_elsewhere(listed_elsewhere)
+      @bundled = parse_bundle(bundle)
       @include_archived = include_archived
     end
 
@@ -192,13 +228,15 @@ module Notifications
       page_number = parse_page(page)
       limit = parse_per_page(per_page)
       ActsAsTenant.without_tenant do
-        rows = relation.limit(limit).offset((page_number - 1) * limit)
-                       .preload(:actor, :organisation, :project, :notifiable).to_a
+        listed = @bundled ? Notifications::SubjectBundle.listed(relation) : relation
+        rows = listed.limit(limit).offset((page_number - 1) * limit)
+                     .preload(:actor, :organisation, :project, :notifiable).to_a
         self.class.preload_titles(rows)
         unread_by_organisation = base.unread.group(:organisation_id).count
-        Page.new(rows: rows, page: page_number, per_page: limit, total: relation.count,
+        total = @bundled ? Notifications::SubjectBundle.count(relation) : relation.count
+        Page.new(rows: rows, page: page_number, per_page: limit, total: total,
                  unread_total: unread_by_organisation.values.sum, since: @since, arrived_since: @arrived_since,
-                 by_organisation: by_organisation(unread_by_organisation))
+                 by_organisation: by_organisation(unread_by_organisation), bundles: @bundled ? bundles_of(rows) : nil)
       end
     end
 
@@ -283,6 +321,32 @@ module Notifications
     end
 
     private
+
+    # See Page#bundles. Counted over every listed row of the page's subjects,
+    # not over the page: a bundle's rows lie on no page of their own. Two
+    # grouped queries whatever the page holds; the unread rows that are not
+    # quiet are counted in the same query as the unread ones.
+    def bundles_of(rows)
+      return {} if rows.empty?
+
+      of_page = relation.where(subjects_of(rows))
+      total = Notifications::SubjectBundle.sizes(of_page)
+      unread = Notifications::SubjectBundle.sizes_where(of_page.unread, Notifications::RowLine.quiet_condition.not)
+      rows.to_h do |row|
+        subject = [row.notifiable_type, row.notifiable_id]
+        unread_count, unread_loud = unread.fetch(subject, [0, 0])
+        [row.id, { total: total.fetch(subject, 1), unread: unread_count, unread_loud: unread_loud,
+                   arrived_at: row.bundle_arrived_at }]
+      end
+    end
+
+    # The condition "a row about one of these rows' subjects": one branch per type.
+    def subjects_of(rows)
+      table = Notification.arel_table
+      rows.group_by(&:notifiable_type).map do |type, of_type|
+        table[:notifiable_type].eq(type).and(table[:notifiable_id].in(of_type.map(&:notifiable_id)))
+      end.reduce(:or)
+    end
 
     # Everything except status and the two cursors: the slice `unread_total` counts over,
     # so the number next to a filtered page describes the same reach.
@@ -567,6 +631,16 @@ module Notifications
       return true if raw == LISTED_ELSEWHERE.last
 
       raise InvalidArgument, "invalid listed_elsewhere #{value.inspect} (expected one of #{LISTED_ELSEWHERE.join(', ')})"
+    end
+
+    # bundle, by .bundled?. The cursors cut rows by a time of their own; a bundle
+    # cut by one would count a part of its subject and call it the whole, so the
+    # two are refused together rather than answered with a number that misleads.
+    def parse_bundle(value)
+      bundled = self.class.bundled?(value)
+      return bundled unless bundled && (@since || @arrived_since)
+
+      raise InvalidArgument, 'bundle cannot be combined with since or arrived_since'
     end
 
     # A list parameter (name[] in a query string, an Array in JSON): nil when absent,

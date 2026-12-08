@@ -1132,7 +1132,7 @@ module McpContract
 
     SIGNED_PART = '<signed-key>'
 
-    # The URL is signed for five minutes and differs on every run: the request's
+    # The URL is signed to the end of a five-minute slot and differs from run to run: the request's
     # host, Active Storage's Disk route, a signed segment, the file name. Only the
     # signed segment becomes a placeholder; a URL of any other form stops the
     # recording instead of being written down in a form the server does not send.

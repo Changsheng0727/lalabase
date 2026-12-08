@@ -65,11 +65,38 @@ class Invitation < ApplicationRecord
   VALIDITY = 3.days
 
   scope :pending, -> { where(accepted_at: nil) }
-  # Still open AND still in its TTL, i.e. somebody can actually accept it. The
-  # SQL twin of `!out_of_date? && accepted_at.nil?` (the controller's
-  # valid_invitation). A nil sent_at falls outside the range, so it is excluded,
-  # exactly like out_of_date? treats it.
+  # Still open AND still in its TTL: the SQL twin of `!out_of_date? && accepted_at.nil?`.
+  # A nil sent_at falls outside the range, so it is excluded, exactly like
+  # out_of_date? treats it. For an invitation sent for conversations that is not yet
+  # #acceptable?: that also asks for a period that runs (ConversationInvitation.running_at).
   scope :redeemable, -> { pending.where(sent_at: VALIDITY.ago..) }
+  # The blanks #normalized_email strips around an address (String#strip, the
+  # NUL aside: the database holds none).
+  ADDRESS_BLANKS = " \t\n\v\f\r"
+  # Sent to the address of an account, compared as #normalized_email compares
+  # it, in SQL: the acceptance would find that account by it
+  # (Actors::AcceptInvitation#user). Devise stores the address of an account
+  # stripped and in lower case.
+  scope :addressed_to_account, lambda { |user_id|
+    where('LOWER(BTRIM(email, ?)) IN (?)', ADDRESS_BLANKS, User.unscoped.where(id: user_id).select(:email))
+  }
+
+  # The invitations no conversation sends any more: their last link row is gone
+  # (Conversations::EndParticipation deletes what it left without one). Inside the
+  # tenant like the link rows it reads.
+  scope :sent_for_no_conversation, -> { where.not(id: ConversationInvitation.select(:invitation_id)) }
+
+  # The invitations to one of `addresses` (as #normalized_email spells them), and
+  # those to none of them.
+  scope :addressed_to_any, ->(addresses) { where(normalized_email_node.in(addresses)) }
+  scope :addressed_to_none_of, ->(addresses) { addresses.empty? ? all : where(normalized_email_node.not_in(addresses)) }
+
+  # The stored address as #normalized_email reads it, in SQL: without the blanks
+  # around it, in lower case.
+  def self.normalized_email_node
+    trimmed = Arel::Nodes::NamedFunction.new('BTRIM', [arel_table[:email], Arel::Nodes.build_quoted(ADDRESS_BLANKS)])
+    Arel::Nodes::NamedFunction.new('LOWER', [trimmed])
+  end
 
   attr_accessor :terms_accepted
 
@@ -131,11 +158,29 @@ class Invitation < ApplicationRecord
   end
 
   # The ONLY expiry gate for token registrations (Users::RegistrationsController
-  # calls this on GET new and POST create). Conservative on nil: an invitation
-  # that was never sent has nothing proving its freshness, so its token must
-  # not work — and `nil < time` would crash the registration otherwise.
-  def out_of_date?
-    sent_at.nil? || sent_at < VALIDITY.ago
+  # asks it through #acceptable? on GET new and POST create). Conservative on nil:
+  # an invitation that was never sent has nothing proving its freshness, so its
+  # token must not work — and `nil < time` would crash the registration otherwise.
+  # `at` is the moment asked about: Actors::AcceptInvitation asks it for the
+  # moment it stamps as accepted_at, so the check and the conversations joined
+  # (those whose period ran then) read one moment.
+  def out_of_date?(at: Time.current)
+    sent_at.nil? || sent_at < at - VALIDITY
+  end
+
+  # Whether its token can still bring its address in at `at`: not accepted, not
+  # out of date and, sent for conversations, with a period that runs in one of
+  # them (ConversationInvitation#sent_at). Its own sent_at is the newest of its
+  # rows', and a deleted conversation takes its row along: that moment can outlast
+  # every period that is left, and nothing could be joined then. Asked by the
+  # sign-up form with a token and by Actors::AcceptInvitation. Read without the
+  # tenant: the pages that take a token have none, and the rows are this
+  # invitation's own.
+  def acceptable?(at: Time.current)
+    return false if accepted? || out_of_date?(at: at)
+    return true unless conversation_only?
+
+    ActsAsTenant.without_tenant { conversation_invitations.running_at(at).exists? }
   end
 
   # The invited address the way Devise stores it (strip_whitespace_keys,

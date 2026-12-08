@@ -65,8 +65,8 @@ RSpec.describe Actors::PostToConversation, 'two posts at once', :ci_guard do
   # Holds run :a after the notifier wrote its rows, inside the transaction of the
   # post, until `release` is fed.
   def hold_run_a(ready, release)
-    allow(Notifications::ConversationNotifier).to receive(:call).and_wrap_original do |original, **arguments|
-      answer = original.call(**arguments)
+    allow(Notifications::ConversationNotifier).to receive(:call).and_wrap_original do |original, **arguments, &block|
+      answer = original.call(**arguments, &block)
       if Thread.current[:conversation_run] == :a
         ready << true
         release.pop

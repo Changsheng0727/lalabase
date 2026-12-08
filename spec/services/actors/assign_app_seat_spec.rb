@@ -6,6 +6,8 @@ require 'rails_helper'
 # Why: seats are booked and paid for by number. Each refusal below is a way to hand out
 #   more than was booked, to somebody who cannot have one, or by somebody who may not.
 RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:account) { create(:account) }
   let(:organisation) { create(:organisation, account: account) }
   let(:owner) { owner_of(account) }
@@ -31,9 +33,22 @@ RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
         .to change(AppSeat, :count).by(1).and change(AppSeats::Event, :count).by(1)
 
       expect(result).to be_success
-      expect(result.resource).to have_attributes(account_id: account.id, user_id: person.id, assigned_by_id: owner.id)
+      expect(result.resource).to have_attributes(account_id: account.id, user_id: person.id, assigned_by_id: owner.id,
+                                                 organisation_id: organisation.id)
       expect(AppSeats::Event.last).to have_attributes(account_id: account.id, user_id: person.id, action: 'assigned',
-                                                      acted_by_id: owner.id, operator_email: nil)
+                                                      acted_by_id: owner.id, operator_email: nil,
+                                                      organisation_id: organisation.id)
+    end
+
+    # The seat says whose it is (AppSeat#organisation): the organisation through
+    # which the person is a paid user, the oldest such membership when there are several.
+    it 'gives the seat through the organisation where the person is paid the longest' do
+      other_organisation = create(:organisation, account: account)
+      paid_member(other_organisation, user: person)
+      member_since(organisation, person, 1.month.ago)
+      member_since(other_organisation, person, 1.year.ago)
+
+      expect(assign(person).resource.organisation_id).to eq(other_organisation.id)
     end
 
     it 'writes no seat when the trail cannot be written' do
@@ -155,7 +170,16 @@ RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
       result = assign(person, by: admin)
 
       expect(result).to be_success
-      expect(result.resource.assigned_by_id).to eq(admin.id)
+      expect(result.resource).to have_attributes(assigned_by_id: admin.id, organisation_id: organisation.id)
+    end
+
+    # Paid through another organisation, a guest here: that organisation's to give.
+    it 'refuses an account admin for a guest of theirs who is a paid user through another organisation' do
+      paid_elsewhere = paid_member(other_organisation)
+      guest_member(organisation, user: paid_elsewhere)
+
+      expect { expect_refused(assign(paid_elsewhere, by: admin), :not_eligible) }.not_to change(AppSeat, :count)
+      expect(assign(paid_elsewhere)).to be_success
     end
 
     it 'refuses an account admin who assigns a person outside their organisations' do
@@ -188,10 +212,25 @@ RSpec.describe Actors::AssignAppSeat, :app_seats, :ci_guard do
     end
   end
 
+  # The contract in force is read once the locks are held. A request that waited
+  # for them across the start of a smaller contract counts against that one.
+  it 'counts against the contract that stands when it acts, not when it was made' do
+    book_seats(account, seats: 2, starts_at: 1.month.ago, ends_at: 1.hour.from_now)
+    book_seats(account, seats: 1, starts_at: 1.hour.from_now)
+    give_seat(account, paid_member(organisation), by: owner)
+    assignment = described_class.new(account: account, person: person, current_user: owner)
+
+    travel 2.hours do
+      expect { expect_refused(assignment.call, :no_seat_left) }.not_to change(AppSeat, :count)
+    end
+  end
+
+  # `fallback: false`: the application falls back to German (config/initializers/i18n.rb),
+  # and a missing English text would pass as its German twin.
   it 'says every refusal in German and in English' do
     %i[no_contract not_allowed not_eligible no_seat_left already_assigned not_assigned].each do |key|
       %i[de en].each do |locale|
-        expect(I18n.t("services.actors.app_seats.#{key}", locale: locale, raise: true)).to be_present
+        expect(I18n.t("services.actors.app_seats.#{key}", locale: locale, raise: true, fallback: false)).to be_present
       end
     end
   end

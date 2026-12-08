@@ -634,9 +634,15 @@ en:
             other: "%{count} unread"
           table:
             project: Project
-            notifications: Unread
+            open: Open
+            overdue: Overdue
+            unbilled: Not invoiced
             last_activity: Last activity
+            stale:
+              one: "Open tickets, nothing moved for 1 day"
+              other: "Open tickets, nothing moved for %{count} days"
             total: Total
+            hours: "%{hours} h"
     widgets:
       stats_cards: Statistics Cards
       recent_tickets: Recent Tickets
@@ -805,6 +811,10 @@ en:
       my_mentions: Mentions
       billing_overview: Billing
       recent_notifications: Notifications
+      time_and_billing: Time and billing
+      follow_up: Follow up
+      since_last_visit: Since your last visit
+      my_recent_items: Recently edited
     configuration:
       title: Customize overview
       configure: Customize overview
@@ -821,7 +831,7 @@ en:
         mode_all: All projects
         mode_selected: Specific projects
         mode_pinned: All pinned projects
-        mode_with_entries: Projects with entries (notifications or open hours)
+        mode_with_entries: Projects with entries (open tickets, notifications or open hours)
         select_projects: Select projects
         no_projects: No projects available.
     cards:
@@ -847,6 +857,24 @@ en:
       group_due_today: Due today
       group_due_this_week: Due this week
       group_due_next_7_days: Next 7 days
+    starter_questions:
+      label: Questions for the assistant
+      since_yesterday: What happened since yesterday?
+      start_today: What should I start with today?
+      my_week: Summarise my week.
+    sentence:
+      overdue:
+        one: 1 ticket overdue
+        other: "%{count} tickets overdue"
+      unread:
+        one: 1 unread for you
+        other: "%{count} unread for you"
+      hours: "%{hours} h this week"
+      calm: Nothing is pressing.
+      open_tickets:
+        zero: No open tickets assigned to you.
+        one: 1 open ticket assigned to you.
+        other: "%{count} open tickets assigned to you."
     today:
       empty: Nothing is waiting. No open tickets and nothing unread for you.
       group_overdue: Overdue
@@ -854,6 +882,11 @@ en:
       group_due_this_week: Due this week
       group_high_priority: High priority
       group_unread: Unread for you
+      group_meetings: From meetings
+      group_todos: My to-dos
+      open_suggestions:
+        one: 1 open ticket suggestion
+        other: "%{count} open ticket suggestions"
       group_other_open: Other open tickets
     mentions:
       empty: No new mentions
@@ -863,6 +896,55 @@ en:
     billing:
       hours_unit: h
       empty: No time tracked yet
+    time_and_billing:
+      my_week: My week
+      hours_unit: h
+      average: "Average of the %{weeks} weeks before:"
+      day_hours: "%{day}: %{hours} h"
+      no_entry_day: "%{day}: no entry"
+      unbilled: Not invoiced
+      unbilled_scope: All projects whose hours you can see
+      aged_html: "%{hours} of it older than %{days} days"
+      unbilled_empty: No hours waiting to be invoiced.
+    follow_up:
+      empty: Nothing to follow up. No ticket you follow lies silent with somebody else.
+      silent_days:
+        one: silent for 1 day
+        other: "silent for %{count} days"
+      more:
+        one: and 1 more ticket
+        other: "and %{count} more tickets"
+    since_last_visit:
+      since: since %{time}
+      empty: Nothing new from others.
+      more:
+        one: and 1 more project
+        other: "and %{count} more projects"
+      new_tickets:
+        one: 1 new ticket
+        other: "%{count} new tickets"
+      done_tickets:
+        one: 1 ticket done
+        other: "%{count} tickets done"
+      comments:
+        one: 1 new comment
+        other: "%{count} new comments"
+      notes:
+        one: 1 new note
+        other: "%{count} new notes"
+      documents:
+        one: 1 new document
+        other: "%{count} new documents"
+      meetings:
+        one: 1 new meeting
+        other: "%{count} new meetings"
+    my_recent_items:
+      empty: Nothing edited yet. The tickets, notes, documents and meetings you last worked on appear here.
+      untitled: Untitled
+      kind_ticket: Ticket
+      kind_note: Note
+      kind_document: Document
+      kind_meeting: Meeting
     drilldown:
       view_aria: 'Show time entries: %{label}'
   date:
@@ -1602,6 +1684,32 @@ en:
     item:
       archive: Archive
       archived: Notification archived
+    line:
+      assigned:
+        named: "%{actor} assigned the ticket to %{person}"
+        unnamed: "%{actor} assigned the ticket"
+        you: "%{actor} assigned the ticket to you"
+      created: "%{actor} created the ticket"
+      custom_attributes_changed: "%{actor} changed fields"
+      description_changed: "%{actor} changed the description"
+      events:
+        index_completed: The code index is ready
+        index_failed: The code index failed
+        tickets_bulk_changed: "%{actor} changed several tickets"
+        tickets_bulk_deleted: "%{actor} deleted several tickets"
+        tickets_bulk_moved: "%{actor} moved several tickets"
+      moved: "%{actor} moved the ticket"
+      post_added: "%{actor} commented"
+      priority_changed: "%{actor} changed the priority"
+      quoted: "“%{text}”"
+      status_changed: "%{actor} changed the status"
+      subscribers_changed: "%{actor} changed the watchers"
+      title_changed: "%{actor} changed the title"
+      unassigned:
+        named: "%{actor} took %{person} off the ticket"
+        unnamed: "%{actor} removed an assignment"
+        you: "%{actor} took the ticket from you"
+      updated: "%{actor} changed the ticket"
     memberships:
       index:
         activate: Activate
