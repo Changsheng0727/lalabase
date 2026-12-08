@@ -513,6 +513,9 @@
      its own ink line (the glossary; the inbox does the same in its block). */
   .list-tab-bar + turbo-frame > .people-list:first-child { border-top-width: 0; }
   .people-columns + .people-list { border-top-width: 0; }
+  /* The lists of the conversations (one organisation, above them) stand on the bar
+     of their two views; the rows sit in the element that follows them live. */
+  .list-tab-bar + [data-controller~="conversation-list-live"] > #conversation_list > .people-list:first-child { border-top-width: 0; }
   /* Over the names: the small avatar (26 px) and the row's gap (12 px). It said 42 until 2026-11-19, 4 px beside the names. */
   .people-columns__head--name { @apply min-w-0 flex-1; padding-inline-start: 38px; }
   .people-columns__head--last { @apply w-[120px] flex-none text-end; }
