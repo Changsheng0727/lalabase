@@ -34,12 +34,10 @@
   <% list = capture do %>
     <%# On a phone the fixed head names the page and the title box keeps only its
         tool (MobileNavigationHelper#mobile_head_echo), the "+", 40 px there.
-        The box keeps its own 24 px below: no bar of tabs stands between the
-        head and the list, as it does on Personen, Glossar and the inbox (their
-        heads drop that margin for the bar). Without it the ink line of the
-        list sat right under the organisation's name (until 2026-12-04). %>
+        The box drops its margin below for the bar of the two views ("Alle",
+        "Archiviert"), as the heads of Personen, Glossar and the inbox do. %>
     <div class="people-head">
-      <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.index.title'), variant: :organisation) do |box| %>
+      <%= render NeoTitleBoxComponent.new(title: t('views.organisations.conversations.index.title'), variant: :organisation, margin_bottom: nil) do |box| %>
         <% if policy(Conversation).create? %>
           <% box.with_title_action do %>
             <% if mobile %>
@@ -58,6 +56,10 @@
           <% end %>
         <% end %>
       <% end %>
+    </div>
+
+    <div class="people-tools list-tab-bar">
+      <%= render 'organisations/conversations/list_tabs' %>
     </div>
 
     <%# The rows, and what belongs to them, in one element of their own. They follow

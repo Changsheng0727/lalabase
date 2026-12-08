@@ -43,6 +43,7 @@
 <% translation = conversation_post_translation(post) %>
 <%= tag.li id: "conversation_post_#{post.id}", class: 'py-3',
            data: { conversation_read_target: 'post', conversation_days_target: 'post', hover_reveal_target: 'row',
+                   conversation_after_send_target: 'post',
                    post_id: post.id, position: post.position, conversation_post: post.kind,
                    conversation_day: conversation_post_day(post).iso8601,
                    conversation_post_own: (true if post.user_id == current_user.id),
@@ -56,6 +57,9 @@
     <% if post.system_event == Conversations::JoinByInvitation::SYSTEM_EVENT %>
       <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entries.invitation_accepted',
                                           name: viewer_display_name(post.subject_user)) %></p>
+    <% elsif conversation_people_event?(post) %>
+      <p class="text-xs text-muted"><%= t("views.organisations.conversations.show.system_entries.#{post.system_event}",
+                                          actor: viewer_display_name(post.user), name: viewer_display_name(post.subject_user)) %></p>
     <% else %>
       <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entry') %></p>
     <% end %>
@@ -98,5 +102,6 @@
       <div class="lexxy-content rich-text hidden text-sm text-body" lang="<%= translation[:language] %>" data-conversation-translation="translation"></div>
       <p class="mt-1 hidden text-xs text-red-700" role="alert" data-conversation-translation="error"></p>
     <% end %>
+    <%= render 'organisations/conversations/after_send', post: post if post.user_id == current_user.id %>
   <% end %>
 <% end %>

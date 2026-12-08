@@ -8,7 +8,18 @@ class Organisations::BriefingsController < Organisations::BaseController
   skip_after_action :verify_authorized
   skip_after_action :verify_policy_scoped
 
+  # The parameters the assistant panel reads from the address of the page it stands on (a chat
+  # that ends opens the start with ?assistant_chat_id=). A guest led on from the start keeps them.
+  ASSISTANT_PARAMETERS = %w[assistant_chat_id assistant assistant_artefact].freeze
+
   def show
+    # A guest of a conversation (Role.guest_for: no seat, no right when it is made) is not offered
+    # the overview, so the start of the organisation leads them to what they were invited to: the
+    # list of the conversations, or the inbox where conversations are off here. A guest who was
+    # given the times sees the overview's row in the sidebar and keeps the page. Only the guest
+    # role: a member whose role grants nothing keeps the overview and its empty state.
+    return redirect_to(guest_start_path) if guest_without_overview?
+
     # D1: the old "no time access -> redirect to inbox" guard is gone. The overview is configurable
     # and the widgets gate themselves (a viewer without time access simply doesn't get the hours
     # widgets); a viewer who ends up with zero visible widgets sees the empty state (see the view),
@@ -20,6 +31,11 @@ class Organisations::BriefingsController < Organisations::BaseController
       user: current_user,
       organisation: @current_organisation
     )
+
+    # A write on a GET, on purpose and small: the stamps of this visit, at most every fifteen
+    # minutes, from which "Seit dem letzten Besuch" counts (Overview::LastVisit). Before the widgets
+    # are drawn, so the widget reads the moment this visit decided.
+    @briefing.last_visit.record!
 
     # Resolve the overview layout cascade (personal config -> org default -> system default) through
     # the shared engine; `owned` drives the permission-aware placeholder behaviour at render time.
@@ -54,5 +70,22 @@ class Organisations::BriefingsController < Organisations::BaseController
 
     closed_values = TicketAttributeDefinition.closed_status_values_for([project.id])
     project.tickets.excluding_status_values(closed_values).exists? ? project : nil
+  end
+
+  # The sidebar's rule for its overview row (common/_navigation_application): the times.
+  def guest_without_overview?
+    return false unless current_membership&.role&.guest?
+
+    !TimeSessionNavigationService.new(current_user, current_organisation).can_show_all_time_sessions_menu?
+  end
+
+  # What the address asks of the assistant panel travels along (ASSISTANT_PARAMETERS).
+  def guest_start_path
+    carried = request.query_parameters.slice(*ASSISTANT_PARAMETERS).select { |_key, value| value.is_a?(String) }
+    if Conversations.enabled_in?(current_organisation)
+      organisation_conversations_path(current_organisation, carried)
+    else
+      organisation_notifications_path(current_organisation, carried)
+    end
   end
 end

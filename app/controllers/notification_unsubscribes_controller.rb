@@ -14,33 +14,72 @@
 #
 # EXAMPLE:
 # User clicks the "Unsubscribe" link in an email → lands here → can unsubscribe
-
+#
+# The link only shows a page; the button on it (PATCH) switches off. Mail
+# scanners open the links of a mail before the person does, and a GET that
+# switched something off would be done by them.
+#
+# The mail about new messages in a conversation (conversation_posted) has one
+# setting of its own, for every organisation of the person, and no row of
+# NotificationPreference: its link sets that setting to "never"
+# (User::NotificationSettings#conversation_mail), and the page says so and
+# leads on to the settings.
 class NotificationUnsubscribesController < ApplicationController
+  layout 'application_sessionless'
+
   skip_before_action :authenticate_user!
   before_action :verify_token
+  before_action :load_subject
 
   def show
-    @user = @unsubscribe_data[:user]
-    @event_type = @unsubscribe_data[:event_type]
-    @organisation = @unsubscribe_data[:organisation]
-    @preference = find_or_build_preference
+    @preference = find_or_build_preference unless conversation_mail?
   end
 
   def update
-    @user = @unsubscribe_data[:user]
-    @event_type = @unsubscribe_data[:event_type]
-    @organisation = @unsubscribe_data[:organisation]
+    if conversation_mail?
+      result = Actors::SetConversationMail.call(current_user: @user,
+                                                choice: User::NotificationSettings::CONVERSATION_MAIL_NEVER)
+      return render_error(t('flash.notification_unsubscribes.processing_error')) unless result.success?
+
+      return redirect_to unsubscribe_address, notice: t('flash.notification_unsubscribes.conversation_mail_off')
+    end
 
     # Update preference to disable notifications
     preference = find_or_build_preference
     preference.enabled = false
     preference.save!
 
-    redirect_to unsubscribe_notifications_path(token: params[:token]),
-                notice: t('flash.notification_unsubscribes.unsubscribed', event_type: @event_type.humanize)
+    redirect_to unsubscribe_address,
+                notice: t('flash.notification_unsubscribes.unsubscribed', event_type: event_title)
   end
 
   private
+
+  def load_subject
+    @user = @unsubscribe_data[:user]
+    @event_type = @unsubscribe_data[:event_type]
+    @organisation = @unsubscribe_data[:organisation]
+  end
+
+  def conversation_mail?
+    @event_type == Notifications::Constants::EVENT_TYPE_CONVERSATION_POSTED
+  end
+  helper_method :conversation_mail?
+
+  # The event as the page and its notice name it: its title in the page's
+  # language, never its key.
+  def event_title
+    t("notifications.titles.#{@event_type}", default: @event_type.to_s.humanize)
+  end
+  helper_method :event_title
+
+  # The address of this page, in the language it is shown in: the mail's link
+  # names its language, and the button and the page after it keep it without
+  # a session.
+  def unsubscribe_address
+    unsubscribe_notifications_path(token: params[:token], locale: I18n.locale)
+  end
+  helper_method :unsubscribe_address
 
   def verify_token
     token = params[:token]

@@ -567,6 +567,41 @@ RSpec.describe Account, type: :model do
     end
   end
 
+  # The rule of #eligible_owner?, answered per organisation: AppSeats::Reach
+  # reads from it whose people an account admin may give an app seat.
+  describe '#organisations_administered_by' do
+    let(:account) { create(:account, owner: nil) }
+    let(:person) { create(:user) }
+
+    it 'names the organisations in which the person is an active account admin, and no other' do
+      admin_org = create(:organisation, account: account)
+      member_org = create(:organisation, account: account)
+      former_org = create(:organisation, account: account)
+      create(:organisation, account: account)
+      attach_member(admin_org, person)
+      attach_member(member_org, person, role: :role)
+      attach_member(former_org, person, active: false)
+
+      expect(account.organisations_administered_by(person)).to contain_exactly(admin_org)
+    end
+
+    it 'leaves out an organisation of another account' do
+      foreign_org = create(:organisation, account: create(:account))
+      attach_member(foreign_org, person)
+
+      expect(account.organisations_administered_by(person)).to be_empty
+    end
+
+    it 'names none for nobody and for an account that cannot sign in' do
+      org = create(:organisation, account: account)
+      inactive = create(:user, :inactive)
+      attach_member(org, inactive)
+
+      expect(account.organisations_administered_by(nil)).to be_empty
+      expect(account.organisations_administered_by(inactive)).to be_empty
+    end
+  end
+
   describe '#eligible_owner? (D9/W1)' do
     let(:account) { create(:account, owner: nil) }
 

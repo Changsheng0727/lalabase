@@ -58,7 +58,6 @@ module ServiceConventionDetectors
     app/services/dashboard/briefing_activity_group.rb
     app/services/dashboard/cockpit_rows.rb
     app/services/dashboard/cross_org_action_summary.rb
-    app/services/dashboard/daily_briefing.rb
     app/services/dashboard/personal_task_rollup.rb
     app/services/delete_account_service.rb
     app/services/docs/contextual_help.rb

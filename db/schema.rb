@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -288,6 +288,62 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_130000) do
     t.index ["organisation_id"], name: "index_analysis_prompts_on_organisation_id"
   end
 
+  create_table "app_seat_contract_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "contract_id", null: false
+    t.uuid "account_id", null: false
+    t.string "account_name", null: false
+    t.string "action", null: false
+    t.string "operator_email", null: false
+    t.jsonb "details", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_app_seat_contract_events_on_account_and_time"
+    t.index ["contract_id"], name: "index_app_seat_contract_events_on_contract_id"
+    t.check_constraint "action::text = ANY (ARRAY['granted'::character varying, 'end_changed'::character varying, 'seats_changed'::character varying, 'revoked'::character varying]::text[])", name: "app_seat_contract_events_action"
+  end
+
+  create_table "app_seat_contracts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.integer "seats", null: false
+    t.datetime "starts_at", null: false
+    t.datetime "ends_at"
+    t.datetime "revoked_at"
+    t.string "note", limit: 255
+    t.string "granted_by_email", null: false
+    t.string "revoked_by_email"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "starts_at"], name: "index_app_seat_contracts_on_account_and_start"
+    t.check_constraint "(revoked_at IS NULL) = (revoked_by_email IS NULL)", name: "app_seat_contracts_revoked_by"
+    t.check_constraint "ends_at IS NULL OR ends_at > starts_at", name: "app_seat_contracts_ends_after_start"
+    t.check_constraint "seats >= 1", name: "app_seat_contracts_seats_at_least_one"
+  end
+
+  create_table "app_seat_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "user_id", null: false
+    t.string "action", null: false
+    t.uuid "acted_by_id"
+    t.string "operator_email"
+    t.datetime "created_at", null: false
+    t.uuid "organisation_id"
+    t.index ["account_id", "created_at"], name: "index_app_seat_events_on_account_and_time"
+    t.index ["user_id"], name: "index_app_seat_events_on_user_id"
+    t.check_constraint "(acted_by_id IS NULL) <> (operator_email IS NULL)", name: "app_seat_events_one_actor"
+    t.check_constraint "action::text = ANY (ARRAY['assigned'::character varying, 'released'::character varying]::text[])", name: "app_seat_events_action"
+  end
+
+  create_table "app_seats", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "user_id", null: false
+    t.uuid "assigned_by_id"
+    t.datetime "created_at", null: false
+    t.uuid "organisation_id"
+    t.index ["account_id", "user_id"], name: "index_app_seats_on_account_id_and_user_id", unique: true
+    t.index ["assigned_by_id"], name: "index_app_seats_on_assigned_by_id"
+    t.index ["organisation_id"], name: "index_app_seats_on_organisation_id"
+    t.index ["user_id"], name: "index_app_seats_on_user_id"
+  end
+
   create_table "attachment_deletion_records", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "organisation_id"
     t.string "organisation_name"
@@ -504,7 +560,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_130000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "last_read_position", default: 0, null: false
+    t.bigint "mailed_up_to_position", default: 0, null: false
     t.index ["conversation_id", "user_id"], name: "index_conversation_participants_on_conversation_id_and_user_id", unique: true
+    t.index ["mail_open_since"], name: "index_conversation_participants_on_open_mail_clock", where: "(mail_open_since IS NOT NULL)"
     t.index ["user_id"], name: "index_conversation_participants_on_user_id"
   end
 
@@ -543,6 +601,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_130000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "last_post_position", default: 0, null: false
+    t.bigint "read_by_departed_position", default: 0, null: false
     t.index ["creator_id"], name: "index_conversations_on_creator_id"
     t.index ["frozen_at"], name: "index_conversations_on_frozen_at", where: "(frozen_at IS NOT NULL)"
     t.index ["organisation_id", "last_post_at"], name: "index_conversations_on_organisation_id_and_last_post_at", order: { last_post_at: :desc }
@@ -1141,6 +1200,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_130000) do
     t.datetime "happened_at"
     t.index "recipient_id, COALESCE(happened_at, last_event_at)", name: "index_notifications_on_recipient_and_happened_at"
     t.index ["actor_id"], name: "index_notifications_on_actor_id"
+    t.index ["created_at"], name: "index_notifications_on_queued_conversation_mail", where: "((event_type = 'conversation_posted'::notification_event_type) AND (channel = 'email'::notification_channel) AND (state = 'queued'::notification_state))"
     t.index ["event_type"], name: "index_notifications_on_event_type"
     t.index ["group_key"], name: "index_notifications_on_group_key"
     t.index ["notifiable_type", "notifiable_id"], name: "idx_notifications_notifiable"
@@ -2301,6 +2361,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_130000) do
   add_foreign_key "ai_usages", "users", on_delete: :nullify
   add_foreign_key "analysis_prompts", "organisations"
   add_foreign_key "analysis_prompts", "users", column: "creator_id", on_delete: :nullify
+  add_foreign_key "app_seat_contracts", "accounts", on_delete: :cascade
+  add_foreign_key "app_seats", "accounts", on_delete: :cascade
+  add_foreign_key "app_seats", "organisations", on_delete: :nullify
+  add_foreign_key "app_seats", "users", column: "assigned_by_id", on_delete: :nullify
+  add_foreign_key "app_seats", "users", on_delete: :cascade
   add_foreign_key "chat_style_preferences", "organisations"
   add_foreign_key "chat_style_preferences", "prompt_personas", on_delete: :nullify
   add_foreign_key "chat_style_preferences", "users", on_delete: :cascade

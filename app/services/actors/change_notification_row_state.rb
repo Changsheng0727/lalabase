@@ -30,23 +30,48 @@
 # over an archive that committed meanwhile, and two copies of one request both
 # wrote. Guard: spec/services/actors/change_notification_row_state_concurrency_spec.rb.
 #
-# One row and no bundle: the token inbox lists rows, and a client acts on the
-# row it shows (the web's row menu takes the other rows about the same subject
-# along, Notifications::SubjectBundle). The write runs under the row's
-# organisation as tenant, as the web's actor does.
+# One row and no bundle by default: a list of notifications shows rows, and a
+# client acts on the row it shows. The write runs under the row's organisation
+# as tenant, as the web's actor does.
+#
+# With bundle: true (API 1.22, notifications.bundles) the row stands for its
+# subject, as in a list of bundles and in the web's row menu
+# (Actors::ChangeNotificationState): "read" and "archive" take every in-app
+# notification the person holds about the same subject within the token's reach
+# along, "unread" flips only the named row back. The whole bundle is locked
+# before any member changes, by ONE statement in id order
+# (Notifications::SubjectBundle.lock, the lock of the web's actors), so two
+# actions on different members of a bundle cannot wait for each other. A member
+# keeps the rules of the single row: an archived one stays archived under
+# "read". The result then says what the write found and left (Result#bundle).
 module Actors
   class ChangeNotificationRowState < BaseActor
     CHANGES = %i[read unread archive].freeze
 
+    # The result of this actor. With bundle: true a success carries #bundle:
+    # { total:, unread:, unread_before: }, the rows about the subject that are in
+    # the inbox after the write, how many of them are unread, and how many were
+    # unread before it. nil for a single row and for a failure.
+    class Result < BaseActor::Result
+      attr_reader :bundle
+
+      def initialize(bundle: nil, **)
+        super(**)
+        @bundle = bundle
+      end
+    end
+
     # @param id [String] the notification, as the client names it
     # @param reach [PersonalAccessToken::Reach] what the token reaches
     # @param change [Symbol] one of CHANGES
-    def initialize(id:, reach:, change:, current_user:)
+    # @param bundle [Boolean] whether the row stands for its subject
+    def initialize(id:, reach:, change:, current_user:, bundle: false)
       super()
       @id = id
       @reach = reach
       @change = change
       @current_user = current_user
+      @bundled = bundle
     end
 
     def record
@@ -59,14 +84,25 @@ module Actors
       ActsAsTenant.without_tenant do
         visible = Notifications::InboxQuery.relation(user: current_user, reach: @reach, status: 'all',
                                                      include_archived: true)
-        @notification = visible.lock.find_by(id: @id)
+        @bundled ? lock_bundle(visible) : (@notification = visible.lock.find_by(id: @id))
         raise ActorError.new('notification not found', code: :not_found) unless @notification
 
-        ActsAsTenant.with_tenant(@notification.organisation) { apply }
+        ActsAsTenant.with_tenant(@notification.organisation) { @bundled ? apply_to_bundle : apply }
       end
     end
 
     private
+
+    def success(resource)
+      Result.new(success: true, resource: resource, bundle: @bundle)
+    end
+
+    # The row and the rows about its subject, locked together; the row is read
+    # through the locked set, as it is under the lock.
+    def lock_bundle(visible)
+      @members = Notifications::SubjectBundle.lock(visible: visible, chosen: visible.where(id: @id))
+      @notification = @members.find_by(id: @id)
+    end
 
     def apply
       case @change
@@ -74,6 +110,18 @@ module Actors
       when :archive then @notification.archive! unless @notification.state_archived?
       when :unread then @notification.mark_as_unread! if @notification.state_read?
       end
+    end
+
+    # The named row first, by the rule of the single row (callbacks, signal),
+    # then the other members in bulk (Notification.bulk_transition!).
+    def apply_to_bundle
+      unread_before = @members.unread.count
+      apply
+      case @change
+      when :read then @members.unread.bulk_transition!(state: 'read', read_at: Time.current)
+      when :archive then @members.inbox.bulk_transition!(state: 'archived', archived_at: Time.current)
+      end
+      @bundle = { total: @members.inbox.count, unread: @members.unread.count, unread_before: unread_before }
     end
   end
 end

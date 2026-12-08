@@ -34,4 +34,26 @@ RSpec.describe NotificationsHelper, type: :helper do
     expect(deeplink_url).to end_with(deeplink)
     [target, deeplink, deeplink_url].each { |address| expect_no_trace_of_conversation(address, conversation) }
   end
+
+  # "<actor> · <project>" of a row in an overview widget. Each part drops out when absent (system
+  # events have no actor; some events carry no project), so the dot never dangles. The project is
+  # the one the row may be labelled with (Notification#label_project).
+  describe '#notification_context_label' do
+    it 'joins actor and project with a dot separator' do
+      notification = instance_double(Notification, actor: author,
+                                                   label_project: instance_double(Project, name: 'Projekt Alpha'))
+      expect(call(:notification_context_label, notification)).to eq("#{helper.viewer_display_name(author)} · Projekt Alpha")
+    end
+
+    it 'drops the actor for a system event (no actor), keeping just the project' do
+      notification = instance_double(Notification, actor: nil,
+                                                   label_project: instance_double(Project, name: 'Projekt Alpha'))
+      expect(call(:notification_context_label, notification)).to eq('Projekt Alpha')
+    end
+
+    it 'is blank when neither actor nor project is present (no dangling separator)' do
+      notification = instance_double(Notification, actor: nil, label_project: nil)
+      expect(call(:notification_context_label, notification)).to eq('')
+    end
+  end
 end

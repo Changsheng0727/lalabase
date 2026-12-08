@@ -15,7 +15,26 @@ en:
           new_message: New message
           people: Participants
           you: You
+          guest_name: "%{name} (guest)"
           project_label: "Project: %{project}"
+        head:
+          more_actions: More actions
+          give_title: Give a title
+          rename: Change title
+          label: Assign project
+          mute: Mute
+          unmute: Unmute
+          archive: Archive
+          unarchive: Move out of the archive
+          add_person: Person
+          add_person_label: Add a person
+          muted: Muted
+          archived: Archived
+          title_field: Title
+          label_field: Project
+          cancel: Cancel
+          save: Save
+          archived_project: "%{project} (archived)"
         index:
           title: Messages
           list_label: Your conversations
@@ -28,6 +47,12 @@ en:
             one: "%{count} new message"
             other: "%{count} new messages"
           open: "Open %{name}"
+          tabs:
+            label: View of the conversations
+            all: All
+            archived: Archived
+          archived_empty_title: Nothing in the archive
+          archived_empty_text: What you archive stands here until a new message is written in it. What you muted stays here.
         lane:
           empty_title: Choose a conversation on the left.
           missing_title: This conversation does not exist
@@ -65,7 +90,10 @@ en:
           system_entry: The conversation was changed.
           system_entries:
             invitation_accepted: "%{name} accepted the invitation and takes part now."
+            participant_added: "%{actor} added %{name}."
+            participant_removed: "%{actor} removed %{name}."
           written_at: "written on %{time}"
+          after_send: "Anyone who has not read it by %{time} is notified according to their settings."
         composer:
           label: Reply
           placeholder: Reply …
@@ -73,3 +101,17 @@ en:
           hint_enter: Enter sends · Shift+Enter for a new line
           hint_button: Enter starts a new line
           not_sent: Not sent.
+      conversation_participants:
+        panel:
+          title: Participants
+          close: Close
+          creator: started the conversation
+          you: you
+          remove: Remove
+          remove_label: "Remove %{name}"
+          confirm_remove: "Remove %{name} from the conversation? %{name} will read nothing in it from then on."
+          add_label: Add a person
+          choose: Choose a person
+          history_warning: The person will see everything written so far.
+          add: Add
+          no_candidates: There is nobody left here you can add.

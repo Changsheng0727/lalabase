@@ -29,7 +29,8 @@
 <% people = conversation_people_names(conversation) %>
 <% preview_time = last_message&.created_at || conversation.last_post_at %>
 <% mobile = viewport_mode == 'mobile' %>
-<% last_line = last_message && conversation_last_line(text: last_message.text, author: last_message.author, own: last_message.own) %>
+<% last_line = last_message && conversation_last_line(text: last_message.text, author: last_message.author, own: last_message.own,
+                                                     organisation_id: conversation_organisation_id(conversation)) %>
 <% context = [(tag.span(organisation.name, data: { conversation_organisation: true }) if organisation),
               (people if conversation.title.present? && people.present?)].compact %>
 <li id="conversation_row_<%= conversation.id %>" data-conversation-row="<%= conversation.id %>" <%= 'data-unread' if unread.positive? %>>

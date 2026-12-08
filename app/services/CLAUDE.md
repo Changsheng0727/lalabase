@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-07)
+# Map: app/services (as of 2026-12-08)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -149,7 +149,12 @@ Directory overview (selection):
   answer owned by the user, under a row lock, into a private meeting analysis without search visibility,
   with a source snapshot and unique answer key to prevent duplicate saves; no new
   AI generation. Conversations: `start_conversation`, `post_to_conversation`,
-  `mark_conversation_read`, each taking the conversation row lock first (order and rules: root
+  `mark_conversation_read`, and since 2026-12-08 `change_conversation_head` (title and label, the
+  label by `conversations/label.rb`), `add_conversation_participant`,
+  `remove_conversation_participant` (through `conversations/end_participation.rb`, the one step
+  that ends a participation), `mute_conversation` and `archive_conversation` (its way out of the
+  archive, `conversations/row_back_from_archive.rb`, is the one a new message takes too), each taking the
+  conversation row lock first and asking `ConversationPolicy` again under it (order and rules: root
   `CLAUDE.md`, conversation section). `accept_invitation` writes into conversations too, through
   `conversations/join_by_invitation.rb` (since 2026-12-07: the person who accepts an invitation
   sent for conversations joins each, with a system entry, the invitation's row locked before the
@@ -621,6 +626,49 @@ Directory overview (selection):
   project” rule: closed to non-admins at every entry point (since 27 September 2026); the only
   exception is their own hours (readable through `time_sessions/viewing_scope.rb`). Guard:
   `spec/requests/organisations/archived_project_access_spec.rb`
+* `app_seats/` (2026-12-07) — the app seats of a billing account, above the organisations.
+  `reach.rb` (`AppSeats::Reach.call(account:, viewer:)`) is the ONE owner of whose seats a person
+  sees and whom they may give one: the owner reaches every paid user of the account and everybody
+  with a seat; an active account admin reaches the people who are paid users THROUGH the
+  organisations they are account admin of (`Account#organisations_administered_by`) and the seats
+  given through those organisations, and gets every other seat as a number, never a name.
+  A seat names the ONE organisation it was given through (`app_seats.organisation_id`, since
+  2026-12-08), fixed at the assignment by `Reach#organisation_for`: among the reached
+  organisations the person is a paid user through, the one with their oldest membership row. A
+  guest of theirs who is a paid user through another organisation is that one's: not listed, and
+  refused as `not_eligible`. A seat stays listed to the admins of its organisation whatever
+  became of its holder (deactivated, removed, paid only elsewhere now), and its row asks
+  `Reach#paid_for_viewer?`: to an admin a holder paid only through another organisation reads
+  like one paid nowhere (the row's mark says "of your organisations"); only the owner learns
+  whether the seat opens anything in the account. A seat through no
+  organisation (given before the column, or its organisation was deleted) is the owner's, also
+  for an admin of every organisation that is left. All of it only while the viewer reaches the
+  account at all (`#any?`): a former admin is listed nobody, because `Actors::ReleaseAppSeat`
+  asks `listed?` alone (until 2026-12-08 they could still release a seat they gave). Until
+  2026-12-08 the admin's rule went by any membership row of the holder, and the admin of one
+  organisation read and released the seat of somebody paid through another. ⚠️ Never "the admin
+  reaches every organisation of the account": an organisation that moved to another account leaves
+  its people their seats here, and until 2026-12-07 the admin of what stayed read their names.
+  "Paid user" is `Subscriptions::SeatCounter` and nothing else, read once per Reach (`user_ids_by_organisation`). `AppSeatPolicy::Scope`
+  (its "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
+  `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
+  (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row
+  per person, in a fixed number of statements. ⚠️ Of a person's device tokens it reads ONE date
+  (the newest use of the active `app_session` tokens, or the moment a token was made while it has
+  no use yet, only for somebody with a seat):
+  no device name and no number of devices leave it. Both actors take the account's row lock,
+  so two people cannot both hand out the last seat; the assignment takes the person's shared
+  erasure lock before it (`PersonalDataErasure.lock_account`), so no seat is given into a running
+  erasure. ⚠️ An erasure removes its seats WITHOUT the account's lock, so whoever removes a seat
+  reads it under a lock on its row first (`.lock`; the release, the erasure, the operator's
+  console): the later one waits and finds no seat, and the trail gets one line. An id from a request is looked up
+  through `AppSeatPolicy::Scope`; outside it the answer is the 404 of nobody. Without a contract
+  in force or agreed the page lists only who still holds a seat, so it can be released; with no
+  seat either there is no page (404, after the rights question). Guards:
+  `spec/requests/billing_accounts/app_seats_spec.rb` and
+  `spec/services/actors/assign_app_seat_concurrency_spec.rb`,
+  `spec/services/actors/release_app_seat_concurrency_spec.rb`,
+  `spec/services/app_seats/reach_spec.rb`, the two actor specs (all `:ci_guard`).
 * `subscriptions/` — subscription/pricing domain at account level (ABOVE orgs, tenant-free):
   `seat_counter` (deduplicated billable users per account; raises loudly on counting errors instead of silently
   undercounting), `guest_ceiling` (detection only, never blocks a write),
@@ -985,6 +1033,29 @@ Known split locations (legacy; Boy Scout rule: consolidate when touched):
   yes/no condition (“is not” = the rest of the list, including completed tickets); toolbar
   (`AdHocFilterService`) and view (`SmartFolders::Filters::WaitingFilter`/`BlockingFilter`)
   both query it, never `Tickets::Waiting` with their own negation.
+  `tickets/open_work.rb` (7 December 2026) is the one owner of "open tickets a person may read"
+  (`#open`) and "open tickets assigned to them" (`#assigned`): open is neither done nor backlog,
+  judged per project. The cockpit (`dashboard/cross_org_action_summary.rb`), the overview's key
+  figures (`overview/portfolio_stats.rb`) and "my open tickets" ask it; a new reader of that set
+  asks it too, never `assigned_to` plus `excluding_status_values` by hand.
+  `overview/today.rb` (7 December 2026) reads the groups of the overview widget "Heute" through
+  it, and through `Inbox::ListedElsewhere` for its unread rows (a conversation row by its event);
+  its meetings by the write rule of meetings (`MeetingPolicy#update?`, asked for the projects), its
+  to-dos are the viewer's own `PersonalTask`s, ticked through the notepad's PATCH.
+  Three more readers of the overview (8 December 2026): `overview/follow_up.rb` ("Nachfassen":
+  open through `OpenWork`, created or followed by the viewer, not muted, assigned and not to
+  them, untouched for `FOLLOW_UP_AFTER_DAYS`); `overview/since_last_visit.rb` (per project what
+  OTHERS did since a moment, one grouped query per kind, each through the policy scope of its
+  kind, comments through `Post.readable_by`; "done" is a ticket that is done now by its own
+  project's values and was set to that status since, outside a bulk run);
+  `overview/recent_items.rb` (what the viewer last worked on: a ticket by their activities, a
+  note or a document also by its versions, since an edit of those is no activity, and a
+  meeting only by its creation or move; every thing is looked up again through its policy scope).
+  The moment "since" is `overview/last_visit.rb`: two stamps per person and organisation in
+  `users.preferences` (`overview_visits`), moved only after `AWAY_AFTER`, written at most every
+  `WRITE_EVERY` and never read further back than `MAX_AGE`. ⚠️ It is written on a GET, by
+  `User::PreferenceStore#write_overview_visit`: one SQL merge of that key alone, never the
+  loaded column written back, so a setting changed in another tab meanwhile stays.
 * Embeddings: `embedding_processing_service.rb`/`embedding_reprocessing_service.rb` (flat) + `embeddings/`
 * SmartFolders: reads = 5 flat `smart_folder_*` files + `projects/default_smart_folder_service.rb`;
   writes under `actors/` (`clone_smart_folder`, `save_smart_folder_from_filters`, `share_smart_folder`);

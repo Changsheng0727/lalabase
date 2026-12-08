@@ -272,6 +272,9 @@ Rails.application.routes.draw do
   # global, ambiguous `account_path` helper comes into existence.
   resources :billing_accounts, path: 'billing', only: %i[index show edit update] do
     member { post :claim }
+    # The app seats of the account. `:id` of a release is the PERSON whose
+    # seat goes, never the id of a seat row: the page knows people.
+    resources :app_seats, only: %i[index create destroy], controller: 'billing_accounts/app_seats'
   end
 
   # In-app help (HELP surface of the docs engine, doc/in_app_hilfe_plan.md):
@@ -535,13 +538,21 @@ Rails.application.routes.draw do
     # showed (it takes up_to; opening a conversation reads nothing).
     # `recipients` is the part of the form that belongs to the organisation:
     # whom one may write to there and its projects (the form's "In" loads it).
+    # `update` is the title and the label; archive and mute are the person's
+    # own; `participants` is "+ Person" in the head (the panel, adding one,
+    # removing one by the id of their account).
     constraints(->(request) { !ConversationsSwitch.shut?(request.path_parameters[:organisation_id]) { ConversationsSwitch.person_of(request) } }) do
-      resources :conversations, only: %i[index show new create] do
+      resources :conversations, only: %i[index show new create update] do
         get :recipients, on: :collection
         member do
           get :timeline
           patch :read
+          patch :archive
+          patch :unarchive
+          patch :mute
+          patch :unmute
         end
+        resources :participants, only: %i[new create destroy], controller: 'conversation_participants'
         # `translation` is a message in the language of its reader: made by the
         # organisation's AI at the first reader's click, kept at the message from
         # then on (Conversations::PostTranslation). It names no text and no language.

@@ -443,6 +443,11 @@ class Organisations::NotificationsController < Organisations::BaseController
     @available_event_types = NotificationPreference.event_types.keys -
                              Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     @available_channels = NotificationPreference.channels.keys
+
+    # The mail about new messages in a conversation (Conversations::MailJob): one
+    # answer for every organisation of the person, asked only where the person
+    # has conversations in one of them. nil: the page does not ask.
+    @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
   end
 
   def update_preferences
@@ -460,6 +465,21 @@ class Organisations::NotificationsController < Organisations::BaseController
         'auto_follow_created' => params.dig(:ticket_notifications, :auto_follow_created) == '1'
       )
       messages << t('flash.notifications.ticket_settings_saved')
+    end
+
+    # The mail about new messages in a conversation: one answer for every
+    # organisation of the person. The page sends its section with every save,
+    # so only an answer that differs from the current one is written: a save of
+    # another section stores no default as a choice and takes no stop of the mail
+    # machinery away. A value that is no answer is ignored, and so is a section
+    # that is no hash (dig would raise on a string).
+    section = params[:conversation_notifications]
+    conversation_mail = section[:mail] if section.is_a?(ActionController::Parameters)
+    if User::NotificationSettings::CONVERSATION_MAIL_CHOICES.include?(conversation_mail) &&
+       conversation_mail != current_user.notification_settings.conversation_mail
+      result = Actors::SetConversationMail.call(current_user: current_user, choice: conversation_mail)
+      success &&= result.success?
+      messages << (result.success? ? t('flash.notifications.conversation_settings_saved') : result.errors.to_sentence)
     end
 
     # 2. Handle non-ticket preferences (existing system for project/document/system)

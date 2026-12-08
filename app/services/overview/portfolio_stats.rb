@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Overview
-  # Org-wide portfolio aggregates for the overview's portfolio widgets (org_stats_cards +
-  # billing_overview). Deliberately SEPARATE from Dashboard::DailyBriefing: the briefing is
+  # Org-wide portfolio aggregates for the overview's portfolio widgets (org_stats_cards,
+  # billing_overview and the billing block of time_and_billing). Deliberately SEPARATE from Dashboard::DailyBriefing: the briefing is
   # today-focus / me-centric (this week's hours, activity since the daily cutoff), whereas these are
   # org totals with no time window. Keeping them apart stops the two from blurring.
   #
@@ -24,18 +24,11 @@ module Overview
       permitted_projects.size
     end
 
-    # org_stats_cards: open tickets across all the viewer's projects. "Open" = active work — not in a
-    # status a project's System Functions mark as closed/completed OR parked in a backlog. Mirrors the
-    # project dashboard's open-ticket definition (StatsCardsComponent#inactive_status_values) so "open"
-    # counts the same on both surfaces, via the System-Function-driven status values (not a hardcoded
-    # "done").
+    # org_stats_cards: open tickets across all the viewer's projects, everybody's: open and readable
+    # by the one owner of that rule (Tickets::OpenWork), which also feeds "my open tickets" and the
+    # cockpit, so "open" counts the same on every surface of the overview.
     def open_tickets_count
-      return 0 if project_ids.empty?
-
-      TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
-                         .resolve
-                         .excluding_status_values(inactive_status_values)
-                         .count
+      Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).open.count
     end
 
     # org_stats_cards: tickets past their due date and not yet closed/completed, across the viewer's
@@ -53,6 +46,13 @@ module Overview
     # org_stats_cards: all not-yet-billed hours (loose + already grouped for billing).
     def unbilled_hours
       to_hours(without_billing_minutes + in_billing_minutes)
+    end
+
+    # The part of unbilled_hours booked on `date` or earlier: the hours that have waited longest. The
+    # bound is the one the time list applies to its end date (end of that day), so the drill-down
+    # with that end date lists exactly these.
+    def unbilled_hours_through(date)
+      to_hours(permitted_time_sessions.where(billed: false).where(occurred_on: ..date.end_of_day).sum(:duration))
     end
 
     # --- billing_overview pipeline (hours; there is no monetary rate in the data model) ---
@@ -85,15 +85,6 @@ module Overview
 
     def project_ids
       @project_ids ||= permitted_projects.map(&:id)
-    end
-
-    # "Not active work" = closed (is_closed/is_completed) + backlog (is_backlog), per the status
-    # attribute's System Functions. Same union the project dashboard uses
-    # (StatsCardsComponent#inactive_status_values). #126 generalised excluding_closed ->
-    # excluding_status_values and added the backlog dimension; this is the overview's counterpart.
-    def inactive_status_values
-      @inactive_status_values ||= TicketAttributeDefinition.closed_status_values_for(project_ids) |
-                                  TicketAttributeDefinition.backlog_status_values_for(project_ids)
     end
 
     # Time sessions the viewer may see across their projects (TimeSessionPolicy handles the

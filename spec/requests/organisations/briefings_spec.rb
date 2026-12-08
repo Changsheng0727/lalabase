@@ -41,9 +41,9 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t('dashboard.briefing.sections.activity.title'))
+      expect(response.body).to include(I18n.t('overview.widgets.since_last_visit'))
       expect(response.body).to include(I18n.t('dashboard.briefing.sections.projects.title'))
-      expect(response.body).to include(I18n.t('dashboard.briefing.week.title'))
+      expect(response.body).to include(I18n.t('overview.widgets.time_and_billing'))
     end
 
     it 'no longer redirects a member without time access to the inbox (D1) and self-gates the widgets' do
@@ -51,16 +51,16 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      # Activity + projects widgets carry no permission -> visible even without time access.
-      expect(response.body).to include(I18n.t('dashboard.briefing.sections.activity.title'))
-      # The week widgets ARE permission-gated (time_sessions:read in any project) -> hidden here.
-      expect(response.body).not_to include(I18n.t('dashboard.briefing.week.title'))
+      # "Since the last visit" and the projects carry no permission -> visible even without time access.
+      expect(response.body).to include(I18n.t('overview.widgets.since_last_visit'))
+      # The time widget IS permission-gated (time_sessions:read in any project) -> hidden here.
+      expect(response.body).not_to include(I18n.t('overview.widgets.time_and_billing'))
     end
 
     # The portfolio widgets (Lane C) render in the default layout. This pins the route-bearing list
-    # renders end-to-end (the my_open_tickets ticket path + the my_mentions target path), which the
+    # renders end-to-end (the ticket path + the address of an unread row in "today"), which the
     # component specs deliberately skip (render_inline has no working routes).
-    it 'renders the portfolio widgets incl. the route-bearing ticket + mention lists for an admin' do
+    it 'renders the portfolio widgets incl. the route-bearing ticket + mention rows for an admin' do
       ActsAsTenant.with_tenant(organisation) do
         ticket = create(:ticket, project: project, title: 'Mein offenes Ticket')
         ticket.assignees << admin
@@ -75,12 +75,13 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       get organisation_root_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t('overview.cards.overdue_tickets'))        # org_stats_cards
-      expect(response.body).to include(I18n.t('overview.widgets.billing_overview'))     # billing_overview
-      expect(response.body).to include('Mein offenes Ticket')                           # my_open_tickets row (ticket route resolves)
-      expect(response.body).to include('In Arbeit')                                     # my_open_tickets sub-line: status value
-      expect(response.body).to include('Hoch')                                          # my_open_tickets sub-line: priority value
-      expect(response.body).to include(member.display_name)                             # my_mentions row (target path resolves)
+      expect(response.body).to include(I18n.t('overview.widgets.follow_up'))            # follow_up
+      expect(response.body).to include(I18n.t('overview.widgets.my_recent_items'))      # my_recent_items
+      expect(response.body).to include(I18n.t('overview.widgets.time_and_billing'))     # time_and_billing
+      expect(response.body).to include('Mein offenes Ticket')                           # today: high priority row (ticket route resolves)
+      expect(response.body).to include('In Arbeit')                                     # ticket sub-line: status value
+      expect(response.body).to include('Hoch')                                          # ticket sub-line: priority value
+      expect(response.body).to include(member.display_name)                             # today: unread mention row (its address resolves)
     end
 
     it 'gates the time-tracking billing widget for a member without time access, and the rest of the page stays' do
@@ -89,14 +90,16 @@ RSpec.describe 'Organisations::Briefings', type: :request do
 
       expect(response).to have_http_status(:ok)
       # Carry no permission, so they stand: the proof that the page was drawn at all.
-      expect(response.body).to include(I18n.t('overview.widgets.my_mentions'))
+      expect(response.body).to include(I18n.t('overview.widgets.today'))
       expect(response.body).to include(I18n.t('dashboard.briefing.sections.projects.title'))
-      expect(response.body).not_to include(I18n.t('overview.widgets.billing_overview')) # time-gated -> hidden
-      expect(response.body).not_to include(I18n.t('dashboard.briefing.week.unbilled_label')) # my hours, time-gated
+      expect(response.body).not_to include(I18n.t('overview.widgets.time_and_billing')) # time-gated -> hidden
+      expect(response.body).not_to include(I18n.t('overview.time_and_billing.unbilled')) # the hours, time-gated
     end
 
-    # The default layout (Overview::WidgetRegistry::SYSTEM_DEFAULT_LAYOUT). The ticket rows need routes,
-    # so what the list of my open tickets draws of its buckets is pinned here, on the page.
+    # The default layout (Overview::WidgetRegistry::SYSTEM_DEFAULT_LAYOUT), and the widget "my open
+    # tickets" with the due buckets the default held until 2026-12-07 (now a stored layout here). The
+    # ticket rows need routes, so what the list draws of its buckets is pinned here, on the page.
+    # "Today" has a spec of its own: spec/requests/organisations/overview_today_spec.rb.
     describe 'the default layout' do
       # Paused: an example that builds seven tickets repeats the per-record queries of their callbacks,
       # and the detector is here for the page, not for the setup.
@@ -110,6 +113,16 @@ RSpec.describe 'Organisations::Briefings', type: :request do
         end
       end
 
+      # The entry of "my open tickets" that the default held from 2026-12-04 to 2026-12-07.
+      def store_bucket_widget
+        Prosopite.pause do
+          create(:overview_configuration, user: admin, organisation: organisation,
+                                          layout: [{ 'widgets' => [{ 'key' => 'my_open_tickets', 'units' => 4,
+                                                                     'group_keys' => %w[overdue due_today due_this_week all_open],
+                                                                     'deduplicate' => true }] }])
+        end
+      end
+
       def widget_text(title_key)
         heading = Nokogiri::HTML(response.body).css('h2').find { |node| node.text.strip == I18n.t(title_key) }
         raise "no widget headed #{I18n.t(title_key).inspect} on the page" unless heading
@@ -120,6 +133,7 @@ RSpec.describe 'Organisations::Briefings', type: :request do
 
       it 'draws my open tickets by urgency: what is overdue first, then the rest, and no empty bucket' do
         ActsAsTenant.with_tenant(organisation) do
+          store_bucket_widget
           assigned_ticket('Seit gestern faellig', due_date: Date.current - 1)
           assigned_ticket('Ohne Termin')
         end
@@ -143,7 +157,10 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       end
 
       it 'draws one plain list while nothing is due' do
-        ActsAsTenant.with_tenant(organisation) { assigned_ticket('Ohne Termin') }
+        ActsAsTenant.with_tenant(organisation) do
+          store_bucket_widget
+          assigned_ticket('Ohne Termin')
+        end
 
         sign_in admin
         get organisation_root_path(organisation)
@@ -156,6 +173,7 @@ RSpec.describe 'Organisations::Briefings', type: :request do
       end
 
       it 'says once that nothing is open, without a heading per empty bucket' do
+        ActsAsTenant.with_tenant(organisation) { store_bucket_widget }
         sign_in admin
         get organisation_root_path(organisation)
 
@@ -164,15 +182,18 @@ RSpec.describe 'Organisations::Briefings', type: :request do
         )
       end
 
-      it 'counts the open and the overdue tickets of the organisation, not its projects or activities' do
+      it 'ends with what is new, not with the key figures or the feed of events' do
         sign_in admin
         get organisation_root_path(organisation)
 
-        text = widget_text('overview.widgets.org_stats_cards')
-        expect(text).to include(I18n.t('overview.cards.open_tickets'), I18n.t('overview.cards.overdue_tickets'))
-        expect(text).not_to include(I18n.t('overview.cards.active_projects'))
-        expect(text).not_to include(I18n.t('overview.cards.new_activities'))
-        expect(text).not_to include(I18n.t('overview.cards.unbilled_hours'))
+        headings = Nokogiri::HTML(response.body).css('turbo-frame#overview h2').map { |node| node.text.strip }
+        expect(headings.map { |heading| heading.split(' · ').first }).to eq(
+          %w[today time_and_billing follow_up my_recent_items since_last_visit]
+            .map { |key| I18n.t("overview.widgets.#{key}") }
+            .insert(2, I18n.t('dashboard.briefing.sections.projects.title'))
+        )
+        expect(headings).not_to include(I18n.t('overview.widgets.org_stats_cards'))
+        expect(headings).not_to include(I18n.t('dashboard.briefing.sections.activity.title'))
       end
 
       it 'does not repeat the inbox or draw the hours a second time' do
@@ -180,16 +201,23 @@ RSpec.describe 'Organisations::Briefings', type: :request do
         get organisation_root_path(organisation)
 
         headings = Nokogiri::HTML(response.body).css('turbo-frame#overview h2').map { |node| node.text.strip }
-        expect(headings).to include(I18n.t('overview.widgets.my_mentions'))
+        expect(headings).to include(I18n.t('overview.widgets.today'))
+        # "Today" holds the unread mentions; a widget of its own for them stood empty on most days.
+        expect(headings).not_to include(I18n.t('overview.widgets.my_mentions'), I18n.t('overview.widgets.my_open_tickets'))
         expect(headings).not_to include(I18n.t('overview.widgets.recent_notifications'))
+        # "Time and billing" holds my week and the hours not billed yet; the week figure, the chart and
+        # the billing stages stood beside it until 2026-12-08.
+        expect(headings).to include(I18n.t('overview.widgets.time_and_billing'))
+        expect(headings).not_to include(I18n.t('overview.widgets.billing_overview'))
         expect(response.body).not_to include('id="overview_widget_my_week_chart"')
-        expect(response.body).to include('id="overview_widget_my_week_stats"')
+        expect(response.body).not_to include('id="overview_widget_my_week_stats"')
       end
 
       # The list of a bucket is cut at the limit (five rows unless set). Until 2026-12-04 the number
       # beside a bucket counted the rows: "Overdue (5)" above five of six.
       it 'counts the tickets of a bucket beside its name, not the rows the limit left' do
         ActsAsTenant.with_tenant(organisation) do
+          store_bucket_widget
           6.times { |i| assigned_ticket("Ueberfaellig #{i}", due_date: Date.current - 1 - i) }
           assigned_ticket('Ohne Termin')
         end
@@ -247,7 +275,7 @@ RSpec.describe 'Organisations::Briefings', type: :request do
     # filter — see DailyBriefing#projects_overview). The drill-down links into "Zeiten" must
     # therefore carry date_range=all, otherwise the controller defaults to 'this_month' and the
     # drilled-down total no longer matches the figure the widget showed.
-    it 'drills the billing-hours columns down to ALL times so the destination matches the widget figure' do
+    it 'drills the not-billed column down to ALL times so the destination matches the widget figure' do
       ActsAsTenant.with_tenant(organisation) do
         group = create(:time_session_group, organisation: organisation, creator: admin)
         # in_billing: billed=false, group set; occurred two months ago -> outside the old 'this_month' default.

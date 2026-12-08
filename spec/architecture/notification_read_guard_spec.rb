@@ -54,9 +54,10 @@ module NotificationReadGuard
     'app/jobs/project_deletion_job.rb' => [1, 'writes: deletes the notifications of a deleted project'],
     'app/jobs/email_delivery_job.rb' =>
       [1, 'loads its own row by id; deliverable_to_recipient? asks accessible_for before any mail goes out'],
-    'app/presenters/inbox/master_list_presenter.rb' =>
-      [1, 'representatives out of the already filtered inbox relation: Notification.joins reads only ' \
-          'the rows its inner join takes from that relation, by the ids of its DISTINCT ON subquery'],
+    'app/jobs/conversations/mail_sweep_job.rb' =>
+      [1, 'a system read, across the organisations, of email rows that never reached EmailDeliveryJob; ' \
+          'shows nothing and hands a row on only while EmailDeliveryJob.deliverable? (accessible_for and ' \
+          'the delivery gate of its rule) says that job would send it'],
     'app/services/dashboard/daily_briefing.rb' =>
       [1, 'uses notified subjects only to HIDE activities from another lane, shows none of them'],
     'app/services/notifications/fanout_service.rb' => [1, 'writes: finds the group a new notification joins'],
@@ -65,6 +66,10 @@ module NotificationReadGuard
       [1, 'writes: finds the one row per recipient a post of a conversation folds into, in one query'],
     'app/services/notifications/inbox_query.rb' =>
       [1, 'the raw recipient relation; within_reach puts Notification.readable on it per organisation'],
+    'app/services/notifications/subject_bundle.rb' =>
+      [1, 'representatives out of the relation its caller filtered (the web inbox through policy_scope, the token ' \
+          'inbox through Notification.readable): Notification.joins reads only the rows its inner join takes ' \
+          'from that relation, by the ids of its DISTINCT ON subquery'],
     'app/services/notifications/mark_ticket_read.rb' => [3, 'writes: marks the rows of an opened ticket read'],
     'app/services/posts/mark_read.rb' => [1, 'writes: marks the rows of a read comment read'],
     'app/services/tickets/mover.rb' => [1, 'writes: moves the notifications of a moved ticket along'],

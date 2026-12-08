@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "79d03f5827076c15b690824a71bb72bfec453740",
+    "core_commit": "db16ef1418234aa26708ed525304580cc5c605bb",
     "core_dirty": false,
-    "contract_sha256": "051bf34d3fd491e06050a099c044cb23a612f7a544b028fea9733404354807fd"
+    "contract_sha256": "9723d4b9444b249ec29af169f2f983ea34885605813dfa8a6fb8e969d6ff0285"
   },
   "contract": {
     "mcp": {
@@ -5427,7 +5427,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.20.0",
+                "api_version": "1.22.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -5450,6 +5450,7 @@
                   "meetings.show",
                   "notifications.archive",
                   "notifications.arrival",
+                  "notifications.bundles",
                   "notifications.filters",
                   "notifications.list",
                   "notifications.listed_elsewhere",
@@ -5470,6 +5471,7 @@
                   "tickets.by_number",
                   "tickets.changes",
                   "tickets.create",
+                  "tickets.embeds",
                   "tickets.list",
                   "tickets.paging",
                   "tickets.show",
@@ -5515,7 +5517,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.20.0",
+                "api_version": "1.22.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -5538,6 +5540,7 @@
                   "meetings.show",
                   "notifications.archive",
                   "notifications.arrival",
+                  "notifications.bundles",
                   "notifications.filters",
                   "notifications.list",
                   "notifications.listed_elsewhere",
@@ -5558,6 +5561,7 @@
                   "tickets.by_number",
                   "tickets.changes",
                   "tickets.create",
+                  "tickets.embeds",
                   "tickets.list",
                   "tickets.paging",
                   "tickets.show",

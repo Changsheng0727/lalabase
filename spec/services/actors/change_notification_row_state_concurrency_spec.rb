@@ -6,11 +6,15 @@ require 'rails_helper'
 #        ONE row, in two connections at the same time.
 #        Actors::ChangeNotificationRowState takes the row lock and decides on
 #        the row as it is under the lock.
+#        With bundle: true the action locks every row about the subject
+#        before it changes one (Notifications::SubjectBundle.lock).
 # Why:   each request looked the row up before it wrote. Without the lock, an
 #        unread request that loaded the row as read wrote "queued" over an
 #        archive that committed meanwhile: the archived row came back into the
 #        inbox. And two copies of one request both wrote, an archive too: its
 #        second copy moved archived_at and fired the unread signals again.
+#        A bundle that changed its members without holding them would let an
+#        action on another member land in between, on a row it had not seen.
 RSpec.describe Actors::ChangeNotificationRowState, 'concurrent actions on one row', :ci_guard, :real_transactions,
                type: :service do
   include ActiveSupport::Testing::TimeHelpers
@@ -37,8 +41,8 @@ RSpec.describe Actors::ChangeNotificationRowState, 'concurrent actions on one ro
 
   let(:reach) { PersonalAccessToken::Reach.new(project_ids_by_organisation: { organisation.id => nil }) }
 
-  def change(notification, to)
-    described_class.call(id: notification.id, reach: reach, change: to, current_user: user)
+  def change(notification, to, bundle: false)
+    described_class.call(id: notification.id, reach: reach, change: to, current_user: user, bundle: bundle)
   end
 
   def archived_at_of(notification)
@@ -78,7 +82,7 @@ RSpec.describe Actors::ChangeNotificationRowState, 'concurrent actions on one ro
   end
 
   # The first transaction holds the notification lock until the second connection waits for it.
-  def race(notification, second:, &first)
+  def race(notification, second:, bundle: false, &first)
     held = Queue.new
     release = Queue.new
     pid = Queue.new
@@ -90,7 +94,7 @@ RSpec.describe Actors::ChangeNotificationRowState, 'concurrent actions on one ro
       end
     end
     Timeout.timeout(10) { held.pop }
-    waiter = in_thread(pid: pid) { change(notification, second) }
+    waiter = in_thread(pid: pid) { change(notification, second, bundle: bundle) }
     wait_for_lock(Timeout.timeout(10) { pid.pop })
     release << true
     Timeout.timeout(10) { [holder.value, waiter.value] }
@@ -176,6 +180,52 @@ RSpec.describe Actors::ChangeNotificationRowState, 'concurrent actions on one ro
     expect(change(notification, :unread)).to be_success
 
     expect(state_of(notification)).to eq('queued')
+  end
+
+  describe 'with bundle: true, on the rows about one subject' do
+    let(:project) { ActsAsTenant.with_tenant(organisation) { create(:project, organisation: organisation) } }
+    let(:ticket) do
+      ActsAsTenant.with_tenant(organisation) { create(:ticket, project: project, organisation: organisation, creator: user) }
+    end
+
+    def member(state:)
+      ActsAsTenant.with_tenant(organisation) do
+        create(:notification, recipient: user, organisation: organisation, notifiable: ticket, project: project,
+                              state: state, read_at: state == 'queued' ? nil : 1.hour.ago)
+      end
+    end
+
+    before { make_token_owner_a_member(user, organisation, projects: [project]) }
+
+    it 'holds every member: an unread on another member waits for the archive and leaves it archived' do
+      named = member(state: 'queued')
+      other = member(state: 'read')
+
+      race(other, second: :unread) { change(named, :archive, bundle: true) }
+
+      expect([state_of(named), state_of(other)]).to eq(%w[archived archived])
+    end
+
+    it 'waits for a member another action holds, and leaves that member as the action left it' do
+      named = member(state: 'queued')
+      other = member(state: 'queued')
+
+      _, result = race(named, second: :read, bundle: true) { change(other, :archive) }
+
+      expect(result).to be_success
+      expect([state_of(named), state_of(other)]).to eq(%w[read archived])
+    end
+
+    it 'reads the bundle once when two reads name different members at the same time' do
+      first = member(state: 'queued')
+      second = member(state: 'queued')
+
+      updates = updates_during { race(second, second: :read, bundle: true) { change(first, :read, bundle: true) } }
+
+      expect([state_of(first), state_of(second)]).to eq(%w[read read])
+      # The named row by itself, the other member in bulk; the second read finds nothing unread.
+      expect(updates).to eq(2)
+    end
   end
 
   it 'refuses an action it does not know' do

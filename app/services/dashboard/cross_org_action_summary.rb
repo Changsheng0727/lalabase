@@ -122,7 +122,7 @@ module Dashboard
         unread_relation = Notification.inbox_unread(user, organisation)
         unread_total = unread_relation.count
 
-        tickets_relation = tickets_for_importance(project_ids)
+        tickets_relation = tickets_for_importance(organisation, project_ids)
 
         OrgActionSlice.new(
           organisation: organisation,
@@ -148,38 +148,21 @@ module Dashboard
     # assigned active ticket; :important -> narrowed to overdue OR high priority. Uses due_in_past
     # (NOT the overdue scope) on purpose: the base set is already active, and due_in_past is a pure
     # WHERE so it composes with .or in ONE query, whereas overdue would re-pluck project_ids per org.
-    def tickets_for_importance(project_ids)
+    def tickets_for_importance(organisation, project_ids)
       return Ticket.none if importance == 'notifications'
 
-      base = assigned_open_tickets(project_ids)
+      base = Tickets::OpenWork.new(user: user, organisation: organisation, project_ids: project_ids).assigned
       return base if importance == 'all'
 
       base.due_in_past.or(base.high_priority)
     end
 
     # Active projects in this org the user may read, resolved once per org and reused for the
-    # unread count, the ticket query and the closed/backlog status-value lookup. Asked through
-    # Notification.source_projects_for because the tile counts by the inbox rule; for tickets it
-    # is the same set (Overview::MyOpenTicketsComponent#project_ids).
+    # unread count and the ticket query (Tickets::OpenWork takes it, so it is resolved once). Asked
+    # through Notification.source_projects_for because the tile counts by the inbox rule; the
+    # tickets are narrowed by TicketPolicy::Scope inside Tickets::OpenWork all the same.
     def accessible_project_ids(organisation)
       Notification.source_projects_for(user, organisation).pluck(:id)
-    end
-
-    # Assigned, still-active tickets the user may see. Empty project set -> Ticket.none so
-    # .count and .limit stay valid (no all-org leak).
-    def assigned_open_tickets(project_ids)
-      return Ticket.none if project_ids.empty?
-
-      TicketPolicy::Scope.new(user, Ticket.where(project_id: project_ids))
-                         .resolve
-                         .assigned_to(user)
-                         .excluding_status_values(inactive_status_values(project_ids))
-    end
-
-    # "Open" = active work: not closed AND not backlog. Same definition as the overview widget.
-    def inactive_status_values(project_ids)
-      TicketAttributeDefinition.closed_status_values_for(project_ids) |
-        TicketAttributeDefinition.backlog_status_values_for(project_ids)
     end
   end
 end

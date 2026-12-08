@@ -43,6 +43,7 @@ en:
       wrong_password: "The password is not correct. Your account was not deleted."
     notification_unsubscribes:
       unsubscribed: "You no longer get mails for %{event_type} notifications."
+      conversation_mail_off: "You no longer get emails about new messages."
       link_expired: "This unsubscribe link has expired."
       link_invalid: "Invalid unsubscribe link."
       link_error: "Invalid or expired unsubscribe link."

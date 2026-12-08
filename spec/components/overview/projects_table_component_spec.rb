@@ -40,43 +40,52 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
     expect(page).to have_text(I18n.t('dashboard.briefing.sections.projects.empty'))
   end
 
-  # The unread column is dropped entirely when no project has unread notifications — an all-"—" column
-  # is pure noise. The th/td/footer cells are template-gated on this predicate.
-  describe '#show_unread? (gates the unread column)' do
-    it 'is true when some project has unread notifications' do
-      project = create(:project, organisation: organisation, name: 'Alpha')
-      allow(briefing).to receive(:projects_overview).and_return(
-        [{ project: project, unread_count: 3, in_billing_hours: 0.0, without_billing_hours: 0.0, last_activity_at: nil }]
-      )
-      expect(build_component.send(:show_unread?)).to be true
-    end
-
-    it 'is false when every project has zero unread (column hidden)' do
-      project = create(:project, organisation: organisation, name: 'Alpha')
-      allow(briefing).to receive(:projects_overview).and_return(
-        [{ project: project, unread_count: 0, in_billing_hours: 1.0, without_billing_hours: 0.0, last_activity_at: nil }]
-      )
-      expect(build_component.send(:show_unread?)).to be false
-    end
+  # Rows as DailyBriefing#projects_overview hands them over.
+  def overview_row(project, open: 0, overdue: 0, unbilled: 0.0, unread: 0, last_activity_at: nil, open_moved_at: nil)
+    { project: project, open_count: open, overdue_count: overdue, unbilled_hours: unbilled,
+      unread_count: unread, last_activity_at: last_activity_at, open_moved_at: open_moved_at }
   end
 
-  # NOTE: the populated-table render (project name + hour links) uses URL route helpers, which are
-  # order-dependently unavailable in ViewComponent's bare render_inline context (a known gotcha; the
-  # existing dashboard component specs avoid render_inline for the same reason). That render path is
-  # instead covered for real — with working routes — by the briefings request spec, which renders the
-  # overview with an actual project. Here we keep the route-free behaviour (should_render? + empty
-  # state); duplicating the row render would only re-add the flaky route-helper dependency.
+  # NOTE: the populated-table render (links) uses URL route helpers, which are order-dependently
+  # unavailable in ViewComponent's bare render_inline context. The render path is covered with real
+  # routes by spec/requests/organisations/overview_projects_table_spec.rb.
   it 'computes the footer totals from the briefing rows' do
     p1 = create(:project, organisation: organisation, name: 'Alpha')
     p2 = create(:project, organisation: organisation, name: 'Beta')
     allow(briefing).to receive(:projects_overview).and_return(
-      [{ project: p1, unread_count: 2, in_billing_hours: 1.5, without_billing_hours: 0.0, last_activity_at: nil },
-       { project: p2, unread_count: 3, in_billing_hours: 0.0, without_billing_hours: 2.5, last_activity_at: nil }]
+      [overview_row(p1, open: 4, overdue: 1, unbilled: 1.5), overview_row(p2, open: 2, overdue: 2, unbilled: 2.5)]
     )
     c = build_component
-    expect(c.send(:total_unread)).to eq(5)
-    expect(c.send(:total_in_billing)).to eq(1.5)
-    expect(c.send(:total_without_billing)).to eq(2.5)
+    expect(c.send(:total_open)).to eq(6)
+    expect(c.send(:total_overdue)).to eq(3)
+    expect(c.send(:total_unbilled)).to eq(4.0)
+  end
+
+  # Stale = open tickets AND none of them moved for STALE_DAYS days; a project without open tickets
+  # is never stale, however old its last activity, and a closed ticket that moved does not count.
+  describe '#stale?' do
+    let(:project) { create(:project, organisation: organisation) }
+
+    def stale?(**)
+      build_component.send(:stale?, overview_row(project, **))
+    end
+
+    it 'marks open tickets that did not move for longer than STALE_DAYS' do
+      expect(stale?(open: 1, open_moved_at: (described_class::STALE_DAYS + 1).days.ago)).to be true
+    end
+
+    it 'marks open tickets whose project saw a closed ticket move since' do
+      expect(stale?(open: 1, open_moved_at: (described_class::STALE_DAYS + 1).days.ago, last_activity_at: 1.day.ago))
+        .to be true
+    end
+
+    it 'does not mark open tickets that moved just inside STALE_DAYS' do
+      expect(stale?(open: 1, open_moved_at: (described_class::STALE_DAYS - 1).days.ago)).to be false
+    end
+
+    it 'does not mark a project without open tickets' do
+      expect(stale?(open: 0, last_activity_at: 1.year.ago)).to be false
+    end
   end
 
   # The selection filter runs in-memory over the (already policy-scoped) briefing rows: it can only
@@ -87,9 +96,8 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
     let(:beta)  { create(:project, organisation: organisation, name: 'Beta') }
     let(:gamma) { create(:project, organisation: organisation, name: 'Gamma') }
 
-    def row(project, unread: 0, in_billing: 0.0, without_billing: 0.0)
-      { project: project, unread_count: unread, in_billing_hours: in_billing,
-        without_billing_hours: without_billing, last_activity_at: nil }
+    def row(project, open: 0, unread: 0, unbilled: 0.0)
+      overview_row(project, open: open, unread: unread, unbilled: unbilled)
     end
 
     def component(mode: nil, selected_ids: nil)
@@ -102,9 +110,9 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
     end
 
     before do
-      # alpha has unread, beta has in-billing hours, gamma has nothing.
+      # alpha has unread, beta has unbilled hours, gamma has nothing.
       allow(briefing).to receive(:projects_overview).and_return(
-        [row(alpha, unread: 2), row(beta, in_billing: 1.5), row(gamma)]
+        [row(alpha, unread: 2), row(beta, unbilled: 1.5), row(gamma)]
       )
     end
 
@@ -157,12 +165,12 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
     end
 
     describe 'with_entries' do
-      it 'keeps projects with unread notifications or any not-yet-billed hours' do
+      it 'keeps projects with unread notifications or not-yet-billed hours' do
         expect(projects_in(component(mode: 'with_entries'))).to eq([alpha, beta])
       end
 
-      it 'counts without_billing hours as entries too' do
-        allow(briefing).to receive(:projects_overview).and_return([row(gamma, without_billing: 0.5)])
+      it 'counts open tickets as entries too' do
+        allow(briefing).to receive(:projects_overview).and_return([row(gamma, open: 1)])
         expect(projects_in(component(mode: 'with_entries'))).to eq([gamma])
       end
 
@@ -177,7 +185,7 @@ RSpec.describe Overview::ProjectsTableComponent, type: :component do
       it 'is load-bearing per source at the smallest positive increment' do
         zero = create(:project, organisation: organisation, name: 'Zero')
         allow(briefing).to receive(:projects_overview).and_return(
-          [row(alpha, unread: 1), row(beta, in_billing: 0.1), row(gamma, without_billing: 0.1), row(zero)]
+          [row(alpha, unread: 1), row(beta, unbilled: 0.1), row(gamma, open: 1), row(zero)]
         )
         expect(projects_in(component(mode: 'with_entries'))).to contain_exactly(alpha, beta, gamma)
       end

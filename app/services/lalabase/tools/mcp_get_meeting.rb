@@ -6,7 +6,7 @@ module Lalabase
     # Token, such as Claude Code started beside a meeting by the terminal client. A twin of the
     # assistant's GetMeeting under the same name, like McpGetPerson: a class of its own because
     # this one is token-scoped, cites nothing, reads the generated summary as REST R8 does, and
-    # gives the texts whole in pages where the assistant's caps them at 8,000 characters.
+    # does not search. Both give the texts whole in pages of the same shape (TextPage.part).
     #
     # The gate is Meetings::Readable, the one REST's GET /api/v1/meetings/:id asks: missing,
     # malformed, beyond the token's reach, foreign, unreadable all answer the same empty result,
@@ -118,9 +118,7 @@ module Lalabase
       private_class_method :payload
 
       def self.page(meeting, part, offset, max)
-        text = text_of(meeting, part)
-        page = Meetings::TextPage.call(text: text, offset: offset, max: max)
-        { text_status: text.empty? ? 'empty' : 'available', text_length: text.length }.merge(page)
+        Meetings::TextPage.part(text: text_of(meeting, part), offset: offset, max: max)
       end
       private_class_method :page
 

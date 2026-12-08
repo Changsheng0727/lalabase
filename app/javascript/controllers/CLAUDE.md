@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-12-06)
+# Map: app/javascript/controllers (as of 2026-12-08)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -156,6 +156,18 @@ Conventions:
   line that stood for one frame in the middle of its day would flicker with every reply. The
   days are compared as the server wrote them, never read as dates. Browser guard: "keeps the
   date once per day" in `spec/system/conversations_spec.rb`.
+* `conversation_after_send` (2026-12-08): the line under the reader's own newest message ("Wer
+  bis 11:34 nicht liest, ..."), mounted on the CONVERSATION with every post as its target, the
+  pattern of `conversation_days`. Each own message brings the line empty
+  (`_after_send.html.erb`: words and deadline as data); the controller
+  writes the words into the newest message while it is the reader's own and empties it with the
+  next message of anybody (a system entry does not count) or at the deadline, a timer
+  (`lib/conversation_after_send.js`, pinned by hand, Node tests). The timer is clamped
+  (`timerDelay`): a browser runs a delay above 2^31-1 ms at once, and a clock far behind looped.
+  ⚠️ A screen reader hears the line through ONE live region of the conversation (target
+  `announcer`, standing from the first draw), never through the line: a line that arrives with
+  its words inside a Turbo answer is not announced. A line is said once, the first draw after
+  connect says nothing. Browser guard: `spec/system/conversation_after_send_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain
@@ -330,6 +342,13 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   screen; a 401, a redirect or another refusal is not (a reader who sat still kept a message
   unread until 2026-11-30). One read per post at a time. Node test:
   `spec/javascript/controllers/conversation_read_controller.test.js`.
+* `conversation_head_controller` (since 2026-12-08) is mounted on the head of an open conversation
+  (`organisations/conversations/_conversation`): a "···" item opens its form below the people
+  (`open`, the form named by `data-conversation-head-form-param`), "Abbrechen" closes it, and
+  "Schließen" (a link to the conversation, for the panel on a page of its own) empties the
+  participants panel instead. It only flips `hidden`; the forms are ordinary forms,
+  and every answer draws the head again (`ConversationHead#answer_head_change`). Browser guard:
+  `spec/system/conversation_head_spec.rb`.
 * The reply field reuses `neo_chat_composer_controller` (Enter sends, Shift+Enter is a new line,
   never while composing). On a phone the template leaves the Enter action out.
 * `conversation_live_controller` keeps an open conversation up to date. The stream carries a
@@ -378,7 +397,10 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   the number the rows were drawn with; a changed `count` alone asks nothing), the tab being
   looked at again, or a reply the reader sent from the lane beside the list (`turbo:submit-end` on
   the document, only when the answer names the post it wrote in `X-Conversation-Sent`: their own
-  message changes no number, and no other form of the page asks). Above the organisations the
+  message changes no number), or a change sent from the head of the conversation in the lane (a
+  title, the label, the archive, the people; its answer says `X-Conversation-Changed`). No other
+  form of the page asks. ⚠️ Call `header()` on Turbo's FetchResponse, never a copy of it: the
+  method reads its object, and a bare copy threw inside the listener without a word. Above the organisations the
   mount names no `messages` (no such number stands on that page), so the list asks for the other
   reasons alone, and for one more: a read the page booked (`conversation-read:read`, heard on the
   document). On both lists a booked read marks the request under way stale (`readBooked`,

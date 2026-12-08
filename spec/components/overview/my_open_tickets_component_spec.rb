@@ -42,6 +42,14 @@ RSpec.describe Overview::MyOpenTicketsComponent, type: :component do
   end
 
   describe 'group buckets (due-date triage board)' do
+    def project_with_review_status(function)
+      project = create(:project, organisation: organisation)
+      option = { 'value' => 'review', 'labels' => { 'en' => 'Review' }, 'system_functions' => [function] }
+      create(:ticket_attribute_definition, :select, project: project, name: 'status', system: true,
+                                                    options: { 'allowed_values' => [option] })
+      project
+    end
+
     def grouped(group_keys)
       described_class.new(organisation: organisation, user: user,
                           briefing: instance_double(Dashboard::DailyBriefing), group_keys: group_keys)
@@ -57,6 +65,21 @@ RSpec.describe Overview::MyOpenTicketsComponent, type: :component do
       c = grouped(%w[all_open overdue not_a_bucket])
       expect(c.send(:visible_group_keys)).to eq(%w[overdue all_open])
       expect(c.multiple_groups?).to be true
+    end
+
+    it 'groups overdue tickets by the meaning of their status in their own project' do
+      setup_admin_role(user, organisation)
+      done_project = project_with_review_status('is_closed')
+      active_project = project_with_review_status('is_in_progress')
+      past_due = { 'due_date' => Date.yesterday.iso8601, 'status' => 'review' }
+
+      undated = create(:ticket, project: done_project, assignees: [user])
+      create(:ticket, project: done_project, assignees: [user], custom_attributes: past_due)
+      overdue = create(:ticket, project: active_project, assignees: [user], custom_attributes: past_due)
+
+      widget = described_class.new(organisation: organisation, user: user, briefing: nil,
+                                   group_keys: %w[overdue all_open], deduplicate: true)
+      expect(widget.groups).to eq([{ key: 'overdue', tickets: [overdue] }, { key: 'all_open', tickets: [undated] }])
     end
 
     it 'puts what is due before the rest: every due bucket stands in front of "all open"' do

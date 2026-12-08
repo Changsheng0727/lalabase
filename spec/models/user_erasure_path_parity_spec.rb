@@ -343,6 +343,32 @@ RSpec.describe 'Account erasure path parity', type: :model do
       end
     end
 
+    # A seat stays taken while its row stands, and nobody can look an erased
+    # account up to release it: a seat that is paid for and never free again.
+    describe 'app seats of a billing account' do
+      let(:account) { create(:account) }
+
+      it 'releases the seat and writes its line in the trail, with the organisation of the seat' do
+        organisation = create(:organisation, account: account)
+        create(:app_seat, account: account, user: user, assigned_by: colleague, organisation: organisation)
+
+        expect { record.soft_delete_and_anonymize! }
+          .to change { AppSeat.where(user_id: user.id).count }.from(1).to(0)
+
+        expect(AppSeats::Event.where(account_id: account.id).last)
+          .to have_attributes(user_id: user.id, action: 'released', acted_by_id: user.id, operator_email: nil,
+                              organisation_id: organisation.id)
+      end
+
+      it "leaves a colleague's seat alone" do
+        seat = create(:app_seat, account: account, user: colleague, assigned_by: colleague)
+
+        expect { record.soft_delete_and_anonymize! }.not_to change(AppSeats::Event, :count)
+
+        expect(AppSeat.where(id: seat.id)).to exist
+      end
+    end
+
     describe 'user_activities written BY the erasure' do
       # The erasure must not record the address it is removing:
       # UserTrackable#track_email_change would store old_email in the activity

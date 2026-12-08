@@ -365,7 +365,11 @@ guard stood before the first reader did.
     organisation's inbox (`InboxLane#lane_conversations_on?`), the kind of a row
     (`Inbox::LaneKind`, the row's organisation, which the lists preload), which rows the lists of
     the notifications leave out (`Inbox::ListedElsewhere`), the sidebar and the phone's "Mehr" page, the live signal (the writer hands it the
-    conversation's organisation) and its channel.
+    conversation's organisation) and its channel, the mail of a conversation
+    (`Conversations::MailGate`, asked where its clock starts, before `Conversations::MailJob`
+    writes and before `EmailDeliveryJob` sends: switched off, no mail), and where the start of an
+    organisation leads a guest of a conversation (`Organisations::BriefingsController`: the list,
+    or the inbox where they are off).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
     the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
     the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks
@@ -556,7 +560,9 @@ guard stood before the first reader did.
     `conversation-days` draws the lines again over all posts of the page whenever one arrives or
     leaves (`lib/conversation_days.js`). The days are compared as the server wrote them
     (`data-conversation-day`), never read as dates in the browser: the zone is the server's to
-    know. The rule between two posts is the top edge of the later one, and a post below the line
+    know, and it is the reader's (`ReaderTimeZone`, in every controller that draws posts or the
+    list, so two answers never split a day; the mail about new messages uses the same zone). The
+    rule between two posts is the top edge of the later one, and a post below the line
     of its day or the "Neu" line has none (`components/conversation_posts.css`). Guards: "the
     days of the posts" in `spec/requests/organisations/conversations_spec.rb`, "keeps the date
     once per day" in `spec/system/conversations_spec.rb`,
@@ -704,7 +710,50 @@ guard stood before the first reader did.
     two conversations with one title in two organisations are two links.
   * **A phone has no lane.** A row leads to the page of the conversation in its organisation,
     and the "+" exists only where the organisation to write in is clear.
-* **The writers** are called by those two controllers and by nothing else: no mail, no token door.
+* **The head of an open conversation** (since 2026-12-08): the "···" (a title, the project label,
+  mute, archive) and "+ Person" (the participants panel), on the desk, the phone and in the lane of
+  the list above the organisations (`ConversationHead`, `Organisations::ConversationParticipantsController`).
+  Every door finds the conversation through `policy_scope(Conversation)`: whoever does not take
+  part gets the 404, never a 403. The writes are actors that ask `ConversationPolicy` again under
+  the conversation row lock (`ChangeConversationHead` for a title and a label,
+  `AddConversationParticipant`, `RemoveConversationParticipant`, `MuteConversation`,
+  `ArchiveConversation`); a refusal under the lock is the 404 as well, an unexpected error a 500
+  without its text. The label is one rule, `Conversations::Label`, for the head and the change: a
+  project the reader may see (`ProjectPolicy::Scope`) and that is not archived, or the label there
+  is sent back unchanged (an archived one too); a reader who may not see the label leaves it alone.
+  * **Adding** offers whom the form of a new conversation offers (`Conversations::Recipients`)
+    and says that the person reads everything written so far; the actor looks the id up there again.
+  * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
+    for every way out (the read mark folds into `read_by_departed_position`, the row and the mute go,
+    the conversation leaves every invitation still pending to the person's address, a system entry
+    stays). The creator is never removed and nobody removes themselves. A conversation that is
+    closed (`frozen_at`) takes no new person, loses nobody and keeps its title and label (`closed`).
+  * **The participants panel on a page of its own** (without a script, or its address in a tab of
+    its own) is an opening as well (`data-conversation-id`, `data-conversation-view`): the answers
+    of its forms draw the panel there again. "Schließen" is a link to the conversation.
+  * **Mute** is a `NotificationSubscription` in mode `mute` (`Conversation#muted_by?`): a muted
+    participant gets no inbox row (`ConversationNotifier`). **Archive** is the person's own
+    (`archived_at` on their row): "Alle" leaves it out, "Archiviert" (`?archived=1`) lists it, a
+    new message (one's own too) brings it back unless the person muted it; every answer that brings
+    a message draws the person's marks and the two items of the "···" again
+    (`_own_state_updates`). Taken out by hand or by a new message, the inbox row comes back cut
+    by the read mark (`Conversations::RowBackFromArchive`, the cut of a read through
+    `Conversations::UnseenPosts`): unread while a message on it is, and a new message joins what
+    was unread. Until 2026-12-08 a message brought the row back with itself alone, and what was
+    unread before the archive dropped out of the count. A muted
+    conversation moves no count, so the open list does not follow its messages until something
+    else makes it ask. A refusal without a form to show it at says why below the marks. The token
+    API is unchanged.
+  * **Taking part again** (added, or by an invitation sent for the conversation) marks the inbox
+    row kept from an earlier participation read (`Conversations::ReadLeftRow`); a kept row that was
+    archived stays in the archive until the next message brings it back, cut by the new read mark.
+    Both ways in start the person with the read mark at the system entry that says so: nothing is
+    unread.
+  * Guards: `spec/requests/organisations/conversation_head_spec.rb`,
+    `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
+    `spec/system/conversation_head_spec.rb`.
+* **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
+  (the participants panel of the head) and by nothing else: no mail, no token door.
   One more door writes a participant row and a system entry: accepting an invitation sent for a
   conversation (`Actors::AcceptInvitation` through `Conversations::JoinByInvitation`, since
   2026-12-07, P8a). The person joins as a guest (`Role.guest_for`: not billable, no right, never
@@ -715,6 +764,18 @@ guard stood before the first reader did.
   The rows of `conversation_invitations` name no person and open nothing: reading stays the
   participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
+  * **A guest's side** (since 2026-12-08): a member whose role is the guest role (`Role#guest?`)
+    starts at the list of the conversations, or at the inbox where conversations are off
+    (`Organisations::BriefingsController#show`, carrying the assistant panel's parameters). A guest
+    given the times keeps the overview, as the sidebar offers its row then; a member whose role
+    grants nothing else keeps it too. The sidebar of an organisation opens for every signed-in member and each row keeps
+    its own gate, so a guest sees the inbox and the conversations; without a project the person
+    reads or may create there is no projects section. A participant whose role takes no seat in
+    the conversation's organisation is named "(Gast)" in a row of a list, its last line and the
+    head of the conversation (`ConversationGuestsHelper`: one read per page over the viewer's
+    active organisations, so above the organisations the mark follows each row's organisation).
+    The author of a post is named as before. It marks people the page names already and opens
+    nothing. Guard: `spec/requests/conversation_guest_side_spec.rb` (`:ci_guard`).
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and
@@ -722,7 +783,8 @@ guard stood before the first reader did.
   * **A post notifies through `Notifications::ConversationNotifier`**, inside the post's
     transaction: ONE in-app row per recipient and conversation (`conversation_posted`, recipients
     `visible_participants` without the author), folded while unread (`RowEvents.fold!`), brought
-    back once read or archived (`RowEvents.reopen!`). The row names no project (a label, never a
+    back once read (`RowEvents.reopen!`), and once archived as the read mark leaves it
+    (`Conversations::RowBackFromArchive`), with the post folded in. The row names no project (a label, never a
     right) and holds no text: post ids and actor ids only. The partial unique index
     `index_notifications_one_unread_conversation_row` states the rule in the schema.
   * ⚠️ **Nothing after the commit turns a written message into "not sent".** The rows that are new
@@ -796,9 +858,27 @@ guard stood before the first reader did.
     conversations are off, the inbox lists the row by its event, as before. Nothing names an inbox
     row by its conversation (`Conversations::RowFacts` is gone).
   * **A surface that still shows such a row names it by its event**, never by the conversation's
-    title: the cockpit, the broadcast card, the token inbox, the mail, the inbox search, and both
-    lists where conversations are off. The preferences page leaves the type out
-    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
+    title: the cockpit, the broadcast card, the token inbox, the mail of a row, the inbox search,
+    and both lists where conversations are off. The preferences page leaves the type out
+    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`). One mail is no such surface:
+    the mail about new messages (`NotificationMailer#conversation_posts`, written by
+    `Conversations::MailJob`) goes to one participant, who reads the conversation when the row is
+    written and again before it leaves, and carries the messages themselves. It names the
+    conversation by its title; its mail log keeps neither (`Notifications::DeliveryRules`).
+    Whether it goes at all is `Conversations::MailGate` (the switch, the person's answer and a
+    stop after failed deliveries, a muted conversation), asked where a clock starts, where the
+    job writes and, through `DeliveryRules`, where `EmailDeliveryJob` sends, so a retry and the
+    admin's resend keep to it too. `DeliveryRules` also lets the mail leave only while one of the
+    messages it carries is unread (`Conversation#unread_among?`): a row that reaches the job late
+    tells nothing new once they were read. What an enqueue after a commit can lose (a clock
+    without its job, a row that never reached `EmailDeliveryJob`) `Conversations::MailSweepJob`
+    picks up every ten minutes (`config/recurring.yml`). Two runs of `EmailDeliveryJob` for one
+    row (the sweep's and a first one still in a slow queue) send once: each claims the delivery
+    under the row's lock (`EmailDeliveryJob#claim_delivery`), and a run that finds the other's
+    mail on its way (a log `sent` without `sent_at`) leaves the row to it, so a send that fails
+    is still retried. Guards:
+    `spec/jobs/conversations/mail_job_spec.rb`, `mail_sweep_job_spec.rb`,
+    `spec/jobs/email_delivery_job_concurrency_spec.rb`.
   * **The markup of a list holds no id and no address of a conversation**: a row links to its own
     address (the lane, `?notification=<row id>`, or its full view `open`), never to a conversation
     (a branch on `notifiable_type == 'Conversation'`). `Inbox::LaneKind` knows a row by its TYPE
@@ -1438,6 +1518,9 @@ History: `docs/letzte_arbeiten/2026_09_08_1_letzte_arbeiten_avatar_adresse_slot.
 - `freeze_time` makes this bug invisible in a spec: all rows then render in the
   same millisecond, and even the old code returns one URL. Such guards run in
   real time.
+- The same holds for a list over the API that is asked again and again
+  (`GET /api/v1/tickets/:id/attachments`, 8 December 2026): `blob.url(expires_in:)` signs
+  another address per call. `SlotSignedUrl` signs one per file and slot.
 
 ---
 
@@ -1460,7 +1543,9 @@ CREATE TYPE notification_event_type AS ENUM (
 * Create migrations with `ActiveRecord::Migration[8.1]`
 * Enum extensions: `ALTER TYPE ... ADD VALUE IF NOT EXISTS`
 * Write reversible migrations
-* Avoid long locks (add_column without a default, then UPDATE separately)
+* Avoid long locks (add_column without a default, then UPDATE separately). A constant default
+  (`default: 0, null: false`) is no long lock: PostgreSQL 11 and later store it without rewriting
+  the table, and the schema's `vector` extension needs a newer PostgreSQL anyway
 * Data migrations as tasks/services, **NOT** in schema migrations
 
 ---
@@ -2033,6 +2118,46 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
   the field's presence as the signal. Visibility is the comment's (`readable_by`), no second
   rule. `attachments_count` counts rows: a document that lost its blob stays in the count and
   leaves the list. Guard: `spec/requests/api/v1/comment_files_spec.rb`.
+* **The file list names the embedded files on request** (2026-12-08, API 1.21.0, capability
+  `tickets.embeds`): `GET /tickets/:id/attachments?include_embeds=true` also lists the files
+  embedded in the description and in the comments the reader may read (`readable_by`), after
+  the attached files of the same text, in the order of the text. **One row per file per
+  text**, so `id` stays unique: a file placed twice in a text is one row. ⚠️ A file that two
+  texts hold (an image copied from the description into a comment keeps its sgid) is a row
+  under each, with the same `embed_sgid` and another `id`: a client finds the row of a node
+  by `attached_to` + `parent_id` + sgid, never by the sgid alone. Every row then names
+  `embed_sgid`, the sgid of the file's first node in `description_html` or `body_html`, and
+  `embed_sgids`, the sgids of all its nodes there in order (more than one only when nodes of
+  different ages name the same file), both null on an attached file; `url_expires_at`, the
+  moment its `url` stops opening the file; and `width`, `height`, `decode_refused`
+  (`MediaLimits::KnownCanvas`): the canvas as far as the blob's row knows it (a standing
+  `RefusalNote`, else the analysis; null when nobody measured; a canvas with a side above
+  `KnownCanvas::LARGEST_SIDE` is not named, its refusal stands) and whether the server
+  refuses the decode. The `url` is the ORIGINAL, past the decode gate the web stands behind,
+  and `decode_refused: false` is no promise (unmeasured file, client-written metadata): a
+  client bounds its own decode. For a client that draws the text itself: the stored node has
+  no `url` (`RichTextEmbedGuard` strips it). Without the switch the rows have the fields they
+  had. The switch reads like the ticket view's: the key switches, also without a value;
+  `true` and `false` count trimmed and in any case; anything else, a list or a hash too, is
+  422 `invalid_input` in the owner's language (`services.ticket_embeds.*`; a text quoted by
+  its start, a list or an object named by its kind, never `inspect`), checked before the
+  ticket is looked up. Owner: `Tickets::EmbeddedFiles`.
+  ⚠️ **One `url` per file and slot** (`SlotSignedUrl`, with and without the switch): the
+  list is asked again and again, and a `url` signed per call made a client load every image
+  again, each download a request in `requests/ip` (see "Signed Active Storage URLs in
+  Lists"). Signed to the end of the slot after the current one, so it lives 5 to 10 minutes
+  (`SIGNED_URL_LIFETIME` is the slot). Only on the Disk service (production's): another
+  service signs per call for the rest of the slot. Rails signs the Disk address for a span only, so
+  `SlotSignedUrl` signs it itself; its spec compares with the gem's address. The Disk
+  route answers `max-age=0, must-revalidate`: a kept address saves the bytes (304), not the
+  request, so a client keeps the bytes by `id`, which never changes its file. ⚠️ `EmbeddedFiles` asks the preloaded attachments BEFORE the body: `body`, `nil?` and
+  `blank?` of a rich text all parse it, and most comments hold no file.
+  ⚠️ An sgid here is the NODE's string, never a fresh `attachable_sgid`: a text stored under
+  the Marshal serializer resolves while a new sgid of the same blob reads differently. ⚠️ Only
+  a blob attached to that text (its `embeds`) is signed, a node alone proves nothing; a node
+  of a previous `secret_key_base` has no row. Guards:
+  `spec/requests/api/v1/ticket_embeds_spec.rb`, `spec/services/tickets/embedded_files_spec.rb`,
+  `spec/services/slot_signed_url_spec.rb`, `spec/models/media_limits/known_canvas_spec.rb`.
 
 `GET /api/v1/time_sessions/open` lists the person's own open hours within the token's
 reach, organisations AND projects, and only the rows the web time list shows them

@@ -66,68 +66,42 @@ class EmailDeliveryJob < ApplicationJob
         return
       end
 
-      # IDEMPOTENCY CHECK: Skip if already sent
-      if notification.state_sent? || notification.state_delivered?
-        Rails.logger.info "Notification #{notification_id} already sent/delivered"
+      # The gates of its type (Notifications::DeliveryRules): for the mail about
+      # new messages, the switch, the person's answer, the mute, and one of its
+      # messages still unread, asked again at every attempt and every resend.
+      # Left as it is, like the row above.
+      unless Notifications::DeliveryRules.for(notification).deliverable?(notification)
+        Rails.logger.info "Skipping notification #{notification_id}: its type's gate is shut"
         return
       end
 
-      # Check for existing successful email log (additional idempotency check)
-      existing_log = EmailLog.where(
-        notification: notification,
-        status: %w[sent delivered opened clicked]
-      ).exists?
-
-      if existing_log
-        Rails.logger.info "Email already sent for notification #{notification_id} (found in EmailLog)"
-        notification.mark_sent! unless notification.state_sent?
-        return
-      end
-
-      # Create email log entry
-      email_log = create_email_log(notification)
+      # IDEMPOTENCY: the checks and the log that marks this run as sending, in
+      # one claim (#claim_delivery).
+      email_log = claim_delivery(notification)
+      return unless email_log
 
       begin
-        # Lock the email log to prevent concurrent sends
-        email_log.with_lock do
-          # Double-check status after acquiring lock
-          if email_log.reload.status != 'queued'
-            Rails.logger.info "Email log #{email_log.id} already processing, skipping"
-            return
-          end
-
-          # Mark as sending to prevent concurrent processing
-          email_log.update!(status: 'sent', metadata: email_log.metadata.merge('sending_at' => Time.current.iso8601))
-        end
-
         # Send the email
         mail = send_notification_email(notification, email_log)
 
         # Mark notification as sent
         notification.mark_sent!
 
-        # Extract email content for storage
-        html_content = extract_html_content(mail)
-        text_content = extract_text_content(mail)
-        preview = generate_preview(text_content || html_content)
-
         # Try to extract message ID from delivery (provider-specific)
         message_id = extract_message_id(mail)
+        content = logged_content(notification, mail, email_log)
 
         # Update email log with content and metadata
         email_log.update!(
           provider_message_id: message_id,
           sent_at: Time.current,
-          body_html: html_content,
-          body_text: text_content,
-          body_preview: preview,
-          subject: mail.subject,
+          **content,
           recipient_email: mail.to&.first,
           metadata: email_log.metadata.merge(
             'sent_at' => Time.current.iso8601,
             'message_id' => message_id,
             'from' => mail.from&.first,
-            'subject' => mail.subject
+            'subject' => content[:subject]
           )
         )
 
@@ -146,18 +120,85 @@ class EmailDeliveryJob < ApplicationJob
     end
   end
 
-  private
+  # Whether #perform would send this notification now, as far as the recipient
+  # and the rule of its type decide: Conversations::MailSweepJob asks it before
+  # it hands a row over again, so a row the job leaves queued on purpose is not
+  # handed over at every sweep. Under the tenant of the notification.
+  def self.deliverable?(notification)
+    ActsAsTenant.with_tenant(notification.organisation) do
+      readable_by_recipient?(notification) &&
+        Notifications::DeliveryRules.for(notification).deliverable?(notification)
+    end
+  end
 
   # One rule, one owner: Notification.accessible_for decides everywhere whether a
   # notification is still the recipient's business. A notification with no project
   # (system message) passes, exactly as it does in the inbox.
-  def deliverable_to_recipient?(notification)
+  def self.readable_by_recipient?(notification)
     recipient = notification.recipient
     return false unless recipient
 
     Notification.where(id: notification.id)
                 .accessible_for(recipient, notification.organisation)
                 .exists?
+  end
+
+  private
+
+  def deliverable_to_recipient?(notification)
+    self.class.readable_by_recipient?(notification)
+  end
+
+  # What the log row keeps of the mail, by the rule of its type
+  # (Notifications::DeliveryRules): the body and the subject it went out with,
+  # or no body and the neutral subject the row was created with (its metadata,
+  # named after the type alone: EmailLog.create_for_notification!).
+  def logged_content(notification, mail, email_log)
+    neutral = { body_html: nil, body_text: nil, body_preview: nil, subject: email_log.metadata['subject'] }
+    return neutral unless Notifications::DeliveryRules.for(notification).keeps_content?
+
+    html_content = extract_html_content(mail)
+    text_content = extract_text_content(mail)
+    { body_html: html_content, body_text: text_content,
+      body_preview: generate_preview(text_content || html_content), subject: mail.subject }
+  end
+
+  # The log of this run, marked as sending, or nil when the notification was sent
+  # already. Under the lock of the notification row: two runs for one notification
+  # meet when one is enqueued while another is on its way (a retry and the admin's
+  # resend, Conversations::MailSweepJob handing over a row whose first job still
+  # waited in a slow queue). Each run writes a log of its own, so a lock on that
+  # log kept nobody out, and both passed the checks and sent. Now the second run
+  # waits for the first one's claim and then finds its log marked as sending. The
+  # lock is held for the checks and the log only, never while the mail goes out.
+  #
+  # A log marked as sending is status 'sent' without `sent_at`: its mail is on
+  # its way, and only its own run knows how that ends. The second run leaves the
+  # row to it and marks nothing; marked as sent here, the row was skipped by the
+  # first run's retry when its mail failed, and the mail never went.
+  def claim_delivery(notification)
+    notification.with_lock('FOR NO KEY UPDATE') do
+      if notification.state_sent? || notification.state_delivered?
+        Rails.logger.info "Notification #{notification.id} already sent/delivered"
+        next
+      end
+
+      logs = EmailLog.where(notification: notification)
+      if logs.where(status: %w[delivered opened clicked]).or(logs.where(status: 'sent').where.not(sent_at: nil)).exists?
+        Rails.logger.info "Email already sent for notification #{notification.id} (found in EmailLog)"
+        notification.mark_sent!
+        next
+      end
+
+      if logs.where(status: 'sent', sent_at: nil).exists?
+        Rails.logger.info "Notification #{notification.id} is being sent by another run"
+        next
+      end
+
+      email_log = create_email_log(notification)
+      email_log.update!(status: 'sent', metadata: email_log.metadata.merge('sending_at' => Time.current.iso8601))
+      email_log
+    end
   end
 
   def create_email_log(notification)

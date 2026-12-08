@@ -25,7 +25,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   ⚠️ `last_event_at` is when the latest event **reached** the row (`RowEvents.arrival`), not when
   it happened (`happened_at`); the file's header has the rule.
   Two more writes serve the one row of a conversation: `RowEvents.reopen!` brings a read or
-  archived row back with a new event (count one, the event's times, actor and payload), and
+  archived row back with a new event (count one, the event's times, actor and payload; a
+  conversation's archived row comes back first as its reader's read mark leaves it,
+  `Conversations::RowBackFromArchive`, and then takes the event through `fold!` or `reopen!`), and
   `RowEvents.read_up_to!` reads a row up to a shown post or leaves it unread with the posts after it.
   Its block queries metadata under the row lock, only for an unread row. Conversation payload
   `post_ids` records the posts that actually notified this recipient and shrinks on partial reads;
@@ -112,6 +114,20 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   another place, in `#base`, so the rows, `total`, `unread_total` and `by_organisation` agree.
   Absent, blank and `include` answer as before; MCP never passes it. ⚠️ `mark_all_as_read`
   does not know it and still reads the rows about a conversation.
+  Since API 1.22 `bundle: 'subject'` (REST only, `.call`; capability `notifications.bundles`)
+  answers one row per subject with `Page#bundles` (`total`, `unread`, `arrived_at` per row of
+  the page, counted over every listed row of the page's subjects in two grouped queries),
+  `total` counts bundles, and the unread numbers keep counting notifications. A bundle is
+  made of what `#relation` lets through; `since` and `arrived_since` are refused with it
+  (they cut rows, not bundles). `.bundled?` reads the value for the list and for the row
+  actions. MCP never passes it.
+* `subject_bundle.rb` (`Notifications::SubjectBundle`): the ONE owner of "one ticket is one
+  inbox row". List side: `.listed(rows)` (one representative per `notifiable`, the row whose
+  event happened last, ordered by the bundle's newest arrival `bundle_arrived_at`, then the
+  id) and `.sizes(rows)`; asked by `Inbox::MasterListPresenter` (web) and by `InboxQuery`
+  (token, `bundle: 'subject'`), so the two lists cannot drift. Write side: `.visible` and
+  `.lock` (the whole bundle in ONE statement in id order), for the web's two inbox actors and
+  for `Actors::ChangeNotificationRowState` with `bundle: true`.
 * `kinds.rb` (`Notifications::Kinds`): the ONE owner of "which rows are of kind X" for
   `kinds[]` (mention, assignment with unassign, comment, status, meeting). The meeting rule
   reads `Inbox::RowKind::PROJECT_OBJECTS` (a project event naming a meeting first), as SQL over
@@ -121,7 +137,11 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`app/services/actors/`): it locks the row through the authorized InboxQuery relation and
   decides on it as it is then. Unread changes only a read row, an archived row stays archived
   (the web's row menu brings it back, the token inbox does not), and an archived row is not
-  archived again. The web's own single-row reads lock the row with `with_lock`. Guards:
+  archived again. With `bundle: true` (REST `bundle=subject`, API 1.22) the row stands for its
+  subject: the whole bundle is locked through `SubjectBundle.lock` on that same relation, read
+  and archive take the other members along in bulk, unread still flips only the named row, and
+  its result answers `bundle` (`total`, `unread`, `unread_before`). The MCP tool never passes it.
+  The web's own single-row reads lock the row with `with_lock`. Guards:
   `spec/services/actors/change_notification_row_state_concurrency_spec.rb`,
   `spec/requests/notification_read_under_lock_spec.rb`.
 * The search of the token inbox (`q`) matches the organisation name and a ticket's title as a
@@ -134,9 +154,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `Notification.active_in_period` (the day of the latest arrival in the reader's time zone). The
   time displayed on a row is `Notification#happened_at`, not the order's column. No web app reader writes
   `order(created_at: …)` or `order(last_event_at: …)` by hand. Two readers order otherwise, each with
-  its reason in its comment: the bundled view in `Inbox::MasterListPresenter`, where
-  `#representatives` picks the row whose event happened last (`DISTINCT ON` needs its own `ORDER BY`)
-  and `#compute_grouped!` orders the bundles by their newest arrival (`bundle_arrived_at`, then the
+  its reason in its comment: the bundled view (`Notifications::SubjectBundle.listed`, for
+  `Inbox::MasterListPresenter` and for the token inbox with `bundle=subject`), where
+  `representatives` picks the row whose event happened last (`DISTINCT ON` needs its own `ORDER BY`)
+  and `.listed` orders the bundles by their newest arrival (`bundle_arrived_at`, then the
   id: the rule of `recent` for a bundle, so a change to `recent` is made there as well); and the lane's
   "what was new" block (`Notification.by_happened_at`: it prints when each event happened, newest on
   top). The token inbox writes the same order in
@@ -276,7 +297,7 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   so a repeated request changes nothing. **What a row includes and how locking works
   is defined once** in `subject_bundle.rb` (`Notifications::SubjectBundle`: visible
   in-app notifications for the same subject, ONE locking statement in ID order), for both the
-  row actor and the bulk actor. The response reports the number of ROWS found (a ticket
+  row actor and the bulk actor, and for the token inbox's row actor with `bundle: true`. The response reports the number of ROWS found (a ticket
   counts once) in the page's flash (`#flash`). The browser asks for confirmation before an action across multiple
   organisations (`inbox_bulk_select_controller`); the server does not require it.
   ⚠️ The path WITHOUT IDs within an organisation (entire inbox) and

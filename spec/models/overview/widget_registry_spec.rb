@@ -85,6 +85,13 @@ RSpec.describe Overview::WidgetRegistry do
     expect(build(key: 'my_mentions', limit: '20')).to eq('key' => 'my_mentions', 'limit' => 20)
   end
 
+  it 'stores a whitelisted item limit for the three list widgets of slice 7, and nothing else' do
+    %w[follow_up since_last_visit my_recent_items].each do |key|
+      expect(build(key: key, limit: '10')).to eq('key' => key, 'limit' => 10)
+      expect(build(key: key, limit: '7', mode: 'pinned')).to eq('key' => key)
+    end
+  end
+
   it 'drops a non-whitelisted limit on the list widgets' do
     expect(build(key: 'my_open_tickets', limit: '7')).to eq('key' => 'my_open_tickets')
   end
@@ -201,12 +208,11 @@ RSpec.describe Overview::WidgetRegistry do
       entries.find { |entry| key_of(entry) == key }
     end
 
-    it 'reads from my own work to the organisation' do
+    it 'reads by urgency: act, then watch, then know' do
       expect(layout.map { |row| row['widgets'].map { |entry| key_of(entry) } }).to eq(
-        [%w[my_open_tickets my_mentions],
-         %w[projects_table my_week_stats],
-         %w[org_stats_cards billing_overview],
-         %w[org_activity_feed]]
+        [%w[today time_and_billing],
+         %w[projects_table follow_up],
+         %w[my_recent_items since_last_visit]]
       )
     end
 
@@ -227,17 +233,19 @@ RSpec.describe Overview::WidgetRegistry do
       end
     end
 
-    it 'opens my open tickets by urgency, each ticket once' do
-      entry = entry_for('my_open_tickets')
-
-      expect(entry['group_keys']).to eq(%w[overdue due_today due_this_week all_open])
-      expect(entry['deduplicate']).to be(true)
+    it 'opens with what needs me today, and no widget of its own for mentions' do
+      # Until 2026-12-07 "my open tickets" with its due buckets stood beside "mentions", which was
+      # empty on most days. "Today" holds both in one list; the two stay in the picker.
+      expect(key_of(layout.first['widgets'].first)).to eq('today')
+      expect(entries.map { |entry| key_of(entry) }).not_to include('my_open_tickets', 'my_mentions')
+      expect(described_class::WIDGETS.keys).to include('my_open_tickets', 'my_mentions')
     end
 
-    it 'counts the open and the overdue tickets of the organisation' do
-      # Not the hours (the billing widget beside it shows them by stage) and not the two figures
-      # nobody acts on, the number of projects and of activities.
-      expect(entry_for('org_stats_cards')['card_keys']).to eq(%w[open_tickets overdue_tickets])
+    it 'ends with what is new, and keeps the key figures and the feed of events in the picker' do
+      # Until 2026-12-08 the last two rows were the key figures and the feed, which listed events
+      # where "since the last visit" says what is new per project.
+      expect(entries.map { |entry| key_of(entry) }).not_to include('org_stats_cards', 'org_activity_feed')
+      expect(described_class::WIDGETS.keys).to include('org_stats_cards', 'org_activity_feed')
     end
 
     it 'holds every entry in the shape the editor stores' do
@@ -251,12 +259,11 @@ RSpec.describe Overview::WidgetRegistry do
 
     it 'is frozen down to the settings of a widget' do
       # A new configuration is handed this very object as its layout
-      # (OverviewConfiguration.for_user_organisation), and an entry is a hash now.
+      # (OverviewConfiguration.for_user_organisation), and an entry may be a hash with settings.
       expect(layout).to be_frozen
       expect(layout).to all(be_frozen)
       expect(layout.map { |row| row['widgets'] }).to all(be_frozen)
       expect(entries).to all(be_frozen)
-      expect(entry_for('my_open_tickets')['group_keys']).to be_frozen
     end
   end
 end
