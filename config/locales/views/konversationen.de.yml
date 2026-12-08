@@ -106,7 +106,6 @@ de:
           search_label_names: Name suchen
           offer: "%{address} einladen, als Gast, ohne Projekte"
           chip: Einladung
-          chips_label: Einladungen
           remove: "Einladung an %{address} entfernen"
           full: "Höchstens %{count} Einladungen auf einmal."
           note: Eine Einladung macht die Person zum Mitglied dieser Organisation, als Gast ohne Projekte. Sie liest die Unterhaltung, sobald sie die Einladung annimmt.

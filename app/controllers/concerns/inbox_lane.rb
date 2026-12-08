@@ -286,6 +286,7 @@ module InboxLane
     @compose = InboxLane.compose_state(
       organisation: current_organisation, lane: lane, list: list,
       recipients: Conversations::Recipients.for(user: current_user, organisation: current_organisation)
+                                           .includes(avatar_attachment: :blob)
                                            .order(:first_name, :last_name, :id).to_a,
       projects: policy_scope(Project).active.order(:name).to_a
     )

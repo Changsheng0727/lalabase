@@ -22,7 +22,8 @@ import { Controller } from "@hotwired/stimulus"
 // guessed: without a choice the form has no address and "Senden" stays off.
 //
 // The sentence above "Senden" that says an invitation makes a membership (inviteNote)
-// shows while the part of the form holds an invitation (conversation-invite:changed).
+// shows while the part of the form holds an invitation (neo-people-field:changed, and the
+// part's own fields once it loaded: a part without "An" has no field to say so).
 export default class extends Controller {
   static targets = ["organisation", "recipients", "submit", "hint", "reason", "inviteNote"]
 
@@ -48,7 +49,7 @@ export default class extends Controller {
       this.recipientsTarget.removeAttribute("src")
       this.recipientsTarget.replaceChildren()
       this.shown = null
-      this.invited({ detail: { count: 0 } })
+      this.invited({ detail: { addresses: [] } })
       return
     }
     this.loading = this.constructor.recipientsAddress(chosen.dataset.recipientsUrl, this.chosenIds(), from,
@@ -66,11 +67,15 @@ export default class extends Controller {
     this.loading = null
     this.shown = this.loadingOrganisation
     if (this.hasSubmitTarget) this.submitTarget.disabled = false
+    // A part without "An" (nobody to write to and no right to invite there) has no field
+    // that says who stands in it: the sentence follows the part that loaded.
+    this.invited({ detail: { addresses: this.invitedAddresses() } })
   }
 
+  // The people field keeps a hidden field per chosen person (and per invited address).
   chosenIds() {
-    const boxes = this.recipientsTarget.querySelectorAll('input[name="conversation[recipient_ids][]"]:checked')
-    return Array.from(boxes, (box) => box.value)
+    const fields = this.recipientsTarget.querySelectorAll('input[name="conversation[recipient_ids][]"]')
+    return Array.from(fields, (field) => field.value)
   }
 
   invitedAddresses() {
@@ -78,9 +83,10 @@ export default class extends Controller {
     return Array.from(fields, (field) => field.value)
   }
 
-  // The part of the form holds `count` invitations (conversation-invite:changed).
+  // "An" says who stands in it (neo-people-field:changed): the sentence shows while an
+  // invited address does.
   invited(event) {
-    if (this.hasInviteNoteTarget) this.inviteNoteTarget.classList.toggle("hidden", !(event?.detail?.count > 0))
+    if (this.hasInviteNoteTarget) this.inviteNoteTarget.classList.toggle("hidden", !(event?.detail?.addresses?.length > 0))
   }
 
   // Whether the frame loaded the address that was asked for: the same path and every

@@ -415,8 +415,10 @@ module Organisations
       params.fetch(:conversation, {}).permit(:title, :body, :project_id, recipient_ids: [], invite_emails: [])
     end
 
+    # The people come with their pictures: "An" draws a row with an avatar for each.
     def prepare_form
       @recipients = Conversations::Recipients.for(user: current_user, organisation: current_organisation)
+                                             .includes(avatar_attachment: :blob)
                                              .order(:first_name, :last_name, :id).to_a
       @projects = policy_scope(Project).active.order(:name).to_a
       @form = conversation_params

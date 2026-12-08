@@ -624,7 +624,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(form['action']).to eq(organisation_conversations_path(organisation))
       expect(form.at_css('input[name="lane"]')['value']).to eq('messages')
       expect(form.at_css('textarea#conversation_body')).to be_present
-      expect(form.css('input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
+      expect(people_field_offered(form)).to include(ada.id)
       expect(lane.at_css('[data-lane-close]')).to be_present
       expect(page.css('.selected-row')).to be_empty
     end
@@ -638,7 +638,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       form = lane.at_css('form#new_conversation_form')
       expect(form.at_css('[data-conversation-in]').text).to eq('Nord GmbH')
       expect(form.at_css('select#conversation_in')).to be_nil
-      expect(form.css('turbo-frame#conversation_recipients input[name="conversation[recipient_ids][]"]').pluck('value')).to include(ada.id)
+      expect(people_field_offered(form.at_css('turbo-frame#conversation_recipients'))).to include(ada.id)
       expect(form.at_css('textarea#conversation_body[data-lane-draft]')).to be_present
       # A typed title is a draft as well.
       expect(form.at_css('input#conversation_title[data-lane-draft]')).to be_present
@@ -875,8 +875,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       Nokogiri::HTML(response.body).at_css('turbo-frame#conversation_recipients')
     end
 
-    def offered(frame) = frame.css('input[name="conversation[recipient_ids][]"]').map { |box| box['value'] }
-    def checked(frame) = frame.css('input[name="conversation[recipient_ids][]"][checked]').map { |box| box['value'] }
+    def offered(frame) = people_field_offered(frame)
+    def chosen(frame) = people_field_chosen(frame)
 
     it 'offers the people the person may write to in this organisation and its projects, not a hidden member' do
       sign_in ben
@@ -892,7 +892,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       sign_in ben
       frame = recipients_frame(recipient_ids: [ada.id, paul.id], from: other_organisation.id)
 
-      expect(checked(frame)).to eq([ada.id])
+      expect(chosen(frame)).to eq([ada.id])
       line = frame.at_css('[data-conversation-dropped]').text.squish
       expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
     end
@@ -903,7 +903,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       sign_in ben
       frame = recipients_frame(recipient_ids: [ada.id, paul.id], from: other_organisation.id)
 
-      expect(checked(frame)).to eq([ada.id])
+      expect(chosen(frame)).to eq([ada.id])
       line = frame.at_css('[data-conversation-dropped]').text.squish
       expect(line).to eq(I18n.t('views.organisations.conversations.new.recipients_dropped', count: 1, names: 'Paul Krause', organisation: 'Nord GmbH'))
     end
@@ -918,7 +918,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
        recipients_frame(recipient_ids: [paul.id], from: SecureRandom.uuid)].each do |frame|
         expect(frame.at_css('[data-conversation-dropped]')).to be_nil
         expect(frame.text).not_to include('Krause', 'Sina', 'Cleo')
-        expect(checked(frame)).to eq([])
+        expect(chosen(frame)).to eq([])
       end
     end
 
@@ -1326,7 +1326,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
   end
 
   describe 'starting a conversation', :conversations_on do
-    def offered = page.css('input[name="conversation[recipient_ids][]"]').pluck('value')
+    def offered = people_field_offered(page)
 
     def start(as_user, **fields)
       as(as_user).post organisation_conversations_path(organisation), params: { conversation: { body: 'Guten Morgen' }.merge(fields) }

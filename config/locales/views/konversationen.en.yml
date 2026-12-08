@@ -106,7 +106,6 @@ en:
           search_label_names: Search a name
           offer: "Invite %{address}, as a guest, without projects"
           chip: Invitation
-          chips_label: Invitations
           remove: "Remove the invitation to %{address}"
           full: "At most %{count} invitations at once."
           note: An invitation makes the person a member of this organisation, as a guest without projects. They read the conversation once they accept the invitation.

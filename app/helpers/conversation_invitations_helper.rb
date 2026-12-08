@@ -23,4 +23,18 @@ module ConversationInvitationsHelper
   def conversation_invited_addresses(values)
     Conversations::GuestInvitation.addresses(values[:invite_emails]).compact
   end
+
+  # What lets "An" take an address as an invitation (Neo::PeopleFieldComponent,
+  # addresses:): the field of the form, the addresses held already, the limits of
+  # one write, the person's own addresses (never offered) and the words. The
+  # field fills the address into `offer` and `remove` itself.
+  def conversation_invite_field(invited)
+    scope = 'views.organisations.conversations.invitations'
+    token = Neo::PeopleFieldComponent::ADDRESS_TOKEN
+    { name: 'conversation[invite_emails][]', values: invited,
+      max: Conversations::GuestInvitation::MAX_ADDRESSES, max_length: Conversations::GuestInvitation::MAX_ADDRESS_LENGTH,
+      own: [current_user.email, current_user.shown_email].compact.uniq,
+      offer: t("#{scope}.offer", address: token), remove: t("#{scope}.remove", address: token),
+      chip: t("#{scope}.chip"), full: t("#{scope}.full", count: Conversations::GuestInvitation::MAX_ADDRESSES) }
+  end
 end

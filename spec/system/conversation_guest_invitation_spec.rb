@@ -7,9 +7,10 @@ require 'rails_helper'
 # phone. What the browser adds to the request spec
 # (spec/requests/organisations/conversation_guest_invitations_spec.rb: who invites, what is
 # written, the same answer for every address):
-# * typing in "An" narrows the people and offers a full address that matches nobody listed
-#   as "… einladen, als Gast, ohne Projekte"; a click or Enter turns it into a dashed chip
-#   "Einladung", and Enter never sends the form;
+# * typing in "An" (a people field, spec/system/conversation_recipient_field_spec.rb)
+#   narrows the list of the people and offers a full address that matches nobody listed as
+#   its last row, "… einladen, als Gast, ohne Projekte"; a click or Enter turns it into a
+#   dashed chip "Einladung", and Enter never sends the form;
 # * while a chip stands, a sentence above "Senden" says that an invitation makes a
 #   membership; it goes with the last chip;
 # * the sent conversation says whom it waits for and until when, and "Erneut einladen"
@@ -40,9 +41,11 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
   end
 
   def field = find_by_id('conversation_recipient_search')
-  def invite_field_set = 'fieldset[data-controller~="conversation-invite"]'
-  def offer = '[data-conversation-invite-target="offer"]'
-  def chips = '[data-conversation-invite-target="chips"] [data-conversation-invite-chip]'
+  # The field of a part of the form that takes addresses: the part of an organisation
+  # where the person may not invite has a field as well, without the offer row.
+  def invite_field = '[data-controller~="neo-people-field"]:has([data-neo-people-field-target="offer"])'
+  def offer = '[data-neo-people-field-target="offer"]'
+  def chips = '[data-neo-people-field-target="chips"] [data-people-field-chip="address"]'
   def note = '[data-conversation-invite-note]'
   def waiting_line = '[data-conversation-waiting] li'
 
@@ -68,12 +71,12 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
   it 'turns a typed address into a dashed chip, says what an invitation makes, and the conversation waits for it' do
     sign_in ada
     visit new_organisation_conversation_path(north)
-    wait_for_stimulus(invite_field_set, 'conversation-invite')
+    wait_for_stimulus(invite_field, 'neo-people-field')
     expect(page).to have_css(note, visible: :hidden)
 
     # A name narrows the people and offers nothing; so does the address a listed person shows.
     field.set('Ben')
-    expect(page).to have_css("#conversation_recipient_#{ben.id}", visible: true)
+    expect(page).to have_css(people_field_option(ben), visible: true)
     expect(page).to have_css(offer, visible: :hidden)
     field.set('ben.leser@example.com')
     expect(page).to have_css(offer, visible: :hidden)
@@ -148,7 +151,7 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
       expect(page).to have_css('#ticket_pane #new_conversation_form')
 
       select 'Nord GmbH', from: 'conversation_in'
-      wait_for_stimulus(invite_field_set, 'conversation-invite')
+      wait_for_stimulus(invite_field, 'neo-people-field')
       invite(address)
       expect(page).to have_css(note, visible: true)
 
@@ -163,7 +166,7 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
       # Back: the part of Nord stands once its offer does (the part of the other has none).
       select 'Nord GmbH', from: 'conversation_in'
       expect(page).to have_css(offer, visible: :hidden)
-      wait_for_stimulus(invite_field_set, 'conversation-invite')
+      wait_for_stimulus(invite_field, 'neo-people-field')
       invite(address)
       find_by_id('conversation_body').set('Von oben eingeladen')
       find('#new_conversation_form button[type="submit"]').click
@@ -171,6 +174,28 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
       expect(page).to have_css("#ticket_pane #{waiting_line}", wait: 10)
       expect(find("#ticket_pane #{waiting_line}").text.squish)
         .to eq(I18n.t("#{invitations}.waiting", address: address, until: until_text(invitation_of(north))))
+    end
+
+    # In an organisation where the person may neither invite nor write to anybody, the part
+    # of the form has no field at all, so no field says who stands in it: the form asks the
+    # part it loaded itself.
+    it 'takes the sentence away where "In" has no field' do
+      west = create(:organisation, :conversations_enabled, name: 'Westwind KG')
+      ActsAsTenant.with_tenant(west) { create(:membership, user: ada, organisation: west, role: Role.guest_for(west), active: true) }
+      sign_in ada
+      visit all_conversations_path(new: 'conversation')
+      expect(page).to have_css('#ticket_pane #new_conversation_form')
+
+      select 'Nord GmbH', from: 'conversation_in'
+      wait_for_stimulus(invite_field, 'neo-people-field')
+      invite(address)
+      expect(page).to have_css(note, visible: true)
+
+      select 'Westwind KG', from: 'conversation_in'
+      dropped = I18n.t("#{invitations}.dropped", count: 1, addresses: address, organisation: 'Westwind KG')
+      expect(page).to have_css('[data-conversation-invites-dropped]', text: dropped)
+      expect(page).to have_no_css('[data-controller~="neo-people-field"]')
+      expect(page).to have_css(note, visible: :hidden)
     end
   end
 
@@ -189,7 +214,7 @@ RSpec.describe 'Inviting an address into a conversation', type: :system do
     it 'takes an address as a chip in the form of its own page, and the conversation waits for it' do
       sign_in ada
       visit new_organisation_conversation_path(north, viewport: 'mobile')
-      wait_for_stimulus(invite_field_set, 'conversation-invite')
+      wait_for_stimulus(invite_field, 'neo-people-field')
 
       invite(address)
       expect(page).to have_css(note, visible: true)

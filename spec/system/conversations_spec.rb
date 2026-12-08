@@ -81,7 +81,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
 
     # Ada starts a conversation with Ben.
     find("a[title='#{I18n.t('views.organisations.conversations.shared.new_message')}']", match: :first).click
-    check 'Ben Leser'
+    pick_person(ben)
     fill_in I18n.t('views.organisations.conversations.new.body'), with: 'Guten Morgen Ben'
     fill_in I18n.t('views.organisations.conversations.new.conversation_title'), with: 'Budget Nord'
     click_button I18n.t('views.organisations.conversations.new.submit')
@@ -725,7 +725,7 @@ RSpec.describe 'A conversation between two people', :conversations_on, type: :sy
       expect(page).to have_css(row(earlier))
       expect(Conversation.count).to eq(1)
 
-      find("#conversation_recipient_#{ben.id}").check
+      pick_person(ben)
       find_by_id('conversation_title').set('Neues Thema')
       find('#new_conversation_form button[type="submit"]').click
 
