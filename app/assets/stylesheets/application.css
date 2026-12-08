@@ -13,6 +13,7 @@
  *= require components/writing_surface
  *= require components/view_switch
  *= require components/assistant_panel
+ *= require components/assistant_thinking
  *= require components/hover_reveal
  *= require components/conversation_posts
  *= require components/post_composer

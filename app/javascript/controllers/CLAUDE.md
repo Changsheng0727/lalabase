@@ -562,6 +562,13 @@ while the sidebar row is in navigation. They therefore do NOT share a Stimulus s
   position distinguishes them. The jump is therefore deliberately NOT smooth: an
   ongoing smooth scroll would have no reliable reference position, and following
   would overwrite it (the former grace period `JUMP_SETTLE_MS` no longer exists).
+* **"Denkt nach …" has no controller** (2026-12-08): the line under the transcript while an
+  answer is outstanding is one element at the end of the log, shown by
+  `components/assistant_thinking.css` from the LAST bubble's `data-assistant-busy`
+  (`MessageComponent#busy_state`). The log is a flex column and the line is drawn last by
+  `order`, because a broadcast appends posts behind it in the markup. It carries no
+  `data-chat-role` and is never added at run time, so the resync marker and the jump above
+  never take it for a post. Browser guard: `spec/system/assistant_thinking_spec.rb`.
 * **Showing the end on opening** (10 September 2026) belongs to the PANEL controller, not the
   scroll controller: `showTranscriptEnd` runs in `open()` and on the chat frame's `turbo:frame-load`.
   ⚠️ Not in the scroll controller's `connect()`: that fires on every

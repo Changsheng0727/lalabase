@@ -533,6 +533,7 @@ jobs:
           spec/system/browser_resource_timing_spec.rb
           spec/system/note_edit_delete_spec.rb
           spec/system/saved_view_page_size_select_spec.rb
+          spec/system/assistant_thinking_spec.rb
           spec/requests/account_layer_spec.rb
           spec/requests/org_switcher_signal_spec.rb
           spec/requests/notifications_avatar_preload_spec.rb
