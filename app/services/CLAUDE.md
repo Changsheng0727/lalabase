@@ -624,18 +624,24 @@ Directory overview (selection):
 * `app_seats/` (2026-12-07) — the app seats of a billing account, above the organisations.
   `reach.rb` (`AppSeats::Reach.call(account:, viewer:)`) is the ONE owner of whose seats a person
   sees and whom they may give one: the owner reaches every paid user of the account and everybody
-  with a seat; an active account admin reaches the people of the organisations they are account
-  admin of (`Account#organisations_administered_by`) and gets seats elsewhere as a number, never a
-  name. An active member of theirs counts whichever organisation of the account pays for them (a
-  guest of theirs who is a paid user elsewhere included). A seat that opens nothing any more (its
-  holder is no paid user of the account) is an admin's to release when the holder still has a row
-  in one of their organisations, or the admin gave that seat themselves. All of it only while the
-  viewer reaches the account at all (`#any?`): a former admin is listed nobody, not even a seat they
-  gave, because `Actors::ReleaseAppSeat` asks `listed?` alone (until 2026-12-08 they could still
-  release it). ⚠️ Never "the admin
+  with a seat; an active account admin reaches the people who are paid users THROUGH the
+  organisations they are account admin of (`Account#organisations_administered_by`) and the seats
+  given through those organisations, and gets every other seat as a number, never a name.
+  A seat names the ONE organisation it was given through (`app_seats.organisation_id`, since
+  2026-12-08), fixed at the assignment by `Reach#organisation_for`: among the reached
+  organisations the person is a paid user through, the one with their oldest membership row. A
+  guest of theirs who is a paid user through another organisation is that one's: not listed, and
+  refused as `not_eligible`. A seat stays listed to the admins of its organisation whatever
+  became of its holder (deactivated, removed, paid only elsewhere now). A seat through no
+  organisation (given before the column, or its organisation was deleted) is the owner's, also
+  for an admin of every organisation that is left. All of it only while the viewer reaches the
+  account at all (`#any?`): a former admin is listed nobody, because `Actors::ReleaseAppSeat`
+  asks `listed?` alone (until 2026-12-08 they could still release a seat they gave). Until
+  2026-12-08 the admin's rule went by any membership row of the holder, and the admin of one
+  organisation read and released the seat of somebody paid through another. ⚠️ Never "the admin
   reaches every organisation of the account": an organisation that moved to another account leaves
   its people their seats here, and until 2026-12-07 the admin of what stayed read their names.
-  Somebody deactivated in theirs and a paid user elsewhere is that organisation's. "Paid user" is `Subscriptions::SeatCounter` and nothing else, read once per Reach (`user_ids_by_organisation`). `AppSeatPolicy::Scope`
+  "Paid user" is `Subscriptions::SeatCounter` and nothing else, read once per Reach (`user_ids_by_organisation`). `AppSeatPolicy::Scope`
   (its "relation" is the ACCOUNT), `Actors::AssignAppSeat`,
   `Actors::ReleaseAppSeat` and the page ask it. `roster.rb` is what the page
   (`BillingAccounts::AppSeatsController`, `/billing/:id/app_seats`) shows: the numbers and one row

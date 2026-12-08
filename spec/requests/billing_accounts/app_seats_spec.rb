@@ -96,7 +96,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     it 'does not show an account admin a former member who uses the seat through another organisation' do
       former = paid_member(sibling, user: person_named('Fenja', 'Frueher'))
       paid_member(organisation, user: former, active: false)
-      give_seat(account, former, by: owner)
+      give_seat(account, former, by: owner, through: sibling)
       create(:personal_access_token, :app_session, user: former, last_used_at: 2.days.ago)
       sign_in admin
 
@@ -125,13 +125,13 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(row_of(removed).text).to include('Rune Entfernt', 'Zählt nicht: kein bezahlter Nutzer mehr.')
     end
 
-    it 'lets the account admin of the only organisation release the seat of a removed member' do
+    it 'lets an account admin release the seat of a removed member, given through their organisation' do
       single = create(:account)
       only = create(:organisation, account: single)
       only_admin = account_admin(only)
       book_seats(single, seats: 2)
       removed = person_named('Rune', 'Entfernt')
-      give_seat(single, removed, by: only_admin)
+      give_seat(single, removed, by: owner_of(single), through: only)
       sign_in only_admin
 
       get billing_account_app_seats_path(single)
@@ -144,7 +144,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     # seats here and have no row left in this account. The admin of what stays
     # reaches every organisation that is left, and still reads no name of theirs.
     it 'does not name the people of an organisation that moved away to the admin of the one that stays' do
-      give_seat(account, beta_person, by: owner)
+      give_seat(account, beta_person, by: owner, through: sibling)
       sibling.update_columns(account_id: create(:account).id)
       sign_in admin
 
@@ -154,6 +154,21 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(roster_text).to include('1 Platz ist außerhalb deiner Organisationen vergeben.')
 
       expect { delete billing_account_app_seat_path(account, beta_person.id) }.not_to change(AppSeat, :count)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # A guest here, paid through the other organisation: listed, the admin
+    # would learn that the person is paid elsewhere in the account.
+    it 'does not show an account admin a guest of theirs who is a paid user through another organisation' do
+      guest_member(organisation, user: beta_person)
+      sign_in admin
+
+      get seats_page
+      expect(response).to have_http_status(:ok)
+      expect(row_of(alpha_person)).to be_present
+      expect(response.body).not_to include('Bela Beta')
+
+      expect { post seats_page, params: { user_id: beta_person.id } }.not_to change(AppSeat, :count)
       expect(response).to have_http_status(:not_found)
     end
 

@@ -8,11 +8,13 @@
 #
 # * The account's owner reaches everybody: every paid user of the account and
 #   everybody who holds a seat.
-# * An active account admin of a bundled organisation reaches the people of the
-#   organisations they are account admin of, and nobody else. In the agency case
-#   one account bundles organisations of different customers, and the account
-#   admin of one must not read the names of another. They still see how many
-#   seats are taken (#hidden_seat_count), without a name.
+# * An active account admin of a bundled organisation reaches the people who
+#   are paid users THROUGH the organisations they are account admin of, and the
+#   seats given through those organisations (AppSeat#organisation), and nobody
+#   else. In the agency case one account bundles organisations of different
+#   customers, and the account admin of one must not read the names of another:
+#   a guest of theirs who is paid through another organisation is that one's.
+#   They still see how many seats are taken (#hidden_seat_count), without a name.
 # * Anybody else reaches nobody.
 #
 # "Paid user" is the rule the seats of the account are counted by
@@ -53,39 +55,47 @@ module AppSeats
     end
 
     # May the viewer give this person a seat: reached as an active member, and a
-    # paid user of the account.
+    # paid user through an organisation the viewer reaches.
     def assignable?(person)
-      within?(person) && paid?(person)
+      within?(person) && reached_paid_user_ids.include?(person.id)
     end
 
     # Reached as somebody the viewer could give a seat, paid or not: the owner
     # reaches everybody, an account admin the active members of their
-    # organisations.
+    # organisations. Asked BEFORE #assignable? by Actors::AssignAppSeat, so a
+    # refusal tells an admin nothing about people of other organisations.
     def within?(person)
       any? && (whole_account? || active_member_ids.include?(person.id))
     end
 
+    # A paid user of the account, through whichever organisation: whether the
+    # seat of this person opens anything.
     def paid?(person)
       paid_user_ids.include?(person.id)
+    end
+
+    # The organisation a seat for this person goes through (AppSeat#organisation):
+    # among those the viewer reaches and the person is a paid user through, the
+    # one with the person's oldest membership row. nil for somebody the viewer
+    # cannot give a seat.
+    def organisation_for(person)
+      return unless assignable?(person)
+
+      candidates = organisations.select { |organisation| paid_ids_by_organisation_id.fetch(organisation.id, []).include?(person.id) }
+      oldest = Membership.where(user_id: person.id, organisation_id: candidates.map(&:id))
+                         .order(:created_at, :id).pick(:organisation_id)
+      candidates.find { |organisation| organisation.id == oldest }
     end
 
     # Shown to the viewer, by name: whom they could give a seat, and whose seat
     # is theirs to release. The owner is shown every paid user and every seat.
     #
-    # An account admin is shown the paid users who are active members of their
-    # organisations, whichever organisation of the account pays for them (a
-    # guest of theirs who is a paid user elsewhere in the account included: an
-    # active member of theirs, and theirs to give a seat and to take it). And
-    # the seats that open nothing any more (the holder is no paid user of the
-    # account), where the admin knows the person:
-    # * the holder still has a row in one of their organisations (a member who
-    #   was deactivated, or became a guest);
-    # * the admin gave that seat themselves (a member they removed since).
-    # Any other seat without a row in their organisations is a number and the
-    # owner's to release, also when the admin reaches every organisation that
-    # is left: an organisation that moved to another account leaves its people
-    # their seats here, and reaching all that stayed says nothing about them.
-    # Somebody deactivated here and a paid user there is that organisation's.
+    # An account admin is shown the paid users through their organisations, and
+    # the holders of seats given through them, whatever became of the holder
+    # since (deactivated, removed, paid only through another organisation now).
+    # A seat given through no organisation, or through one that left the
+    # account, is a number and the owner's to release, also when the admin
+    # reaches every organisation that is left.
     #
     # All of this only while the viewer reaches the account at all (#any?):
     # giving a seat is no lasting right over it, and Actors::ReleaseAppSeat asks
@@ -98,7 +108,7 @@ module AppSeats
       @listed_user_ids ||= if whole_account?
                              paid_user_ids | seat_user_ids
                            elsif any?
-                             (paid_user_ids & active_member_ids) | unused_seat_user_ids
+                             reached_paid_user_ids | reached_seat_user_ids
                            else
                              Set.new
                            end
@@ -115,6 +125,11 @@ module AppSeats
 
     def paid_user_ids
       @paid_user_ids ||= paid_by_organisation.values.flatten.to_set
+    end
+
+    # The paid users through the organisations the viewer reaches.
+    def reached_paid_user_ids
+      @reached_paid_user_ids ||= organisations.flat_map { |organisation| paid_ids_by_organisation_id.fetch(organisation.id, []) }.to_set
     end
 
     # The organisations of the account in which each paid user is one, for the
@@ -144,33 +159,27 @@ module AppSeats
       @paid_by_organisation ||= Subscriptions::SeatCounter.new(@account).user_ids_by_organisation
     end
 
+    def paid_ids_by_organisation_id
+      @paid_ids_by_organisation_id ||= paid_by_organisation.transform_keys(&:id)
+    end
+
     def seat_user_ids
       @seat_user_ids ||= seats.to_set(&:first)
     end
 
-    # [holder, who gave it] of every seat of the account, read once.
+    # [holder, the organisation it was given through] of every seat of the
+    # account, read once.
     def seats
-      @seats ||= @account.app_seats.pluck(:user_id, :assigned_by_id)
+      @seats ||= @account.app_seats.pluck(:user_id, :organisation_id)
     end
 
-    # The seats of people who are no paid users of the account, as far as an
-    # account admin is shown them (see #listed?).
-    def unused_seat_user_ids
-      unused = seat_user_ids - paid_user_ids
-      (unused & member_ids) | (unused & given_by_viewer_ids)
-    end
-
-    def given_by_viewer_ids
-      seats.filter_map { |user_id, assigned_by_id| user_id if assigned_by_id == @viewer.id }.to_set
+    def reached_seat_user_ids
+      reached = organisations.to_set(&:id)
+      seats.filter_map { |user_id, organisation_id| user_id if reached.include?(organisation_id) }.to_set
     end
 
     # Membership is not a tenant's (Role is), so the rows of the reached
-    # organisations are read in one statement. Any state: a deactivated member
-    # still has a row.
-    def member_ids
-      @member_ids ||= Membership.where(organisation_id: organisations.map(&:id)).pluck(:user_id).to_set
-    end
-
+    # organisations are read in one statement.
     def active_member_ids
       @active_member_ids ||= Membership.active.where(organisation_id: organisations.map(&:id)).pluck(:user_id).to_set
     end

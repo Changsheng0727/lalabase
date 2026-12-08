@@ -13,6 +13,12 @@
 #   stays taken and opens nothing until the customer releases it: freed by
 #   itself, it could be given to somebody else, and a reactivation would leave
 #   more people entitled than seats are paid for.
+# * A seat names the organisation it was given through: one of the account in
+#   which the person was a paid user then (AppSeats::Reach#organisation_for).
+#   The account admins of that organisation see and release it. Without one
+#   (given before the column, or its organisation was deleted) it is the
+#   owner's. An organisation that moves to another account keeps its name
+#   here; the admins of what stays reach it no longer.
 #
 # Tenant-free like Account.
 class AppSeat < ApplicationRecord
@@ -27,6 +33,18 @@ class AppSeat < ApplicationRecord
   # Who assigned it. Kept when that person's account goes: the trail
   # (AppSeats::Event) names them as well.
   belongs_to :assigned_by, class_name: 'User', optional: true
+  belongs_to :organisation, optional: true
 
   validates :user_id, uniqueness: { scope: :account_id }
+  # When the seat is given. A later move of the organisation to another
+  # account leaves the seat valid: it stays where it was paid for.
+  validate :organisation_of_the_account, on: :create
+
+  private
+
+  def organisation_of_the_account
+    return if organisation.nil? || organisation.account_id == account_id
+
+    errors.add(:organisation, :not_of_the_account)
+  end
 end
