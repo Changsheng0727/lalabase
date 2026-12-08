@@ -250,12 +250,17 @@ RSpec.describe 'Organisations::Meetings detect_participants', type: :request do
   # counting cache store (the test default :null_store never counts — the
   # admin/sessions F5 pattern).
   describe 'throttling (rack_attack meetings/detect_participants/user)' do
+    include ActiveSupport::Testing::TimeHelpers
+
     around do |example|
       enabled_was = Rack::Attack.enabled
       store_was = Rack::Attack.cache.store
       Rack::Attack.enabled = true
       Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
-      example.run
+      # One window of the counter: Rack::Attack counts per period of the clock
+      # (Time.now.to_i / period), and a burst that runs past the end of a minute
+      # lands in two buckets, so the request over the limit is let through.
+      travel_to(Time.current) { example.run }
       Prosopite.resume
       Rack::Attack.cache.store = store_was
       Rack::Attack.enabled = enabled_was
