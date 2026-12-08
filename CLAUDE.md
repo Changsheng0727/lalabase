@@ -304,9 +304,11 @@ guard stood before the first reader did.
   order: account, the person's pending invitations (held), conversations by id, participant rows
   and the links of each conversation, the DELETE of the membership, then of the invitations
   (`ConversationInvitationRevocation`): a link row comes after its conversation, and deleting an
-  invitation deletes its links. ⚠️ One known exception: an acceptance that finds such a left row
-  locks its conversations before the ones it joins, two runs by id, and beside the end of
-  another membership in both PostgreSQL ends one write with a deadlock. The common
+  invitation deletes its links. ⚠️ Two known exceptions, each a transaction that locks two runs by
+  id: an acceptance that finds such a left row locks its conversations before the ones it joins,
+  and a destroy that takes several memberships at once (an operator's role or an organisation;
+  no page does that today) runs the step per membership. Beside the end of another membership in
+  conversations of both runs, PostgreSQL ends one write with a deadlock. The common
   case (no conversation there) is one existence check. Guards:
   `spec/models/concerns/conversation_participation_release_spec.rb`,
   `spec/requests/conversation_after_removal_spec.rb`,

@@ -42,12 +42,16 @@
 # conversations of the person in the order of their ids (FOR NO KEY UPDATE),
 # each participant row and the links of that conversation (EndParticipation),
 # the DELETE of the membership, then of the invitations with the links left.
-# ⚠️ One known exception: an acceptance that finds rows an earlier membership
+# ⚠️ Two known exceptions, each a transaction that locks more than one run in
+# the order of the ids. An acceptance that finds rows an earlier membership
 # left locks their conversations here (after_create), then the conversations
-# it joins (Conversations::JoinByInvitation), two runs each in the order of
-# the ids. Beside the end of another membership whose person takes part in
-# conversations of both runs, PostgreSQL ends one of the two writes with a
-# deadlock. It needs a row left by an add beside a removal. A failure of the
+# it joins (Conversations::JoinByInvitation); it needs a row left by an add
+# beside a removal. A destroy that takes several memberships in one
+# transaction (an operator's role or an organisation, dependent: :destroy)
+# runs this step per membership; no page does that today (a role with members
+# cannot be deleted, an organisation not at all). Beside the end of another
+# membership whose person takes part in conversations of two such runs,
+# PostgreSQL ends one of the two writes with a deadlock. A failure of the
 # step rolls the removal back. The open pages are told after the outermost commit
 # (Conversations::LiveSignal, which reports a failed transport and never
 # raises it): registered here, not as a commit callback by name, which
