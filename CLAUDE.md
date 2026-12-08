@@ -2033,6 +2033,20 @@ writes no activity and no notification; it touches the ticket's `updated_at`. Gu
   the field's presence as the signal. Visibility is the comment's (`readable_by`), no second
   rule. `attachments_count` counts rows: a document that lost its blob stays in the count and
   leaves the list. Guard: `spec/requests/api/v1/comment_files_spec.rb`.
+* **The file list names the embedded files on request** (2026-12-08, API 1.21.0, capability
+  `tickets.embeds`): `GET /tickets/:id/attachments?include_embeds=true` also lists the files
+  embedded in the description and in the comments the reader may read (`readable_by`), after
+  the attached files of the same text, in the order of the text, a file placed twice once.
+  Every row then names `embed_sgid`: the sgid of its node in `description_html` or `body_html`,
+  null on an attached file. For a client that draws the text itself: the stored node has no
+  `url` (`RichTextEmbedGuard` strips it). Without the switch the answer is as before; a value
+  other than `true` or `false` is 422 `invalid_input`, checked before the ticket is looked up.
+  Owner: `Tickets::EmbeddedFiles`. ⚠️ `embed_sgid` is the NODE's string, never a fresh
+  `attachable_sgid`: a text stored under the Marshal serializer resolves while a new sgid of
+  the same blob reads differently. ⚠️ Only a blob attached to that text (its `embeds`) is
+  signed, a node alone proves nothing; a node of a previous `secret_key_base` has no row.
+  Guards: `spec/requests/api/v1/ticket_embeds_spec.rb`,
+  `spec/services/tickets/embedded_files_spec.rb`.
 
 `GET /api/v1/time_sessions/open` lists the person's own open hours within the token's
 reach, organisations AND projects, and only the rows the web time list shows them
