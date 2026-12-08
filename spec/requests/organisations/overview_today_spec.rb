@@ -197,9 +197,7 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
         .to include(organisation_project_meeting_path(organisation, project, mine))
     end
 
-    # The rows are read after the counts. A suggestion run that commits in between must not turn
-    # the page into an error: until 2026-12-08 the rows were read through the same join again, and
-    # a meeting the counts had not seen raised a KeyError.
+    # A suggestion created after the SELECT belongs to the next view of the widget.
     it 'draws the meetings it counted when another one gains open suggestions meanwhile' do
       meeting('Kickoff Kunde')
       late = meeting('Gerade analysiert', suggestions: [])
@@ -219,18 +217,27 @@ RSpec.describe 'Overview widget "Heute"', :ci_guard, type: :request do
         .to contain_exactly(a_string_including('Kickoff Kunde', I18n.t('overview.today.open_suggestions', count: 1)))
     end
 
-    # A row shows a title and a project. The transcript and the notes of a meeting are long, and
-    # a DISTINCT over whole rows compared every one of them.
-    it 'reads the rows without the texts of the meetings' do
+    it 'reads meeting fields and suggestion counts together in the scoped query, without the meeting texts' do
       meeting('Kickoff Kunde')
       statements = []
       collect = ->(*, payload) { statements << payload[:sql] if payload[:sql].match?(/FROM "meetings"/) }
 
       ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') { today_widget }
 
-      rows = statements.grep(/ORDER BY "meetings"."occurred_at" DESC/)
-      expect(rows.size).to eq(1)
-      expect(rows.first).not_to include('DISTINCT', '"meetings".*')
+      expect(statements.size).to eq(1)
+      expect(statements.first).to include('meeting_ticket_suggestions', '"meetings"."project_id"', 'COUNT(*)')
+      expect(statements.first).not_to include('DISTINCT', '"meetings".*')
+    end
+
+    it 'counts every eligible meeting before limiting the rows to the most recent five' do
+      6.times { |index| meeting("Planung #{index}", occurred_at: index.days.ago) }
+      meeting('Private Planung', in_project: closed_project)
+
+      section = today_widget.css('section').find { |node| node['aria-label'] == label('meetings') }
+
+      expect(section.text.squish).to include("#{label('meetings')} (6)")
+      expect(section.css('li').map { |row| row.text[/Planung \d+/] }).to eq((0..4).map { |index| "Planung #{index}" })
+      expect(section.text).not_to include('Private Planung', closed_project.name)
     end
 
     it 'leaves out a meeting in a project where the reader may not write meetings' do

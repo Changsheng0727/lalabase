@@ -44,8 +44,6 @@ module Overview
 
     # One group: its key, the rows the limit left, and how many it holds in all.
     Group = Data.define(:key, :rows, :total)
-    # A row of the meetings group: the meeting and the number of its open suggestions.
-    MeetingRow = Data.define(:meeting, :open_suggestions)
     # What a row of the meetings group shows (its title, its project, the link): a meeting's
     # transcript and notes are long, and none of them is drawn.
     MEETING_ROW_COLUMNS = %i[id title project_id occurred_at].freeze
@@ -127,21 +125,16 @@ module Overview
       Group.new(key: 'unread', rows: unread_rows.recent.includes(:actor, :project).limit(limit).to_a, total: total)
     end
 
-    # The rows are read by the ids the counts found, not through the join again: a meeting that
-    # gains its first open suggestion between the two statements is in neither.
+    # Read each meeting's project, suggestion count and the total before LIMIT in one
+    # snapshot. Moving a meeting changes both its project visibility and its open suggestions.
     def meetings_group(limit)
-      counts = open_suggestion_counts
-      return if counts.empty?
+      meetings = meetings_with_open_suggestions.joins(:project).group('meetings.id', 'projects.id')
+                                               .select(*MEETING_ROW_COLUMNS, 'projects.name AS project_name',
+                                                       'COUNT(*) AS open_suggestions', 'COUNT(*) OVER () AS total_meetings')
+                                               .order(occurred_at: :desc, id: :asc).limit(limit).to_a
+      return if meetings.empty?
 
-      meetings = Meeting.where(id: counts.keys).select(*MEETING_ROW_COLUMNS).includes(:project)
-                        .order(occurred_at: :desc).limit(limit).to_a
-      rows = meetings.map { |meeting| MeetingRow.new(meeting: meeting, open_suggestions: counts.fetch(meeting.id)) }
-      Group.new(key: 'meetings', rows: rows, total: counts.size)
-    end
-
-    # meeting id => its open suggestions, for the meetings of the group.
-    def open_suggestion_counts
-      @open_suggestion_counts ||= meetings_with_open_suggestions.group(:id).count
+      Group.new(key: 'meetings', rows: meetings, total: meetings.first.total_meetings)
     end
 
     def todos_group(limit)
