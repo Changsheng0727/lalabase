@@ -141,3 +141,71 @@ RSpec.describe 'Sign-in page stylesheets follow the website guide', type: :model
     end
   end
 end
+
+# The sign-in pages load the app's stylesheet as well (application.css), and its rules for
+# a focused field outrank the website's: layout.css draws the edge in cream-500 and takes
+# the shadow away, application.css takes the outline away. On the turquoise ground of
+# 08.12.2026 that edge measured 2.9:1, under the 3:1 a control's edge needs (WCAG 1.4.11).
+# Which rule wins is a question of the cascade across files, so a browser answers it.
+RSpec.describe 'Sign-in page controls in focus', type: :system do
+  let(:controls) { ['input[type=email]', 'input[type=password]', 'input[type=checkbox]'] }
+
+  def style(selector, property)
+    page.evaluate_script(
+      "getComputedStyle(document.querySelector(#{selector.to_json})).getPropertyValue(#{property.to_json})"
+    )
+  end
+
+  def look(selector)
+    %w[border-top-color box-shadow outline-style].map { style(selector, _1) }
+  end
+
+  def luminance(rgb)
+    channels = rgb.scan(/\d+(?:\.\d+)?/).first(3).map do |channel|
+      value = channel.to_f / 255
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4
+    end
+    channels.zip([0.2126, 0.7152, 0.0722]).sum { |value, weight| value * weight }
+  end
+
+  def contrast(one, other)
+    light, dark = [luminance(one), luminance(other)].minmax.reverse
+    (light + 0.05) / (dark + 0.05)
+  end
+
+  # Focus as a keyboard gives it, so :focus-visible applies as it would for a reader.
+  def focus(selector)
+    page.execute_script("document.querySelector(#{selector.to_json}).focus()")
+    page.driver.browser.action.send_keys(:shift).perform
+    settled
+  end
+
+  # A field eases its shadow in and out (120 ms): read it once that has ended.
+  def settled
+    page.document.synchronize do
+      moving = page.evaluate_script(
+        "[...document.querySelectorAll('.lp-input, .lp-checkbox')].some(control => control.getAnimations().length)"
+      )
+      raise Capybara::ExpectationNotMet, 'still easing' if moving
+    end
+  end
+
+  it 'draws a focused control with an edge of 3:1 on the ground, and unlike one at rest' do
+    visit new_user_session_path
+    ground = style('.lp-auth-form-col', 'background-color')
+    # "Remember me" comes checked, and a checked box is filled, not edged: measure it unchecked.
+    page.execute_script("document.activeElement.blur(); document.querySelector('input[type=checkbox]').checked = false")
+    settled
+    at_rest = controls.index_with { look(_1) }
+
+    aggregate_failures do
+      controls.each do |control|
+        focus(control)
+        edge = style(control, 'border-top-color')
+
+        expect(contrast(edge, ground)).to be >= 3.0, "#{control}: edge #{edge} on #{ground}"
+        expect(look(control)).not_to eq(at_rest[control]), "#{control}: focus looks like rest"
+      end
+    end
+  end
+end

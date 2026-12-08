@@ -490,3 +490,14 @@
 .lp-demo-login dt { color: var(--lp-text-3); }
 .lp-demo-login dd { margin: 0; font-family: var(--lp-font-mono); overflow-wrap: anywhere; }
 .lp-auth-notice .lp-btn { align-self: flex-start; }
+
+/* A focused field or box. These pages load the app's stylesheet too, and its rules for a
+   focused field outrank the ones above: layout.css draws the edge in the app's cream-500
+   (2.9:1 on the turquoise ground) and drops the shadow, application.css drops the outline.
+   Here a control keeps its frame and shows focus as on the website: the lime shadow of
+   .lp-input:focus and the ink ring of lp_base.css. Three classes outrank the app's
+   selector; the ring needs !important against application.css. */
+.lp-auth :is(.lp-input, .lp-checkbox):focus { border-color: var(--lp-black); }
+.lp-auth .lp-input--error:focus { border-color: #8A2A16; }
+.lp-auth .lp-input:focus { box-shadow: 4px 4px 0 var(--lp-accent); }
+.lp-auth :is(.lp-input, .lp-checkbox):focus-visible { outline: 2px solid var(--lp-ink) !important; outline-offset: 3px; }
