@@ -867,6 +867,9 @@ de:
       billing_overview: Abrechnung
       recent_notifications: Mitteilungen
       time_and_billing: Zeit und Abrechnung
+      follow_up: Nachfassen
+      since_last_visit: Seit dem letzten Besuch
+      my_recent_items: Zuletzt bearbeitet
     configuration:
       title: Übersicht anpassen
       configure: Übersicht anpassen
@@ -958,6 +961,45 @@ de:
       unbilled_scope: Alle Projekte, deren Zeiten du siehst
       aged_html: davon %{hours} älter als %{days} Tage
       unbilled_empty: Keine Stunden, die auf Berechnung warten.
+    follow_up:
+      empty: Nichts nachzufassen. Kein Ticket, das du erstellt hast oder dem du folgst, liegt still bei jemand anderem.
+      silent_days:
+        one: 1 Tag still
+        other: "%{count} Tage still"
+      more:
+        one: und 1 weiteres Ticket
+        other: "und %{count} weitere Tickets"
+    since_last_visit:
+      since: seit %{time}
+      empty: Nichts Neues von anderen.
+      more:
+        one: und 1 weiteres Projekt
+        other: "und %{count} weitere Projekte"
+      new_tickets:
+        one: 1 neues Ticket
+        other: "%{count} neue Tickets"
+      done_tickets:
+        one: 1 Ticket erledigt
+        other: "%{count} Tickets erledigt"
+      comments:
+        one: 1 neuer Kommentar
+        other: "%{count} neue Kommentare"
+      notes:
+        one: 1 neue Notiz
+        other: "%{count} neue Notizen"
+      documents:
+        one: 1 neues Dokument
+        other: "%{count} neue Dokumente"
+      meetings:
+        one: 1 neues Meeting
+        other: "%{count} neue Meetings"
+    my_recent_items:
+      empty: Noch nichts bearbeitet. Hier stehen die Tickets, Notizen, Dokumente und Meetings, an denen du zuletzt gearbeitet hast.
+      untitled: Ohne Titel
+      kind_ticket: Ticket
+      kind_note: Notiz
+      kind_document: Dokument
+      kind_meeting: Meeting
     drilldown:
       view_aria: 'Zeiten anzeigen: %{label}'
   date:

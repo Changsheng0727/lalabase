@@ -122,6 +122,22 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   them older than 30 days. Each number opens the time list with exactly those hours.
   "My week", the week chart and "Billing" stay in the editor's picker, and a stored layout
   keeps them.
+- The default overview of an organisation has three rows: "Today" and "Time and billing",
+  the project table and "Follow up", "Recently edited" and "Since your last visit". The
+  three new lists are in the editor's picker as well. The key figures and the event feed
+  leave the default; both stay in the picker, and a stored layout keeps them.
+  - "Follow up" lists the open tickets a person created or follows that are assigned to
+    somebody else and were not touched for 5 days, the one silent longest first, with who
+    has it and for how many days. A ticket the person muted is left out. Shown with access
+    to tickets only.
+  - "Since your last visit" says per project what others did since the person's last look
+    at the overview before a break of 8 hours or more, 14 days back at most: new and
+    finished tickets, comments, notes, documents and meetings, each only where the person
+    may read that area, a private comment only for those who may read it. The moment it
+    counts from stands in its head and stays the same through a working day. A row opens
+    the activities of its project.
+  - "Recently edited" lists the tickets, notes, documents and meetings the person last
+    worked on themselves, each once, the newest first.
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version

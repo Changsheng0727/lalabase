@@ -503,6 +503,9 @@ jobs:
           spec/requests/organisations/overview_today_spec.rb
           spec/requests/organisations/overview_projects_table_spec.rb
           spec/requests/organisations/overview_time_and_billing_spec.rb
+          spec/requests/organisations/overview_follow_up_spec.rb
+          spec/requests/organisations/overview_since_last_visit_spec.rb
+          spec/requests/organisations/overview_my_recent_items_spec.rb
           spec/services/dashboard/cross_org_action_summary_spec.rb
           spec/helpers/inbox_helper_spec.rb
           spec/system/inbox_spec.rb

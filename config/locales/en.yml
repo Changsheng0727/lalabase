@@ -811,6 +811,9 @@ en:
       billing_overview: Billing
       recent_notifications: Notifications
       time_and_billing: Time and billing
+      follow_up: Follow up
+      since_last_visit: Since your last visit
+      my_recent_items: Recently edited
     configuration:
       title: Customize overview
       configure: Customize overview
@@ -902,6 +905,45 @@ en:
       unbilled_scope: All projects whose hours you can see
       aged_html: "%{hours} of it older than %{days} days"
       unbilled_empty: No hours waiting to be invoiced.
+    follow_up:
+      empty: Nothing to follow up. No ticket you created or follow lies silent with somebody else.
+      silent_days:
+        one: silent for 1 day
+        other: "silent for %{count} days"
+      more:
+        one: and 1 more ticket
+        other: "and %{count} more tickets"
+    since_last_visit:
+      since: since %{time}
+      empty: Nothing new from others.
+      more:
+        one: and 1 more project
+        other: "and %{count} more projects"
+      new_tickets:
+        one: 1 new ticket
+        other: "%{count} new tickets"
+      done_tickets:
+        one: 1 ticket done
+        other: "%{count} tickets done"
+      comments:
+        one: 1 new comment
+        other: "%{count} new comments"
+      notes:
+        one: 1 new note
+        other: "%{count} new notes"
+      documents:
+        one: 1 new document
+        other: "%{count} new documents"
+      meetings:
+        one: 1 new meeting
+        other: "%{count} new meetings"
+    my_recent_items:
+      empty: Nothing edited yet. The tickets, notes, documents and meetings you last worked on appear here.
+      untitled: Untitled
+      kind_ticket: Ticket
+      kind_note: Note
+      kind_document: Document
+      kind_meeting: Meeting
     drilldown:
       view_aria: 'Show time entries: %{label}'
   date:

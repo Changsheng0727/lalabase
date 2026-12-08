@@ -1025,6 +1025,20 @@ Known split locations (legacy; Boy Scout rule: consolidate when touched):
   it, and through `Inbox::ListedElsewhere` for its unread rows (a conversation row by its event);
   its meetings by the write rule of meetings (`MeetingPolicy#update?`, asked for the projects), its
   to-dos are the viewer's own `PersonalTask`s, ticked through the notepad's PATCH.
+  Three more readers of the overview (8 December 2026): `overview/follow_up.rb` ("Nachfassen":
+  open through `OpenWork`, created or followed by the viewer, not muted, assigned and not to
+  them, untouched for `FOLLOW_UP_AFTER_DAYS`); `overview/since_last_visit.rb` (per project what
+  OTHERS did since a moment, one grouped query per kind, each through the policy scope of its
+  kind, comments through `Post.readable_by`; "done" is a ticket that is done now by its own
+  project's values and was set to that status since, outside a bulk run);
+  `overview/recent_items.rb` (what the viewer last worked on: a ticket by their activities, a
+  note or a document also by its versions, since an edit of those is no activity, and a
+  meeting only by its creation or move; every thing is looked up again through its policy scope).
+  The moment "since" is `overview/last_visit.rb`: two stamps per person and organisation in
+  `users.preferences` (`overview_visits`), moved only after `AWAY_AFTER`, written at most every
+  `WRITE_EVERY` and never read further back than `MAX_AGE`. ⚠️ It is written on a GET, by
+  `User::PreferenceStore#write_overview_visit`: one SQL merge of that key alone, never the
+  loaded column written back, so a setting changed in another tab meanwhile stays.
 * Embeddings: `embedding_processing_service.rb`/`embedding_reprocessing_service.rb` (flat) + `embeddings/`
 * SmartFolders: reads = 5 flat `smart_folder_*` files + `projects/default_smart_folder_service.rb`;
   writes under `actors/` (`clone_smart_folder`, `save_smart_folder_from_filters`, `share_smart_folder`);
