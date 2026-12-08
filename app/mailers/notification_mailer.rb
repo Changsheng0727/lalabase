@@ -243,9 +243,14 @@ class NotificationMailer < ApplicationMailer
                            count: @posts.size, names: @author_names.to_sentence))
   end
 
-  # An erased account is no user any more: its posts read as written by somebody unknown.
+  # The author as the page names them to the recipient: User#display_name in the
+  # recipient's spelling (User::PreferenceStore#name_display_mode), which falls
+  # back to the address the author shows. An erased account is no user any more:
+  # its posts read as written by somebody unknown.
   def conversation_post_author(post)
-    post.user&.full_name.presence || I18n.t('notification_mailer.shared.unknown_person')
+    return I18n.t('notification_mailer.shared.unknown_person') unless post.user
+
+    post.user.display_name(mode: @recipient.preference_store.name_display_mode)
   end
   helper_method :conversation_post_author
 
@@ -305,7 +310,9 @@ class NotificationMailer < ApplicationMailer
   end
 
   # Only records whose name every recipient of such a mail may read. A conversation is never
-  # named (its title is for the people in it), nor anything else the mail is not about.
+  # named here (its title is for the people in it), nor anything else the mail is not about.
+  # The one mail that names a conversation is #conversation_posts, which goes to one of its
+  # readers and carries the messages themselves.
   def subject_title(notifiable)
     case notifiable
     when Ticket, Note then notifiable.title

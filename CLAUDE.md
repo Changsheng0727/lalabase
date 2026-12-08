@@ -797,9 +797,13 @@ guard stood before the first reader did.
     conversations are off, the inbox lists the row by its event, as before. Nothing names an inbox
     row by its conversation (`Conversations::RowFacts` is gone).
   * **A surface that still shows such a row names it by its event**, never by the conversation's
-    title: the cockpit, the broadcast card, the token inbox, the mail, the inbox search, and both
-    lists where conversations are off. The preferences page leaves the type out
-    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`).
+    title: the cockpit, the broadcast card, the token inbox, the mail of a row, the inbox search,
+    and both lists where conversations are off. The preferences page leaves the type out
+    (`Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES`). One mail is no such surface:
+    the mail about new messages (`NotificationMailer#conversation_posts`, written by
+    `Conversations::MailJob`) goes to one participant, who reads the conversation when the row is
+    written and again before it leaves, and carries the messages themselves. It names the
+    conversation by its title; its mail log keeps neither (`Notifications::DeliveryRules`).
   * **The markup of a list holds no id and no address of a conversation**: a row links to its own
     address (the lane, `?notification=<row id>`, or its full view `open`), never to a conversation
     (a branch on `notifiable_type == 'Conversation'`). `Inbox::LaneKind` knows a row by its TYPE

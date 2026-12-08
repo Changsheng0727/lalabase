@@ -211,7 +211,7 @@ en:
             explanation: >-
               The email comes five minutes after the first unread message and sums up everything unread. If
               you are in Lalabase right now, it only comes once a message has stayed unread for an hour.
-              Applies to all your organisations. You can mute single conversations.
+              Applies to all your organisations.
           save: Save
         ticket_exceptions:
           subtitle: Tickets with individual notification settings that differ from your default settings

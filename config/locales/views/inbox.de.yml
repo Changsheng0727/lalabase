@@ -211,7 +211,7 @@ de:
             explanation: >-
               Die E-Mail kommt fünf Minuten nach der ersten ungelesenen Nachricht und fasst alles Ungelesene
               zusammen. Bist du gerade in Lalabase, kommt sie erst, wenn eine Nachricht eine Stunde ungelesen
-              bleibt. Gilt für alle deine Organisationen. Einzelne Unterhaltungen kannst du stummschalten.
+              bleibt. Gilt für alle deine Organisationen.
           save: Speichern
         ticket_exceptions:
           subtitle: "Tickets, deren Einstellungen für Mitteilungen von deinen Standard-Einstellungen abweichen"
