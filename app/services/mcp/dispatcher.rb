@@ -80,7 +80,11 @@ module Mcp
     # people ends its description with one sentence that says so (FOREIGN_TEXT_NOTE);
     # seven tools said it before, each in its own words, which that sentence replaces.
     # No tool, argument or answer changed.
-    SERVER_VERSION = '0.20.0'
+    # 0.21 = line on the rows of list_notifications: text (who did what, in the
+    # reader's language), detail (the excerpt of a public comment, or null) and
+    # quiet (an edit a client may draw quieter), Notifications::RowLine. message
+    # names the values a ticket's sentence asks for instead of falling back.
+    SERVER_VERSION = '0.21.0'
 
     # Ends the description of every tool whose answer holds text from other people
     # (Lalabase::Tools::Base.foreign_text names which). A ticket, a comment, a file, a

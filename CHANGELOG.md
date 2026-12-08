@@ -20,6 +20,17 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- Every notification of `GET /api/v1/notifications` (and of the MCP tool
+  `list_notifications`) carries `line`, a short line for a client to draw under the
+  subject, in the reader's language: `text` says who did what, without the ticket's
+  number or title; `detail` adds the excerpt of a public comment or is `null`; `quiet`
+  marks an edit that tells less than a comment or an assignment (the description, the
+  title, the fields, the watchers), which a client may draw quieter. An assignment names
+  its person to the other readers and says "you" only to that person; a deleted person is
+  named to no one. With `bundle=subject` every `bundle` adds `quiet`: true when every
+  unread notification in it is quiet, or, with none unread, when the row shown is. The
+  names are read once per page. Capability `notifications.lines`, API version 1.23.0, MCP
+  server version 0.21.0.
 - The notifications of an access token can be read bundled, as the inbox in the browser
   shows them. `GET /api/v1/notifications?bundle=subject` answers one row per subject (a
   ticket, a project, a conversation) instead of one per notification: the row is the
@@ -179,6 +190,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Fixed
 
+- The German sentence of a notification about a ticket (`message` in
+  `GET /api/v1/notifications` and in the MCP tool `list_notifications`) fell back to the
+  general sentence for a public comment, an assignment, a change of status and a change of
+  priority: it now names the comment's excerpt, the ticket and the new status the event
+  stored. The English sentences name the ticket alone and did not fall back.
 - The overview (the open tickets, "my open tickets") and the cockpit above the
   organisations decide whether a ticket is open by the statuses of its own project. They
   pooled the statuses of every project: a status that means done in one project hid the

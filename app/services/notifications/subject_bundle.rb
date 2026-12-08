@@ -4,7 +4,7 @@
 # for the lists that draw one row per subject and for the actions that take the
 # rows of a subject along.
 #
-# The list side (.listed, .count, .sizes): among the rows a list shows, one row per
+# The list side (.listed, .count, .sizes, .sizes_where): among the rows a list shows, one row per
 # subject (notifiable_type, notifiable_id). Asked by the web inbox
 # (Inbox::MasterListPresenter) and by the token inbox
 # (Notifications::InboxQuery, bundle: 'subject'), so the two cannot drift: which
@@ -23,7 +23,7 @@
 # above the organisations has none of its own. The caller runs under the
 # tenant of that organisation.
 #
-# Entry point: listed, count, sizes, lock
+# Entry point: listed, count, sizes, sizes_where, lock
 module Notifications
   class SubjectBundle
     SUBJECT_SQL = 'notifications.notifiable_type, notifications.notifiable_id'
@@ -59,6 +59,15 @@ module Notifications
       # otherwise have to go into the GROUP BY clause (Postgres error).
       def sizes(rows)
         rows.reorder(nil).group(:notifiable_type, :notifiable_id).count
+      end
+
+      # { [notifiable_type, notifiable_id] => [count, count where `condition`] }
+      # over `rows`: the size of every bundle and how many of its rows meet
+      # `condition` (an Arel node over the row's columns), in one grouped query.
+      def sizes_where(rows, condition)
+        rows.reorder(nil).group(:notifiable_type, :notifiable_id)
+            .pluck(:notifiable_type, :notifiable_id, Arel.star.count, Arel.star.count.filter(condition))
+            .to_h { |type, id, all, matching| [[type, id], [all, matching]] }
       end
 
       # Every notification of `user` in `organisation` they may see, all channels.

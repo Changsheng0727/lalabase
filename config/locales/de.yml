@@ -1760,6 +1760,26 @@ de:
     item:
       archive: Archivieren
       archived: Archiviert
+    line:
+      assigned:
+        named: "%{actor} hat das Ticket %{person} zugewiesen"
+        unnamed: "%{actor} hat das Ticket zugewiesen"
+        you: "%{actor} hat dir das Ticket zugewiesen"
+      created: "%{actor} hat das Ticket angelegt"
+      custom_attributes_changed: "%{actor} hat Felder geändert"
+      description_changed: "%{actor} hat die Beschreibung geändert"
+      moved: "%{actor} hat das Ticket verschoben"
+      post_added: "%{actor} hat kommentiert"
+      priority_changed: "%{actor} hat die Priorität geändert"
+      quoted: "„%{text}“"
+      status_changed: "%{actor} hat den Status geändert"
+      subscribers_changed: "%{actor} hat die Beobachter geändert"
+      title_changed: "%{actor} hat den Titel geändert"
+      unassigned:
+        named: "%{actor} hat %{person} vom Ticket genommen"
+        unnamed: "%{actor} hat eine Zuweisung entfernt"
+        you: "%{actor} hat dir das Ticket abgenommen"
+      updated: "%{actor} hat das Ticket geändert"
     memberships:
       index:
         activate: Aktivieren

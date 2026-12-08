@@ -1684,6 +1684,26 @@ en:
     item:
       archive: Archive
       archived: Notification archived
+    line:
+      assigned:
+        named: "%{actor} assigned the ticket to %{person}"
+        unnamed: "%{actor} assigned the ticket"
+        you: "%{actor} assigned the ticket to you"
+      created: "%{actor} created the ticket"
+      custom_attributes_changed: "%{actor} changed fields"
+      description_changed: "%{actor} changed the description"
+      moved: "%{actor} moved the ticket"
+      post_added: "%{actor} commented"
+      priority_changed: "%{actor} changed the priority"
+      quoted: "“%{text}”"
+      status_changed: "%{actor} changed the status"
+      subscribers_changed: "%{actor} changed the watchers"
+      title_changed: "%{actor} changed the title"
+      unassigned:
+        named: "%{actor} took %{person} off the ticket"
+        unnamed: "%{actor} removed an assignment"
+        you: "%{actor} took the ticket from you"
+      updated: "%{actor} changed the ticket"
     memberships:
       index:
         activate: Activate

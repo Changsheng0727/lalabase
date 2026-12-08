@@ -83,8 +83,10 @@ RSpec.describe 'API V1 notifications bundles', :ci_guard, type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(ids).to eq([fence_new.id, gate_row.id])
-      expect(bundle_of(fence_new)).to eq('total' => 3, 'unread' => 2, 'arrived_at' => fence_new.last_event_at.iso8601)
-      expect(bundle_of(gate_row)).to eq('total' => 1, 'unread' => 1, 'arrived_at' => gate_row.last_event_at.iso8601)
+      expect(bundle_of(fence_new)).to eq('total' => 3, 'unread' => 2, 'arrived_at' => fence_new.last_event_at.iso8601,
+                                         'quiet' => false)
+      expect(bundle_of(gate_row)).to eq('total' => 1, 'unread' => 1, 'arrived_at' => gate_row.last_event_at.iso8601,
+                                        'quiet' => false)
       expect(data.first).to include('read' => false, 'ticket' => include('id' => fence.id, 'title' => 'Zaun streichen'))
     end
 
@@ -119,7 +121,8 @@ RSpec.describe 'API V1 notifications bundles', :ci_guard, type: :request do
       list
 
       expect(ids).to eq([gate_row.id, fence_new.id])
-      expect(bundle_of(gate_row)).to eq('total' => 2, 'unread' => 2, 'arrived_at' => late.last_event_at.iso8601)
+      expect(bundle_of(gate_row)).to eq('total' => 2, 'unread' => 2, 'arrived_at' => late.last_event_at.iso8601,
+                                        'quiet' => false)
       expect(data.first['last_event_at']).to eq(gate_row.happened_at.iso8601)
     end
 

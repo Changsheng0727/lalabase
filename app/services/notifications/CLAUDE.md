@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-07)
+# Map: app/services/notifications (as of 2026-12-08)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -120,11 +120,21 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   `total` counts bundles, and the unread numbers keep counting notifications. A bundle is
   made of what `#relation` lets through; `since` and `arrived_since` are refused with it
   (they cut rows, not bundles). `.bundled?` reads the value for the list and for the row
-  actions. MCP never passes it.
+  actions. MCP never passes it. Since API 1.23 `Page#bundles` also counts `unread_loud` (the
+  unread rows that are not quiet, `Notifications::RowLine.quiet_condition`) in the same query
+  as `unread` (`SubjectBundle.sizes_where`); the serializer turns it into `bundle.quiet`.
+* `serializer.rb` (`Notifications::Serializer`): the JSON rows of the token inbox (REST and the
+  MCP tool `list_notifications`), entry `.rows`. Since API 1.23 (capability
+  `notifications.lines`) every row carries `line` (`text`, `detail`, `quiet`), worded by
+  `Notifications::RowLine` (`app/presenters/notifications/row_line.rb`, the ONE owner of the
+  quiet actions and of the bundle rule `.bundle_quiet?`). The person an assignment named stands
+  in the activity, not in the payload: `.rows` reads them once per page (two queries), never
+  per row. Guard: `spec/requests/api/v1/notification_lines_spec.rb` (with the counter-test of
+  a read per row).
 * `subject_bundle.rb` (`Notifications::SubjectBundle`): the ONE owner of "one ticket is one
   inbox row". List side: `.listed(rows)` (one representative per `notifiable`, the row whose
   event happened last, ordered by the bundle's newest arrival `bundle_arrived_at`, then the
-  id) and `.sizes(rows)`; asked by `Inbox::MasterListPresenter` (web) and by `InboxQuery`
+  id), `.sizes(rows)` and `.sizes_where(rows, condition)`; asked by `Inbox::MasterListPresenter` (web) and by `InboxQuery`
   (token, `bundle: 'subject'`), so the two lists cannot drift. Write side: `.visible` and
   `.lock` (the whole bundle in ONE statement in id order), for the web's two inbox actors and
   for `Actors::ChangeNotificationRowState` with `bundle: true`.

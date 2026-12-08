@@ -95,9 +95,11 @@ module Notifications
     # token it is the cockpit tile of every organisation (unread_count_parity_spec.rb).
     #
     # bundles: nil for a list of notifications. For a list of bundles
-    # { row id => { total:, unread:, arrived_at: } }: how many of the listed rows
-    # the row stands for, how many of them are unread, and the newest arrival
-    # among them (what the bundles are ordered by).
+    # { row id => { total:, unread:, unread_loud:, arrived_at: } }: how many of the
+    # listed rows the row stands for, how many of them are unread, how many of
+    # those are not quiet (Notifications::RowLine.quiet_condition; the serializer
+    # turns it into bundle.quiet), and the newest arrival among them (what the
+    # bundles are ordered by).
     Page = Struct.new(:rows, :page, :per_page, :total, :unread_total, :since, :arrived_since, :by_organisation,
                       :bundles, keyword_init: true)
 
@@ -322,16 +324,19 @@ module Notifications
 
     # See Page#bundles. Counted over every listed row of the page's subjects,
     # not over the page: a bundle's rows lie on no page of their own. Two
-    # grouped queries whatever the page holds.
+    # grouped queries whatever the page holds; the unread rows that are not
+    # quiet are counted in the same query as the unread ones.
     def bundles_of(rows)
       return {} if rows.empty?
 
       of_page = relation.where(subjects_of(rows))
       total = Notifications::SubjectBundle.sizes(of_page)
-      unread = Notifications::SubjectBundle.sizes(of_page.unread)
+      unread = Notifications::SubjectBundle.sizes_where(of_page.unread, Notifications::RowLine.quiet_condition.not)
       rows.to_h do |row|
         subject = [row.notifiable_type, row.notifiable_id]
-        [row.id, { total: total.fetch(subject, 1), unread: unread.fetch(subject, 0), arrived_at: row.bundle_arrived_at }]
+        unread_count, unread_loud = unread.fetch(subject, [0, 0])
+        [row.id, { total: total.fetch(subject, 1), unread: unread_count, unread_loud: unread_loud,
+                   arrived_at: row.bundle_arrived_at }]
       end
     end
 
