@@ -223,61 +223,27 @@ module Inbox
       end
     end
 
-    # Grouping = bundling per notifiable (ticket): ONE row per ticket,
-    # represented by the notification whose latest event HAPPENED last
-    # (Notification#happened_at), so its line says what the ticket's newest
-    # event was. The bundle stands where the newest ARRIVAL among its rows
-    # stands (last_event_at, the order of every list): a row the fanout wrote
-    # late puts its ticket on top, though an older row may speak for it.
+    # Grouping = bundling per notifiable (ticket): ONE row per ticket, by the
+    # rule of Notifications::SubjectBundle (which row speaks for a bundle, and
+    # where the bundle stands), the rule the token inbox bundles by as well.
     # Pagination runs at the ticket level (PAGE_SIZE tickets/page), not at the
     # notification level. A ticket appears globally only ONCE, under the day of
-    # that arrival. group_total/group_unread provide the bundle counts.
+    # its newest arrival. group_total/group_unread provide the bundle counts.
     def compute_grouped!
-      bundles = representatives.arel.as('bundles')
-      # Newest arrival of the bundle first, then the id: the rule of
-      # Notification.recent, for a bundle. Ordered on the narrow side of the join.
-      rep_scope = Notification.joins(bundle_rows(bundles))
-                              .select(Notification.arel_table[Arel.star], bundles[:bundle_arrived_at])
-                              .for_notification_center
-                              .includes(:organisation)
-                              .order(bundles[:bundle_arrived_at].desc, bundles[:id].desc)
+      rep_scope = Notifications::SubjectBundle.listed(@filtered).for_notification_center.includes(:organisation)
 
       # Counts over the ENTIRE filtered scope (not just this page), so that
       # the badge shows the real total count per ticket.
-      @group_total = count_by_notifiable(@filtered)
-      @group_unread = count_by_notifiable(@filtered.unread)
+      @group_total = Notifications::SubjectBundle.sizes(@filtered)
+      @group_unread = Notifications::SubjectBundle.sizes(@filtered.unread)
 
       # One key per bundle, the same (notifiable_type, notifiable_id) pairs the
-      # DISTINCT ON picks a representative for: its size is the number of rows,
-      # and the page takes it instead of a second COUNT over the subquery.
+      # list picks a representative for: its size is the number of rows, and
+      # the page takes it instead of a second COUNT over the subquery.
       reps = paginate(rep_scope, count: @group_total.size)
 
       @grouped_notifications = group_by_period(reps)
       @notifications = reps
-    end
-
-    # DISTINCT ON: one representative per notifiable, the row whose latest
-    # event happened last; ORDER BY must lead with the DISTINCT columns. The id
-    # only makes the choice stable between rows of the same moment. The window
-    # runs before DISTINCT ON, over every row of the bundle: bundle_arrived_at
-    # is the bundle's newest arrival, what compute_grouped! orders by (desc,
-    # then the id, as Notification.recent does) and group_by_period reads.
-    # Only the id and the window: this sort runs over every row of the filtered
-    # inbox and no LIMIT reaches into it, so whole rows (the payload with them)
-    # would make it wide. The page joins its bundles' rows back (#bundle_rows).
-    def representatives
-      bundle = 'notifications.notifiable_type, notifications.notifiable_id'
-      @filtered.reorder(nil)
-               .select(Arel.sql("DISTINCT ON (#{bundle}) notifications.id, " \
-                                "MAX(notifications.last_event_at) OVER (PARTITION BY #{bundle}) AS bundle_arrived_at"))
-               .order(Arel.sql("#{bundle}, #{Notification::HAPPENED_AT_SQL} DESC, notifications.id DESC"))
-    end
-
-    # The rows of the representatives, by id: an inner join, so the page reads
-    # no row the filtered inbox does not hold.
-    def bundle_rows(bundles)
-      notifications = Notification.arel_table
-      notifications.join(bundles).on(bundles[:id].eq(notifications[:id])).join_sources
     end
 
     # A row action refreshes the pages currently on screen, including pages
@@ -321,13 +287,6 @@ module Inbox
 
     def apply_state_filters(scope)
       self.class.with_states(scope, active_state_filters)
-    end
-
-    # { [notifiable_type, notifiable_id] => count } over the scope.
-    # reorder(nil) removes any ORDER BY columns that would otherwise have to go
-    # into the GROUP BY clause (Postgres error).
-    def count_by_notifiable(scope)
-      scope.reorder(nil).group(:notifiable_type, :notifiable_id).count
     end
   end
 end

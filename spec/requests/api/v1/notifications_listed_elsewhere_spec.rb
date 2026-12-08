@@ -76,6 +76,20 @@ RSpec.describe 'API V1 notifications listed_elsewhere', :ci_guard, type: :reques
     expect(unread_of(quiet)).to eq(1)
   end
 
+  # API 1.22: a bundle is made of the rows the request lets through.
+  it 'leaves them out of a list of bundles as well, and bundles them without it' do
+    list(listed_elsewhere: 'exclude', bundle: 'subject')
+
+    expect(ids).to contain_exactly(ticket_row.id, row_about(off_conversation).id)
+    expect(meta).to include('total' => 2, 'unread_total' => 2)
+
+    list(bundle: 'subject')
+
+    expect(ids).to contain_exactly(ticket_row.id, row_about(on_conversation).id, row_about(off_conversation).id)
+    expect(data.pluck('bundle')).to all(include('total' => 1, 'unread' => 1))
+    expect(meta).to include('total' => 3, 'unread_total' => 3)
+  end
+
   it 'keeps the row where conversations are off: there it has no other place' do
     list(listed_elsewhere: 'exclude', organisation_ids: [quiet.id])
 
