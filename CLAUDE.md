@@ -816,7 +816,9 @@ guard stood before the first reader did.
     without its job, a row that never reached `EmailDeliveryJob`) `Conversations::MailSweepJob`
     picks up every ten minutes (`config/recurring.yml`). Two runs of `EmailDeliveryJob` for one
     row (the sweep's and a first one still in a slow queue) send once: each claims the delivery
-    under the row's lock (`EmailDeliveryJob#claim_delivery`). Guards:
+    under the row's lock (`EmailDeliveryJob#claim_delivery`), and a run that finds the other's
+    mail on its way (a log `sent` without `sent_at`) leaves the row to it, so a send that fails
+    is still retried. Guards:
     `spec/jobs/conversations/mail_job_spec.rb`, `mail_sweep_job_spec.rb`,
     `spec/jobs/email_delivery_job_concurrency_spec.rb`.
   * **The markup of a list holds no id and no address of a conversation**: a row links to its own

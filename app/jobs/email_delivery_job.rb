@@ -171,6 +171,11 @@ class EmailDeliveryJob < ApplicationJob
   # log kept nobody out, and both passed the checks and sent. Now the second run
   # waits for the first one's claim and then finds its log marked as sending. The
   # lock is held for the checks and the log only, never while the mail goes out.
+  #
+  # A log marked as sending is status 'sent' without `sent_at`: its mail is on
+  # its way, and only its own run knows how that ends. The second run leaves the
+  # row to it and marks nothing; marked as sent here, the row was skipped by the
+  # first run's retry when its mail failed, and the mail never went.
   def claim_delivery(notification)
     notification.with_lock('FOR NO KEY UPDATE') do
       if notification.state_sent? || notification.state_delivered?
@@ -178,9 +183,15 @@ class EmailDeliveryJob < ApplicationJob
         next
       end
 
-      if EmailLog.where(notification: notification, status: %w[sent delivered opened clicked]).exists?
+      logs = EmailLog.where(notification: notification)
+      if logs.where(status: %w[delivered opened clicked]).or(logs.where(status: 'sent').where.not(sent_at: nil)).exists?
         Rails.logger.info "Email already sent for notification #{notification.id} (found in EmailLog)"
         notification.mark_sent!
+        next
+      end
+
+      if logs.where(status: 'sent', sent_at: nil).exists?
+        Rails.logger.info "Notification #{notification.id} is being sent by another run"
         next
       end
 
