@@ -268,14 +268,32 @@ RSpec.describe Notifications::RowLine, :ci_guard do
       end
     end
 
-    Notifications::Constants::VALID_EVENT_TYPES.each do |event_type|
-      it "never falls back to the name of the type for #{event_type}" do
-        notification = row('some_action', {}, notifiable: project, event_type: event_type)
-        english_words = %W[views.organisations.notifications.event_short.#{event_type} notifications.line.events.#{event_type}]
+    # The words a row of the type speaks with: its own here, else those of the web inbox.
+    def words_key(event_type)
+      return "notifications.line.events.#{event_type}" if described_class::EVENT_WORDS.include?(event_type)
 
+      "views.organisations.notifications.event_short.#{event_type}"
+    end
+
+    Notifications::Constants::VALID_EVENT_TYPES.each do |event_type|
+      it "has words in German and in English for #{event_type}, never the name of the type" do
+        notification = row('some_action', {}, notifiable: project, event_type: event_type)
+
+        %i[de en].each do |locale|
+          expect(I18n.exists?(words_key(event_type), locale)).to be(true), "#{words_key(event_type)} in #{locale}"
+          expect(line(notification, locale: locale)[:text]).not_to match(/translation missing/i)
+        end
         expect(line(notification, locale: :de)[:text]).not_to include(event_type.humanize)
-        expect(english_words.any? { |key| I18n.exists?(key, :en) }).to be(true)
       end
+    end
+
+    # A missing translation does not raise in test: the line would read "Translation missing: …".
+    it 'catches a type worded here whose words are missing (counter-test)' do
+      stub_const("#{described_class}::EVENT_WORDS", described_class::EVENT_WORDS + ['document_added'])
+      notification = row('some_action', {}, notifiable: project, event_type: 'document_added')
+
+      expect(I18n.exists?(words_key('document_added'), :de)).to be(false)
+      expect(line(notification, locale: :de)[:text]).to match(/translation missing/i)
     end
 
     it 'leaves a type the web inbox has words for to those words (counter-test)' do
