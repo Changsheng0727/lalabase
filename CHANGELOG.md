@@ -20,6 +20,20 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- The notifications of an access token can be read bundled, as the inbox in the browser
+  shows them. `GET /api/v1/notifications?bundle=subject` answers one row per subject (a
+  ticket, a project, a conversation) instead of one per notification: the row is the
+  subject's newest event and carries `bundle` with `total` (the notifications it stands
+  for), `unread` (how many of them are unread) and `arrived_at` (the newest arrival among
+  them, what the bundles are ordered by). `meta.total` counts bundles then, `unread_total`
+  and `by_organisation` keep counting notifications. A bundle is made of the rows the other
+  parameters let through (`status`, the filters, `listed_elsewhere`); together with `since`
+  or `arrived_since` the parameter is refused. On `mark_as_read`, `archive` and
+  `mark_as_unread` the same `bundle=subject` lets the row stand for its subject: read and
+  archive take every notification of the token's owner about that subject along, unread
+  brings only the named row back, and the answer adds `bundle` with `total`, `unread` and
+  `unread_before`. Without the parameter every answer is as before. Capability
+  `notifications.bundles`, API version 1.22.0.
 - The images inside a ticket's description and comments can be loaded with an access
   token. `GET /api/v1/tickets/:id/attachments?include_embeds=true` also lists the files
   embedded in the description and in the comments the reader may read, one row per file

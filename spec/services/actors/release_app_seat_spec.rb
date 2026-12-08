@@ -18,8 +18,8 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
 
   before { book_seats(account, seats: 3) }
 
-  it 'deletes the row and writes its line in the trail' do
-    give_seat(account, person)
+  it 'deletes the row and writes its line in the trail, with the organisation of the seat' do
+    give_seat(account, person, through: organisation)
     result = nil
 
     expect { result = release(person) }
@@ -28,7 +28,8 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
     expect(result).to be_success
     expect(AppSeat.where(account: account, user: person)).to be_empty
     expect(AppSeats::Event.last).to have_attributes(account_id: account.id, user_id: person.id, action: 'released',
-                                                    acted_by_id: owner.id, operator_email: nil)
+                                                    acted_by_id: owner.id, operator_email: nil,
+                                                    organisation_id: organisation.id)
   end
 
   it 'keeps the seat when the trail cannot be written' do
@@ -79,9 +80,9 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
       expect(release(person, by: admin)).to be_success
     end
 
-    it 'lets an account admin release the seat of a member they deactivated' do
+    it 'lets an account admin release the seat of a member they deactivated, given through their organisation' do
       deactivated = paid_member(organisation, active: false)
-      give_seat(account, deactivated)
+      give_seat(account, deactivated, through: organisation)
 
       expect(release(deactivated, by: admin)).to be_success
     end
@@ -89,7 +90,7 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
     it 'refuses an account admin for a former member who uses the seat through another organisation' do
       elsewhere = paid_member(other_organisation)
       paid_member(organisation, user: elsewhere, active: false)
-      give_seat(account, elsewhere)
+      give_seat(account, elsewhere, through: other_organisation)
       result = nil
 
       expect { result = release(elsewhere, by: admin) }.not_to change(AppSeat, :count)
@@ -109,7 +110,7 @@ RSpec.describe Actors::ReleaseAppSeat, :app_seats, :ci_guard do
     # role between that question and the lock. The actor decides by itself.
     it 'refuses a former account admin, also for a seat they gave' do
       removed = create(:user)
-      give_seat(account, removed, by: admin)
+      give_seat(account, removed, by: admin, through: organisation)
       Membership.where(user_id: admin.id).update_all(active: false)
       result = nil
 

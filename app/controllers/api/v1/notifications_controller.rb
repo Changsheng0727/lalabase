@@ -38,17 +38,25 @@ module Api
       # the rows about a conversation where conversations are on (Inbox::ListedElsewhere),
       # in the rows and in every counter, for a client that lists conversations in a
       # place of their own; `include` and no parameter answer as before.
+      # API 1.22 (notifications.bundles): bundle=subject answers one row per subject
+      # (ticket, project, conversation), the list the web inbox shows, by the rule
+      # of Notifications::SubjectBundle: the row is the subject's newest event and
+      # carries `bundle` (total, unread, arrived_at), bundles come by their newest
+      # arrival, and meta.total counts bundles. A bundle is made of the rows the
+      # other parameters let through. Refused together with since or arrived_since;
+      # `none` and no parameter answer as before.
       def index
         page = Notifications::InboxQuery.call(
           user: current_user, reach: current_token.reach,
           status: params[:status], since: params[:since], arrived_since: params[:arrived_since],
           project_id: params[:project_id], organisation_id: params[:organisation_id],
           organisation_ids: params[:organisation_ids], kinds: params[:kinds], search: params[:q],
-          listed_elsewhere: params[:listed_elsewhere], page: params[:page], per_page: params[:per_page]
+          listed_elsewhere: params[:listed_elsewhere], bundle: params[:bundle],
+          page: params[:page], per_page: params[:per_page]
         )
 
         render json: {
-          data: Notifications::Serializer.rows(page.rows, viewer: current_user),
+          data: Notifications::Serializer.rows(page.rows, viewer: current_user, bundles: page.bundles),
           meta: { page: page.page, per_page: page.per_page, total: page.total, unread_total: page.unread_total,
                   since: page.since&.iso8601, arrived_since: page.arrived_since&.iso8601,
                   by_organisation: page.by_organisation }
@@ -58,6 +66,14 @@ module Api
       # The three single actions write through Actors::ChangeNotificationRowState,
       # which locks the row and decides on it as it is then: none of them can undo
       # another one that landed after the lookup (an archived row stays archived).
+      #
+      # API 1.22 (notifications.bundles): with bundle=subject the row stands for its
+      # subject, as a row of a list of bundles does. mark_as_read and archive then
+      # take every notification of the owner about the same subject along,
+      # mark_as_unread flips only the named row back, and each answer adds `bundle`:
+      # { total, unread, unread_before }, the notifications about the subject that
+      # are in the inbox after the write, how many of them are unread, and how many
+      # were unread before it. Any other value of bundle is a 400.
 
       # POST /api/v1/notifications/:id/mark_as_read
       def mark_as_read
@@ -100,9 +116,13 @@ module Api
       # missing is a 404, as before the write.
       def change_row(change)
         result = Actors::ChangeNotificationRowState.call(
-          id: params[:id], reach: current_token.reach, change: change, current_user: current_user
+          id: params[:id], reach: current_token.reach, change: change, current_user: current_user,
+          bundle: Notifications::InboxQuery.bundled?(params[:bundle])
         )
-        return render(json: { data: yield(result.resource) }) if result.success?
+        if result.success?
+          data = yield(result.resource)
+          return render(json: { data: result.bundle ? data.merge(bundle: result.bundle) : data })
+        end
         return not_found if result.code == :not_found
         return render_error(error: 'internal_error', status: :internal_server_error) if result.code == :internal_error
 

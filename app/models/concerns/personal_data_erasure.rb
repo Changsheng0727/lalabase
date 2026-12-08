@@ -82,7 +82,8 @@ module PersonalDataErasure
   def release_app_seats!
     AppSeat.where(user_id: id).lock.each do |seat|
       seat.destroy!
-      AppSeats::Event.create!(account_id: seat.account_id, user_id: id, action: AppSeats::Event::RELEASED, acted_by_id: id)
+      AppSeats::Event.create!(account_id: seat.account_id, user_id: id, action: AppSeats::Event::RELEASED, acted_by_id: id,
+                              organisation_id: seat.organisation_id)
     end
   end
 

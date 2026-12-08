@@ -116,6 +116,7 @@ en:
           last_sign_in: "Signed in to the app: last on %{date}"
           not_signed_in: Not signed in to the app at the moment
           not_paid: "Does not count: no longer a paid user. The seat stays taken until you release it."
+          not_paid_here: "No longer a paid user of your organisations. The seat stays taken until you release it."
       edit:
         title: Edit billing details
         back: Back to the billing account

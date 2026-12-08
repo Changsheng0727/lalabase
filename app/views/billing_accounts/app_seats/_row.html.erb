@@ -16,7 +16,7 @@
       <p class="text-sm text-cream-600"><%= row.organisations.map(&:name).to_sentence %></p>
     <% end %>
     <% if row.seat_without_use? %>
-      <p class="text-sm text-red-700 mt-1"><%= t('views.billing_accounts.app_seats.row.not_paid') %></p>
+      <p class="text-sm text-red-700 mt-1"><%= t(row.whole_account ? 'views.billing_accounts.app_seats.row.not_paid' : 'views.billing_accounts.app_seats.row.not_paid_here') %></p>
     <% elsif row.seat? %>
       <p class="text-sm text-cream-600 mt-1">
         <% if row.last_app_sign_in %>

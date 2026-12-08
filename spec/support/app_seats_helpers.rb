@@ -39,8 +39,16 @@ module AppSeatsHelpers
     create(:app_seat_contract, account: account, seats: seats, starts_at: starts_at, ends_at: ends_at)
   end
 
-  def give_seat(account, person, by: nil)
-    create(:app_seat, account: account, user: person, assigned_by: by || create(:user))
+  # `through`: the organisation the seat was given through (AppSeat#organisation).
+  # Without one the seat is the owner's: every account admin sees it as a number.
+  def give_seat(account, person, by: nil, through: nil)
+    create(:app_seat, account: account, user: person, assigned_by: by || create(:user), organisation: through)
+  end
+
+  # Membership rows say since when somebody belongs; the seat goes through the
+  # organisation of the oldest paid one (AppSeats::Reach#organisation_for).
+  def member_since(organisation, person, time)
+    Membership.where(organisation_id: organisation.id, user_id: person.id).update_all(created_at: time)
   end
 end
 
