@@ -103,6 +103,23 @@ RSpec.describe 'Overview widget "Nachfassen"', :ci_guard, type: :request do
       expect(titles).to eq(['Erstellt, folge nicht mehr'])
     end
 
+    # The bell of such a ticket says "not following" and switching it off deletes the row: no
+    # mute could ever take the ticket off the list.
+    it 'is not one I created when I do not follow what I create and do not follow it' do
+      Prosopite.pause { reader.notification_settings.update('auto_follow_created' => false) }
+      ticket('Erstellt, ohne zu folgen')
+
+      expect(widget.text).to include(empty_line)
+    end
+
+    it 'is one I created and follow by hand when I do not follow what I create' do
+      Prosopite.pause { reader.notification_settings.update('auto_follow_created' => false) }
+      mine = ticket('Erstellt, von Hand gefolgt')
+      subscription(of: mine, mode: 'follow')
+
+      expect(titles).to eq(['Erstellt, von Hand gefolgt'])
+    end
+
     it 'is also one somebody else created that I follow' do
       followed = ticket('Von der Kollegin, ich folge', by: colleague, with: [third])
       subscription(of: followed, mode: 'follow')
@@ -115,6 +132,21 @@ RSpec.describe 'Overview widget "Nachfassen"', :ci_guard, type: :request do
       ticket('Bei zweien', with: [third, colleague])
 
       expect(widget.text.squish).to include("#{[colleague, third].map(&:display_name).to_sentence} · Projekt Alpha")
+    end
+
+    # A deleted account keeps its assignment rows, and the ticket shows nobody who has it.
+    it 'is not one that lies only with an account that was deleted' do
+      ticket('Bei einem gelöschten Konto', with: [third])
+      Prosopite.pause { third.soft_delete_and_anonymize! }
+
+      expect(widget.text).to include(empty_line)
+    end
+
+    it 'names only the people who still have an account' do
+      ticket('Bei zweien, eine gelöscht', with: [third, colleague])
+      Prosopite.pause { third.soft_delete_and_anonymize! }
+
+      expect(widget.text.squish).to include("#{colleague.display_name} · Projekt Alpha")
     end
 
     it 'counts as silent from the fifth day on, by the hour' do

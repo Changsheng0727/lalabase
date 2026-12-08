@@ -3,9 +3,10 @@
 # Tickets the viewer waits for, for the overview widget "Nachfassen"
 # (Overview::FollowUpComponent; plan of the overview, section 5.5): a ticket
 #
-#   * the viewer created, or follows (NotificationSubscription), and has not muted,
+#   * the viewer follows (NotificationSubscription), or created while they follow what they create
+#     (the rule of the bell, NotificationSubscription.auto_would_subscribe?), and has not muted,
 #   * that is open (Tickets::OpenWork: readable, neither done nor parked),
-#   * that is assigned to somebody, and not to the viewer,
+#   * that is assigned to somebody with an account, and not to the viewer,
 #   * and that nobody touched for FOLLOW_UP_AFTER_DAYS days (tickets.updated_at, which a
 #     comment and a booking move as well).
 #
@@ -45,14 +46,22 @@ module Overview
 
     def tickets
       subscriptions = NotificationSubscription.for_tickets.where(user_id: user.id)
-      assigned = TicketAssignment.select(:ticket_id)
+      # A deleted account keeps its assignment rows; User's default scope leaves it out.
+      assigned = TicketAssignment.where(user_id: User.select(:id)).select(:ticket_id)
 
       open_work.open
-               .and(Ticket.where(creator_id: user.id).or(Ticket.where(id: subscriptions.following.select(:subscribable_id))))
+               .and(followed(subscriptions))
                .where.not(id: subscriptions.muted.select(:subscribable_id))
                .where(id: assigned)
                .where.not(id: assigned.where(user_id: user.id))
                .where(updated_at: ..(now - FOLLOW_UP_AFTER_DAYS.days))
+    end
+
+    # A ticket the viewer created counts as followed only while they follow what they create: for
+    # anybody else the bell deletes the row instead of muting, and no mute could take it off.
+    def followed(subscriptions)
+      following = Ticket.where(id: subscriptions.following.select(:subscribable_id))
+      user.ticket_auto_follow_created? ? following.or(Ticket.where(creator_id: user.id)) : following
     end
   end
 end

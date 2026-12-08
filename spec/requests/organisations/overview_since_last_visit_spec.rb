@@ -281,6 +281,24 @@ RSpec.describe 'Overview widget "Seit dem letzten Besuch"', :ci_guard, type: :re
       expect(widget.text).to include(empty_line)
     end
 
+    it 'does not count a ticket the reader set to done last, after somebody else had' do
+      closed = ticket('Zuletzt selbst erledigt', at: 10.days.ago, status: 'erledigt')
+      status_set(on: closed, to: 'erledigt', at: 2.days.ago)
+      status_set(on: closed, to: 'offen', by: reader, at: 36.hours.ago)
+      status_set(on: closed, to: 'erledigt', by: reader, at: 1.day.ago)
+
+      expect(widget.text).to include(empty_line)
+    end
+
+    it 'counts a ticket somebody else set to done last, after the reader had' do
+      closed = ticket('Zuletzt von der Kollegin erledigt', at: 10.days.ago, status: 'erledigt')
+      status_set(on: closed, to: 'erledigt', by: reader, at: 2.days.ago)
+      status_set(on: closed, to: 'offen', at: 36.hours.ago)
+      status_set(on: closed, to: 'erledigt', at: 1.day.ago)
+
+      expect(counts_in(row_of(project))).to eq('done_tickets' => words('done_tickets', 1))
+    end
+
     it 'leaves out the tickets of a bulk run, as every feed does' do
       closed = ticket('Im Stapel erledigt', at: 10.days.ago, status: 'erledigt')
       status_set(on: closed, to: 'erledigt', 'bulk_run_member' => true)
