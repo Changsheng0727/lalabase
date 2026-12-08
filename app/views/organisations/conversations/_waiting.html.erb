@@ -3,7 +3,8 @@
     line per invitation sent for it that it waits for (Conversation#waiting_invitations_in_order),
     "Wartet auf Annahme: … · gilt bis <the end of its period in this conversation>", or, once
     that ended, that it did, with "Erneut einladen" for whoever may invite into the
-    conversation (ConversationPolicy#invite_guest?: a guest may not).
+    conversation (ConversationPolicy#invite_guest?: a guest may not), unless it names one
+    of their own addresses (nobody invites themselves; Conversations::GuestInvitation).
 
     The address stands only for the person who invited it (the row's added_by, kept when
     somebody sends it again). Everybody else reads whose invitation it is: an address on
@@ -32,7 +33,7 @@
                         **named, until: l(row.expires_at, format: :short)) %></span>
           <% else %>
             <span><%= t("views.organisations.conversations.invitations.#{own ? 'expired' : 'expired_by'}", **named) %></span>
-            <% if may_invite %>
+            <% if may_invite && !Conversations::GuestInvitation.own_address?(invitation.normalized_email, current_user: current_user) %>
               <%= button_to t('views.organisations.conversations.invitations.resend'),
                             resend_organisation_conversation_invitation_path(current_organisation, conversation, invitation),
                             class: 'text-xs text-heading underline', form_class: 'inline' %>

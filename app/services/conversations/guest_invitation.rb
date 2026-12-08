@@ -53,7 +53,7 @@
 # and whether it belongs to a member, is never looked up here. An active member
 # who accepts joins and keeps their role (Actors::AcceptInvitation). The person
 # who invites is current_user, as in an actor; their own address is left out, as
-# their own id is from the recipients.
+# their own id is from the recipients, and is sent nothing again by them either.
 module Conversations
   class GuestInvitation
     # At most this many addresses in one write: each one is a mail to an
@@ -77,8 +77,19 @@ module Conversations
     # The addresses a write by `current_user` invites: as stored, their own
     # (login or shown) left out.
     def self.invited_addresses(emails, current_user:)
-      addresses(emails) - [current_user.email, current_user.shown_email].map { |each| each.to_s.strip.downcase }
+      addresses(emails) - own_addresses(current_user)
     end
+
+    # Whether `address` is one of `current_user`'s own (login or shown): nobody
+    # invites themselves, in a new conversation or by sending an invitation again.
+    def self.own_address?(address, current_user:)
+      own_addresses(current_user).include?(address.to_s.strip.downcase)
+    end
+
+    def self.own_addresses(current_user)
+      [current_user.email, current_user.shown_email].compact.map { |each| each.strip.downcase }
+    end
+    private_class_method :own_addresses
 
     # The shape of URI::MailTo::EMAIL_REGEXP and a dot behind the @ (an address
     # mail can reach), at most MAX_ADDRESS_LENGTH characters.
@@ -93,7 +104,9 @@ module Conversations
       @organisation = conversation.organisation
       @inviter = current_user
       @renewing = renewing
-      @addresses = renewing ? [renewing.invitation.normalized_email] : self.class.invited_addresses(emails, current_user: current_user)
+      # Sent again, the row's address; never one of the sender's own (it sends nothing then).
+      @addresses = self.class.invited_addresses(renewing ? [renewing.invitation.normalized_email] : emails,
+                                                current_user: current_user)
       @links = []
       @replaced = nil
       @mail = []

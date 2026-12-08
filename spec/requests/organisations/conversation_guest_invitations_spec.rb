@@ -573,6 +573,26 @@ RSpec.describe 'Inviting an address into a conversation', :ci_guard, :conversati
       expect(invitation_mails).to eq([{ invitation: fresh.first, inviter: ben }])
     end
 
+    # Nobody can tell whose address an invitation names (the answer is the same for
+    # every address), so Ben may have invited the login address of a member who takes
+    # part already. Her own address is never invited by her, as in the form: the line
+    # offers her nothing to send again, and a click sends nothing.
+    it 'sends nothing to the address of the person who sends it again, and offers her no button' do
+      dana = person('Dana', 'Dabei', member_role)
+      conversation, invitation = waiting_conversation(sent_at: 4.days.ago, with: [dana], email: dana.email.upcase)
+      sign_in dana
+
+      get organisation_conversation_path(organisation, conversation)
+      expect(page.at_css('[data-conversation-waiting] li').text.squish)
+        .to eq(I18n.t('views.organisations.conversations.invitations.expired_by', name: 'Ben Leser'))
+
+      expect { resend(conversation, invitation) }.not_to(change { invitation.reload.sent_at })
+      expect(response).to have_http_status(:ok)
+      expect(invitations_of(dana.email)).to eq([])
+      expect(links_of(conversation)).to eq([invitation.id])
+      expect(invitation_mails).to be_empty
+    end
+
     it 'sends nothing again for an invitation that can still be accepted' do
       conversation, invitation = waiting_conversation(sent_at: 1.hour.ago)
       sign_in ben

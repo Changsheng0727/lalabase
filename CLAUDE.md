@@ -740,7 +740,9 @@ guard stood before the first reader did.
     the outermost commit, through `Conversations::InvitationMails`, which reports a mail that
     cannot be queued and never turns the written conversation into "not sent". A later write that
     invites into a conversation that exists calls it the same way. The inviter's own addresses
-    (login and shown) are never invited, in the form or on the server.
+    (login and shown) are never invited, in the form or on the server, and nobody sends an
+    invitation to their own address again ("Erneut einladen" is not offered to them and sends
+    nothing: `GuestInvitation.own_address?`).
     * **One invitation an address can accept per organisation, a period per conversation.** A
       redeemable guest invitation is linked to every conversation that invites the address while
       it runs (one acceptance, one mail). Its period runs per conversation
