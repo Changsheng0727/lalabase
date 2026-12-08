@@ -483,7 +483,10 @@ inferred from the directory layout — this map groups them:
   ⚠️ A seat hangs on the ACCOUNT, not on a contract, and releasing it deletes the row (no flag).
   A person who stops being a paid user keeps the row: it stays taken and counts for nothing.
   More rows than booked seats can stand (the number was lowered): everybody keeps the seat, no new
-  one is given. Who sees and moves whose seat is `AppSeats::Reach` (map of `app/services/`).
+  one is given. A seat names the organisation it was given through (`organisation_id`, since
+  2026-12-08; NULL is the owner's seat, and deleting the organisation sets it to NULL), checked
+  against the account when the seat is made; the trail names it too, without a foreign key.
+  Who sees and moves whose seat is `AppSeats::Reach` (map of `app/services/`).
   An erased account releases its seats (`PersonalDataErasure#release_app_seats!`). Contracts are
   written by the operator's console only; nothing in the core writes one. Guards:
   `spec/models/app_seats/contract_spec.rb`, `spec/models/app_seat_spec.rb`.

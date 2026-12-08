@@ -34,7 +34,8 @@ module Actors
       refuse!(:not_assigned) if @seat.nil?
 
       @seat.destroy!
-      AppSeats::Event.record!(account: @account, person: @person, action: AppSeats::Event::RELEASED, acted_by: current_user)
+      AppSeats::Event.record!(account: @account, person: @person, action: AppSeats::Event::RELEASED,
+                              acted_by: current_user, organisation_id: @seat.organisation_id)
     end
 
     def record

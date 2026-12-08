@@ -22,12 +22,16 @@ de:
           attributes:
             base:
               one_actor: braucht genau eine handelnde Partei
+        app_seat:
+          attributes:
+            organisation:
+              not_of_the_account: gehört nicht zu diesem Konto
   services:
     actors:
       app_seats:
         no_contract: Dieses Konto hat keine App-Plätze gebucht.
         not_allowed: Du kannst dieser Person keinen App-Platz geben oder nehmen.
-        not_eligible: Diese Person ist kein bezahlter Nutzer dieses Kontos. Gäste und deaktivierte Mitglieder bekommen keinen App-Platz.
+        not_eligible: Diese Person ist in keiner Organisation, für die du App-Plätze vergibst, ein bezahlter Nutzer. Gäste und deaktivierte Mitglieder bekommen keinen App-Platz.
         no_seat_left: Alle App-Plätze sind vergeben. Gib zuerst einen Platz frei.
         already_assigned: Diese Person hat schon einen App-Platz.
         not_assigned: Diese Person hat keinen App-Platz.

@@ -24,14 +24,19 @@
 # Entry point: AppSeats::Roster.call(account:, viewer:)
 module AppSeats
   class Roster
-    # One person of the list. `seat` is their AppSeat or nil.
-    Row = Struct.new(:person, :organisations, :seat, :paid, :last_app_sign_in, keyword_init: true) do
+    # One person of the list. `seat` is their AppSeat or nil. `paid` is asked
+    # within what the viewer reaches (AppSeats::Reach#paid_for_viewer?), and
+    # `whole_account` says whether that is the account or the viewer's
+    # organisations, so the page words the mark for what it knows.
+    Row = Struct.new(:person, :organisations, :seat, :paid, :whole_account, :last_app_sign_in, keyword_init: true) do
       def seat?
         seat.present?
       end
 
-      # Holds a seat and is no paid user any more: the seat stays taken and
-      # opens nothing, until somebody releases it.
+      # Holds a seat and is no paid user within the viewer's reach: for the
+      # owner, the seat stays taken and opens nothing until somebody releases
+      # it. For an account admin it may still open something through another
+      # organisation, and the row must not tell them which of the two it is.
       def seat_without_use?
         seat? && !paid
       end
@@ -96,7 +101,8 @@ module AppSeats
       Row.new(person: person,
               organisations: organisations_of(person),
               seat: seats_by_user[person.id],
-              paid: @reach.paid?(person),
+              paid: @reach.paid_for_viewer?(person),
+              whole_account: @reach.whole_account?,
               last_app_sign_in: (app_sign_ins[person.id] if seats_by_user.key?(person.id)))
     end
 
