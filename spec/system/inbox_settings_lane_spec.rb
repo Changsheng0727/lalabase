@@ -90,6 +90,19 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(eventually { email.call&.enabled? == false }).to be(true)
     end
 
+    # The menu that holds the link shuts with the click, and the focus would fall to the top of
+    # the document, the list between it and the lane.
+    it 'takes the keyboard into the lane it opens' do
+      visit organisation_notifications_path(organisation, state_filters: all_view)
+      wait_for_stimulus('#inbox_settings_link', 'inbox-master-item')
+      find('summary.more-menu__trigger').send_keys(:enter)
+      find('#inbox_settings_link').send_keys(:enter)
+
+      expect(page).to have_css('.layout.show-content [data-inbox-settings-lane] :focus')
+      page.send_keys(:tab)
+      expect(page).to have_css('[data-inbox-settings-lane] :focus')
+    end
+
     # A cold cache loads every controller after the page shows; until then Turbo takes the
     # link into the lane's frame, the page answers with a full visit of itself, and the page
     # leads into the lane.
