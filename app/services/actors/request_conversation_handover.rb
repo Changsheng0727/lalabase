@@ -19,9 +19,11 @@
 #
 # At most one row a day per admin and member: the fingerprint holds the action,
 # the organisation, both people and the date of the application. A second request
-# that day writes nothing and succeeds; the unique index refuses a request that
-# raced it, and that counts as done as well. No mail goes and no preference is
-# asked. The row is announced after the commit (Notifications::AnnounceRows).
+# that day writes nothing and succeeds: the uniqueness check of the model refuses
+# its row, and the unique index a request that raced it; both count as done. The
+# actor asks no question of its own about the inbox. No mail goes and no
+# preference is asked. The row is announced after the commit
+# (Notifications::AnnounceRows).
 module Actors
   class RequestConversationHandover < BaseActor
     include Notifications::Constants
@@ -41,7 +43,7 @@ module Actors
         member = Membership.lock('FOR SHARE').find_by(id: @membership.id)
         refuse! unless member && MembershipPolicy.new(current_user, member).request_handover?
 
-        @row = write_row unless written_today?
+        @row = write_row
       end
     end
 
@@ -56,15 +58,11 @@ module Actors
       @membership.organisation
     end
 
-    def written_today?
-      Notification.exists?(recipient_id: @membership.user_id, channel: CHANNEL_IN_APP, dedupe_fingerprint: fingerprint)
-    end
-
-    # A savepoint of its own: a request that raced this one between the question
-    # above and the insert ends here, and the actor's transaction goes on. It meets
-    # the other row at the check of the model (the other committed in between) or at
-    # the unique index (both wrote at once); either way the request is done already.
-    # Any other refusal of the row goes to the mapping of BaseActor.
+    # A savepoint of its own, so the actor's transaction goes on when the row of
+    # today stands already. A second request meets it at the check of the model
+    # (the first committed before), a request that raced the first at the unique
+    # index (both wrote at once); either way the request is done already. Any
+    # other refusal of the row goes to the mapping of BaseActor.
     def write_row
       Notification.transaction(requires_new: true) do
         row = Notification.new(row_attributes)

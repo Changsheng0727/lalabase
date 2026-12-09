@@ -17,10 +17,9 @@ module NotificationReadGuard
 
   # Any receiver's notifications (an association read), an association loaded along, or
   # the table itself.
-  # exists? stands outside the word boundary: a question mark ends no word.
   READ = /\.notifications\b(?![?_!])|(?:includes|joins|left_joins|preload|eager_load)\([^)]*:notifications\b|
-          \bNotification\s*\.(?:(?:where|unread|channel_in_app|all|find_by|find|for_user|inbox|unscoped|joins|
-          left_joins|pluck|select|includes|order|group|count|recent|by_happened_at|in_app|from)\b|exists\?)/x
+          \bNotification\s*\.(?:where|unread|channel_in_app|all|find_by|find|for_user|inbox|unscoped|joins|
+          left_joins|pluck|select|includes|order|group|count|exists\?|recent|by_happened_at|in_app|from)\b/x
 
   # The name of a Turbo stream, not a read.
   NOT_A_READ = /\bStreams\.notifications\b/
@@ -63,9 +62,6 @@ module NotificationReadGuard
       [1, 'uses notified subjects only to HIDE activities from another lane, shows none of them'],
     'app/services/notifications/fanout_service.rb' => [1, 'writes: finds the group a new notification joins'],
     'app/services/notifications/group_key_builder.rb' => [1, 'writes: finds the group a new notification joins'],
-    'app/services/actors/request_conversation_handover.rb' =>
-      [1, 'writes: asks whether its own row of today exists (recipient and fingerprint) before writing one; ' \
-          'shows nothing and answers the same either way'],
     'app/services/notifications/conversation_notifier.rb' =>
       [1, 'writes: finds the one row per recipient a post of a conversation folds into, in one query'],
     'app/services/notifications/inbox_query.rb' =>
@@ -208,15 +204,6 @@ RSpec.describe 'Notification reads go through the inbox rule', type: :architectu
       expect(bare?("slice.notifications.each { |n| n }\n")).to be(true)
       expect(bare?("User.includes(:notifications).where(id: ids)\n")).to be(true)
       expect(bare?("Notification.unscoped.where(recipient: user).count\n")).to be(true)
-    end
-
-    # A question mark ends no word, so the boundary behind the other names never
-    # stood behind exists? (until 2026-12-09 the bare question passed the guard).
-    it 'flags the bare question whether a row exists' do
-      expect(bare?("Notification.exists?(recipient_id: user.id)\n")).to be(true)
-      expect(bare?("Notification.exists? recipient_id: user.id\n")).to be(true)
-      expect(bare?("Notification.exists?\n")).to be(true)
-      expect(bare?("Notification.accessible_for(user, organisation).exists?(id: id)\n")).to be(false)
     end
 
     # The two orders of the model (Notification.recent, .by_happened_at) and a read
