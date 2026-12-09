@@ -126,6 +126,36 @@ RSpec.describe MembershipPolicy, :ci_guard, type: :policy do
     end
   end
 
+  # ── "Um Übergabe bitten" ───────────────────────────────────────────
+
+  describe '#request_handover?' do
+    it 'lets an account admin ask an active member of the organisation' do
+      expect(described_class.new(admin_user, target_membership)).to permit_action(:request_handover)
+    end
+
+    it 'refuses a member who is no admin, beside the admin it lets through' do
+      expect(described_class.new(admin_user, target_membership)).to permit_action(:request_handover)
+      expect(described_class.new(standard_user, target_membership)).not_to permit_action(:request_handover)
+    end
+
+    it 'refuses the admin for their own membership' do
+      own = admin_user.memberships.find_by(organisation: organisation)
+      expect(described_class.new(admin_user, own)).not_to permit_action(:request_handover)
+    end
+
+    it 'refuses a deactivated membership, and lets it through once it is active again' do
+      target_membership.update!(active: false)
+      expect(described_class.new(admin_user, target_membership)).not_to permit_action(:request_handover)
+
+      target_membership.update!(active: true)
+      expect(described_class.new(admin_user, target_membership)).to permit_action(:request_handover)
+    end
+
+    it 'refuses an admin of this organisation for a membership of another one' do
+      expect(described_class.new(admin_user, other_org_membership)).not_to permit_action(:request_handover)
+    end
+  end
+
   # ── Scope ───────────────────────────────────────────────────────────
 
   describe MembershipPolicy::Scope do

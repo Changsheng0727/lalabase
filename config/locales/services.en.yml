@@ -8,6 +8,8 @@ en:
       device_name_too_long: "The name of the device is too long (at most %{count} characters)."
       unsupported_media_type: "The sign-in takes JSON only (Content-Type application/json)."
     actors:
+      request_conversation_handover:
+        forbidden: "You cannot ask this person to hand over."
       conversation_mail:
         invalid_choice: "There is no such answer."
       conversations:

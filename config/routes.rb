@@ -565,6 +565,12 @@ Rails.application.routes.draw do
           post :resend, on: :member
         end
       end
+      # "Um Übergabe bitten" in the "···" of a member on the members page: one row in
+      # that member's inbox (Actors::RequestConversationHandover). Inside the switch:
+      # where conversations are off, the door does not exist.
+      resources :memberships, only: [] do
+        resource :handover_request, only: :create, controller: 'conversation_handover_requests'
+      end
     end
 
     # The translate button of a field somebody writes to others in: the draft

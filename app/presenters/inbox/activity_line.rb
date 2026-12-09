@@ -32,7 +32,12 @@ module Inbox
       EVENT_TYPE_ICONS.fetch(@notification.event_type, DEFAULT_ICON)
     end
 
+    # The words of the event. A request to hand over is worded as one where
+    # conversations are on in its organisation (Conversations::HandoverRequest),
+    # else as the system message it is.
     def label
+      return I18n.t('views.organisations.notifications.handover_request') if Conversations::HandoverRequest.on?(@notification)
+
       I18n.t("views.organisations.notifications.event_short.#{@notification.event_type}",
              default: @notification.event_type.to_s.humanize)
     end

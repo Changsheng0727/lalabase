@@ -35,6 +35,22 @@ RSpec.describe NotificationsHelper, type: :helper do
     [target, deeplink, deeplink_url].each { |address| expect_no_trace_of_conversation(address, conversation) }
   end
 
+  # A request to hand over (Conversations::HandoverRequest) leads to the handover list
+  # while conversations are on in its organisation, and is a plain row without them.
+  it 'leads a request to hand over to the handover list while conversations are on' do
+    row = ActsAsTenant.with_tenant(organisation) do
+      create(:notification, organisation: organisation, recipient: recipient, notifiable: organisation, project: nil,
+                            event_type: Notifications::Constants::EVENT_TYPE_SYSTEM_MESSAGE,
+                            payload: { 'action' => Conversations::HandoverRequest::ACTION })
+    end
+
+    organisation.update!(conversations_enabled: true)
+    expect(call(:notification_target_path, row)).to eq(organisation_conversations_path(organisation.id, handover: '1'))
+
+    organisation.update!(conversations_enabled: false)
+    expect(call(:notification_target_path, row)).not_to include('handover')
+  end
+
   # "<actor> · <project>" of a row in an overview widget. Each part drops out when absent (system
   # events have no actor; some events carry no project), so the dot never dangles. The project is
   # the one the row may be labelled with (Notification#label_project).

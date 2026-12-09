@@ -20,6 +20,20 @@ module ConversationsHelper
     READ_AFTER_MS
   end
 
+  # The question before a member is removed (organisations/memberships, in the row and
+  # in the panel). Where conversations are on in the organisation (`handover`, asked once
+  # by the page) it asks to hand them over first, with the name the question uses: for
+  # every member alike and without a number, so it tells nobody whether the member takes
+  # part in a conversation. `name` is the member's full name, which the template hands in:
+  # the question names the member in full before a destructive click, as the confirm
+  # dialogs of the subscriber list do, and the name display register
+  # (spec/views/name_display_register_guard_spec.rb) reads templates, not helpers. A
+  # visible line goes through viewer_display_name.
+  def member_remove_question(name:, handover:)
+    [t('member_management.confirm_remove', name: name),
+     (t('member_management.handover_first', name: name) if handover)].compact.join(' ')
+  end
+
   # Whether the list this answer belongs to is the one above the organisations
   # (GET /conversations, AllConversationsController) and not the list of one
   # organisation. The page says so itself; an answer drawn into it by a controller of an
@@ -45,6 +59,28 @@ module ConversationsHelper
   ARCHIVED_PARAM = 'archived'
   ARCHIVED_VALUE = '1'
 
+  # The parameter of the list's address that shows the person's handover list: the
+  # conversations in which at most one other person would stay without them
+  # (Conversation.short_without). It wins over the archive where the address names both.
+  HANDOVER_PARAM = 'handover'
+  HANDOVER_VALUE = '1'
+  HANDOVER_QUERY = { HANDOVER_PARAM => HANDOVER_VALUE }.freeze
+  # The parameter that asks a conversation to draw its participants panel with the page
+  # (a row of the handover list leads there), and its one value.
+  PEOPLE_PARAM = 'people'
+  PEOPLE_VALUE = '1'
+
+  # Whether the address names the handover list. Asked by the controller of the list of
+  # one organisation; the list above the organisations has no such mode.
+  def self.handover_list?(request)
+    request.query_parameters[HANDOVER_PARAM] == HANDOVER_VALUE
+  end
+
+  # Whether this page draws the person's handover list: the list of one organisation only.
+  def conversation_list_handover?
+    !conversation_list_above? && ConversationsHelper.handover_list?(request)
+  end
+
   # Whether the list this request draws is the person's archive. Read from the
   # address the page or the open list asked (the live refetch asks the page's own).
   # Also asked by the controllers of both lists, with their request.
@@ -53,7 +89,7 @@ module ConversationsHelper
   end
 
   def conversation_list_archived?
-    ConversationsHelper.archived_list?(request)
+    ConversationsHelper.archived_list?(request) && !conversation_list_handover?
   end
 
   # The address of the list with a conversation open in its lane: what a row links to
@@ -61,9 +97,13 @@ module ConversationsHelper
   # click with a modifier key, a window too narrow for the lane and a page without
   # scripts follow this address, and until 2026-12-08 it led to "Alle", which showed the
   # conversation open beside a list without it.
+  # A row of the handover list keeps that mode in its address in the same way.
   def conversation_in_list_path(conversation)
-    archive = conversation_rows_archived? ? { ARCHIVED_PARAM.to_sym => ARCHIVED_VALUE } : {}
-    conversation_list_path(**archive, LIST_LANE_PARAM.to_sym => conversation.id)
+    mode = if conversation_rows_handover? then HANDOVER_QUERY
+           elsif conversation_rows_archived? then { ARCHIVED_PARAM => ARCHIVED_VALUE }
+           else {}
+           end
+    conversation_list_path(**mode.symbolize_keys, LIST_LANE_PARAM.to_sym => conversation.id)
   end
 
   # Whether the rows drawn now stand in the archive. A page and its refetch draw their
@@ -73,11 +113,32 @@ module ConversationsHelper
   def conversation_rows_archived?
     return conversation_list_archived? unless action_name == 'read'
 
-    source = URI.parse(request.referer.to_s)
-    source.host == request.host && source.port == request.port &&
-      Rack::Utils.parse_query(source.query.to_s)[ARCHIVED_PARAM] == ARCHIVED_VALUE
-  rescue URI::InvalidURIError
-    false
+    !conversation_rows_handover? && conversation_read_source_query[ARCHIVED_PARAM] == ARCHIVED_VALUE
+  end
+
+  # Whether the rows drawn now stand in the handover list, asked as the archive is.
+  def conversation_rows_handover?
+    return conversation_list_handover? unless action_name == 'read'
+
+    !conversation_list_above? && conversation_read_source_query[HANDOVER_PARAM] == HANDOVER_VALUE
+  end
+
+  # The query of the page a read was asked from, on this host; empty for any other.
+  def conversation_read_source_query
+    @conversation_read_source_query ||= begin
+      source = URI.parse(request.referer.to_s)
+      same_page = source.host == request.host && source.port == request.port
+      same_page ? Rack::Utils.parse_query(source.query.to_s) : {}
+    rescue URI::InvalidURIError
+      {}
+    end
+  end
+
+  # Where a row leads on a phone: the page of the conversation, in the handover list
+  # with its participants panel asked for.
+  def conversation_phone_path(conversation, organisation)
+    panel = conversation_rows_handover? ? { PEOPLE_PARAM.to_sym => PEOPLE_VALUE } : {}
+    organisation_conversation_path(organisation, conversation, viewport: 'mobile', **panel)
   end
 
   # The address of the list with the form that starts a conversation in its lane. Above
