@@ -220,6 +220,15 @@ production:
     class: Conversations::AloneSweepJob
     queue: default
     schedule: every hour
+  # Push subscriptions that can receive nothing more: their token was revoked
+  # or expired (a token ends without a callback), or their address only failed
+  # for 14 days (Notifications::PushSubscriptionPurgeJob). Daily, at night, in
+  # BOTH environments: an address names a device and should not outlive its
+  # use by much.
+  push_subscription_purge:
+    class: Notifications::PushSubscriptionPurgeJob
+    queue: default
+    schedule: "35 4 * * *"
 
 staging:
   # Here too, so the dry-run log exists somewhere before enforcement is armed.
@@ -307,3 +316,7 @@ staging:
     class: Conversations::AloneSweepJob
     queue: default
     schedule: every hour
+  push_subscription_purge:
+    class: Notifications::PushSubscriptionPurgeJob
+    queue: default
+    schedule: "35 4 * * *"

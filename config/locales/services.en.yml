@@ -206,6 +206,18 @@ en:
         search_not_utf8: "invalid q (expected UTF-8)"
         search_nul: "invalid q (contains a NUL character)"
         search_too_long: "invalid q (at most %{max} characters)"
+      # Why a push address was refused (PUT /api/v1/push_subscription,
+      # Notifications::PushEndpoint, Actors::SavePushSubscription), in the token
+      # owner's language. None repeats the address: it names the device.
+      push_endpoint:
+        push_disabled: "Push notifications are switched off on this server."
+        unreadable: "The endpoint is not an address this server can read."
+        not_https: "The endpoint must be an https address."
+        user_part: "The endpoint must not contain a user name or password."
+        query: "The endpoint must not contain a query."
+        fragment: "The endpoint must not contain a fragment."
+        host_not_allowed: "This server sends no push notifications to the host of the endpoint."
+        not_public: "The host of the endpoint does not lead to a public address."
     meetings:
       intake:
         meeting_inbox_missing: Without a project the organisation needs an inbox project, and none is set.

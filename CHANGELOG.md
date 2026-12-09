@@ -26,6 +26,48 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   `newest_first` or `oldest_first`, beside `data` and `permissions`, so a client shows the
   comments in the same order. A field and no capability; `data` and `permissions` are as
   before. API version 1.25.0.
+- Push notifications for clients. A client names a Web Push address (RFC 8030) for its
+  access token with `PUT /api/v1/push_subscription`, reads it back with `GET` and removes it
+  with `DELETE`: one address per token, and an address that a token of another person names
+  moves over to that token. The address has to be https, on a host of `LALABASE_PUSH_HOSTS`,
+  and lead to public addresses; the answer names its host only. A comment on a ticket, a
+  message in a conversation (a second one into a conversation still unread too), an
+  assignment to the reader and a mention send one push to each subscription of the reader;
+  the reader's own actions, quiet edits and every other notification send none. Everything is
+  asked again when the push goes out: the switch, the token, whether the person may still
+  sign in and still reads the notification, whether it is still unread, whether the address
+  still leads outward. `GET /api/v1/me` names `push` with `enabled` and `hosts`.
+  Capabilities `push_subscription.show`, `push_subscription.update` and
+  `push_subscription.destroy`, API version 1.26.0 (#420).
+- "Push notifications" in the admin settings switches push off and on for the instance. Off,
+  the API refuses a new subscription and nothing is sent (#420).
+
+### Upgrade notes
+
+- Push is **on** after the update. What leaves the server: for a new notification that
+  pushes, one `POST` without a body to the address a client named, with the headers
+  `TTL: 86400`, `Urgency: high` and `Topic:` the id of the notification without its dashes.
+  Nothing of the notification's text, its people or its subject goes along. It goes only to
+  the hosts of `LALABASE_PUSH_HOSTS`, by default `push.lalabase.com`, and only once a client
+  has signed up for push. To send nothing, switch "Push notifications" off in the admin
+  settings. To use another push relay, set `LALABASE_PUSH_HOSTS` to its host (a comma list,
+  `host` or `host:port`); an address on a host no longer listed gets nothing. An empty value
+  means the default host, so it does not switch push off.
+- `push.lalabase.com` is the push relay of the Lalabase project. It passes the push on to
+  Apple's push service (APNs). The relay sees the IP address of the server, the device
+  address, the time and the id of the notification; Apple sees the device address, the time
+  and the id. Neither sees anything of its content.
+- Push connects directly to the relay host on port 443, never through an outgoing HTTP proxy.
+  On a server whose environment sets `https_proxy`, no push arrives; let the server reach the
+  relay host directly, or switch push off.
+- New: the setting `push_delivery_enabled` (on unless switched off in the admin settings)
+  and the optional environment variable `LALABASE_PUSH_HOSTS`.
+- One migration, the table `push_subscriptions`. It runs by itself when the container starts.
+- A new recurring job in `config/recurring.yml`, run by Solid Queue like the others:
+  `push_subscription_purge` (daily). It removes the subscriptions whose token ended and those
+  whose address failed for 14 days in a row.
+- Pushes go out one at a time for the whole instance, in the worker threads of the other jobs
+  (`config/queue.yml`). A relay that does not answer holds one thread; the other pushes wait.
 
 ## [2026.12.2] - 2026-12-09
 

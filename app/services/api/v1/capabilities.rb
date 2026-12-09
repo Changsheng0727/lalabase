@@ -88,12 +88,23 @@ module Api
       # newest_first or oldest_first, the order the reader chose for a ticket's
       # timeline on the web (User::PreferenceStore). A field and no capability:
       # a client takes its presence as the signal; without it oldest first.
-      API_VERSION = '1.25.0'
+      # 1.26.0 adds push_subscription.show, .update and .destroy: the Web Push
+      # address (RFC 8030) where the client of the calling token hears about new
+      # notifications, one per token and one per address, on a host of
+      # LALABASE_PUSH_HOSTS; and the field `push` on me.show (enabled: the
+      # instance sends push at all, hosts: the hosts an address may name), the
+      # same for every token like this list: whether a write is refused is
+      # token.read_only.
+      API_VERSION = '1.26.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {
         'me.show' => ['GET', '/api/v1/me'],
         'app_session.revoke' => ['DELETE', '/api/v1/app_session'],
+        'push_subscription.show' => ['GET', '/api/v1/push_subscription'],
+        # Rails routes an update as PATCH and PUT; a client sends PUT.
+        'push_subscription.update' => ['PATCH', '/api/v1/push_subscription'],
+        'push_subscription.destroy' => ['DELETE', '/api/v1/push_subscription'],
         'organisations.list' => ['GET', '/api/v1/organisations'],
         'people.list' => ['GET', '/api/v1/organisations/:organisation_id/people'],
         'people.show' => ['GET', '/api/v1/organisations/:organisation_id/people/:id'],

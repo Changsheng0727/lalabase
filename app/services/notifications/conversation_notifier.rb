@@ -31,9 +31,12 @@
 # conversation, then the participant rows, then the notification rows. It sends
 # and enqueues nothing itself. It hands back an Outcome: the rows that are new
 # to their reader (created or reopened), which the caller broadcasts after the
-# commit (a fold sends nothing more: the row was unread before, and its own
-# commit refreshes the unread signals), and the recipients whose mail clock it
-# started, whose jobs the caller enqueues after the commit
+# commit (a fold sends nothing more to the web: the row was unread before, and
+# its own commit refreshes the unread signals), the unread rows the post folded
+# into, which the caller hands to the push with the new ones
+# (Notifications::PushAnnounce: a second message into an unread conversation
+# is pushed too), and the recipients whose mail clock it started, whose
+# jobs the caller enqueues after the commit
 # (Conversations::MailJob.schedule_first_looks).
 #
 # The clock of the one open mail starts for every recipient whose clock does
@@ -53,9 +56,10 @@ module Notifications
   class ConversationNotifier
     include Notifications::Constants
 
-    # rows: the in-app rows to broadcast; mail_clocks: the users whose clock
-    # started, each owed one job.
-    Outcome = Data.define(:rows, :mail_clocks)
+    # rows: the in-app rows to broadcast; folded: the unread rows that took
+    # the post, for the push only; mail_clocks: the users whose clock started,
+    # each owed one job.
+    Outcome = Data.define(:rows, :folded, :mail_clocks)
 
     def self.call(post:, &)
       new(post: post).call(&)
@@ -86,15 +90,16 @@ module Notifications
     # The second step, on notification rows, handed the clocks the first one
     # started.
     def write_rows(mail_clocks)
-      return Outcome.new(rows: [], mail_clocks: mail_clocks) if recipients.empty?
+      return Outcome.new(rows: [], folded: [], mail_clocks: mail_clocks) if recipients.empty?
 
       # One query for every recipient's row, locked in id order like the other
       # writers of several rows, then one row at a time.
       rows = Notification.where(notifiable: @conversation, channel: CHANNEL_IN_APP,
                                 recipient_id: recipients.map(&:id))
                          .order(:id).lock.index_by(&:recipient_id)
+      @folded = []
       Outcome.new(rows: recipients.filter_map { |recipient| fold_or_open_row(recipient, rows[recipient.id]) },
-                  mail_clocks: mail_clocks)
+                  folded: @folded, mail_clocks: mail_clocks)
     end
 
     # Read once for both steps: whom the post tells.
@@ -103,8 +108,9 @@ module Notifications
                                    .where.not(id: [@post.user_id, *@conversation.muted_user_ids]).to_a
     end
 
-    # The row to broadcast, or nil for a fold. fold! and reopen! each decide on
-    # the row as the database holds it under the row's lock: a row the reader
+    # The row to broadcast, or nil for a fold (kept in @folded for the push).
+    # fold! and reopen! each decide on the row as the database holds it under
+    # the row's lock: a row the reader
     # read or marked unread since it was loaded takes the other way, and a row
     # that is gone gets a new one. An archived row comes back first as the
     # reader's read mark leaves it (Conversations::RowBackFromArchive): unread
@@ -118,7 +124,10 @@ module Notifications
       )
       if RowEvents.fold!(notification: row, at: leading_time(row), actor_id: @post.user_id,
                          payload: { 'last_post_id' => @post.id, 'post_ids' => [@post.id] })
-        return back ? row : nil
+        return row if back
+
+        @folded << row
+        return nil
       end
       return row if RowEvents.reopen!(notification: row, at: event_time, actor_id: @post.user_id,
                                       payload: first_payload)

@@ -150,6 +150,15 @@ class SystemSetting < ApplicationRecord
       default: 0,
       data_type: 'integer',
       description: 'Dateistand der zuletzt abgeglichenen Hilfetexte (intern, 0 = noch nie abgeglichen)'
+    },
+    # Push notifications to clients (Web Push to a host of LALABASE_PUSH_HOSTS).
+    # On by default, on every instance; the backend switches it off. Off, the
+    # API refuses a new subscription and nothing is sent. Read through
+    # .push_delivery_enabled?.
+    push_delivery_enabled: {
+      default: true,
+      data_type: 'boolean',
+      description: 'Push-Mitteilungen an Clients senden (aus = kein Abo, kein Versand)'
     }
   }.freeze
 
@@ -214,6 +223,11 @@ class SystemSetting < ApplicationRecord
 
     def allow_registration?
       get(:allow_registration) != false
+    end
+
+    # Only an explicit false switches push off: a missing row is the default.
+    def push_delivery_enabled?
+      get(:push_delivery_enabled) != false
     end
 
     def registration_disabled_message

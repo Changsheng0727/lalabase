@@ -25,11 +25,15 @@ module Actors
   # the rows that are new to their reader are broadcast after the commit, and so
   # is the live signal of the conversation (a stamp, never the post:
   # Conversations::LiveSignal), and the clocks that started get their jobs
-  # (Conversations::MailJob.schedule_first_looks). All three are hints about a
+  # (Conversations::MailJob.schedule_first_looks). The push hears of the new
+  # rows and of the unread rows the post folded into
+  # (Notifications::PushAnnounce), so every message is pushed while the web is
+  # told only of rows new to their reader. All of these are hints about a
   # message that is written: none raises in production (each reports a failure
   # of its own, a bug included), so nothing after the commit turns the answer
   # into "not sent", and one does not keep another from being sent. Outside
-  # production a bug in any raises, so a spec shows it.
+  # production a bug in any of them but the push raises, so a spec shows it;
+  # the push raises nowhere (it also runs inside the fanout's transaction).
   #
   # A message takes the conversation out of the archive of every participant
   # who did not mute it, the author's included, before the notifier
@@ -78,8 +82,16 @@ module Actors
       rows = @outcome.rows
       organisation = @conversation.organisation
       enqueue_after_commit { Notifications::AnnounceRows.call(rows: rows, organisation: organisation) }
+      announce_to_push
       signal_open_pages
       schedule_mail_clocks
+    end
+
+    # After the commit: the rows new to their reader and the unread rows the
+    # post folded into, each to the push subscriptions of its reader.
+    def announce_to_push
+      rows = @outcome.rows + @outcome.folded
+      enqueue_after_commit { Notifications::PushAnnounce.call(rows: rows) }
     end
 
     # The first look of every mail clock the post started, FIRST_WAIT later.

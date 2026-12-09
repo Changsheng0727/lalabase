@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "e343f73554053e61412774fbb763e3dc113c010b",
+    "core_commit": "e9bb55b9d3df288d8643f74aef754384edd03462",
     "core_dirty": true,
-    "contract_sha256": "341d42393136b7e06e1e15fa362a06a8c35295077f0be0435e889b9e65a31ef6"
+    "contract_sha256": "0bbfb87aa7473ec634301cf9324773c8931cbdfe614e04ad5246ddef6dc8d33a"
   },
   "contract": {
     "mcp": {
@@ -5427,7 +5427,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.25.0",
+                "api_version": "1.26.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -5466,6 +5466,9 @@
                   "posts.show",
                   "projects.list",
                   "projects.ticket_attribute_definitions",
+                  "push_subscription.destroy",
+                  "push_subscription.show",
+                  "push_subscription.update",
                   "terms.list",
                   "tickets.activities",
                   "tickets.attachments",
@@ -5481,7 +5484,13 @@
                   "time_sessions.create",
                   "time_sessions.list",
                   "time_sessions.open"
-                ]
+                ],
+                "push": {
+                  "enabled": true,
+                  "hosts": [
+                    "push.lalabase.com"
+                  ]
+                }
               }
             }
           }
@@ -5518,7 +5527,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.25.0",
+                "api_version": "1.26.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -5557,6 +5566,9 @@
                   "posts.show",
                   "projects.list",
                   "projects.ticket_attribute_definitions",
+                  "push_subscription.destroy",
+                  "push_subscription.show",
+                  "push_subscription.update",
                   "terms.list",
                   "tickets.activities",
                   "tickets.attachments",
@@ -5572,7 +5584,13 @@
                   "time_sessions.create",
                   "time_sessions.list",
                   "time_sessions.open"
-                ]
+                ],
+                "push": {
+                  "enabled": true,
+                  "hosts": [
+                    "push.lalabase.com"
+                  ]
+                }
               }
             }
           }

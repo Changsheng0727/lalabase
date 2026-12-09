@@ -40,6 +40,7 @@ Rails.application.routes.draw do
     get 'system_settings', to: 'system_settings#index'
     patch 'system_settings/update_registration', to: 'system_settings#update_registration', as: 'update_registration'
     patch 'system_settings/update_deletion_settings', to: 'system_settings#update_deletion_settings', as: 'update_deletion_settings'
+    patch 'system_settings/update_push_delivery', to: 'system_settings#update_push_delivery', as: 'update_push_delivery'
     patch 'system_settings/update_ai_quota', to: 'system_settings#update_ai_quota', as: 'update_ai_quota'
     patch 'system_settings/update_legal_identity', to: 'system_settings#update_legal_identity', as: 'update_legal_identity'
 
@@ -1106,6 +1107,9 @@ Rails.application.routes.draw do
       # Signing out: revokes the token of the request. Signing in is not here
       # but under /api/auth/v1, where nobody holds a token yet.
       resource :app_session, only: :destroy
+      # API 1.26: where the client of the calling token hears about new
+      # notifications (Web Push). One per token, no id to name; PUT writes it.
+      resource :push_subscription, only: %i[show update destroy]
       resources :notifications, only: %i[index] do
         member do
           post :mark_as_read

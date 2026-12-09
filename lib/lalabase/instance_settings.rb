@@ -31,6 +31,12 @@ module Lalabase
     # host the instance answers on itself, named on its own because staging and the
     # development machine do not read LALABASE_HOST. Unset: the feature is off.
     TENANT_DOMAIN_VAR = 'LALABASE_TENANT_DOMAIN'
+    # The hosts a client may name as its push address (Web Push, RFC 8030): the
+    # core posts to nothing else (Notifications::PushEndpoint). A comma list,
+    # read on every server, not only a self-hosted one. Unset or blank: the
+    # push relay of the project.
+    PUSH_HOSTS_VAR = 'LALABASE_PUSH_HOSTS'
+    DEFAULT_PUSH_HOST = 'push.lalabase.com'
 
     # What our servers answer on. Only used while LALABASE_HOST is unset.
     OWN_HOST = 'lalabase.com'
@@ -120,6 +126,13 @@ module Lalabase
 
       def mailer_host(env = ENV)
         env[MAILER_HOST_VAR].to_s.strip.presence || host(env)
+      end
+
+      # Lower case, each entry as written otherwise: `host` or `host:port`
+      # (Notifications::PushEndpoint compares the port too).
+      def push_hosts(env = ENV)
+        hosts = env[PUSH_HOSTS_VAR].to_s.split(',').map { |entry| entry.strip.downcase }.reject(&:empty?)
+        hosts.empty? ? [DEFAULT_PUSH_HOST] : hosts.uniq
       end
 
       # Mails cannot use relative image paths. Our servers keep Rails' default

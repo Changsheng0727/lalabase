@@ -788,6 +788,15 @@ de:
           btn_save_message: Nachricht speichern
           status_active: 'Status: Registrierungen aktiviert'
           status_inactive: 'Status: Registrierungen deaktiviert'
+        # Push notifications to clients (SystemSetting push_delivery_enabled).
+        push_delivery:
+          title: Push-Mitteilungen
+          intro: 'Ist Push an, sendet diese Instanz bei einer neuen Mitteilung eine kurze Anfrage an die Push-Adresse, die ein Client bei seiner Anmeldung für Push nennt. Die Anfrage trägt keinen Text der Mitteilung. Erlaubt sind nur Adressen auf diesen Hosts:'
+          hosts_hint: Die Liste kommt aus der Umgebungsvariable LALABASE_PUSH_HOSTS.
+          label: Push-Mitteilungen an Clients senden
+          status_enabled: Push ist an.
+          status_disabled: Push ist aus. Clients können sich nicht für Push anmelden, und es wird nichts gesendet.
+          btn_save: Speichern
         deletion:
           title: Account-Löschung
           grace_period_label: Grace Period (Wartezeit vor endgültiger Löschung)

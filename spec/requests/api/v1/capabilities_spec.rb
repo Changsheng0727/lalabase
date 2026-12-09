@@ -33,7 +33,7 @@ RSpec.describe 'API V1 capabilities', :ci_guard, type: :request do
 
   it 'names the API version and the capabilities beside the existing fields' do
     data = me(token(read_only: false))
-    expect(data['api_version']).to eq('1.25.0')
+    expect(data['api_version']).to eq('1.26.0')
     expect(data['capabilities']).to eq(Api::V1::Capabilities.names)
     expect(data.keys).to include('user', 'token', 'scoped_organisations')
   end
@@ -52,7 +52,8 @@ RSpec.describe 'API V1 capabilities', :ci_guard, type: :request do
       'app_sessions', 'app_session.revoke', 'notifications.mark_as_unread', 'notifications.filters',
       'conversations.list', 'conversations.show', 'conversations.read', 'conversations.posts', 'conversations.post',
       'notifications.listed_elsewhere', 'all_people.list', 'all_people.show', 'conversations.recipients',
-      'conversations.create', 'tickets.embeds', 'notifications.bundles', 'notifications.lines'
+      'conversations.create', 'tickets.embeds', 'notifications.bundles', 'notifications.lines',
+      'push_subscription.show', 'push_subscription.update', 'push_subscription.destroy'
     )
   end
 

@@ -250,6 +250,8 @@ jobs:
           spec/jobs/import_users_from_codebase_job_spec.rb
           spec/jobs/embedding_processing_job_spec.rb
           spec/jobs/demo_reset_job_spec.rb
+          spec/jobs/notifications/push_delivery_job_spec.rb
+          spec/jobs/notifications/push_delivery_concurrency_spec.rb
           spec/locales/
           spec/lib/lalabase/admin_extensions_spec.rb
           spec/lib/lalabase/release_spec.rb
@@ -326,6 +328,7 @@ jobs:
           spec/models/user/authenticatable_spec.rb
           spec/models/user_unread_notifications_count_spec.rb
           spec/models/user_erasure_path_parity_spec.rb
+          spec/models/push_subscription_erasure_spec.rb
           spec/models/view_configuration_time_columns_spec.rb
           spec/models/view_configuration_spec.rb
           spec/models/smart_folder_spec.rb
@@ -340,6 +343,7 @@ jobs:
           spec/requests/admin/organisations_spec.rb
           spec/requests/admin/prompt_personas_spec.rb
           spec/requests/admin/users_show_spec.rb
+          spec/requests/admin/system_settings_push_delivery_spec.rb
           spec/requests/admin/without_operator_extensions_spec.rb
           spec/requests/api/mcp_spec.rb
           spec/requests/api/mcp_project_reach_spec.rb
@@ -400,6 +404,7 @@ jobs:
           spec/requests/api/v1/notifications_listed_elsewhere_spec.rb
           spec/requests/api/v1/notifications_bundles_spec.rb
           spec/requests/api/v1/notification_lines_spec.rb
+          spec/requests/api/v1/push_subscription_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
@@ -476,6 +481,7 @@ jobs:
           spec/services/actors/change_notification_row_state_concurrency_spec.rb
           spec/services/notifications/selection_spec.rb
           spec/services/notifications/subject_bundle_spec.rb
+          spec/services/notifications/push_client_spec.rb
           spec/requests/all_inboxes_live_spec.rb
           spec/requests/level_sidebar_spec.rb
           spec/requests/organisations/sidebar_rows_spec.rb

@@ -6,7 +6,7 @@
 # merges of the people above the organisations (the account's own and every
 # entry that names it), the
 # speaker link of glossary heard forms, the app seats it holds in billing
-# accounts, the account's own chat threads (via
+# accounts, the push addresses of its tokens, the account's own chat threads (via
 # PersonalChatErasure, which is included here so that both entry points get it
 # through this ONE include) and, as access revocation, its personal access
 # tokens.
@@ -67,7 +67,15 @@ module PersonalDataErasure
     erase_person_groups!
     erase_term_correction_speakers!
     release_app_seats!
+    erase_push_subscriptions!
     revoke_personal_access_tokens!
+  end
+
+  # The push addresses of the account's tokens (PushSubscription): an address
+  # names a device, and a revoked token would keep its row until the nightly
+  # purge. delete_all: no callbacks, no tenant, nothing hangs on them.
+  def erase_push_subscriptions!
+    PushSubscription.where(user_id: id).delete_all
   end
 
   # An app seat of a billing account (AppSeat) stays taken while its row

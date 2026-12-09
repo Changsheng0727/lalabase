@@ -69,6 +69,31 @@ class Admin::SystemSettingsController < Admin::ApplicationController
     end
   end
 
+  # Push notifications to clients (SystemSetting push_delivery_enabled). Off, the
+  # API refuses a new subscription (403 push_disabled) and nothing is sent; the
+  # subscriptions stay, so switching it on again needs nothing from the clients.
+  def update_push_delivery
+    SystemSetting.set(:push_delivery_enabled, params[:push_delivery_enabled] == 'true')
+
+    respond_to do |format|
+      format.turbo_stream do
+        render turbo_stream: [
+          turbo_stream.replace('push-delivery-settings',
+                               partial: 'admin/system_settings/push_delivery_settings',
+                               locals: push_delivery_locals),
+          turbo_stream.prepend('flash',
+                               partial: 'layouts/flash',
+                               locals: { flash: { notice: t('flash.admin.system_settings.push_delivery_updated') } })
+        ]
+      end
+
+      format.html do
+        flash[:notice] = t('flash.admin.system_settings.push_delivery_updated')
+        redirect_to admin_system_settings_path
+      end
+    end
+  end
+
   def update_deletion_settings
     if params[:grace_period_days].present?
       days = params[:grace_period_days].to_i
@@ -104,5 +129,10 @@ class Admin::SystemSettingsController < Admin::ApplicationController
     @grace_period_days = SystemSetting.account_deletion_grace_period_days
     @ai_quota_monthly_credits = SystemSetting.ai_quota_monthly_credits
     @ai_quota_grace_buffer_credits = SystemSetting.ai_quota_grace_buffer_credits
+    @push_delivery = push_delivery_locals
+  end
+
+  def push_delivery_locals
+    { push_delivery_enabled: SystemSetting.push_delivery_enabled?, push_hosts: Lalabase::InstanceSettings.push_hosts }
   end
 end
