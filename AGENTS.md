@@ -4,14 +4,14 @@
 - app/: Rails code (models, controllers, views, ViewComponents in `app/components`, policies, services, jobs, javascript Stimulus controllers).
 - config/: environment, routes, initializers. db/: migrations and seeds. lib/: utilities.
 - spec/: RSpec tests (unit, request, system). public/: static assets.
-- bin/: entrypoints (`bin/dev`, `bin/rspec`, `bin/rubocop`, `bin/setup`).
+- bin/: entrypoints (`bin/dev`, `bin/rails`, `bin/rubocop`, `bin/setup`).
 
 ## Build, Test, and Development Commands
 - `bin/setup`: install gems, prepare database, clear tmp/log.
 - `bin/dev`: Tailwind watch and Solid Queue via `Procfile.dev`, which has no `web:` entry. The Rails server is a second process: `bin/rails server`.
 - `bin/rails db:setup|db:migrate|db:seed`: database lifecycle (PostgreSQL).
 - `bin/rails tailwindcss:build`: build the Tailwind CSS. `npm run copy:fonts`: copy the Bootstrap Icons fonts to `public/fonts` (once after `npm install`).
-- `bin/rspec [path]`: run test suite (add a path to scope).
+- `bundle exec rspec [path]`: run specs (add a path to scope). `script/guards`: the curated list CI runs (`--jobs 4` for four processes).
 - `bin/rubocop`: lint/format Ruby per `.rubocop.yml`. `bundle exec erblint app/views`: lint ERB. `bundle exec brakeman`: security scan (the `bin/brakeman` shim forces `--ensure-latest` and exits without scanning once a newer version exists).
 
 ## Coding Style & Naming Conventions
@@ -23,12 +23,12 @@
 ## Testing Guidelines
 - Frameworks: RSpec + Capybara + Shoulda Matchers + FactoryBot. Prefer fast unit tests; add request/system specs for flows.
 - Conventions: `*_spec.rb` under `spec/` (e.g., `spec/models/user_spec.rb`, `spec/system/login_spec.rb`). Component specs in `spec/components/`.
-- Running: `bin/rspec` for all; use tags like `:system` when needed. Database cleaning is configured via `database_cleaner`.
+- Running: `bundle exec rspec` for all; use tags like `:system` when needed. Database cleaning is configured via `database_cleaner`.
 
 ## Commit & Pull Request Guidelines
 - Commits: Conventional style (e.g., `feat(scope): ...`, `fix: ...`, `chore: ...`, `docs: ...`, `refactor: ...`). One logical change per commit.
 - PRs: clear description, link issues, note migrations, include screenshots/GIFs for UI/ViewComponent changes, and add/adjust tests.
-- Pre-push checks: `bin/rspec && bin/rubocop && bundle exec erblint app/views && bundle exec brakeman && bin/rails tailwindcss:build`.
+- Pre-push checks: the specs of what changed and `script/guards` green; `bin/rubocop` and `bundle exec brakeman` with no new offense or finding; `bundle exec erblint` on the changed templates (the full run has known drift); `bin/rails tailwindcss:build`.
 
 ## Security & Configuration Tips
 - Env: copy `.env.example` to `.env`; never commit secrets. Use Pundit policies and add policy specs for new permissions.
