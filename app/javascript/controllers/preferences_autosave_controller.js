@@ -40,6 +40,10 @@ export default class extends Controller {
     }
 
     this.saving = true
+    // The server's reasons are written for the reader. A save that got no answer (the
+    // network) fails inside the browser, whose message is its own ("Failed to fetch"):
+    // then the section says only that it was not saved.
+    let reasons = ""
     fetch(form.action, {
       method: "POST",
       body: new FormData(form),
@@ -48,7 +52,10 @@ export default class extends Controller {
     })
       .then(async (response) => {
         const answer = await response.json().catch(() => ({}))
-        if (!response.ok || !answer.success) throw new Error((answer.errors || []).join(", "))
+        if (!response.ok || !answer.success) {
+          reasons = (answer.errors || []).join(", ")
+          throw new Error(reasons)
+        }
 
         if (answer.reload) {
           window.location.reload()
@@ -56,8 +63,8 @@ export default class extends Controller {
         }
         this.#show(this.savedValue, true)
       })
-      .catch((error) => {
-        this.#show([this.failedValue, error.message].filter(Boolean).join(": "), false)
+      .catch(() => {
+        this.#show([this.failedValue, reasons].filter(Boolean).join(": "), false)
       })
       .finally(() => {
         this.saving = false

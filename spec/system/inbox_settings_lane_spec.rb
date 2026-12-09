@@ -113,5 +113,23 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       end
       expect(page).to have_current_path(preferences_organisation_notifications_path(organisation))
     end
+
+    # A save that gets no answer (the network) fails inside the browser, whose message is
+    # its own and English ("Failed to fetch"); only the server's reasons are the reader's.
+    it 'says that a save that reached nobody failed, in the reader\'s language alone' do
+      visit preferences_organisation_notifications_path(organisation)
+      wait_for_stimulus("[data-settings-section='tickets']", 'preferences-autosave')
+      page.execute_script(<<~JS)
+        const send = window.fetch
+        window.fetch = (address, options) => String(address).endsWith("/inbox/preferences")
+          ? Promise.reject(new TypeError("Failed to fetch")) : send(address, options)
+      JS
+
+      within(section('tickets')) do
+        find('label.neo-toggle', text: I18n.t("#{scope}.on_comment")).click
+        expect(page).to have_css('[role="status"][data-state="failed"]')
+        expect(find('[role="status"]').text).to eq(I18n.t("#{scope}.autosave.failed"))
+      end
+    end
   end
 end
