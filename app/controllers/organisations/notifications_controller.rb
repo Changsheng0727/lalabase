@@ -572,11 +572,12 @@ class Organisations::NotificationsController < Organisations::BaseController
     @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
   end
 
-  # The table of events, kept per organisation: whether each event and channel is on, as
-  # the delivery resolves it without a scope (NotificationPreference.resolve_for): the row
-  # of this organisation, else the person's row for every organisation (a bounce writes
-  # one), else the default, on. A section sends every switch it draws, so a switch drawn
-  # off where no row exists wrote "off" with one change for every channel nobody touched.
+  # The table of events, kept per organisation: whether each event and channel is
+  # delivered, as the delivery resolves it without a scope (NotificationPreference.resolve_for):
+  # the row of this organisation, else the person's row for every organisation (a bounce
+  # writes one), else the default, on; and a row on but never delivered (frequency 'never',
+  # held back by Notifications::Suppressor) is off. A section sends every switch it draws, so
+  # a switch drawn otherwise wrote a channel nobody touched with one change of its section.
   def event_settings_in_organisation
     rows = current_user.notification_preferences
                        .where(organisation_id: [current_organisation.id, nil], scope_type: nil, scope_id: nil)
@@ -586,7 +587,7 @@ class Organisations::NotificationsController < Organisations::BaseController
       @available_channels.index_with do |channel|
         row = rows[[event_type, channel, current_organisation.id]] || rows[[event_type, channel, nil]] ||
               NotificationPreference.create_default_for(user: current_user, event_type: event_type, channel: channel)
-        row.enabled?
+        row.should_deliver_now?
       end
     end
   end

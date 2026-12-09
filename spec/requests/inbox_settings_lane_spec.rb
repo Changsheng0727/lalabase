@@ -184,7 +184,7 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     end
 
     def delivered?(event_type, channel)
-      NotificationPreference.resolve_for(user: user, event_type: event_type, channel: channel).enabled?
+      NotificationPreference.resolve_for(user: user, event_type: event_type, channel: channel).should_deliver_now?
     end
 
     # What the form of a section sends after one switch was flipped: every field as
@@ -216,6 +216,27 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(switch('document_added', 'email')['checked']).to be_nil
       expect(switch('system_message', 'email')['checked']).to be_nil
       expect(switch('index_failed', 'email')['checked']).to be_present
+    end
+
+    # The suppressor holds back a row that is on but never delivered (frequency 'never', as
+    # rows of older settings may be): drawn on, a change of another switch of its section
+    # wrote it on and immediate.
+    it 'shows a channel held back by its frequency as off and keeps it held back' do
+      NotificationPreference.create!(user: user, organisation: organisation, event_type: 'system_message',
+                                     channel: 'email', enabled: true, frequency: 'never')
+      NotificationPreference.create!(user: user, organisation: nil, event_type: 'system_message',
+                                     channel: 'in_app', enabled: true, frequency: 'never')
+      inbox(settings: 1)
+      expect([switch('system_message', 'email')['checked'], switch('system_message', 'in_app')['checked']]).to all(be_nil)
+
+      body = section_with_one_switch_flipped('system', 'preferences[system_message][in_app][enabled]')
+      patch preferences_organisation_notifications_path(organisation),
+            params: Rack::Utils.parse_nested_query(URI.encode_www_form(body)),
+            headers: { 'Accept' => 'application/json' }
+
+      expect(response.parsed_body).to eq('success' => true, 'errors' => [])
+      expect(delivered?('system_message', 'email')).to be(false)
+      expect(delivered?('system_message', 'in_app')).to be(true)
     end
 
     it 'changes the one switch flipped and leaves the channels nobody touched on' do
