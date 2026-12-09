@@ -1,10 +1,12 @@
 # frozen_string_literal: true
 
-# The mail to somebody who is left alone in conversations of one organisation:
+# The mails to somebody who is left alone in conversations of one organisation:
 # nobody else reads them, and no invitation into them waits for somebody else.
-# Written once per spell by Conversations::AloneSweepJob, which hands it the
-# conversations as values (ids, the title, the ids of the people, a count):
-# the mailer reads no conversation.
+# #left_alone is written once per spell by Conversations::AloneSweepJob,
+# #successor_proposed once per proposal of an admin by
+# Conversations::SuccessorProposalJob. Each job hands it the conversations as
+# values (ids, the title, the ids of the people, a count): the mailer reads no
+# conversation.
 #
 # * The subject is fixed and neutral, a count and never a title: the e-mail log
 #   keeps the subject (EmailLogs::RecordDelivery logs this mailer, with the
@@ -47,7 +49,41 @@ class ConversationMailer < ApplicationMailer
          subject: I18n.t('conversation_mailer.left_alone.subject', count: @conversations.size))
   end
 
+  # The mail to somebody alone in conversations of one organisation for which an
+  # admin proposed a successor (Conversations::SuccessorProposalJob), with the
+  # same values per conversation as #left_alone minus who left: per
+  # conversation its name, the sentence of the notice (who proposes whom, and
+  # that the candidate then reads the whole history) and a link to it, where the
+  # person accepts or declines. A fixed subject with a count, never a title.
+  def successor_proposed
+    @recipient = params[:user]
+    @organisation = params[:organisation]
+    @conversations = params[:conversations]
+    @candidate = params[:candidate]
+    @proposer = params[:proposer]
+    @people = people_of(@conversations)
+    @footer_scope = 'conversation_mailer.successor_proposed.footer'
+    @unsubscribe_url = unsubscribe_url
+    @preferences_url = preferences_url
+    mail(to: @recipient.email, reply_to: noreply_address,
+         subject: I18n.t('conversation_mailer.successor_proposed.subject', count: @conversations.size))
+  end
+
   private
+
+  # The sentence of the proposal, as the notice above the reply field words it
+  # (ConversationsHelper#conversation_successor_sentence), in the recipient's
+  # spelling of the names.
+  def successor_sentence
+    mode = @recipient.preference_store.name_display_mode
+    proposer = @proposer.display_name(mode: mode)
+    scope = 'views.organisations.conversations.alone.successor'
+    return I18n.t("#{scope}.self_proposed", proposer: proposer) if @proposer.id == @candidate.id
+
+    I18n.t("#{scope}.proposed", proposer: proposer, candidate: @candidate.display_name(mode: mode),
+                                first_name: @candidate.first_name.presence || @candidate.display_name(mode: mode))
+  end
+  helper_method :successor_sentence
 
   # The name of a conversation as the list names it to the recipient: its
   # title, else the others who take part, in the recipient's spelling.

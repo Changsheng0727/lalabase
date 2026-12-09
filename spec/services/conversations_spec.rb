@@ -317,6 +317,11 @@ RSpec.describe Conversations, :ci_guard do
   # (and the request's controller closes through the concern), and the row in the member's
   # inbox leads to the list of the conversations only where they are on there
   # (Conversations::HandoverRequest): it opens a mode of that list, so it is a door.
+  # Since an account admin may propose a successor for the conversations in which
+  # somebody is alone, the job that writes the proposals asks the organisation
+  # (Conversations::SuccessorProposalJob): a proposal shows in a conversation and its
+  # mail names conversations, so it is a door. Its policy asks nothing; the pages
+  # that use it are behind the switch already.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -348,6 +353,7 @@ RSpec.describe Conversations, :ci_guard do
         app/jobs/conversations/alone_sweep_job.rb
         app/views/organisations/memberships/index.html.erb
         app/services/conversations/handover_request.rb
+        app/jobs/conversations/successor_proposal_job.rb
       ]
     )
   end
@@ -374,7 +380,9 @@ RSpec.describe Conversations, :ci_guard do
       'app/controllers/organisations/conversation_post_translations_controller.rb',
       'app/controllers/organisations/conversation_invitations_controller.rb',
       'app/controllers/organisations/conversation_participants_controller.rb',
-      'app/controllers/organisations/conversation_handover_requests_controller.rb'
+      'app/controllers/organisations/conversation_handover_requests_controller.rb',
+      'app/controllers/organisations/conversation_successions_controller.rb',
+      'app/controllers/organisations/conversation_successor_proposals_controller.rb'
     )
     pages.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
     expect(over_a_token.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(

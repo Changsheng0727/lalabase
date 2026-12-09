@@ -130,4 +130,104 @@ RSpec.describe ConversationMailer, :ci_guard, type: :mailer do
       expect(row.attributes.values.map(&:to_s).join(' ')).not_to include('Angebot')
     end
   end
+
+  # ConversationMailer#successor_proposed: the mail to somebody alone in
+  # conversations of one organisation for which an admin proposed a successor,
+  # as Conversations::SuccessorProposalJob hands them (values, no record).
+  describe '#successor_proposed' do
+    let(:paula) { create(:user, first_name: 'Paula', last_name: 'Admin') }
+    let(:cleo) { create(:user, first_name: 'Cleo', last_name: 'Nachfolge') }
+    let(:successor_scope) { 'conversation_mailer.successor_proposed' }
+    let(:sentences) { 'views.organisations.conversations.alone.successor' }
+
+    def proposal(**values)
+      { 'id' => conversation_id, 'title' => 'Angebot Sommerfest', 'people_ids' => [ben.id] }.merge(values.transform_keys(&:to_s))
+    end
+
+    def proposed_to(user, *conversations, candidate: cleo, proposer: paula)
+      described_class.with(user: user, organisation: organisation, conversations: conversations,
+                           candidate: candidate, proposer: proposer).successor_proposed
+    end
+
+    { 'de' => :en, 'en' => :de }.each do |language, around|
+      it "writes in #{language}, the language of the recipient, while the sender runs in #{around}" do
+        ada.update!(language_preference: language)
+
+        mail = I18n.with_locale(around) { proposed_to(ada, proposal) }
+
+        expect(mail.subject).to eq(I18n.t("#{successor_scope}.subject", count: 1, locale: language))
+        text = words(mail)
+        expect(text).to include(I18n.t("#{successor_scope}.intro", count: 1, organisation: 'Nord GmbH', locale: language))
+        expect(text).to include(I18n.t("#{sentences}.proposed", proposer: 'Paula Admin', candidate: 'Cleo Nachfolge',
+                                                                first_name: 'Cleo', locale: language))
+        expect(text).to include(I18n.t("#{successor_scope}.decide", locale: language))
+        expect(text).to include(I18n.t("#{successor_scope}.footer.footer_reason", locale: language))
+        expect(text).not_to include(I18n.t("#{successor_scope}.decide", locale: around))
+      end
+    end
+
+    it 'says in the subject one conversation, or how many, and never a title or a name' do
+      one = proposed_to(ada, proposal)
+      two = proposed_to(ada, proposal, proposal('id' => SecureRandom.uuid, 'title' => 'Zweites Thema'))
+
+      expect(one.subject).to eq('Ein Vorschlag für eine Unterhaltung, in der du allein bist')
+      expect(two.subject).to eq('Ein Vorschlag für 2 Unterhaltungen, in denen du allein bist')
+      [one, two].each do |mail|
+        expect(mail.subject).not_to include('Angebot', 'Nord GmbH', 'Cleo', 'Paula')
+      end
+      expect(words(two)).to include('Angebot Sommerfest', 'Zweites Thema')
+
+      ada.update!(language_preference: 'en')
+      expect(proposed_to(ada, proposal).subject).to eq('A proposal for a conversation in which you are alone')
+      expect(proposed_to(ada, proposal, proposal('id' => SecureRandom.uuid)).subject)
+        .to eq('A proposal for 2 conversations in which you are alone')
+    end
+
+    it 'names each conversation as the list names it, with the sentence of the proposal and a link to it' do
+      untitled = SecureRandom.uuid
+      mail = proposed_to(ada, proposal, proposal('id' => untitled, 'title' => nil))
+
+      blocks = html(mail).css('[data-successor-proposed]')
+      expect(blocks.map { |block| block['data-successor-proposed'] }).to eq([conversation_id, untitled])
+      expect(blocks.map { |block| block.at_css('strong').text.strip }).to eq(['Angebot Sommerfest', 'Ben Leser'])
+      sentence = I18n.t("#{sentences}.proposed", proposer: 'Paula Admin', candidate: 'Cleo Nachfolge', first_name: 'Cleo')
+      blocks.each do |block|
+        expect(block.text).to include(sentence)
+        link = block.at_css('a.action-button')['href']
+        expect(link).to include("/org/#{organisation.id}/conversations")
+        expect(link).to include(block['data-successor-proposed'])
+      end
+      expect(mail.text_part.body.to_s.scan(sentence).size).to eq(2)
+    end
+
+    it 'says the other sentence where the admin proposed themselves' do
+      mail = proposed_to(ada, proposal, candidate: paula, proposer: paula)
+
+      expect(words(mail)).to include(I18n.t("#{sentences}.self_proposed", proposer: 'Paula Admin'))
+      expect(words(mail)).not_to include(I18n.t("#{sentences}.proposed", proposer: 'Paula Admin', candidate: 'Paula Admin',
+                                                                         first_name: 'Paula'))
+    end
+
+    it 'spells the names as the recipient reads names' do
+      ada.update!(preferences: { 'name_display' => 'initial_last' })
+
+      text = words(proposed_to(ada, proposal('title' => nil)))
+
+      expect(text).to include(I18n.t("#{sentences}.proposed", proposer: paula.display_name(mode: 'initial_last'),
+                                                              candidate: cleo.display_name(mode: 'initial_last'),
+                                                              first_name: 'Cleo'))
+      expect(text).to include(ben.display_name(mode: 'initial_last'))
+      expect(text).not_to include('Paula Admin', 'Cleo Nachfolge', 'Ben Leser')
+    end
+
+    it 'keeps in the e-mail log the mailer, the recipient, the neutral subject and the organisation, and no title' do
+      ActsAsTenant.with_tenant(organisation) { proposed_to(ada, proposal).deliver_now }
+
+      row = ActsAsTenant.without_tenant { EmailLog.order(:created_at).last }
+      expect(row).to have_attributes(source: 'ConversationMailer#successor_proposed', recipient_email: ada.email,
+                                     subject: 'Ein Vorschlag für eine Unterhaltung, in der du allein bist',
+                                     organisation_id: organisation.id)
+      expect(row.attributes.values.map(&:to_s).join(' ')).not_to include('Angebot')
+    end
+  end
 end

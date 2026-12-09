@@ -564,6 +564,15 @@ Rails.application.routes.draw do
         resources :invitations, only: [], controller: 'conversation_invitations' do
           post :resend, on: :member
         end
+        # A successor proposed by an admin, decided by the person who is alone in
+        # the conversation (Actors::DecideConversationSuccessor). No list: an
+        # open proposal is drawn in the notice above the reply field.
+        resources :successor_proposals, only: [], controller: 'conversation_successor_proposals' do
+          member do
+            patch :accept
+            patch :decline
+          end
+        end
       end
       # "Um Übergabe bitten" in the "···" of a member on the members page: one row in
       # that member's inbox (Actors::RequestConversationHandover). Inside the switch:
@@ -571,6 +580,10 @@ Rails.application.routes.draw do
       resources :memberships, only: [] do
         resource :handover_request, only: :create, controller: 'conversation_handover_requests'
       end
+      # "Nachfolge vorschlagen …" in the head of the members page: an account admin
+      # names a successor, and Conversations::SuccessorProposalJob writes the
+      # proposals. The page and its answer read no conversation.
+      resource :conversation_succession, only: %i[new create]
     end
 
     # The translate button of a field somebody writes to others in: the draft
