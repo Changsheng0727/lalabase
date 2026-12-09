@@ -266,10 +266,6 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     end
   end
 
-  # One owner of what a message meets: the page draws the notice and locks the field by
-  # it, the token API names it, the sweep asks it under the lock. Each "alone" stands
-  # beside the same conversation being open a moment before, so it cannot come from
-  # broken test data; and the actor's own question answers the same in every case.
   # The handover list of a person (?handover=1): the conversations in which, without
   # them, at most one other person would stay. Each "no" stands beside a "yes" for
   # the same person in the same state, so an empty list cannot come from the data.
@@ -349,6 +345,10 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     end
   end
 
+  # One owner of what a message meets: the page draws the notice and locks the field by
+  # it, the token API names it, the sweep asks it under the lock. Each "alone" stands
+  # beside the same conversation being open a moment before, so it cannot come from
+  # broken test data; and the actor's own question answers the same in every case.
   describe '#state_for, the one owner of the state' do
     let(:writer) { member_of(organisation) }
     let(:other) { member_of(organisation) }

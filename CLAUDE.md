@@ -866,7 +866,8 @@ guard stood before the first reader did.
     open (the lane's frame asks with `people=1`, `#show` draws the panel with the page through
     `ConversationHead#participants_panel_locals`; a phone's row leads to the page with the same
     parameter). Once somebody is added, the answer's `X-Conversation-Changed` makes the list ask
-    its own address again, mode included, and the row goes. The way in: the row above, and
+    its own address again, mode included, and the row goes once two other people read the
+    conversation (`Conversation::HANDOVER_COMPANY`; one who was alone in it adds two). The way in: the row above, and
     "Übergabe vorbereiten" in the "···" of the list's head. Nobody but the person sees their list.
     Not above the organisations: a handover is one organisation's.
   * Guards: `spec/requests/organisations/membership_handover_spec.rb`,
