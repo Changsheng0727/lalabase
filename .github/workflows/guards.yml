@@ -251,6 +251,7 @@ jobs:
           spec/jobs/embedding_processing_job_spec.rb
           spec/jobs/demo_reset_job_spec.rb
           spec/jobs/notifications/push_delivery_job_spec.rb
+          spec/jobs/notifications/push_delivery_concurrency_spec.rb
           spec/locales/
           spec/lib/lalabase/admin_extensions_spec.rb
           spec/lib/lalabase/release_spec.rb
