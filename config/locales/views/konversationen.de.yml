@@ -101,6 +101,7 @@ de:
             participant_added: "%{actor} hat %{name} hinzugefügt."
             participant_removed: "%{actor} hat %{name} entfernt."
             membership_ended: "%{name} ist nicht mehr dabei."
+            successor_joined: "%{name} ist dabei · vorgeschlagen von %{proposer}, zugestimmt von %{actor}"
           written_at: "geschrieben am %{time}"
           after_send: "Wer bis %{time} nicht liest, wird nach seinen Einstellungen benachrichtigt."
         composer:
@@ -113,6 +114,13 @@ de:
         alone:
           nobody: Gerade liest hier sonst niemand mit.
           add_someone: Füge jemanden hinzu, damit es weitergeht.
+          # A successor an admin proposed: the mark, the sentence, the two decisions.
+          successor:
+            mark: Vorschlag
+            proposed: "%{proposer} schlägt %{candidate} vor. %{first_name} sieht dann den ganzen Verlauf."
+            self_proposed: "%{proposer} möchte dazukommen und sieht dann den ganzen Verlauf."
+            accept: Zustimmen
+            decline: Ablehnen
         invitations:
           search_label: Name suchen oder E-Mail-Adresse einladen
           search_label_names: Name suchen

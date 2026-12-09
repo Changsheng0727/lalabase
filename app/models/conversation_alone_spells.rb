@@ -26,7 +26,7 @@
 # (conversation_invitations.sent_at): an invitation sent for another
 # conversation moves its own sent_at along, not the period here.
 #
-# Entry points: organisations, ended, begun, mark!, clear!
+# Entry points: organisations, ended, begun, alone, mark!, clear!
 class ConversationAloneSpells
   COMPANY = <<~SQL.squish
     (EXISTS (SELECT 1 FROM conversation_participants others
@@ -82,12 +82,19 @@ class ConversationAloneSpells
   # person stand together (one mail each), at most `limit`.
   def self.begun(organisation_ids:, limit:, now: Time.current)
     ActsAsTenant.without_tenant do
-      rows(organisation_ids).where(alone_notified_at: nil)
-                            .where(conversations: { frozen_at: nil })
-                            .where(READS)
-                            .where.not(company(now))
-                            .order(:organisation_id, :user_id, :conversation_id).limit(limit).to_a
+      alone_rows(organisation_ids, now).where(alone_notified_at: nil)
+                                       .order(:organisation_id, :user_id, :conversation_id).limit(limit).to_a
     end
+  end
+
+  # The rows of people who read their conversation and are alone in it, in one
+  # organisation, marked or not: the conversations a successor is proposed for
+  # (Conversations::SuccessorProposalJob, which asks every row again under the
+  # lock of its conversation, ConversationSuccessions.propose!). Ordered by
+  # person, so the rows of one person stand together (one mail each). Under
+  # the tenant of that organisation, which the caller sets.
+  def self.alone(organisation_id:, now: Time.current)
+    alone_rows([organisation_id], now).order(:user_id, :conversation_id).to_a
   end
 
   # Under the caller's transaction and the tenant of the row's conversation:
@@ -127,6 +134,13 @@ class ConversationAloneSpells
                            .preload(:user, conversation: :organisation)
   end
   private_class_method :rows
+
+  # Rows of people who read a conversation that is not closed and in which
+  # nobody keeps them company (COMPANY, READS).
+  def self.alone_rows(organisation_ids, now)
+    rows(organisation_ids).where(conversations: { frozen_at: nil }).where(READS).where.not(company(now))
+  end
+  private_class_method :alone_rows
 
   def self.company(now)
     sql = format(COMPANY, invited: Invitation.normalized_email_node.to_sql, own: login_address_node.to_sql)

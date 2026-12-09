@@ -172,6 +172,12 @@ Directory overview (selection):
   conversation, asks `MembershipPolicy#request_handover?` again under a lock of the member's row,
   and announces the row after the commit; what that row is has one owner,
   `conversations/handover_request.rb` (rules: root `CLAUDE.md`, "Handover").
+  `decide_conversation_successor` (since 2026-12-09) accepts or declines a successor an admin
+  proposed, for the person alone in the conversation, under the conversation row lock; accepting
+  does what "+ Person" does, with the entry `successor_joined`. Whom an admin can propose is
+  `conversations/successor_candidates.rb`; the proposals are written by
+  `app/jobs/conversations/successor_proposal_job.rb` (rules: root `CLAUDE.md`, "A successor,
+  proposed and agreed to").
   `conversations/mail_gate.rb` also decides whether the hourly sweep of conversations nobody else
   reads (`app/jobs/conversations/alone_sweep_job.rb`, since 2026-12-08) mails a person; the state
   it asks is `Conversation#state_for` (root `CLAUDE.md`, "Nobody else reads it").

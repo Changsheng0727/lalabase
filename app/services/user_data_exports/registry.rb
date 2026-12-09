@@ -329,6 +329,9 @@ module UserDataExports
       'conversation_invitations' => 'Links an invitation to the conversations it was sent for (P8); added_by_id is ' \
                                     'who sent it, inviter metadata like invitations.inviter_id. The invitations a ' \
                                     'person sent are exported as invitations_sent.json',
+      'conversation_successor_proposals' => 'A successor proposed by an admin for a conversation in which somebody is ' \
+                                            'alone, and its decision: a step between other members, references ' \
+                                            'only (candidate, proposer, decider), no text',
       'session_handoffs' => 'Login hand-off between hosts: digests only, valid 60 seconds, cleared within the hour',
       'notifications' => 'Transient delivery copies of org events; preferences + subscriptions ARE exported',
       'taggings' => 'Linkage metadata; the tags themselves are exported',
