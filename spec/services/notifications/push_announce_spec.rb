@@ -327,7 +327,9 @@ RSpec.describe Notifications::PushAnnounce, type: :service do
         described_class.call(rows: [second])
         expect(push_jobs.size).to eq(1)
       end
-      expect(push_jobs.last).to eq([second.id, subscription.id])
+      # Compared as a set: the jobs carry random ids and one created_at, so the
+      # queue keeps no order between them.
+      expect(push_jobs).to contain_exactly([first.id, subscription.id], [second.id, subscription.id])
 
       third = row
       ActiveRecord::Base.transaction do
