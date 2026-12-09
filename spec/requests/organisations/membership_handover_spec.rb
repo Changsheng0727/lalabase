@@ -244,6 +244,17 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
       expect(response.location).to eq("http://www.example.com#{members_page(**state)}")
     end
 
+    # Text values only: a list or a hash in the body is no state of the list and stays
+    # out of the address the answer leads to.
+    it 'leads back without a value of the list state that is no text' do
+      sign_in ada
+      post organisation_membership_handover_request_path(organisation, membership_of(ben)),
+           params: { q: %w[Berg Moos], sort: { by: 'name' }, direction: 'desc' }
+
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to eq("http://www.example.com#{members_page(direction: 'desc')}")
+    end
+
     # Only the actor's refusal is the page's: anything else that went wrong is a 500
     # whose text stays in the log, never "not allowed".
     it 'answers an unexpected failure of the actor with a 500 and no refusal, beside a request that passes' do

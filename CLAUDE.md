@@ -875,7 +875,9 @@ guard stood before the first reader did.
     Not above the organisations: a handover is one organisation's.
   * Guards: `spec/requests/organisations/membership_handover_spec.rb`,
     `spec/services/notifications/handover_request_row_spec.rb` (every surface of the row),
-    `spec/services/actors/request_conversation_handover_spec.rb` (all `:ci_guard`), "the handover
+    `spec/services/actors/request_conversation_handover_spec.rb` and
+    `request_conversation_handover_concurrency_spec.rb` (two connections: a deactivation waits for the
+    request; all `:ci_guard`), "the handover
     list" in `spec/requests/organisations/conversations_spec.rb`, `.short_without` in
     `spec/models/conversation_spec.rb`, `spec/system/conversation_handover_spec.rb`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
