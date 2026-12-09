@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-08)
+# Map: app/models (as of 2026-12-09)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -304,7 +304,9 @@ inferred from the directory layout — this map groups them:
   invitation runs per conversation, `ConversationInvitation#sent_at`, `#expires_at`, `#running?`,
   `.running_at`). For a reader that names the
   people of a conversation: `Conversation.with_people` behind the rule and `#people`;
-  `#read_position_of(user)` is that person's read mark.
+  `#read_position_of(user)` is that person's read mark. `Conversation.short_without(user)`
+  (since 2026-12-09, the handover list): behind the rule, the open conversations in which fewer
+  than two other participants read now; it only narrows.
   Messages between members of ONE organisation, for example an agency and its client.
   * ⚠️ **ONE rule decides who reads a conversation: `Conversation.visible_to(user)`.**
     Both a participant row AND active membership in the conversation's organisation

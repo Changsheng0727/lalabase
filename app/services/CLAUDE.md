@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-08)
+# Map: app/services (as of 2026-12-09)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -168,6 +168,9 @@ Directory overview (selection):
   and the invitation locked, no conversation; rules: root `CLAUDE.md`, "Inviting an address").
   Both put their mails on the queue through `conversations/invitation_mails.rb`, after the commit:
   a mail that cannot be queued is reported, never raised into the written conversation.
+  `request_conversation_handover` (since 2026-12-09) writes one inbox row for a member, reads no
+  conversation, and announces the row after the commit; what that row is has one owner,
+  `conversations/handover_request.rb` (rules: root `CLAUDE.md`, "Handover").
   `conversations/mail_gate.rb` also decides whether the hourly sweep of conversations nobody else
   reads (`app/jobs/conversations/alone_sweep_job.rb`, since 2026-12-08) mails a person; the state
   it asks is `Conversation#state_for` (root `CLAUDE.md`, "Nobody else reads it").

@@ -832,6 +832,46 @@ guard stood before the first reader did.
     `spec/system/conversation_alone_spec.rb`,
     `spec/jobs/conversations/alone_sweep_job_spec.rb` and `alone_sweep_job_concurrency_spec.rb`
     (both `:ci_guard`), `spec/mailers/conversation_mailer_spec.rb` (`:ci_guard`).
+* **Handover** (since 2026-12-09): before a member leaves, the conversations in which they would
+  leave at most one person behind are handed over by the member, never read by an admin. No admin
+  learns which conversations those are, or how many.
+  * **The sentence**: where conversations are on in the organisation
+    (`Conversations.enabled_in?`, asked once by the members page), the question before "remove"
+    (`ConversationsHelper#member_remove_question`) and the hint under "Aktiv / Gesperrt" of the
+    panel say "Bitte <name> vorher, die eigenen Konversationen zu übergeben.": for every member
+    alike, without a number, so it tells nothing about the member.
+  * **"Um Übergabe bitten"**, the first entry of a member's "···" (`MembershipPolicy#request_handover?`:
+    an account admin, another person, an active membership). `POST
+    /org/:id/memberships/:membership_id/handover_request`
+    (`Organisations::ConversationHandoverRequestsController`, inside the constraint of the
+    conversations) runs `Actors::RequestConversationHandover`, which reads no conversation: the
+    answer is the same whether the member takes part in none or in many. It writes one inbox row
+    for the member (`system_message`, the organisation as its subject, no project, payload
+    `{ 'action' => 'conversation_handover_requested' }`, at most one per admin, member and day by
+    the fingerprint) and announces it after the commit (`Notifications::AnnounceRows`). No mail.
+  * **The row** has one owner, `Conversations::HandoverRequest` (`.row?`, and `.on?`, which also
+    asks the switch of the row's organisation): the words of the row (`Inbox::ActivityLine#label`,
+    so the token inbox names it the same) and both target helpers ask it. Where conversations are
+    on it leads to the handover list, and `open` reads every request of that organisation with
+    it; switched off, it is a system message that leads to the start of the organisation.
+  * **The handover list** is a mode of the organisation's list, `?handover=1`
+    (`ConversationsHelper::HANDOVER_PARAM`, `#conversation_list_handover?`; it wins over
+    `archived=1`): `Conversation.short_without(user)` behind the rule, the conversations that are
+    not closed and in which fewer than two OTHER participants read now (a running invitation is
+    nobody yet; the person's archive is not asked). The head shows the crumb "Übergabe in
+    <organisation>" and one sentence in the place of the tabs; each row ends with "Übergeben …";
+    the empty list says so. A row opens the conversation in the lane with the participants panel
+    open (the lane's frame asks with `people=1`, `#show` draws the panel with the page through
+    `ConversationHead#participants_panel_locals`; a phone's row leads to the page with the same
+    parameter). Once somebody is added, the answer's `X-Conversation-Changed` makes the list ask
+    its own address again, mode included, and the row goes. The way in: the row above, and
+    "Übergabe vorbereiten" in the "···" of the list's head. Nobody but the person sees their list.
+    Not above the organisations: a handover is one organisation's.
+  * Guards: `spec/requests/organisations/membership_handover_spec.rb`,
+    `spec/services/notifications/handover_request_row_spec.rb` (every surface of the row),
+    `spec/services/actors/request_conversation_handover_spec.rb` (all `:ci_guard`), "the handover
+    list" in `spec/requests/organisations/conversations_spec.rb`, `.short_without` in
+    `spec/models/conversation_spec.rb`, `spec/system/conversation_handover_spec.rb`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
   The end of a membership deletes participant rows and writes their system entries through the one

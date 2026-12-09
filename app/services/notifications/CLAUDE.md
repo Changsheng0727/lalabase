@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-08)
+# Map: app/services/notifications (as of 2026-12-09)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -375,6 +375,16 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   actor broadcasts after the commit (`broadcast_creation` only). A fold hands in the post's time, never
   before the time the row already shows (`#leading_time`): the newest post of a conversation, by its
   position, leads the row whatever its clock says.
+* **A row whose subject is the organisation** (since 2026-12-09): the request to hand over the
+  conversations, written by `Actors::RequestConversationHandover` itself (no activity, no outbox, no
+  fanout, no mail): `system_message`, `notifiable` the organisation, no project, payload
+  `{ 'action' => 'conversation_handover_requested' }`, at most one per admin, member and day by the
+  fingerprint (the actor asks first and writes inside a savepoint; the uniqueness validation raises
+  `RecordInvalid`, the index `RecordNotUnique`). Its one owner is `Conversations::HandoverRequest`
+  (`.row?`, `.on?`): its words (`Inbox::ActivityLine#label`), both target helpers. Every surface that
+  reads `notifiable` draws it without raising (the title is the organisation's name); the cockpit and
+  the presenter still call it "Systemnachricht". Guard:
+  `spec/services/notifications/handover_request_row_spec.rb` (every surface). A new surface joins it.
 * **The project a row is labelled with** is `Notification#label_project`: the row's own project, the
   one `.readable` measured, never `notifiable.project`, and nil for a conversation (its project is a
   label a participant may have no right on). The card, the list item, the inbox row, the overview
