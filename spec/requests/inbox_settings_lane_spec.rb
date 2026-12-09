@@ -85,12 +85,16 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
   end
 
   describe 'the way to them' do
-    it 'stands behind "···" with the list state, into the lane, and to the page below lg' do
+    # The address of the link is the page, which a browser without a script follows at
+    # every width (below lg the lane is not drawn); the script opens the lane on a wide
+    # screen from the lane's address beside it.
+    it 'stands behind "···": the page without a script, the lane with the list state on a wide screen' do
       inbox(search: 'Angebot')
 
       link = html.at_css('#inbox_settings_link')
-      query = Rack::Utils.parse_nested_query(URI.parse(link['href']).query)
-      expect(query).to include('settings' => '1', 'search' => 'Angebot', 'state_filters' => all_view)
+      expect(link['href']).to eq(preferences_organisation_notifications_path(organisation))
+      lane = Rack::Utils.parse_nested_query(URI.parse(link['data-inbox-master-item-lane-url-value']).query)
+      expect(lane).to include('settings' => '1', 'search' => 'Angebot', 'state_filters' => all_view)
       expect(link['data-turbo-frame']).to eq('ticket_pane')
       expect(link['data-controller']).to eq('inbox-master-item')
       expect(link['data-inbox-master-item-fullview-url-value'])
@@ -106,8 +110,8 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       stream = html.at_css('turbo-stream[action="replace"][target="inbox_settings_link"] template')
       expect(stream).to be_present
-      href = Nokogiri::HTML.fragment(stream.inner_html).at_css('a')['href']
-      expect(Rack::Utils.parse_nested_query(URI.parse(href).query)).to include('search' => 'Angebot', 'settings' => '1')
+      lane = Nokogiri::HTML.fragment(stream.inner_html).at_css('a')['data-inbox-master-item-lane-url-value']
+      expect(Rack::Utils.parse_nested_query(URI.parse(lane).query)).to include('search' => 'Angebot', 'settings' => '1')
     end
   end
 

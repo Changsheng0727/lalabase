@@ -13,10 +13,13 @@ import { Controller } from "@hotwired/stimulus"
 // - Mobile/tablet (< lg): the pane is hidden via CSS. If we let the
 //   frame click run, it would be invisible. Instead: navigate to the
 //   full view of the ticket (data-fullview-url).
+// - A link whose own address is a page of its own (the settings behind "···":
+//   a browser without a script follows it at every width) names the lane's
+//   address apart (data-lane-url): on a wide screen the frame loads that one.
 //
 // See doc/inbox_feature_spec.md chapter 4.7.
 export default class extends Controller {
-  static values = { fullviewUrl: String }
+  static values = { fullviewUrl: String, laneUrl: String }
 
   // Tailwind lg breakpoint per the default theme.
   static LG_BREAKPOINT = 1024
@@ -61,8 +64,13 @@ export default class extends Controller {
       // Desktop: Turbo loads the pane frame; we mirror the URL (an entry of
       // the lane, like the ones layout-toggle writes), move the tint to this
       // row and open the lane, which is shut while nothing is chosen.
-      if (this.element.href) {
-        window.history.pushState({ lane: true }, "", this.element.href)
+      const laneUrl = this.laneUrlValue || this.element.href
+      if (laneUrl) {
+        window.history.pushState({ lane: true }, "", laneUrl)
+      }
+      if (this.laneUrlValue) {
+        event.preventDefault()
+        Turbo.visit(this.laneUrlValue, { frame: this.element.dataset.turboFrame })
       }
       document.querySelectorAll(".inbox-row.selected-row").forEach((row) => row.classList.remove("selected-row"))
       this.row?.classList.add("selected-row")

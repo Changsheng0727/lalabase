@@ -65,9 +65,11 @@ Conventions:
   middle click as `auxclick`, never as `click` (the right button too): the controller hears
   `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
   Since 2026-12-09 "Einstellungen" behind "···" of an organisation's inbox uses it as well
-  (`_settings_link`): wide, the settings open in the lane (`?settings=1`); narrow, the page of
-  the settings. `inbox_settings_page` is the other half: that page leads a wide screen into the
-  lane (a link from a mail), replacing its own entry.
+  (`_settings_link`): its `href` is the page of the settings, which a browser without a script
+  follows at every width (below lg no lane is drawn), and its `laneUrl` value names the lane's
+  address: wide, the frame loads that one (`?settings=1`); narrow, the page. `inbox_settings_page`
+  is the other half: that page leads a wide screen into the lane (a link from a mail), replacing
+  its own entry.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on, and since
   2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
