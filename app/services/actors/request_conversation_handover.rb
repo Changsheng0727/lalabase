@@ -12,7 +12,10 @@
 # The policy is asked again under a lock of the member's row (FOR SHARE, the one
 # row it locks): a deactivation that committed after the caller found the
 # membership is seen there, and one that comes later waits for this transaction.
-# So nobody who reads nothing any more gets a request.
+# So nobody who reads nothing any more gets a request; a membership removed in
+# between is refused the same way. Only the member's state is held: the asking
+# admin's rights are read as they stand, a demotion that commits meanwhile is not
+# waited for.
 #
 # At most one row a day per admin and member: the fingerprint holds the action,
 # the organisation, both people and the date of the application. A second request
@@ -35,8 +38,8 @@ module Actors
 
     def perform
       ActsAsTenant.with_tenant(organisation) do
-        @membership.lock!('FOR SHARE')
-        refuse! unless MembershipPolicy.new(current_user, @membership).request_handover?
+        member = Membership.lock('FOR SHARE').find_by(id: @membership.id)
+        refuse! unless member && MembershipPolicy.new(current_user, member).request_handover?
 
         @row = write_row unless written_today?
       end

@@ -13,7 +13,7 @@ Exempt subtrees with their own contract: `actors/`, `lalabase/tools/`).
 “Actor pattern”, guard: `spec/services/actors/actor_contract_guard_spec.rb`). A trivial
 single `update!` without side effects stays in the controller.
 
-* An actor writes and checks no rights. Exceptions lock first and authorize again under the lock (`AcceptTicketSuggestion`, `StartTicketSuggestionRun`, `CorrectMeetingTerm`, `RequestConversationHandover`: the member's row `FOR SHARE`, so a deactivation is seen).
+* An actor writes and checks no rights. Exceptions lock first and authorize again under the lock (`AcceptTicketSuggestion`, `StartTicketSuggestionRun`, `CorrectMeetingTerm`, `RequestConversationHandover`: the member's row `FOR SHARE`, so a deactivation or removal is seen; the admin's own rights are not held).
 * A second exception spans two tenants: `TakeOverPerson` (People S0, 2026-11-16) asks `PersonPolicy#create?` under the TARGET's tenant, which only the actor opens, and reads the source through `People::Lookup` under the source's. ⚠️ A write into another tenant than the request's runs its whole transaction under that tenant (it overrides `with_actor_context`): commit callbacks (`Trackable`'s activity) run after `#perform`, and acts_as_tenant sets a new row's organisation from the thread's tenant.
 * Finding belongs to one object per domain (`Tickets::ReadableForToken`, `Tickets::RelationAccess`, `People::Lookup`, `Glossary::Lookup`); they share the question, not code. Where `nil` would drop a limit, the keyword is required.
 * The policy decides yes or no.

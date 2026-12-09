@@ -55,11 +55,10 @@ de:
           archived_empty_text: Was du archivierst, steht hier, bis eine neue Nachricht darin geschrieben wird. Was du stummgeschaltet hast, bleibt hier.
         # The handover list (?handover=1): the conversations in which at most one other person would stay without the reader.
         handover:
-          crumb_back: "Konversationen"
           crumb: "Übergabe in %{organisation}"
-          sentence: "Ohne dich bliebe in diesen Konversationen höchstens eine Person."
+          sentence: "Ohne dich bliebe in diesen Unterhaltungen höchstens eine Person."
           empty_title: "Nichts zu übergeben."
-          empty_text: "In jeder Konversation bleiben mindestens zwei Personen."
+          empty_text: "In jeder offenen Unterhaltung bleiben ohne dich mindestens zwei Personen."
           action: "Übergeben …"
           prepare: "Übergabe vorbereiten"
         lane:

@@ -2749,6 +2749,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(response).to have_http_status(:ok)
       expect(tabs).to be_nil
       expect(crumb.at_css('a')['href']).to eq(list_path)
+      # The way back names the section as every other crumb of it does.
+      expect(crumb.at_css('a').text.squish).to end_with(I18n.t('views.organisations.conversations.shared.section'))
       expect(crumb.text.squish).to include(I18n.t(handover_key('crumb'), organisation: 'Nord GmbH'))
       expect(sentence).to eq(I18n.t(handover_key('sentence')))
       expect(rows).to eq([conversation.id])

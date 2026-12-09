@@ -62,7 +62,7 @@
       <%# The handover list (?handover=1) names itself in a crumb in the place of the
           two tabs, and says what it lists. %>
       <%= render 'organisations/shared/section_crumb',
-                 back_label: t('views.organisations.conversations.handover.crumb_back'),
+                 back_label: t('views.organisations.conversations.shared.section'),
                  back_path: organisation_conversations_path(current_organisation),
                  page: t('views.organisations.conversations.handover.crumb', organisation: current_organisation.name) %>
       <p class="mb-3.5 text-sm text-body" data-handover-sentence><%= t('views.organisations.conversations.handover.sentence') %></p>

@@ -98,7 +98,7 @@ RSpec.describe 'The inbox row of a request to hand over', :ci_guard, :conversati
       get organisation_notifications_path(organisation, state_filters: every_state, locale: 'en')
       expect(meta_of(html, row)).to eq("Ada Admin #{words(:en)}")
       expect(words(:en)).to eq('asks you to hand over your conversations')
-      expect(words).to eq('bittet dich, deine Konversationen zu übergeben')
+      expect(words).to eq('bittet dich, deine Unterhaltungen zu übergeben')
     end
 
     it 'list the row in the inbox above the organisations with the same words', :real_transactions do

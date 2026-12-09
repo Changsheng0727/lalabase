@@ -838,7 +838,7 @@ guard stood before the first reader did.
   * **The sentence**: where conversations are on in the organisation
     (`Conversations.enabled_in?`, asked once by the members page), the question before "remove"
     (`ConversationsHelper#member_remove_question`) and the hint under "Aktiv / Gesperrt" of the
-    panel say "Bitte <name> vorher, die eigenen Konversationen zu übergeben.": for every member
+    panel say "Bitte <name> vorher, die eigenen Unterhaltungen zu übergeben.": for every member
     alike, without a number, so it tells nothing about the member (not in the admin's own panel:
     it would ask them to ask themselves).
   * **"Um Übergabe bitten"**, the first entry of a member's "···" (`MembershipPolicy#request_handover?`:

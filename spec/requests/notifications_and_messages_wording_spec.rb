@@ -184,6 +184,56 @@ RSpec.describe 'The words for notifications and messages', :ci_guard, :conversat
         expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
       end
 
+      # The handover (2026-12-09): the list of what one would leave short, its empty line,
+      # the line and the question on the members page, the notice after a request, and the
+      # row of the request in the member's list. Each names the threads by the word of a
+      # thread, never by an old one.
+      describe 'the handover' do
+        let(:member) do
+          create(:user).tap do |person|
+            ActsAsTenant.with_tenant(organisation) do
+              create(:membership, user: person, organisation: organisation,
+                                  role: create(:role, organisation: organisation), active: true)
+            end
+          end
+        end
+        let(:membership) { ActsAsTenant.with_tenant(organisation) { Membership.find_by!(user: member) } }
+
+        it 'names the handover list and its empty line' do
+          doc = page_at(organisation_conversations_path(organisation), locale, handover: 1)
+
+          expect(crumb_line(doc)).to start_with(word[:messages])
+          expect(doc.at_css('[data-handover-sentence]')).to be_present
+          expect(doc.at_css('[data-handover-empty]')).to be_present
+          expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
+        end
+
+        it 'names the line and the question on the members page, and the notice after a request' do
+          page_at(organisation_memberships_path(organisation), locale, membership_id: membership.id)
+          expect(response.body).to include(CGI.escapeHTML(I18n.t('member_management.handover_first', name: member.full_name,
+                                                                                                     locale: locale)))
+          expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
+
+          # The language of a request is read from its address (?locale=), never its body.
+          post organisation_membership_handover_request_path(organisation, membership, locale: locale)
+          notice = flash[:notice]
+          expect(notice).to eq(I18n.t('member_management.handover_requested', name: member.full_name, locale: locale))
+          expect(notice).not_to match(old_words.fetch(locale))
+          expect(notice).not_to match(old_words_read.fetch(locale)) if old_words_read.fetch(locale)
+        end
+
+        it 'names the row of a request in the list of the member' do
+          ActsAsTenant.with_tenant(organisation) do
+            Actors::RequestConversationHandover.call(membership: membership, current_user: user)
+          end
+          sign_in member
+          page_at(organisation_notifications_path(organisation), locale, state_filters: %w[read unread])
+
+          expect(response.body).to include(I18n.t('views.organisations.notifications.handover_request', locale: locale))
+          expect(old_words_found(old_words.fetch(locale), old_words_read.fetch(locale))).to be_empty
+        end
+      end
+
       # One thread is a "Unterhaltung" ("conversation"); the place is "Nachrichten". A
       # thread without a title and without anybody else in it is listed by that word.
       it 'names a thread that has no title and nobody else in it' do

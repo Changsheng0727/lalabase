@@ -8,7 +8,7 @@ require 'rails_helper'
 #        per admin and member; the row is announced after the commit.
 # Why:   the admin must not learn whether the member has conversations, so the
 #        row holds nothing of one, and a second request answers like the first.
-RSpec.describe Actors::RequestConversationHandover do
+RSpec.describe Actors::RequestConversationHandover, :ci_guard do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:organisation) { create(:organisation) }
@@ -148,6 +148,19 @@ RSpec.describe Actors::RequestConversationHandover do
     expect(rows).to be_empty
     expect(request(eva)).to be_success # the same door, for an active member
     expect(rows.map(&:recipient_id)).to eq([eva.id])
+  end
+
+  # Removed in the same moment (another admin, the members page): the row the caller
+  # found is gone under the lock, and that is a refusal like any other, not an error.
+  it 'refuses a member removed after the caller found the membership, writing nothing' do
+    found = membership_of(ben)
+    in_org { Membership.where(id: found.id).delete_all }
+
+    result = described_class.call(membership: found, current_user: ada)
+
+    expect(result).not_to be_success
+    expect(result.code).to eq(:forbidden)
+    expect(rows).to be_empty
   end
 
   it 'announces the row after the commit' do

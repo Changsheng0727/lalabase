@@ -55,11 +55,10 @@ en:
           archived_empty_text: What you archive stands here until a new message is written in it. What you muted stays here.
         # The handover list (?handover=1): the conversations in which at most one other person would stay without the reader.
         handover:
-          crumb_back: "Conversations"
           crumb: "Handover in %{organisation}"
           sentence: "Without you, at most one person would stay in these conversations."
           empty_title: "Nothing to hand over."
-          empty_text: "At least two people stay in every conversation."
+          empty_text: "Without you, at least two people stay in every open conversation."
           action: "Hand over …"
           prepare: "Prepare handover"
         lane:
