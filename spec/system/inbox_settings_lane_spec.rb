@@ -90,6 +90,20 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(eventually { email.call&.enabled? == false }).to be(true)
     end
 
+    # A cold cache loads every controller after the page shows; until then Turbo takes the
+    # link into the lane's frame, the page answers with a full visit of itself, and the page
+    # leads into the lane.
+    it 'reaches the lane from the link before its script listens' do
+      visit organisation_notifications_path(organisation, state_filters: all_view)
+      wait_for_stimulus('#inbox_settings_link', 'inbox-master-item')
+      page.execute_script("document.getElementById('inbox_settings_link').removeAttribute('data-controller')")
+      find('summary.more-menu__trigger').click
+      click_link I18n.t('views.organisations.notifications.index.settings')
+
+      expect(page).to have_css('.layout.show-content [data-inbox-settings-lane]')
+      expect(query).to include('settings' => '1')
+    end
+
     it 'leads a link to the page of the settings into the lane' do
       visit preferences_organisation_notifications_path(organisation)
 

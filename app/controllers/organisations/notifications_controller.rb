@@ -430,8 +430,16 @@ class Organisations::NotificationsController < Organisations::BaseController
   # without JavaScript) and for the links of the mails (unsubscribe included). On a wide
   # screen the page hops into the lane of the inbox (inbox-settings-page). The same
   # sections as in the lane (_settings, F56 of the Belegungstabelle).
+  #
+  # The link behind "···" names the lane as its frame (_settings_link), for the guard of a
+  # draft in the lane. Clicked before its script listens (a cold cache loads every controller
+  # after the page shows), Turbo asks this page into the lane, where it has no frame: it is
+  # told to visit the address in full instead (turbo-visit-control reload, as in
+  # MeetingsOverviewController), and the page leads a wide screen into the lane.
   def preferences
     authorize :notifications, :preferences?
+    return render html: helpers.tag.meta(name: 'turbo-visit-control', content: 'reload'), layout: false if turbo_frame_request?
+
     load_notification_settings
   end
 

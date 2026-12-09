@@ -361,5 +361,15 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(hop.at_css('.width-capped [data-testid="notification-settings"]')).to be_present
       expect(hop.css('form input[name="return_to"]').map { |field| field['value'] }.uniq).to eq(['page'])
     end
+
+    # The link behind "···" names the lane as its frame (_settings_link). Clicked before its
+    # script listens, Turbo asks this page into the lane, where it has no frame of its own.
+    it 'answers a request for the frame of the lane with a full visit of the page' do
+      get preferences_organisation_notifications_path(organisation), headers: { 'Turbo-Frame' => 'ticket_pane' }
+
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('meta[name="turbo-visit-control"][content="reload"]')).to be_present
+      expect(html.at_css('[data-testid="notification-settings"]')).to be_nil
+    end
   end
 end
