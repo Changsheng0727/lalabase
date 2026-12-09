@@ -1321,7 +1321,8 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       newest = posts.last
       as(ben).post organisation_conversation_posts_path(organisation, conversation),
                    params: { post: { body: 'Heute' }, seen_up_to: newest.id, after: newest.position }, headers: stream_headers
-      expect(day_lines).to eq([[Time.zone.today.iso8601, I18n.l(Time.zone.today, locale: :de)]])
+      today = Time.use_zone(ben.time_zone) { Time.zone.today }
+      expect(day_lines).to eq([[today.iso8601, I18n.l(today, locale: :de)]])
     end
   end
 
