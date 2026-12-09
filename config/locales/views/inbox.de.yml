@@ -226,9 +226,9 @@ de:
           # per organisation (NotificationPreference).
           scope_all: Gilt für alle deine Organisationen.
           scope_organisation: Gilt nur für %{organisation}.
-          # The name of a switch in the table of events, for a screen reader (the row and the
+          # The name of a box in the table of events, for a screen reader (the row and the
           # column name it on the screen).
-          switch_label: "%{event}, %{channel}"
+          event_channel_label: "%{event}, %{channel}"
           # Beside the heading of a section once a change was saved (preferences-autosave).
           autosave:
             saved: Gespeichert

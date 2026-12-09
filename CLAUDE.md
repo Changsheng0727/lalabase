@@ -1331,8 +1331,8 @@ stands apart by tone and edge (rule 5 in `doc/belegungstabelle_oberflaeche.md`, 
   (its own style guide, decided 2026-06-01) and `app/views/style_guide/` (it shows samples).
 * **Inline values**: a hard `box-shadow` literal in the same files (a `style` attribute, a CSS
   string in Ruby, a `boxShadow` string in a script) stands in a second list that only shrinks,
-  `INLINE_LEGACY` (4 in 4 files on 2026-11-08, 1 since 2026-12-09: `NeoToggleComponent` and its
-  controller went with the switch of F7, which draws the state in CSS without a shadow).
+  `INLINE_LEGACY` (4 in 4 files on 2026-11-08, 1 since 2026-12-09: the switch component and its
+  controller went; an on/off setting is `NeoCheckboxComponent`, the box of the lists, without a shadow).
   They keep their shadow in the dark theme until a later slice: no attribute rule reaches them.
 * **Tokens in their place**: `shadow-press` and `shadow-press-hover` only in
   `app/components/neo/buttons/base.rb`, `shadow-lift` only in the files of `LIFT_USERS` (today

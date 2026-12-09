@@ -153,15 +153,16 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(sections.last.text).to include(I18n.t("#{scope}.scope_organisation", organisation: 'Kanzlei Beispiel'))
     end
 
-    it 'draws every setting as a switch named for a screen reader, without the old button at the end' do
+    it 'draws every setting as a box with a tick named for a screen reader, without the old button at the end' do
       inbox(settings: 1)
 
-      switches = html.css('[data-testid="notification-settings"] input[role="switch"]')
-      expect(switches).not_to be_empty
-      switches.each { |switch| expect(html.at_css("##{switch['aria-labelledby']}").text).to be_present }
-      email = I18n.t("#{scope}.switch_label", event: I18n.t('notifications.titles.index_failed'),
-                                              channel: I18n.t("#{scope}.th_email"))
-      labelled = switches.find { |switch| switch['name'] == 'preferences[index_failed][email][enabled]' }
+      boxes = html.css('[data-testid="notification-settings"] input[type="checkbox"]')
+      expect(boxes).not_to be_empty
+      expect(html.css('[data-testid="notification-settings"] [role="switch"]')).to be_empty
+      boxes.each { |box| expect(html.at_css("##{box['aria-labelledby']}").text).to be_present }
+      email = I18n.t("#{scope}.event_channel_label", event: I18n.t('notifications.titles.index_failed'),
+                                                     channel: I18n.t("#{scope}.th_email"))
+      labelled = boxes.find { |box| box['name'] == 'preferences[index_failed][email][enabled]' }
       expect(html.at_css("##{labelled['aria-labelledby']}").text).to eq(email)
       expect(html.css('[data-testid="notification-settings"] noscript button[type=submit]').size).to eq(4)
     end
@@ -174,22 +175,22 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     end
   end
 
-  # A switch of the table of events shows the setting the delivery applies
+  # A box of the table of events shows the setting the delivery applies
   # (NotificationPreference.resolve_for): a channel without a row of its own is on. A
-  # section sends every switch it draws, so a switch drawn off where its channel is on
+  # section sends every box it draws, so a box drawn empty where its channel is on
   # wrote "off" with one change for every channel of the section the person never touched.
-  describe 'the switches of the table of events' do
-    def switch(event_type, channel)
-      html.at_css("input[role=switch][name='preferences[#{event_type}][#{channel}][enabled]']")
+  describe 'the boxes of the table of events' do
+    def box(event_type, channel)
+      html.at_css("input[type=checkbox][name='preferences[#{event_type}][#{channel}][enabled]']")
     end
 
     def delivered?(event_type, channel)
       NotificationPreference.resolve_for(user: user, event_type: event_type, channel: channel).should_deliver_now?
     end
 
-    # What the form of a section sends after one switch was flipped: every field as
+    # What the form of a section sends after one box was clicked: every field as
     # drawn (the script sends FormData), that one checkbox the other way.
-    def section_with_one_switch_flipped(key, flipped)
+    def section_with_one_box_flipped(key, flipped)
       html.at_css("[data-settings-section='#{key}'] form").css('input[name]').filter_map do |input|
         next [input['name'], input['value']] unless input['type'] == 'checkbox'
 
@@ -212,14 +213,14 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       inbox(settings: 1)
 
-      expect(switch('document_added', 'in_app')['checked']).to be_present
-      expect(switch('document_added', 'email')['checked']).to be_nil
-      expect(switch('system_message', 'email')['checked']).to be_nil
-      expect(switch('index_failed', 'email')['checked']).to be_present
+      expect(box('document_added', 'in_app')['checked']).to be_present
+      expect(box('document_added', 'email')['checked']).to be_nil
+      expect(box('system_message', 'email')['checked']).to be_nil
+      expect(box('index_failed', 'email')['checked']).to be_present
     end
 
     # The suppressor holds back a row that is on but never delivered (frequency 'never', as
-    # rows of older settings may be): drawn on, a change of another switch of its section
+    # rows of older settings may be): drawn ticked, a change of another box of its section
     # wrote it on and immediate.
     it 'shows a channel held back by its frequency as off and keeps it held back' do
       NotificationPreference.create!(user: user, organisation: organisation, event_type: 'system_message',
@@ -227,9 +228,9 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       NotificationPreference.create!(user: user, organisation: nil, event_type: 'system_message',
                                      channel: 'in_app', enabled: true, frequency: 'never')
       inbox(settings: 1)
-      expect([switch('system_message', 'email')['checked'], switch('system_message', 'in_app')['checked']]).to all(be_nil)
+      expect([box('system_message', 'email')['checked'], box('system_message', 'in_app')['checked']]).to all(be_nil)
 
-      body = section_with_one_switch_flipped('system', 'preferences[system_message][in_app][enabled]')
+      body = section_with_one_box_flipped('system', 'preferences[system_message][in_app][enabled]')
       patch preferences_organisation_notifications_path(organisation),
             params: Rack::Utils.parse_nested_query(URI.encode_www_form(body)),
             headers: { 'Accept' => 'application/json' }
@@ -239,9 +240,9 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(delivered?('system_message', 'in_app')).to be(true)
     end
 
-    it 'changes the one switch flipped and leaves the channels nobody touched on' do
+    it 'changes the one box clicked and leaves the channels nobody touched on' do
       inbox(settings: 1)
-      body = section_with_one_switch_flipped('projects_documents', 'preferences[document_added][email][enabled]')
+      body = section_with_one_box_flipped('projects_documents', 'preferences[document_added][email][enabled]')
 
       patch preferences_organisation_notifications_path(organisation),
             params: Rack::Utils.parse_nested_query(URI.encode_www_form(body)),

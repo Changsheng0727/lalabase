@@ -22,10 +22,10 @@
     <ul class="divide-y divide-divider">
       <% @ticket_settings.each do |setting, on| %>
         <li class="py-2.5">
-          <%= render NeoToggleComponent.new(name: "ticket_notifications[#{setting}]",
-                                            label: t("#{scope}.#{setting}"),
-                                            description: t("#{scope}.#{setting}_desc"),
-                                            checked: on) %>
+          <%= render NeoCheckboxComponent.new(name: "ticket_notifications[#{setting}]",
+                                              label: t("#{scope}.#{setting}"),
+                                              description: t("#{scope}.#{setting}_desc"),
+                                              checked: on) %>
         </li>
       <% end %>
     </ul>
@@ -40,10 +40,11 @@
     <%= render 'organisations/notifications/conversation_mail_setting', current: @conversation_mail, return_to: return_to %>
   <% end %>
 
-  <%# The events of this organisation, one switch per channel: the channels side by
-      side under a column head (F43). A switch names its event and channel for a
-      screen reader; on the screen its row and column do. It shows what applies here,
-      on where no row says otherwise (NotificationsController#event_settings_in_organisation). %>
+  <%# The events of this organisation, one box per channel: the channels side by
+      side under a column head (F43). A box names its event and channel for a
+      screen reader; on the screen its row and column do, and its label is the
+      hit area of the whole cell. It shows what applies here, ticked where no row
+      says otherwise (NotificationsController#event_settings_in_organisation). %>
   <% InboxHelper::SETTINGS_GROUPS.each do |group, event_types| %>
     <% shown = event_types & @available_event_types %>
     <% next if shown.empty? %>
@@ -69,10 +70,10 @@
                 <span class="block text-[13px] leading-5 text-muted"><%= event_description(event_type) %></span>
               </th>
               <% @available_channels.each do |channel| %>
-                <td class="py-2.5 text-center align-middle">
-                  <%= render NeoToggleComponent.new(
+                <td class="align-middle">
+                  <%= render NeoCheckboxComponent.new(
                     name: "preferences[#{event_type}][#{channel}][enabled]",
-                    label: t("#{scope}.switch_label", event: event, channel: t("#{scope}.th_#{channel}")),
+                    label: t("#{scope}.event_channel_label", event: event, channel: t("#{scope}.th_#{channel}")),
                     checked: @event_settings.dig(event_type, channel),
                     label_visible: false
                   ) %>
