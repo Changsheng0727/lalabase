@@ -176,6 +176,30 @@ RSpec.describe Lalabase::Tools::RecentActivity do
       expect(result.citations.first[:area]).to eq('tickets')
     end
 
+    # The prose of an answer links only the numbers its citations name
+    # (CitationInlineLinks): a ticket left uncited here stays plain text there.
+    it 'cites every ticket of the shown rows, newest event first' do
+      tickets = Array.new(7) { |i| ticket_event(at: (i + 1).hours.ago).trackable }
+
+      citations = described_class.execute(args: {}, context: context).citations
+
+      expect(citations.pluck(:id)).to eq(tickets.map(&:id))
+    end
+
+    it 'cites a ticket once, however many events name it' do
+      ticket = ticket_event(at: 2.hours.ago).trackable
+      ticket_event(key: 'ticket.status_changed', at: 1.hour.ago, ticket: ticket)
+
+      expect(described_class.execute(args: {}, context: context).citations.pluck(:id)).to eq([ticket.id])
+    end
+
+    it 'cites no ticket the shown rows leave out' do
+      shown = ticket_event(at: 1.hour.ago).trackable
+      ticket_event(at: 2.hours.ago)
+
+      expect(described_class.execute(args: { limit: 1 }, context: context).citations.pluck(:id)).to eq([shown.id])
+    end
+
     it 'carries the L7 coverage of the call' do
       ticket_event
 
@@ -195,6 +219,35 @@ RSpec.describe Lalabase::Tools::RecentActivity do
       single = Lalabase::Tools::Context.new(project: project, actor: user, organisation: organisation)
 
       expect(described_class.execute(args: {}, context: single).error).to be_present
+    end
+  end
+
+  # What the citations are for in the answer: the numbers its prose names become
+  # links, and a number two projects share becomes none.
+  describe 'the links in the prose of a summary' do
+    def links_in(prose)
+      citations = described_class.execute(args: {}, context: context).citations.map(&:deep_stringify_keys)
+      html = Lalabase::CitationInlineLinks.apply(html: "<p>#{prose}</p>", citations: citations,
+                                                 organisation: organisation)
+      Nokogiri::HTML::DocumentFragment.parse(html).css('a').to_h { |anchor| [anchor.text, anchor['href']] }
+    end
+
+    it 'links every ticket number the summary names' do
+      tickets = Array.new(7) { |i| ticket_event(at: (i + 1).hours.ago).trackable }
+      names = tickets.map { |ticket| "##{ticket.number}" }
+
+      expect(links_in(names.join(', ')).keys).to match_array(names)
+    end
+
+    it 'links no number that two projects of the summary share' do
+      other = create(:project, organisation: organisation, name: 'Südwind Logistik')
+      create(:project_permission, user: user, project: other, tickets_access: 'read_only')
+      here = Array.new(5) { |i| ticket_event(at: (i + 1).hours.ago).trackable }.first
+      there = ticket_event(at: 6.hours.ago, ticket: create(:ticket, project: other, organisation: organisation))
+              .trackable
+
+      expect(there.number).to eq(here.number)
+      expect(links_in("##{here.number}")).to be_empty
     end
   end
 

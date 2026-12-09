@@ -21,7 +21,6 @@ module Lalabase
       MAX_DAYS = 90
       DEFAULT_LIMIT = 50
       MAX_LIMIT = 200
-      MAX_CITATIONS = 5
 
       # ⚠️ A WHITELIST, not a pass-through of `parameters`. Two fields in there
       # must never reach a prompt:
@@ -111,7 +110,7 @@ module Lalabase
             truncated: total > rows.size,
             events: rows.map { |row| event(row, tickets, names) }
           },
-          citations: citations_for(tickets),
+          citations: citations_for(rows, tickets),
           coverage: coverage
         )
       end
@@ -179,10 +178,20 @@ module Lalabase
       private_class_method :subject
 
       # Only the tickets can be cited: they are the one type an activity row
-      # points at by record. That is enough for the chips to work; see the class
-      # comment for why this tool is not offered on a shared surface.
-      def self.citations_for(tickets)
-        tickets.values.first(MAX_CITATIONS).map { |ticket| Lalabase::Citations.ticket(ticket) }
+      # points at by record. See the class comment for why this tool is not
+      # offered on a shared surface.
+      #
+      # EVERY ticket of the shown rows, once, in the order of the rows (newest
+      # event first), and no ticket outside them. The citations are more than
+      # the source list: the answer's prose links only the numbers it cites
+      # (CitationInlineLinks), and a summary names many of the tickets it read.
+      # With five of them cited, the rest of the numbers stayed plain text, and
+      # a "#12" meant for one project linked the cited #12 of another, because
+      # a number collision is only seen between two cited tickets.
+      def self.citations_for(rows, tickets)
+        rows.filter_map { |row| tickets[row.trackable_id] if row.trackable_type == 'Ticket' }
+            .uniq
+            .map { |ticket| Lalabase::Citations.ticket(ticket) }
       end
       private_class_method :citations_for
     end
