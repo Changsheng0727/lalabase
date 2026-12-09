@@ -345,8 +345,12 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   to the `aside` (`details_autoclose#reposition`). NOT another `toggle`/`dropdown`: it opens
   a layer over an entire area and disables what lies beneath.
 * `preferences_autosave` (12 November 2026) is mounted on every section of the preferences page
-  (`user_preferences/_section`): a change submits the section's form immediately
-  (JSON), and the result appears beside the heading. If the server answers `reload: true`
+  (`user_preferences/_section`) and, since 9 December 2026, on every section of the settings of the
+  notifications (`organisations/notifications/_settings_section`, in the inbox lane and on their
+  page): a change submits the section's form immediately
+  (JSON), and the result appears beside the heading. A failure shows the failed word, followed by the
+  server's reasons when it sent any; a save that got no answer shows the word alone, never the
+  browser's own message. If the server answers `reload: true`
   (different language, different session duration), the page reloads. Without JS, the button in
   `<noscript>` submits. `user_preferences` (date/time) supports it: a rejected format is marked
   invalid through `setCustomValidity` and is not submitted; a hidden row becomes
