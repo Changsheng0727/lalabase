@@ -114,7 +114,7 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
   end
 
   describe 'what the order does not change' do
-    # The counter-test of the four contexts above: the same ticket read by the
+    # The counter-test of the contexts above: the same ticket read by the
     # same reader under both orders differs in `preferences` alone.
     it 'leaves data and permissions as they are, with pages' do
       prefer('reverse')
@@ -140,6 +140,12 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
       expect(oldest['preferences']).to eq('timeline_order' => 'oldest_first')
       expect(newest['data']).to eq(oldest['data'])
       expect(newest['permissions']).to eq(oldest['permissions'])
+    end
+
+    it "leaves preferences out of the ticket's activities" do
+      prefer('reverse')
+
+      expect(get_json("/api/v1/tickets/#{ticket.id}/activities").keys).to eq(%w[data meta])
     end
   end
 
