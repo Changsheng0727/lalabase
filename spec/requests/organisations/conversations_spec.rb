@@ -1321,7 +1321,10 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       newest = posts.last
       as(ben).post organisation_conversation_posts_path(organisation, conversation),
                    params: { post: { body: 'Heute' }, seen_up_to: newest.id, after: newest.position }, headers: stream_headers
-      expect(day_lines).to eq([[Time.zone.today.iso8601, I18n.l(Time.zone.today, locale: :de)]])
+      # Today in the reader's zone, as the answer names it: between 23:00 and midnight UTC the
+      # zone of the application is a day behind Berlin.
+      today = Time.current.in_time_zone(ben.time_zone).to_date
+      expect(day_lines).to eq([[today.iso8601, I18n.l(today, locale: :de)]])
     end
   end
 
