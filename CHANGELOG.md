@@ -18,6 +18,42 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+### Added
+
+- Push notifications for clients. A client names a Web Push address (RFC 8030) for its
+  access token with `PUT /api/v1/push_subscription`, reads it back with `GET` and removes it
+  with `DELETE`: one address per token, and an address that a token of another person names
+  moves over to that token. The address has to be https, on a host of `LALABASE_PUSH_HOSTS`,
+  and lead to public addresses; the answer names its host only. A comment on a ticket, a
+  message in a conversation (a second one into a conversation still unread too), an
+  assignment to the reader and a mention send one push to each subscription of the reader;
+  the reader's own actions, quiet edits and every other notification send none. Everything is
+  asked again when the push goes out: the switch, the token, whether the person may still
+  sign in and still reads the notification, whether it is still unread, whether the address
+  still leads outward. `GET /api/v1/me` names `push` with `enabled` and `hosts`.
+  Capabilities `push_subscription.show`, `push_subscription.update` and
+  `push_subscription.destroy`, API version 1.24.0.
+- "Push notifications" in the admin settings switches push off and on for the instance. Off,
+  the API refuses a new subscription and nothing is sent.
+
+### Upgrade notes
+
+- Push is **on** after the update. What leaves the server: for a new notification that
+  pushes, one `POST` without a body to the address a client named, with the headers
+  `TTL: 86400`, `Urgency: high` and `Topic:` the id of the notification without its dashes.
+  Nothing of the notification's text, its people or its subject goes along. It goes only to
+  the hosts of `LALABASE_PUSH_HOSTS`, by default `push.lalabase.com`, and only once a client
+  has signed up for push. To send nothing, switch "Push notifications" off in the admin
+  settings. To use another push relay, set `LALABASE_PUSH_HOSTS` to its host (a comma list,
+  `host` or `host:port`); an address on a host no longer listed gets nothing. An empty value
+  means the default host, so it does not switch push off.
+- New: the setting `push_delivery_enabled` (on unless switched off in the admin settings)
+  and the optional environment variable `LALABASE_PUSH_HOSTS`.
+- One migration, the table `push_subscriptions`. It runs by itself when the container starts.
+- A new recurring job in `config/recurring.yml`, run by Solid Queue like the others:
+  `push_subscription_purge` (daily). It removes the subscriptions whose token ended and those
+  whose address failed for 14 days in a row.
+
 ## [2026.12.2] - 2026-12-09
 
 <!-- drafted from 1b40cbb604d1efa30bb68dd185a17fc8a279dbd4 -->

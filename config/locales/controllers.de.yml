@@ -114,6 +114,7 @@ de:
       system_settings:
         registration_updated: "Registrierungseinstellungen wurden aktualisiert."
         deletion_updated: "Löschungseinstellungen wurden aktualisiert."
+        push_delivery_updated: "Einstellung für Push-Mitteilungen wurde gespeichert."
         ai_quota_updated: "KI-Kontingent-Standard wurde aktualisiert."
         legal_identity_updated: "Betreiber und Rechtsseiten wurden gespeichert."
       email_logs:

@@ -81,6 +81,12 @@ module UserDataExports
       source(key: :api_tokens, model: 'PersonalAccessToken', tenant_scoped: false,
              attributes: %w[name kind token_prefix read_only last_used_at expires_at revoked_at created_at],
              scope: ->(user) { PersonalAccessToken.where(user: user) }),
+      # Where a client of the person hears about new notifications. The host and
+      # the dates only: the address itself names a device (it is the push
+      # service's handle for it) and the keys are secrets.
+      source(key: :push_subscriptions, model: 'PushSubscription', tenant_scoped: false,
+             attributes: %w[endpoint_host created_at last_delivered_at first_failed_at],
+             scope: ->(user) { PushSubscription.where(user_id: user.id) }),
       source(key: :notification_preferences, model: 'NotificationPreference', tenant_scoped: false,
              attributes: %w[scope_type enabled created_at],
              computed: { organisation_name: ->(r) { r.organisation&.name } },

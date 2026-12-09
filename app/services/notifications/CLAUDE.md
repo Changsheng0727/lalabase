@@ -1,4 +1,4 @@
-# Map: app/services/notifications (as of 2026-12-08)
+# Map: app/services/notifications (as of 2026-12-09)
 
 Processes OutboxEvents into Notifications. The full chain (Trackable → Activity → OutboxEvent →
 OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md`.
@@ -44,6 +44,37 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`config.x.actors.reraise_unexpected`), reported in production.
   An actor calls it inside `enqueue_after_commit`; it lives here because an actor does not rescue
   `StandardError` itself.
+* **Push to clients** (since 2026-12-09, API 1.24.0): a client names a Web Push address per access
+  token (`PushSubscription`, `Actors::SavePushSubscription`, checked by `push_endpoint.rb`). Four
+  parts, one seam:
+  * `push_announce.rb` (`PushAnnounce.call(rows:)`): the seam between a written row and the push.
+    Called at **both** places that write rows: the end of `FanoutService#batch_broadcast` (the new
+    rows and the rows an event folded into) and `Actors::PostToConversation` (inside
+    `enqueue_after_commit`, `outcome.rows + outcome.folded`). One query for the subscriptions of the
+    readers, one `PushDeliveryJob` per in-app row and subscription. It enqueues **after the commit
+    of every open transaction** (`ActiveRecord.after_all_transactions_commit`): Solid Queue writes a
+    job on a connection of its own, so a job enqueued inside the fanout's transaction stayed after
+    the rollback of a failed run (measured; `push_announce_spec.rb`, "a run that fails after the
+    enqueue"). It **never raises**, in no environment: it runs inside the fanout's transaction, and a
+    push is a hint that may not cost a notification. Errors go to `Rails.error` with the row ids.
+  * `push_rule.rb` (`PushRule.push?(row:, reader:)`): which rows push. A comment, a message, an
+    assignment to the reader, a mention; never the reader's own action, never a quiet row. Quiet and
+    the actions come from `RowLine` (`quiet?`, `ASSIGNMENTS`, `assignment_activity_ids`), so a quiet
+    action added there stops pushing here (`push_rule_spec.rb`, "following RowLine"). Asked only at
+    send time. No code writes a mention row today; the rule and its spec take a hand-built one.
+  * `app/jobs/notifications/push_delivery_job.rb`: asks everything again when it runs, in this
+    order: the switch (`SystemSetting.push_delivery_enabled?`), the subscription, the token (active)
+    and its person (may sign in), `InboxQuery.row` with the token's reach, in-app and unread, the
+    rule, the address (`PushEndpoint` again: listed host, public). Any no stops it quietly. The
+    answer: 201 delivered (failures reset), 404/410 the subscription is deleted, 429/5xx/timeout
+    `retry_on` (5 attempts, `:polynomially_longer`, the last counts a failure), anything else is
+    reported and counted. The log names the subscription and the outcome, never the address.
+  * `push_client.rb` (`PushClient.call`, `.request` builds without sending): `POST` without a body,
+    `TTL: 86400`, `Urgency: high`, `Topic:` the row id without dashes; no redirect followed; open 4 s,
+    read 8 s; through `Lalabase::Llm::PublicEndpointAdapter` (the plain adapter only where
+    `PushEndpoint.local_hosts_allowed?`, development and test).
+  `Notifications::PushSubscriptionPurgeJob` (daily) removes subscriptions whose token ended or whose
+  address failed for 14 days. The web inbox, the mails and the MCP tools know nothing of push.
 * `streams.rb` — the Turbo Stream names (`user:<id>:org:<org_id>:badge|notifications`).
   Publishers and subscribers build the name ONLY here; until
   29 September 2026, a name without an organisation caused org B's inbox count to appear on an open page of org A.
@@ -372,7 +403,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
 * `conversation_notifier.rb` — writes its rows itself, like `index_outcome_notifier.rb` (no activity,
   no outbox event, no fanout): one in-app row per recipient and conversation, inside the post's
   transaction and under the conversation lock; hands back the created and reopened rows, which the
-  actor broadcasts after the commit (`broadcast_creation` only). A fold hands in the post's time, never
+  actor broadcasts after the commit (`broadcast_creation` only), and apart from them the rows a post
+  folded into (`Outcome#folded`): the web was told of those already, the push hears of every message
+  (`PushAnnounce`). A fold hands in the post's time, never
   before the time the row already shows (`#leading_time`): the newest post of a conversation, by its
   position, leads the row whatever its clock says.
 * **The project a row is labelled with** is `Notification#label_project`: the row's own project, the

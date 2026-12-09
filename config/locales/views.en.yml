@@ -787,6 +787,15 @@ en:
           btn_save_message: Save message
           status_active: 'Status: Registrations enabled'
           status_inactive: 'Status: Registrations disabled'
+        # Push notifications to clients (SystemSetting push_delivery_enabled).
+        push_delivery:
+          title: Push notifications
+          intro: 'When push is on, this instance sends a short request to the push address a client named when it signed up for push, whenever there is a new notification. The request carries no text of the notification. Only addresses on these hosts are allowed:'
+          hosts_hint: The list comes from the environment variable LALABASE_PUSH_HOSTS.
+          label: Send push notifications to clients
+          status_enabled: Push is on.
+          status_disabled: Push is off. Clients cannot sign up for push, and nothing is sent.
+          btn_save: Save
         deletion:
           title: Account Deletion
           grace_period_label: Grace Period (waiting time before permanent deletion)

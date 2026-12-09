@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1660,6 +1660,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
     t.index ["organisation_id", "key"], name: "index_prompt_personas_on_org_and_key", unique: true, where: "(organisation_id IS NOT NULL)"
   end
 
+  create_table "push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "personal_access_token_id", null: false
+    t.text "endpoint", null: false
+    t.string "endpoint_digest", limit: 64, null: false
+    t.string "p256dh"
+    t.text "auth_secret"
+    t.datetime "last_delivered_at"
+    t.integer "failed_attempts", default: 0, null: false
+    t.datetime "first_failed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["endpoint_digest"], name: "index_push_subscriptions_on_endpoint_digest", unique: true
+    t.index ["personal_access_token_id"], name: "index_push_subscriptions_on_personal_access_token_id", unique: true
+    t.index ["user_id"], name: "index_push_subscriptions_on_user_id"
+  end
+
   create_table "references", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "organisation_id", null: false
     t.string "source_type", null: false
@@ -2533,6 +2550,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_140000) do
   add_foreign_key "project_repositories", "users", column: "connected_by_user_id"
   add_foreign_key "projects", "users", column: "archived_by_id"
   add_foreign_key "prompt_personas", "organisations"
+  add_foreign_key "push_subscriptions", "personal_access_tokens"
+  add_foreign_key "push_subscriptions", "users"
   add_foreign_key "roles", "organisations"
   add_foreign_key "seat_events", "accounts"
   add_foreign_key "seat_snapshots", "accounts"

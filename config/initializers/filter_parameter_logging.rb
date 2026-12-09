@@ -9,6 +9,10 @@ Rails.application.config.filter_parameters += %i[
   passw email secret token _key crypt salt certificate otp ssn translations
 ]
 
+# A push address (PUT /api/v1/push_subscription) names a device: the key itself,
+# at any depth, and no other key that merely contains the word.
+Rails.application.config.filter_parameters << /\Aendpoint\z/
+
 # Directory searches can contain a person's email or street address.
 # filtered_path sees the raw query keys, including percent-encoded and bracketed forms.
 Rails.application.config.filter_parameters << /\A(?:q|%71)(?:\z|\[|%5[bB])/

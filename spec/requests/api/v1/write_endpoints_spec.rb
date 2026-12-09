@@ -702,6 +702,8 @@ RSpec.describe 'API V1 Write Endpoints', :ci_guard, type: :request do
       params = { ticket: { title: 'Written anyway' }, post: { body: 'Written anyway' }, change: { title: 'Written anyway' },
                  time_session: { occurred_on: '2026-05-20T10:00:00Z', duration_minutes: 30 },
                  meeting: { project_id: project.id, title: 'Written anyway', occurred_at: '2026-05-20T10:00:00Z' } }
+      # API 1.24: the push subscription reads one member, an address on the default relay host.
+      params = { endpoint: "https://#{Lalabase::InstanceSettings::DEFAULT_PUSH_HOST}/push/v1/apns/sandbox/#{'0123456789abcdef' * 4}" } if controller == 'api/v1/push_subscriptions'
       process verb.downcase.to_sym, path, params: params, headers: auth_headers
     end
 

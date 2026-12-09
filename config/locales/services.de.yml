@@ -202,6 +202,18 @@ de:
         search_not_utf8: "ungültiger Wert für q (erwartet ist UTF-8)"
         search_nul: "ungültiger Wert für q (enthält ein NUL-Zeichen)"
         search_too_long: "ungültiger Wert für q (höchstens %{max} Zeichen)"
+      # Why a push address was refused (PUT /api/v1/push_subscription,
+      # Notifications::PushEndpoint, Actors::SavePushSubscription), in the token
+      # owner's language. None repeats the address: it names the device.
+      push_endpoint:
+        push_disabled: "Push-Mitteilungen sind auf diesem Server abgeschaltet."
+        unreadable: "Die Adresse ist keine Adresse, die dieser Server lesen kann."
+        not_https: "Die Adresse muss eine https-Adresse sein."
+        user_part: "Die Adresse darf keinen Benutzernamen und kein Passwort enthalten."
+        query: "Die Adresse darf keine Abfrage enthalten."
+        fragment: "Die Adresse darf keinen Anker enthalten."
+        host_not_allowed: "An den Host dieser Adresse sendet dieser Server keine Push-Mitteilungen."
+        not_public: "Der Host der Adresse führt nicht zu einer öffentlichen Adresse."
     meetings:
       intake:
         meeting_inbox_missing: Ohne Projekt braucht die Organisation ein Eingangsprojekt. Dort ist keines gesetzt.
