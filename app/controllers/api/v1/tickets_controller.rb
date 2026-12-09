@@ -177,7 +177,16 @@ module Api
       private
 
       def render_ticket(ticket, paging)
-        render json: { data: ticket_data(ticket, paging), permissions: serialize_permissions(ticket) }
+        render json: { data: ticket_data(ticket, paging), permissions: serialize_permissions(ticket),
+                       preferences: serialize_preferences }
+      end
+
+      # How the reader chose to see a ticket's timeline on the web (preferences,
+      # tickets, timeline order), so a client shows the comments in the same
+      # order (API 1.24.0). The rule is User::PreferenceStore's alone: every value
+      # but the reversed one reads oldest first, as on the web's ticket page.
+      def serialize_preferences
+        { timeline_order: current_user.preference_store.prefers_reverse_timeline? ? 'newest_first' : 'oldest_first' }
       end
 
       # The pages come from Tickets::Reading, shared with MCP get_ticket, without
