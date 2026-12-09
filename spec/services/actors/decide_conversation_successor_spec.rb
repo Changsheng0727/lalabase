@@ -69,6 +69,17 @@ RSpec.describe Actors::DecideConversationSuccessor, type: :service do
       expect(Conversation.find(conversation.id).alone_for?(ada)).to be(false)
     end
 
+    # An address may carry the id in capitals; it names the same proposal.
+    it 'takes the id of the proposal in capitals as well' do
+      proposal = propose
+
+      result = described_class.call(conversation: Conversation.find(conversation.id), proposal_id: proposal.id.upcase,
+                                    decision: :accept, current_user: User.find(ada.id))
+
+      expect(result).to be_success
+      expect(proposal.reload.decision).to eq('accepted')
+    end
+
     it 'sends one live signal after the commit, and none when the transaction around it rolls back' do
       proposal = propose
       ApplicationRecord.transaction(requires_new: true) do

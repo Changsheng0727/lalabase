@@ -231,5 +231,31 @@ RSpec.describe Actors::DecideConversationSuccessor, 'against another write', :ci
       release&.<< true
       [proposing, accepting].compact.each { |thread| thread.join(5) || thread.kill }
     end
+
+    # The job itself, not only the rule it calls: each row is written in a
+    # transaction of its own, so the conversation stays locked from the lock to
+    # the new proposal, and an agreement waits for it.
+    it 'holds the conversation in a run of the job until the new proposal is written' do
+      organisation.update!(conversations_enabled: true)
+      ready = Queue.new
+      release = Queue.new
+      hold(ConversationSuccessorProposal, :create!, :job, ready, release)
+
+      running = in_thread(:job) { Conversations::SuccessorProposalJob.perform_now(organisation.id, dora.id, paula.id) }
+      Timeout.timeout(10) { ready.pop }
+      accepting = accept_in_thread
+      expect_conversation_lock_wait
+
+      release << true
+      accepted = finish(running, accepting).last
+
+      expect(accepted.code).to eq(:proposal_gone)
+      expect(cleo_rows).to eq(0)
+      expect(proposals.map { |each| [each.candidate_id, each.decision] }).to eq([[dora.id, nil]])
+    ensure
+      cancel_lock_waits
+      release&.<< true
+      [running, accepting].compact.each { |thread| thread.join(5) || thread.kill }
+    end
   end
 end
