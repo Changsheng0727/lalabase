@@ -60,6 +60,10 @@
     <% elsif post.system_event == ConversationParticipationRelease::SYSTEM_EVENT %>
       <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entries.membership_ended',
                                           name: viewer_display_name(post.subject_user)) %></p>
+    <% elsif post.system_event == Actors::DecideConversationSuccessor::SYSTEM_EVENT %>
+      <p class="text-xs text-muted"><%= t('views.organisations.conversations.show.system_entries.successor_joined',
+                                          name: viewer_display_name(post.subject_user), proposer: viewer_display_name(post.second_user),
+                                          actor: viewer_display_name(post.user)) %></p>
     <% elsif conversation_people_event?(post) %>
       <p class="text-xs text-muted"><%= t("views.organisations.conversations.show.system_entries.#{post.system_event}",
                                           actor: viewer_display_name(post.user), name: viewer_display_name(post.subject_user)) %></p>

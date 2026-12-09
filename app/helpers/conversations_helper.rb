@@ -301,10 +301,10 @@ module ConversationsHelper
   # The answers that are drawn into the opening that asked, by the token it sent:
   # a reply, a timeline page, and what the head of a conversation sends (its
   # title and label, archive and mute, the participants panel and its changes),
-  # and "Erneut einladen" of the waiting line, whose answer draws the notice
-  # above the reply field of that opening again. Every other request draws a new
-  # opening.
-  OPENING_ANSWERS = %w[create timeline update archive unarchive mute unmute new destroy resend].freeze
+  # "Erneut einladen" of the waiting line, whose answer draws the notice
+  # above the reply field of that opening again, and the decision on a successor
+  # proposed in that notice. Every other request draws a new opening.
+  OPENING_ANSWERS = %w[create timeline update archive unarchive mute unmute new destroy resend accept decline].freeze
 
   # Every opening owns its replies and timeline pages. A late answer must not
   # touch another conversation, or a fresh draft after reopening the same one.
@@ -322,6 +322,20 @@ module ConversationsHelper
 
   def conversation_stream_target(conversation, id)
     "[data-conversation-id='#{conversation.id}'][data-conversation-view='#{conversation_view_token}'] ##{id}"
+  end
+
+  # The sentence of a successor proposal in the notice above the reply field
+  # (_alone), in the reader's spelling: who proposes whom, and that the
+  # candidate then reads the whole history; an admin who proposed themselves
+  # wants to join. ConversationMailer#successor_proposed words its mail the same.
+  def conversation_successor_sentence(proposal)
+    scope = 'views.organisations.conversations.alone.successor'
+    proposer = viewer_display_name(proposal.proposed_by)
+    return t("#{scope}.self_proposed", proposer: proposer) if proposal.self_proposed?
+
+    candidate = proposal.candidate
+    t("#{scope}.proposed", proposer: proposer, candidate: viewer_display_name(candidate),
+                           first_name: candidate.first_name.presence || viewer_display_name(candidate))
   end
 
   # The title line of the notice above the reply field of a conversation nobody

@@ -40,9 +40,10 @@ module Conversations
     # The system entries after which the people of a conversation are not the
     # ones a page drew: an answer that brings one draws the people again. The
     # end of a membership is one of them; its sentence names one person, so it
-    # is no event of "+ Person".
+    # is no event of "+ Person". So is a successor accepted by the person left
+    # alone (Actors::DecideConversationSuccessor), whose sentence names three.
     AUDIENCE_EVENTS = [JoinByInvitation::SYSTEM_EVENT, ConversationParticipationRelease::SYSTEM_EVENT,
-                       *PEOPLE_EVENTS].freeze
+                       *PEOPLE_EVENTS, Actors::DecideConversationSuccessor::SYSTEM_EVENT].freeze
     # The entries of somebody leaving: removed by a participant, or the end of
     # their membership. The newest of the AUDIENCE_EVENTS being one of them may
     # name who left in the notice of somebody left alone (_alone) and in its mail
@@ -107,7 +108,7 @@ module Conversations
 
     def readable
       ConversationPost.visible_to(@user).where(conversation_id: @conversation.id)
-                      .with_rich_text_content.includes(:subject_user, user: { avatar_attachment: :blob })
+                      .with_rich_text_content.includes(:subject_user, :second_user, user: { avatar_attachment: :blob })
     end
 
     # nil for none; a whole number from 0 on, as a number or as digits.
