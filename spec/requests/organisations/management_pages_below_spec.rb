@@ -17,7 +17,7 @@ require 'rails_helper'
 #         buttons at the bottom: the crumb is the way back. The page is the one
 #         current item, and the sidebar keeps the section marked;
 #       - the invitation form keeps the members' tabs, "Mitglieder" marked as its
-#         parent.
+#         parent; so does the page that proposes a successor in conversations.
 # Why:  these pages had a head of their own (a title box or a header card with a
 #       back button) or their tools in a row under the title, while every other
 #       page names its section in the head and puts its tools top right.
@@ -197,6 +197,19 @@ RSpec.describe 'Management pages below a section', type: :request do
                                 parent_label: members, page: I18n.t('organisations.invitations.new.title'))
       tabs = doc.css('main nav:not([data-section-crumb]) a')
       expect(tabs.map { |tab| tab.text.squish }).to eq([members, I18n.t('views.organisations.access_matrix.index.title')])
+      expect(tabs.first['href']).to eq(organisation_memberships_path(organisation))
+      expect(tabs.first['aria-current']).to eq('true')
+    end
+
+    it 'the proposal of a successor leads back to the members and keeps their tabs, "Mitglieder" marked as its parent' do
+      organisation.update!(conversations_enabled: true)
+      members = I18n.t('settings.members')
+
+      doc = doc_for(new_organisation_conversation_succession_path(organisation))
+
+      expect_below_section(doc, section: members, parent_path: organisation_memberships_path(organisation),
+                                parent_label: members, page: I18n.t('member_management.succession.title'))
+      tabs = doc.css('main nav:not([data-section-crumb]) a')
       expect(tabs.first['href']).to eq(organisation_memberships_path(organisation))
       expect(tabs.first['aria-current']).to eq('true')
     end

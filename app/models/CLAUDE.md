@@ -306,7 +306,17 @@ inferred from the directory layout — this map groups them:
   people of a conversation: `Conversation.with_people` behind the rule and `#people`;
   `#read_position_of(user)` is that person's read mark. `Conversation.short_without(user)`
   (since 2026-12-09, the handover list): behind the rule, the open conversations in which fewer
-  than two other participants read now; it only narrows.
+  than two other participants read now; it only narrows. `conversation_successor_proposal`
+  (since 2026-12-09): a successor an account admin proposed for a conversation in which somebody
+  is alone, one open row per conversation (`decision` empty), a decided one stays;
+  `Conversation#successor_proposal_for(user)` is the one the person alone may decide (it stands:
+  `#standing?`). Its one write is `ConversationSuccessions.propose!` (locks the conversation, the
+  participant row, the open proposal), beside the model because the guard keeps reads of the
+  conversation models here; `ConversationSuccessions.candidates_in` is who can be proposed (an
+  active member whose role takes a seat). `ConversationAloneSpells.alone(organisation_id:)` lists
+  the rows of people who read and are alone, for the job that writes the proposals. A new
+  participant row ends the open proposals of its conversation (rules: root `CLAUDE.md`, "A
+  successor, proposed and agreed to").
   Messages between members of ONE organisation, for example an agency and its client.
   * ⚠️ **ONE rule decides who reads a conversation: `Conversation.visible_to(user)`.**
     Both a participant row AND active membership in the conversation's organisation

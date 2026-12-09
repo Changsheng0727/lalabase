@@ -385,12 +385,51 @@ RSpec.describe ConversationPolicy, :ci_guard, type: :policy do
     end
   end
 
+  describe 'decide_successor?' do
+    let(:ben) { member_of(organisation) }
+
+    def leave(user) = membership_of(user).update_columns(active: false)
+
+    it 'says yes to a participant who reads and is alone, and no once somebody else reads again' do
+      take_part(ben)
+      leave(ben)
+      expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(true)
+
+      membership_of(ben).update_columns(active: true)
+      expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(false)
+    end
+
+    it 'says no to whoever does not take part, an account admin included, beside the participant who is alone' do
+      admin = member_of(organisation, role: admin_role)
+      expect(admin.account_admin_in?(organisation)).to be(true)
+      outsider = member_of(organisation)
+
+      expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(true)
+      expect(described_class.new(admin, conversation).decide_successor?).to be(false)
+      expect(described_class.new(outsider, conversation).decide_successor?).to be(false)
+    end
+
+    it 'says no to a participant who is alone but reads nothing any more' do
+      expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(true)
+      leave(creator)
+
+      expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(false)
+    end
+
+    it 'says no in a closed conversation' do
+      expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(true)
+      conversation.update_columns(frozen_at: Time.current)
+
+      expect(described_class.new(fresh(creator), conversation.reload).decide_successor?).to be(false)
+    end
+  end
+
   describe 'what the policy does not answer yet' do
-    it 'defines no question of its own for a list or for a successor' do
+    it 'defines no question of its own for a list' do
       defined = described_class.instance_methods(false) + described_class.private_instance_methods(false)
 
-      expect(defined).to include(:show?, :create?, :destroy?, :invite_guest?)
-      expect(defined).not_to include(:index?, :decide_successor?)
+      expect(defined).to include(:show?, :create?, :destroy?, :invite_guest?, :decide_successor?)
+      expect(defined).not_to include(:index?)
       expect(described_class.new(creator, conversation).index?).to be(false)
     end
   end

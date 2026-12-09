@@ -30,6 +30,20 @@ en:
     # "···" of a member: asks them to hand over (a row in their inbox), and the answer.
     request_handover: "Ask to hand over"
     handover_requested: "%{name} was asked to hand over their conversations."
+    # The "···" of the section, and the page below the list where an admin proposes a
+    # successor for every conversation in which somebody is alone. Neither names a
+    # conversation or a number.
+    section_actions: "More actions"
+    succession:
+      menu: "Propose a successor …"
+      title: "Propose a successor"
+      intro: "Whoever is alone in a conversation of this organisation sees your proposal and can agree or decline. Agreeing brings the person in, and they see the whole history."
+      nothing_told: "You do not learn here which conversations this is about or how many there are, and you get no reply."
+      candidate_label: "Successor"
+      choose: "Choose a person"
+      submit: "Propose"
+      choose_candidate: "Please choose a person from the list."
+      proposed: "Your proposal was passed on. Whoever is alone in a conversation can agree or decline."
     no_role: "No role"
     manage_roles: "Manage roles …"
     role_for: "Role for %{name}"

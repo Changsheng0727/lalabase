@@ -43,7 +43,15 @@ class ConversationParticipant < ApplicationRecord
   validate :same_organisation_references
   validate :user_must_be_active_member, if: -> { user_id.present? && will_save_change_to_user_id? }
 
+  # Whoever joins a conversation, by any way in, settles a successor proposed
+  # for it: its open proposals end (ConversationSuccessorProposal.end_open!).
+  after_create :end_open_successor_proposals
+
   private
+
+  def end_open_successor_proposals
+    ConversationSuccessorProposal.end_open!(conversation_id: conversation_id, organisation_id: organisation_id)
+  end
 
   # The same check as in Conversation and the glossary, a copy on purpose.
   # Read without the tenant's scope: a conversation of another organisation

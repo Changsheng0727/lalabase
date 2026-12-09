@@ -456,6 +456,78 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     end
   end
 
+  # The proposal the notice above the reply field draws and the actor decides
+  # under its lock: the open one, while the reader is alone and it stands.
+  describe '#successor_proposal_for' do
+    let(:writer) { member_of(organisation) }
+    let(:other) { member_of(organisation) }
+    let(:candidate) { member_of(organisation) }
+    let(:proposer) { member_of(organisation) }
+
+    before do
+      take_part(writer)
+      take_part(other)
+      membership_of(other).update!(active: false)
+    end
+
+    def propose(decision: nil)
+      ConversationSuccessorProposal.create!(conversation: conversation, organisation: organisation, candidate: candidate,
+                                            proposed_by: proposer, decision: decision,
+                                            decided_by: decision && writer, decided_at: decision && Time.current)
+    end
+
+    def proposal_for(user = writer, **) = described_class.find(conversation.id).successor_proposal_for(fresh(user), **)
+
+    it 'answers the open proposal while the reader is alone, with its candidate and proposer' do
+      open = propose
+      found = proposal_for
+
+      expect(found).to eq(open)
+      expect(found.association(:candidate)).to be_loaded
+      expect(found.association(:proposed_by)).to be_loaded
+    end
+
+    it 'answers nothing while somebody else reads it, and asks nothing when the caller says so' do
+      propose
+      expect(proposal_for).to be_present
+
+      membership_of(other).update!(active: true)
+      expect(proposal_for).to be_nil
+      expect(proposal_for(alone: true)).to be_present
+      expect(proposal_for(alone: false)).to be_nil
+    end
+
+    it 'answers nothing in a closed conversation and for somebody who takes no part' do
+      propose
+      expect(proposal_for).to be_present
+      expect(proposal_for(candidate)).to be_nil
+
+      conversation.update_columns(frozen_at: Time.current)
+      expect(proposal_for).to be_nil
+    end
+
+    it 'leaves a decided proposal out' do
+      propose(decision: 'declined')
+      expect(proposal_for).to be_nil
+
+      open = propose
+      expect(proposal_for).to eq(open)
+    end
+
+    it 'answers nothing once the proposal no longer stands' do
+      propose
+      expect(proposal_for).to be_present
+
+      membership_of(candidate).update!(active: false)
+      expect(proposal_for).to be_nil
+      membership_of(candidate).update!(active: true)
+      expect(proposal_for).to be_present
+
+      membership_of(proposer).update!(active: false)
+      expect(proposal_for).to be_nil
+    end
+  end
+
   # Whom the notice above the reply field and the mail name: only somebody whose
   # leaving left the reader alone. A deactivation and the end of an invitation's
   # period write no entry, so an older departure is named only where neither can
@@ -779,6 +851,27 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     end
   end
 
+  describe 'deleting a conversation with a proposed successor' do
+    let(:proposal) do
+      create(:conversation_successor_proposal, conversation: conversation, candidate: member_of(organisation),
+                                               proposed_by: member_of(organisation))
+    end
+
+    it 'takes the proposal with it through the model' do
+      proposal
+      conversation.destroy!
+
+      expect(ConversationSuccessorProposal.where(id: proposal.id)).to be_empty
+    end
+
+    it 'takes the proposal with it at the database' do
+      proposal
+      described_class.where(id: conversation.id).delete_all
+
+      expect(ConversationSuccessorProposal.where(id: proposal.id)).to be_empty
+    end
+  end
+
   describe 'what the model is not' do
     it 'has no activity trail, no embeddings and no association named posts' do
       expect(described_class.include?(Trackable)).to be(false)
@@ -786,7 +879,7 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(described_class.reflect_on_association(:posts)).to be_nil
       expect(described_class.reflect_on_all_associations(:has_many).map(&:name))
         .to contain_exactly(:conversation_participants, :conversation_posts, :conversation_invitations,
-                            :notification_subscriptions)
+                            :notification_subscriptions, :conversation_successor_proposals)
     end
 
     it 'has no column that archives a conversation for everybody' do

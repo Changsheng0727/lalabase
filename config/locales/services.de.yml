@@ -31,6 +31,8 @@ de:
         not_participant: "Diese Person nimmt nicht teil."
         creator: "Wer die Unterhaltung begonnen hat, bleibt dabei."
         self: "Du kannst dich nicht selbst entfernen."
+        not_alone: "In dieser Unterhaltung bist du nicht mehr allein. Über den Vorschlag entscheidest du nicht mehr."
+        proposal_gone: "Dieser Vorschlag gilt nicht mehr."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
@@ -662,6 +664,18 @@ de:
       add_someone: "Erst wenn du jemanden hinzufügst, erreicht eine Nachricht dort wieder jemanden."
       footer:
         footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen niemand mehr mitliest."
+        unsubscribe_type: "Keine Mails zu Unterhaltungen mehr erhalten"
+    successor_proposed:
+      subject:
+        one: "Ein Vorschlag für eine Unterhaltung, in der du allein bist"
+        other: "Ein Vorschlag für %{count} Unterhaltungen, in denen du allein bist"
+      intro:
+        one: "Für eine Unterhaltung in %{organisation}, in der außer dir niemand mehr mitliest, gibt es einen Vorschlag."
+        other: "Für %{count} Unterhaltungen in %{organisation}, in denen außer dir niemand mehr mitliest, gibt es einen Vorschlag."
+      open: "Unterhaltung öffnen"
+      decide: "Du kannst dort zustimmen oder ablehnen."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil für eine Unterhaltung, in der du allein bist, eine Nachfolge vorgeschlagen wurde."
         unsubscribe_type: "Keine Mails zu Unterhaltungen mehr erhalten"
   invitation_mailer:
     invite_email:

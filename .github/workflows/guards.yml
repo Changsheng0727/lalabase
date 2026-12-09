@@ -943,6 +943,15 @@ jobs:
           spec/services/notifications/handover_request_row_spec.rb
           spec/services/actors/request_conversation_handover_spec.rb
           spec/services/actors/request_conversation_handover_concurrency_spec.rb
+          spec/models/conversation_successor_proposal_spec.rb
+          spec/migrations/create_conversation_successor_proposals_spec.rb
+          spec/jobs/conversations/successor_proposal_job_spec.rb
+          spec/requests/conversation_successor_admin_answers_spec.rb
+          spec/requests/conversation_succession_throttle_spec.rb
+          spec/requests/organisations/conversation_successor_proposals_spec.rb
+          spec/services/actors/decide_conversation_successor_spec.rb
+          spec/services/actors/decide_conversation_successor_concurrency_spec.rb
+          spec/system/conversation_successor_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb
