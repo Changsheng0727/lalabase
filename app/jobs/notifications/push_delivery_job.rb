@@ -26,7 +26,9 @@ module Notifications
   #   201                   delivered: last_delivered_at, the failures reset
   #   404, 410              the device is gone: the subscription is deleted
   #   429, 5xx, a timeout   tried again (RETRY_ATTEMPTS in all, waiting
-  #   or a failed connect   longer each time); the last one counts a failure
+  #   or a failed connect   longer each time); the last one counts a failure.
+  #                         A failed connect is any system error on the way
+  #                         but LOCAL_FAULTS, which fail the job as a bug does
   #   anything else         (400, 413, a redirect, ...) not tried again:
   #                         reported, and counted as a failure
   #   no public address     not sent, tried again like a failed connect: a
@@ -56,15 +58,18 @@ module Notifications
 
     RETRY_ATTEMPTS = 5
 
-    # A host or a network that is down. Faraday's adapter turns only a list of
-    # socket errors into ConnectionFailed, and these two come through bare
-    # (from Net::HTTP, and from Lalabase::Llm::AddressRace once every address
-    # failed). Named one by one: another SystemCallError (EMFILE, ENOMEM) is a
-    # fault of this server, not of the relay, and stays a DeliveryFailed.
-    DOWN_ERRORS = [Errno::EHOSTDOWN, Errno::ENETDOWN].freeze
+    # System errors that are a fault of this server, not of the relay or the
+    # way to it: out of file descriptors or memory. They fail the job as a bug
+    # does (seen, and not counted against the subscription). Every other
+    # SystemCallError is a failed connect: Faraday's adapter wraps only a list
+    # of socket errors into ConnectionFailed, and the rest come through bare
+    # (a host or network that is down, no IPv6 on this host, a firewall that
+    # refuses), from Net::HTTP and from Lalabase::Llm::AddressRace alike.
+    LOCAL_FAULTS = [Errno::EMFILE, Errno::ENFILE, Errno::ENOMEM].freeze
 
     # The relay or the way to it is busy or away for now (429, 5xx, a timeout,
-    # a failed connect, a host that led to no public address). Its text is the status or the class of the error,
+    # a failed connect, a system error but LOCAL_FAULTS, a host that led to no
+    # public address). Its text is the status or the class of the error,
     # never the address, and it carries no cause (whose text may name it).
     class RelayUnavailable < StandardError; end
     # An answer that is neither a delivery nor worth another try, as Rails.error
@@ -128,12 +133,17 @@ module Notifications
 
     # The status of the answer. An address that led inward at the socket
     # (nothing was written then) is tried again, as before the post. So is a
-    # host or network that is down (DOWN_ERRORS): a failed connect, not a bug.
+    # system error on the way (a failed connect), unless it is one of
+    # LOCAL_FAULTS: those fail the job.
     def post
       Notifications::PushClient.call(endpoint: endpoint_check.endpoint, row_id: row.id)
     rescue Lalabase::Llm::PublicEndpointAdapter::EndpointNotPublicError
       raise RelayUnavailable, 'not_public'
-    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError, *DOWN_ERRORS => e
+    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError => e
+      raise RelayUnavailable, e.class.name, e.backtrace, cause: nil
+    rescue SystemCallError => e
+      raise DeliveryFailed, e.class.name, e.backtrace, cause: nil if LOCAL_FAULTS.include?(e.class)
+
       raise RelayUnavailable, e.class.name, e.backtrace, cause: nil
     rescue StandardError => e
       raise DeliveryFailed, e.class.name, e.backtrace, cause: nil

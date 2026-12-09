@@ -378,11 +378,11 @@ RSpec.describe Notifications::PushDeliveryJob, :ci_guard do
     end
 
     # Faraday's adapter turns only a list of socket errors into ConnectionFailed;
-    # a host or network that is down (EHOSTDOWN, ENETDOWN) leaves the client as
-    # the bare error. Here through the real client and the adapter of the test
-    # environment (Net::HTTP); production's adapter raises the same errors from
-    # Lalabase::Llm::AddressRace.
-    [Errno::EHOSTDOWN, Errno::ENETDOWN].each do |error|
+    # a host or network that is down, no IPv6 on this host or a firewall that
+    # refuses leaves the client as the bare error. Here through the real client
+    # and the adapter of the test environment (Net::HTTP); production's adapter
+    # raises such errors from Lalabase::Llm::AddressRace.
+    [Errno::EHOSTDOWN, Errno::ENETDOWN, Errno::EAFNOSUPPORT, Errno::EPERM].each do |error|
       it "tries a connect that failed with #{error.name} again, as it tries a failed connect" do
         allow(Notifications::PushClient).to receive(:call).and_call_original
         allow(TCPSocket).to receive(:open).and_raise(error)
@@ -393,13 +393,15 @@ RSpec.describe Notifications::PushDeliveryJob, :ci_guard do
       end
     end
 
-    it 'lets another system error, a fault of this server, fail the job as a bug' do
-      allow(Notifications::PushClient).to receive(:call).and_call_original
-      allow(TCPSocket).to receive(:open).and_raise(Errno::EMFILE)
+    described_class::LOCAL_FAULTS.each do |error|
+      it "lets #{error.name}, a fault of this server, fail the job as a bug and count nothing" do
+        allow(Notifications::PushClient).to receive(:call).and_call_original
+        allow(TCPSocket).to receive(:open).and_raise(error)
 
-      expect { run(comment_row) }.to raise_error(described_class::DeliveryFailed, 'Errno::EMFILE')
-      expect(queued_retries).to eq(0)
-      expect(subscription.reload).to have_attributes(failed_attempts: 0, first_failed_at: nil)
+        expect { run(comment_row) }.to raise_error(described_class::DeliveryFailed, error.name)
+        expect(queued_retries).to eq(0)
+        expect(subscription.reload).to have_attributes(failed_attempts: 0, first_failed_at: nil)
+      end
     end
 
     [400, 413, 301].each do |status|
