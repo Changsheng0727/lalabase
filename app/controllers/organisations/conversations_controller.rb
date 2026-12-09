@@ -96,6 +96,7 @@ module Organisations
       set_conversation if @page.audience_changed?
       @read_position = @conversation.read_position_of(current_user)
       @head = conversation_head(@conversation)
+      @panel = participants_panel_locals(@conversation) if people_panel_asked?
       render_lane_frame if params[:frame] == 'content'
     end
 
@@ -290,11 +291,31 @@ module Organisations
     def list_lane
       case @pane_state
       when :kind
-        { partial: 'organisations/conversations/lane', locals: { kind: @lane_kind, eyebrow: current_organisation.name } }
+        { partial: 'organisations/conversations/lane',
+          locals: { kind: @lane_kind, eyebrow: current_organisation.name, frame_path: lane_frame_path } }
       when :compose then { partial: COMPOSE_LANE }
       when nil then { partial: 'organisations/conversations/lane_empty' }
       else { partial: 'organisations/conversations/lane_missing' }
       end
+    end
+
+    # What the lane's frame asks for: the conversation, and in the handover list the
+    # conversation with its participants panel (people=1), where the person adds whom
+    # it is handed to.
+    def lane_frame_path
+      return @lane_kind.frame_path unless ConversationsHelper.handover_list?(request)
+
+      Inbox::ObjectFrame.full_path(@lane_kind.target, organisation: current_organisation.id, project: nil,
+                                                      frame: 'content', frame_id: Inbox::ObjectFrame::FRAME_ID,
+                                                      ConversationsHelper::PEOPLE_PARAM => ConversationsHelper::PEOPLE_VALUE)
+    end
+
+    # people=1 (a row of the handover list leads there): the participants panel is
+    # drawn with the page, where the reader may add somebody. A closed conversation
+    # takes nobody, so the page is drawn as without the parameter.
+    def people_panel_asked?
+      params[:people] == ConversationsHelper::PEOPLE_VALUE && @conversation.frozen_at.nil? &&
+        policy(@conversation).add_participant?
     end
 
     # A phone has no lane. An address that names one leads on: to the page of the
@@ -329,10 +350,14 @@ module Organisations
     # again, and a list that got shorter meanwhile (a participation ended) would
     # otherwise say "no conversations" beside conversations, without a link back.
     # "Alle" leaves out what the person archived, "Archiviert" (?archived=1) lists
-    # that alone: both narrow the rule, neither opens anything.
+    # that alone, the handover list (?handover=1, which wins where the address names
+    # both) the conversations in which at most one other person would stay without the
+    # reader: each narrows the rule, none opens anything.
     def load_list
       readable = policy_scope(Conversation)
-      readable = if ConversationsHelper.archived_list?(request)
+      readable = if ConversationsHelper.handover_list?(request)
+                   readable.short_without(current_user)
+                 elsif ConversationsHelper.archived_list?(request)
                    readable.archived_by(current_user)
                  else
                    readable.not_archived_by(current_user)
@@ -379,7 +404,7 @@ module Organisations
       render html: helpers.turbo_frame_tag(Inbox::ObjectFrame::FRAME_ID) {
         helpers.render(partial: 'organisations/conversations/conversation',
                        locals: { conversation: @conversation, page: @page, read_position: @read_position,
-                                 head: @head, viewport_mode: @viewport_mode, in_lane: true })
+                                 head: @head, viewport_mode: @viewport_mode, in_lane: true, panel: @panel })
       }, layout: false
     end
 

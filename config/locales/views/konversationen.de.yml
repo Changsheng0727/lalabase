@@ -53,6 +53,15 @@ de:
             archived: Archiviert
           archived_empty_title: Nichts im Archiv
           archived_empty_text: Was du archivierst, steht hier, bis eine neue Nachricht darin geschrieben wird. Was du stummgeschaltet hast, bleibt hier.
+        # The handover list (?handover=1): the conversations in which at most one other person would stay without the reader.
+        handover:
+          crumb_back: "Konversationen"
+          crumb: "Übergabe in %{organisation}"
+          sentence: "Ohne dich bliebe in diesen Konversationen höchstens eine Person."
+          empty_title: "Nichts zu übergeben."
+          empty_text: "In jeder Konversation bleiben mindestens zwei Personen."
+          action: "Übergeben …"
+          prepare: "Übergabe vorbereiten"
         lane:
           empty_title: Wähle links eine Unterhaltung.
           missing_title: Diese Unterhaltung gibt es nicht

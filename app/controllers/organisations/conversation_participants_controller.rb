@@ -92,14 +92,8 @@ module Organisations
       answer_head_change(error: error) { { panel: panel_locals(error: error) } }
     end
 
-    # What the panel shows: who takes part, whom the reader may remove, whom
-    # they may add, and why a change was refused.
     def panel_locals(error: nil)
-      people = @conversation.people
-      taking_part = people.map(&:id)
-      candidates = Conversations::Recipients.for(user: current_user, organisation: current_organisation)
-                                            .where.not(id: taking_part).order(:first_name, :last_name, :id).to_a
-      { people: people, creator_id: @conversation.creator_id, candidates: candidates, error: error }
+      participants_panel_locals(@conversation, error: error)
     end
   end
 end

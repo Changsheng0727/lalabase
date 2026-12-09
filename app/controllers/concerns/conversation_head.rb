@@ -55,6 +55,19 @@ module ConversationHead
 
   private
 
+  # What the participants panel shows: who takes part, whom the reader may remove,
+  # whom they may add, and why a change was refused. For the panel's own answers
+  # (Organisations::ConversationParticipantsController) and for a conversation asked
+  # with people=1, which draws the panel with the page. The conversation is one found
+  # through the rule, with its people.
+  def participants_panel_locals(conversation, error: nil)
+    people = conversation.people
+    taking_part = people.map(&:id)
+    candidates = Conversations::Recipients.for(user: current_user, organisation: current_organisation)
+                                          .where.not(id: taking_part).order(:first_name, :last_name, :id).to_a
+    { people: people, creator_id: conversation.creator_id, candidates: candidates, error: error }
+  end
+
   def conversation_head(conversation)
     label = Conversations::Label.for(conversation: conversation, user: current_user)
     Head.new(label_project: label.project, label_hidden: label.hidden?,

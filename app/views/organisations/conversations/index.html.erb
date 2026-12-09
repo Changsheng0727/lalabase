@@ -58,9 +58,31 @@
       <% end %>
     </div>
 
-    <div class="people-tools list-tab-bar">
-      <%= render 'organisations/conversations/list_tabs' %>
-    </div>
+    <% if conversation_list_handover? %>
+      <%# The handover list (?handover=1) names itself in a crumb in the place of the
+          two tabs, and says what it lists. %>
+      <%= render 'organisations/shared/section_crumb',
+                 back_label: t('views.organisations.conversations.handover.crumb_back'),
+                 back_path: organisation_conversations_path(current_organisation),
+                 page: t('views.organisations.conversations.handover.crumb', organisation: current_organisation.name) %>
+      <p class="mb-3.5 text-sm text-body" data-handover-sentence><%= t('views.organisations.conversations.handover.sentence') %></p>
+    <% else %>
+      <div class="people-tools list-tab-bar">
+        <%= render 'organisations/conversations/list_tabs' %>
+        <%# The "···" of the list: the way into the handover list. %>
+        <div class="list-tab-bar__tools">
+          <details class="more-menu" data-controller="details-autoclose">
+            <summary class="more-menu__trigger" title="<%= t('views.organisations.conversations.head.more_actions') %>"
+                     aria-label="<%= t('views.organisations.conversations.head.more_actions') %>"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+            <div class="more-menu__items">
+              <%= link_to t('views.organisations.conversations.handover.prepare'),
+                          organisation_conversations_path(current_organisation, ConversationsHelper::HANDOVER_QUERY),
+                          data: { turbo_frame: '_top' } %>
+            </div>
+          </details>
+        </div>
+      </div>
+    <% end %>
 
     <%# The rows, and what belongs to them, in one element of their own. They follow
         what others write without a reload: conversation-list-live asks this
