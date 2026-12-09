@@ -75,16 +75,19 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(query).to include('settings' => '1')
     end
 
+    # Without a row of its own a channel is on (NotificationPreference.resolve_for), and its
+    # switch says so; a click switches it off in this organisation.
     it 'saves a switch of the table of events in this organisation' do
       open_settings_from_the_menu
 
       within(section('code_index')) do
+        expect(find('#toggle_preferences_index_failed__email__enabled_', visible: :all)).to be_checked
         find("label[for='toggle_preferences_index_failed__email__enabled_']").click
         expect(page).to have_css('[role="status"][data-state="saved"]', text: saved_text)
       end
 
       email = -> { NotificationPreference.find_by(user: user, organisation: organisation, event_type: 'index_failed', channel: 'email') }
-      expect(eventually { email.call&.enabled? }).to be(true)
+      expect(eventually { email.call&.enabled? == false }).to be(true)
     end
 
     it 'leads a link to the page of the settings into the lane' do

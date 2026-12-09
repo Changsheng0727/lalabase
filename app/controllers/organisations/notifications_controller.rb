@@ -560,19 +560,34 @@ class Organisations::NotificationsController < Organisations::BaseController
       auto_follow_created: ticket_prefs['auto_follow_created'] != false
     }
 
-    # The table of events, kept per organisation (NotificationPreference).
-    @preferences = current_user.notification_preferences
-                               .where(organisation: current_organisation)
-                               .group_by(&:event_type)
-
     @available_event_types = NotificationPreference.event_types.keys -
                              Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     @available_channels = NotificationPreference.channels.keys
+    @event_settings = event_settings_in_organisation
 
     # The mail about new messages in a conversation (Conversations::MailJob): one
     # answer for every organisation of the person, asked only where the person
     # has conversations in one of them. nil: the settings do not ask.
     @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
+  end
+
+  # The table of events, kept per organisation: whether each event and channel is on, as
+  # the delivery resolves it without a scope (NotificationPreference.resolve_for): the row
+  # of this organisation, else the person's row for every organisation (a bounce writes
+  # one), else the default, on. A section sends every switch it draws, so a switch drawn
+  # off where no row exists wrote "off" with one change for every channel nobody touched.
+  def event_settings_in_organisation
+    rows = current_user.notification_preferences
+                       .where(organisation_id: [current_organisation.id, nil], scope_type: nil, scope_id: nil)
+                       .index_by { |row| [row.event_type, row.channel, row.organisation_id] }
+
+    @available_event_types.index_with do |event_type|
+      @available_channels.index_with do |channel|
+        row = rows[[event_type, channel, current_organisation.id]] || rows[[event_type, channel, nil]] ||
+              NotificationPreference.create_default_for(user: current_user, event_type: event_type, channel: channel)
+        row.enabled?
+      end
+    end
   end
 
   # A section that saves itself (preferences-autosave) asks for JSON and says

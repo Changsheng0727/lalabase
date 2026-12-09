@@ -165,6 +165,65 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     end
   end
 
+  # A switch of the table of events shows the setting the delivery applies
+  # (NotificationPreference.resolve_for): a channel without a row of its own is on. A
+  # section sends every switch it draws, so a switch drawn off where its channel is on
+  # wrote "off" with one change for every channel of the section the person never touched.
+  describe 'the switches of the table of events' do
+    def switch(event_type, channel)
+      html.at_css("input[role=switch][name='preferences[#{event_type}][#{channel}][enabled]']")
+    end
+
+    def delivered?(event_type, channel)
+      NotificationPreference.resolve_for(user: user, event_type: event_type, channel: channel).enabled?
+    end
+
+    # What the form of a section sends after one switch was flipped: every field as
+    # drawn (the script sends FormData), that one checkbox the other way.
+    def section_with_one_switch_flipped(key, flipped)
+      html.at_css("[data-settings-section='#{key}'] form").css('input[name]').filter_map do |input|
+        next [input['name'], input['value']] unless input['type'] == 'checkbox'
+
+        on = input['checked'].present?
+        on = !on if input['name'] == flipped
+        [input['name'], input['value']] if on
+      end
+    end
+
+    def preference(organisation, event_type, enabled)
+      NotificationPreference.create!(user: user, organisation: organisation, event_type: event_type, channel: 'email',
+                                     enabled: enabled, frequency: enabled ? 'immediate' : 'never')
+    end
+
+    it 'shows what applies here: the row of this organisation, else the one for every organisation, else on' do
+      preference(organisation, 'document_added', false)
+      preference(nil, 'system_message', false)
+      preference(nil, 'index_failed', false)
+      preference(organisation, 'index_failed', true)
+
+      inbox(settings: 1)
+
+      expect(switch('document_added', 'in_app')['checked']).to be_present
+      expect(switch('document_added', 'email')['checked']).to be_nil
+      expect(switch('system_message', 'email')['checked']).to be_nil
+      expect(switch('index_failed', 'email')['checked']).to be_present
+    end
+
+    it 'changes the one switch flipped and leaves the channels nobody touched on' do
+      inbox(settings: 1)
+      body = section_with_one_switch_flipped('projects_documents', 'preferences[document_added][email][enabled]')
+
+      patch preferences_organisation_notifications_path(organisation),
+            params: Rack::Utils.parse_nested_query(URI.encode_www_form(body)),
+            headers: { 'Accept' => 'application/json' }
+
+      expect(response.parsed_body).to eq('success' => true, 'errors' => [])
+      expect([delivered?('document_added', 'in_app'), delivered?('project_announcement', 'in_app'),
+              delivered?('project_announcement', 'email')]).to all(be(true))
+      expect(delivered?('document_added', 'email')).to be(false)
+    end
+  end
+
   describe 'saving a section at once' do
     it 'stores the ticket settings and answers JSON' do
       json_patch(ticket_notifications: { on_status_change: '1', on_priority_change: '0',
