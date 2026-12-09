@@ -18,8 +18,61 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-09
+
+<!-- drafted from 1b40cbb604d1efa30bb68dd185a17fc8a279dbd4 -->
+
 ### Added
 
+- Messages: members of an organisation write to each other, for instance an agency and its
+  client. "Nachrichten" / "Messages" is a place of its own in the sidebar, with a list, the
+  conversation opened beside it and a count of the conversations with something unread. A
+  person in several organisations has one list of all of them at `/conversations`. An open
+  conversation shows new messages without a reload, and the date stands once per day.
+  Conversations are **off** until the operator switches them on: per organisation in the
+  admin list of organisations, or for every organisation with `LALABASE_CONVERSATIONS=1`
+  (#308), (#310), (#339), (#343), (#349), (#352).
+- A translate button under the fields a message is written in: it puts the writer's own draft
+  into another language through the organisation's AI, and names the provider before the
+  click. A message somebody else wrote in another language has a translate button of its own;
+  the translation is kept at the message, so every later reader of that language gets it
+  without asking the AI again (#336), (#355), (#356), (#365).
+- The head of an open conversation has its rarer actions: "···" gives the conversation a
+  title or a project label, mutes it (no notification and no mail about it) and archives it,
+  with the way back for both; "+ Person" shows who takes part, adds a person, who then reads
+  everything written so far, and removes one. The creator is never removed, and nobody
+  removes themselves. The lists of the conversations have "All" and "Archived"; a new
+  message takes a conversation out of the archive unless the person muted it (#396).
+- A conversation can invite somebody by e-mail address. "To" of a new conversation is a
+  people field that suggests people while typing, like "To" of a mail program, and offers a
+  full address that matches nobody as an invitation as a guest. The person joins the
+  organisation as a guest when they accept and reads that conversation. Only a member whose
+  role takes a seat invites. An invitation runs per conversation; while it waits, the
+  conversation says until when, and offers "Invite again" once it ran out. The field needs
+  JavaScript (#397), (#413).
+- A guest of a conversation starts at the list of the conversations (at the notifications
+  where conversations are off), finds Notifications and Messages in the sidebar, and is
+  marked "(Gast)" / "(guest)" in the lists and the head of a conversation (#398).
+- A mail about new messages: one mail per participant and conversation that collects what
+  they have not read, after a wait. The setting "E-Mail bei neuen Nachrichten" / "Email about
+  new messages" on the notification settings page answers never, only while I am not in
+  Lalabase (the default) or always, and the mail has an unsubscribe link. A muted
+  conversation sends none. A line under one's own newest message says when the others will
+  be told. A reply to the mail goes to a noreply address, not to the sender of the instance
+  (#395), (#400).
+- Somebody left alone in a conversation (the last other reader left, was removed or
+  deactivated, or an invitation ran out) sees a notice above the reply field instead of
+  writing into the void, with "Add person", and gets one mail about it (#416).
+- While the assistant works on an answer, three pulsing dots and "Thinking…" stand under
+  the last message, and the dots alone while the answer streams in (#412).
+- Invitations name a role and a language. The invited person joins with that role, and the
+  mail and the page behind its link come in that language. Role and language of a pending
+  invitation can be changed without sending a new link (#334), (#335), (#337).
+- The admin e-mail log lists every mail the instance sends: invitations, confirmation,
+  password reset and unlock as well, not only notifications. These rows store no body,
+  because their links work as keys (#331).
+- The participant field of a meeting offers the people of the directory ("Personen"); a person
+  picked there is linked to the meeting (#360).
 - Every notification of `GET /api/v1/notifications` (and of the MCP tool
   `list_notifications`) carries `line`, a short line for a client to draw under the
   subject, in the reader's language: `text` says who did what, without the ticket's number
@@ -32,7 +85,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   tickets and the code index too, never the name of the type. With `bundle=subject` every
   `bundle` adds `quiet`: true when every unread notification in it is quiet, or, with none
   unread, when the row shown is. The names are read once per page. Capability
-  `notifications.lines`, API version 1.23.0, MCP server version 0.21.0.
+  `notifications.lines`, API version 1.23.0, MCP server version 0.21.0 (#415).
 - The notifications of an access token can be read bundled, as the inbox in the browser
   shows them. `GET /api/v1/notifications?bundle=subject` answers one row per subject (a
   ticket, a project, a conversation) instead of one per notification: the row is the
@@ -46,7 +99,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   archive take every notification of the token's owner about that subject along, unread
   brings only the named row back, and the answer adds `bundle` with `total`, `unread` and
   `unread_before`. Without the parameter every answer is as before. Capability
-  `notifications.bundles`, API version 1.22.0.
+  `notifications.bundles`, API version 1.22.0 (#402).
 - The images inside a ticket's description and comments can be loaded with an access
   token. `GET /api/v1/tickets/:id/attachments?include_embeds=true` also lists the files
   embedded in the description and in the comments the reader may read, one row per file
@@ -67,7 +120,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   and needs a fresh `url` only for a file it has not loaded yet. `include_embeds` without
   a value switches too, `true` and `false` count in any case; anything else is refused in
   the language of the token's owner. Without the parameter the rows have the fields they
-  had. Capability `tickets.embeds`, API version 1.21.0.
+  had. Capability `tickets.embeds`, API version 1.21.0 (#401), (#405).
 - A conversation can be started with an access token. `GET
   /api/v1/organisations/:organisation_id/conversation_recipients` lists whom the token's
   owner may write to in that organisation (the people the form of a new conversation
@@ -81,7 +134,15 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   no second conversation. Only where conversations are switched on and for a token that
   reaches the organisation with all its projects; everything else answers 404, a
   read-only token may list but not start. Capabilities `conversations.recipients` and
-  `conversations.create`, API version 1.20.0.
+  `conversations.create`, API version 1.20.0 (#379).
+- The assistant reads a whole meeting: notes and transcript in pages, and a search that
+  answers the passages holding the words, where it read only the first 8,000 characters of
+  each before (#385).
+- A billing account can book seats for the mobile app, and its owner and account admins
+  give them to people on the page `/billing/:id/app_seats`. This is bookkeeping: the core
+  writes no seat contract and unlocks nothing. A seat names the organisation it was given
+  through, and an account admin sees and releases only the seats of their own organisations
+  (#388), (#407), (#409).
 - The people above the organisations can be read with an access token. `GET /api/v1/people`
   lists the people of every organisation of the token's owner as one list, merged the way
   the page `/people` merges them for that person, with a search (`q`), one organisation
@@ -93,7 +154,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   card, which names the person by its first source. Read only, only from organisations the
   token reaches with all their projects and where its owner may see the people directory;
   everything else answers 404. Capabilities `all_people.list` and `all_people.show`, API
-  version 1.19.0.
+  version 1.19.0 (#357), (#362), (#363).
 - Conversations can be read and answered with an access token. `GET /api/v1/conversations`
   lists the conversations of the token's owner above the organisations, with the unread
   counts; `GET /api/v1/conversations/:id` answers one, `GET
@@ -104,7 +165,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   reaches the organisation with all its projects; everything else answers 404. A new
   conversation is still started in the browser. Capabilities `conversations.list`,
   `conversations.show`, `conversations.posts`, `conversations.read` and `conversations.post`,
-  API version 1.18.0.
+  API version 1.18.0 (#354).
 - `GET /api/v1/organisations` names `conversations_enabled` on every organisation.
 - `GET /api/v1/notifications` takes `listed_elsewhere=exclude`: the notifications about a
   conversation are left out, in the list and in every count, where conversations are switched
@@ -119,21 +180,29 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   `unread_total`, `meta.by_organisation`) follow the same choice. Malformed filters, unknown
   kinds and conflicting organisation selectors return 400 `invalid_input`, with a message in
   the token owner's language. A missing or unreachable organisation returns 404. Capability
-  `notifications.filters`.
+  `notifications.filters` (#347).
 - `POST /api/v1/notifications/:id/mark_as_unread` makes a read notification unread again. An
   unread or archived notification stays as it is, and the answer names its state. Unlike the
   web inbox, it never brings an archived notification back. Capability
-  `notifications.mark_as_unread`, API version 1.17.0.
+  `notifications.mark_as_unread`, API version 1.17.0 (#347).
 
 ### Changed
 
+- One word per thing: the list of what the system tells you is "Mitteilungen" /
+  "Notifications" everywhere (it was "Inbox", "Benachrichtigungen" and "Meldungen"), and the
+  place where people write to each other is "Nachrichten" / "Messages" (#323), (#326).
+  Where conversations are on, a conversation is listed under Messages only, no longer also
+  among the notifications (#346).
+- The sidebar inside an organisation starts with a search field, then Overview,
+  Notifications, Messages and the Assistant; the search can no longer be pinned as a second
+  bar (#329).
 - The signed `url` of a row of `GET /api/v1/tickets/:id/attachments` is the same in every
   answer within one slot of five minutes (counted from the full hour), where every call
   used to sign another one for the same file. This holds on the Disk service, the
   default; S3 and the other cloud services still sign another address per call.
   It opens the file to the end of the following five minutes, so for 5 to 10 minutes
   instead of exactly 5. A client that keeps its downloads by address no longer loads every
-  file again per call.
+  file again per call (#405).
 - The default overview of an organisation opens with "Today": the viewer's open tickets
   that are overdue, due today, due this week or of high priority, each once, their
   unread mentions, their meetings of the last two weeks that still hold open ticket
@@ -141,24 +210,30 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   only when they hold something. A ticket
   that waits on another stands at the end of its group. While the list is short, other
   open tickets of the organisation fill it. "My open tickets" and "Mentions" leave the
-  default; both stay in the editor, and a layout someone saved keeps them.
+  default; both stay in the editor, and a layout someone saved keeps them. Organisation
+  figures are no longer part of it (#345), (#371), (#382), (#384).
+- A new account created from an invitation needs a first and a last name (#344).
+- On the page `/people`, the other organisations of a person open in the same line, and an
+  organisation chip shows a building before its name instead of a colour square (#364),
+  (#366), (#369).
 - The overview of an organisation opens with one sentence under its head: the greeting
   (now by the viewer's own time zone), then how many of their tickets are overdue (in
   red), how much is unread for them and their hours this week, each only when it is above
   zero; with none of them, "Nothing is pressing." and the number of their open tickets.
   It stands above every layout, also a saved one. The widgets of the overview now end at
-  1230 px instead of running across a wide screen.
+  1230 px instead of running across a wide screen (#386).
 - Where the assistant can answer (the person may use it, and chat has an AI route), the
   overview offers three questions under that sentence ("What happened since yesterday?",
   "What should I start with today?", "Summarise my week."), and so does the empty
   assistant lane. A click opens the lane and asks the question in a new conversation;
-  a draft already in the lane's field is kept and nothing is sent.
+  a draft already in the lane's field is kept and nothing is sent (#387), (#404).
 - The project table of the overview shows per project its open tickets, its overdue
   tickets (in red), the hours not invoiced yet (one column for both kinds, with time
   access only) and the last activity. Each number of a project opens the list of exactly
   those tickets or hours. The last activity is marked when a project has open tickets and
   none of them moved for 10 days. The project with the most overdue tickets comes first.
-  The unread column is gone; "with entries" now also keeps a project with open tickets.
+  The unread column is gone; "with entries" now also keeps a project with open tickets
+  (#389), (#404).
 - The default overview shows "Time and billing" beside "Today" (with time access only),
   in place of "My week" and "Billing". It holds the person's hours this week with the
   average of the four full weeks before and, for somebody who books on most weekdays, one
@@ -166,7 +241,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   them the organisation's hours not invoiced yet that the person may see, and the part of
   them older than 30 days. Each number opens the time list with exactly those hours.
   "My week", the week chart and "Billing" stay in the editor's picker, and a stored layout
-  keeps them.
+  keeps them (#394).
 - The default overview of an organisation has three rows: "Today" and "Time and billing",
   the project table and "Follow up", "Recently edited" and "Since your last visit". The
   three new lists are in the editor's picker as well. The key figures and the event feed
@@ -183,24 +258,57 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
     the activities of its project.
   - "Recently edited" lists the tickets, notes, documents and meetings the person last
     worked on themselves, each once, the newest first.
+
+  The editor offers the length of each of the three lists (#406), (#411).
 - Active Storage thumbnails and inline previews show a placeholder when the source image
   exceeds 64 megapixels or 256 MB of decoded pixels, or its header cannot be read.
   Rich-text image captions and filenames link to the original download. Document-version
   previews that display the original file directly continue to do so.
   The server logs `[MediaLimits] image not decoded` with the reason and blob ID once per
-  measured refusal and on each request for an unreadable image.
+  measured refusal and on each request for an unreadable image (#358), (#359).
+- A webhook delivery of GitHub or GitLab that arrives twice (the same delivery id) is
+  processed once (#353).
+- The address field of an AI credential document refuses a value with a space or a line
+  break in it (#350).
+- The rules of a ticket field are checked when the field is saved. Stored rules are read as
+  before, so every field behaves as it did until it is saved again; a checkbox field is never
+  required, because an unticked box sends nothing (#307).
+- A person invited to a conversation joins the organisation as a guest: a role without
+  rights that takes no seat, named "Gast" / "Guest", and the conversation names their arrival.
+  The form that sends such an invitation is described above (#374), (#397).
+- The pages before sign-in stand on the turquoise ground of the website (#408).
 
 ### Fixed
 
+- In the ticket form a member without a name stood as an empty line at the end of the
+  assignee list and could not be found. People are named there like everywhere else (#341).
+- The cards of the overview named a ticket's status by its stored value (`in_progress`)
+  instead of its label (#371).
+- On the members page, the count of pending invitations jumps to them again (#372).
+- Notification mails and the mails about a changed password, a changed e-mail address and an
+  unlocked account had English bodies, and the subject of a delivered notification mail was
+  English too. Every mail is now written in its recipient's language, subject included (#377).
+- Texts typed into the interface showed in German on English pages: the tooltips of a time
+  entry and of a comment, the close buttons of the filter form and of the phone filter drawer,
+  the notice after removing a member, and others. The members page named every role
+  "Mitglied" in English (#374), (#375), (#376).
 - The German sentence of a notification about a ticket (`message` in
   `GET /api/v1/notifications` and in the MCP tool `list_notifications`) fell back to the
   general sentence for a public comment, an assignment, a change of status and a change of
   priority: it now names the comment's excerpt, the ticket and the new status the event
-  stored. The English sentences name the ticket alone and did not fall back.
+  stored. The English sentences name the ticket alone and did not fall back (#415).
+- While the assistant worked on an answer, the asker saw the notice that the answer relies
+  on content they may not read, until the first words arrived (#399).
+- In the Pop theme the selection box of a ticket row stood as dark as the box in the head of
+  the list and turned lighter under the pointer. It is quiet at rest again (#403).
 - The overview (the open tickets, "my open tickets") and the cockpit above the
   organisations decide whether a ticket is open by the statuses of its own project. They
   pooled the statuses of every project: a status that means done in one project hid the
-  tickets in the same status of another project, where it means in progress.
+  tickets in the same status of another project, where it means in progress (#382).
+- On a phone or a tablet a tapped row kept its hover tint and read as selected, and the
+  edit and delete buttons of a time booking showed only after a tap on their row. Hover
+  styles now apply only where a mouse can hover, and those buttons show on a touch screen
+  from the start (#380).
 - On the page `/people`, a row and the card of the same person could name different
   organisations first, for instance when one organisation held a detail twice, once with a
   label and once without. Both now count the values the card shows, each field by one rule
@@ -213,13 +321,67 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   from the same detail without a label. The name of a kind in any language now joins that
   kind, so the card and the organisation named first are the same in every language.
 - A search term (`q`) stood in full in the request log. It is now filtered there like a
-  password, in every part of the application, also in the line of a redirect.
+  password, in every part of the application, also in the line of a redirect (#361).
 - A notification archived at the moment it was marked read could come back as read. Marking
   read, marking unread and archiving through the API, the MCP tool `mark_notification_read`
   and marking one notification read in the web inbox now decide on the row as it is under a
   row lock.
 - Archiving an archived notification through the API again changed its archive time. It now
   leaves the notification as it is.
+
+### Maintenance
+
+- Notification views and components that nothing rendered are removed, with their texts
+  (#378). Test tooling updated (#390). GitHub Actions and gems updated (#391), (#392).
+- commonmarker 3.0.0. It turned the GitHub extensions of Markdown off by default; strikethrough,
+  links, task lists and line breaks are named again, so Markdown renders as before (#393),
+  (#410).
+
+### Security
+
+- The token surfaces (REST `/api/v1` and MCP) open a project only for its owner's access to
+  it. Three ticket doors of REST asked a wider rule, the fields and status keys of a
+  project's tickets went to anybody who could open the project for another area, and sending
+  a meeting to a named project told which ids are projects and which are archived. No ticket,
+  comment, document or meeting content was readable (#324). An MCP client is told which
+  answers hold text other people wrote, and which tools write (#325).
+- A member deactivated in an organisation is treated like a stranger there wherever an
+  organisation is chosen (address, session, the start after sign-in) (#353).
+- rack 3.2.9 and websocket-driver 0.9.2, for GHSA-58mf-c3jj-277p (CPU use in the multipart
+  parser) and CVE-2026-140015 (memory use after a WebSocket close) (#327).
+- Stricter reading of the sign-in forms: the admin login takes only its own form (another
+  content type is answered 415), the throttles read the same parameters the controllers
+  read, and a parameter of the wrong shape counts as not sent at the sign-in, password and
+  invitation pages (#303), (#304), (#306). `/api/mcp` refuses a JSON-RPC batch by the value
+  it would run (#305).
+- When a membership ends (the member is removed, the account erased), the person's
+  participations in the conversations of that organisation end with it, and each
+  conversation says that they no longer take part. Before, a person removed and invited back
+  later read their old conversations again, with their history (#414).
+
+### Upgrade notes
+
+- Fourteen migrations: the per-organisation switch of conversations, the wider e-mail log,
+  role and language of an invitation, the table `webhook_deliveries`, the kept translations
+  of messages, the conversations of an invitation with the guest role, the seats of the
+  mobile app and their organisation, the read marks of people who left a conversation, the
+  period of an invitation per conversation, what the mail about new messages has carried,
+  and two indexes for it (built concurrently). They run by themselves when the container
+  starts. A pending invitation linked to a conversation gets a new link; send it again by
+  e-mail (#374), (#388), (#395), (#396), (#397), (#409).
+- New, optional: `MAILER_NOREPLY_ADDRESS`, the `Reply-To` of the mail about new messages.
+  Give an address that reaches nobody. Unset, it is `noreply@` the host of the links in mails
+  (#400).
+- Two new recurring jobs in `config/recurring.yml`, run by Solid Queue like the others:
+  `conversation_mail_sweep` (every ten minutes) and `conversation_alone_sweep` (hourly).
+  The first run of the second ends the participations that memberships ended before this
+  release left behind, with an entry in each conversation (#395), (#414), (#416).
+- Where conversations are on, participants get the mail about new messages from now on,
+  by default only while they are not in Lalabase. Each person can turn it off on the
+  notification settings page (#395).
+- Release 2026.12.0 told you not to set `LALABASE_CONVERSATIONS`. Conversations are now
+  supported: set it to `1` to switch them on for every organisation, or leave it unset and
+  switch them on per organisation in the admin list of organisations (#310).
 
 ## [2026.12.1] - 2026-11-30
 
