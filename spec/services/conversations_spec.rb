@@ -312,6 +312,11 @@ RSpec.describe Conversations, :ci_guard do
   # asks each organisation whether it looks at its conversations at all
   # (Conversations::AloneSweepJob): a mail names conversations, so it is a door. Its first
   # step, which ends participations whose membership is gone, asks nothing.
+  # Since an admin may ask a member to hand their conversations over before leaving, the
+  # members page asks its organisation whether to draw the fixed sentence and the menu row
+  # (and the request's controller closes through the concern), and the row in the member's
+  # inbox leads to the list of the conversations only where they are on there
+  # (Conversations::HandoverRequest): it opens a mode of that list, so it is a door.
   it 'is asked by the doors of the conversations and by nothing else' do
     # Code only: a comment that names the switch asks nothing.
     callers = Dir[Rails.root.join('{app,lib,config}/**/*.{rb,erb,rake}')].select do |path|
@@ -341,6 +346,8 @@ RSpec.describe Conversations, :ci_guard do
         app/services/conversations/mail_gate.rb
         app/controllers/organisations/briefings_controller.rb
         app/jobs/conversations/alone_sweep_job.rb
+        app/views/organisations/memberships/index.html.erb
+        app/services/conversations/handover_request.rb
       ]
     )
   end
@@ -366,7 +373,8 @@ RSpec.describe Conversations, :ci_guard do
       'app/controllers/organisations/conversations_controller.rb', 'app/controllers/organisations/conversation_posts_controller.rb',
       'app/controllers/organisations/conversation_post_translations_controller.rb',
       'app/controllers/organisations/conversation_invitations_controller.rb',
-      'app/controllers/organisations/conversation_participants_controller.rb'
+      'app/controllers/organisations/conversation_participants_controller.rb',
+      'app/controllers/organisations/conversation_handover_requests_controller.rb'
     )
     pages.each { |path| expect(path.read).to include('include ConversationsSwitch'), path.to_s }
     expect(over_a_token.map { |path| path.relative_path_from(Rails.root).to_s }).to contain_exactly(

@@ -24,7 +24,9 @@ module ConversationsHelper
   # in the panel). Where conversations are on in the organisation (`handover`, asked once
   # by the page) it asks to hand them over first, with the name the question uses: for
   # every member alike and without a number, so it tells nobody whether the member takes
-  # part in a conversation.
+  # part in a conversation. The question names the member in full before a destructive
+  # click, as the confirm dialogs of the subscriber list do; a visible line goes through
+  # viewer_display_name.
   def member_remove_question(membership, handover:)
     name = membership.user.full_name
     [t('member_management.confirm_remove', name: name),

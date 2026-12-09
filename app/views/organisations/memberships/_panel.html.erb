@@ -10,7 +10,7 @@
   <% if membership.errors.any? %><p class="members-danger py-3 text-sm" role="alert"><%= membership.errors.full_messages.to_sentence %></p><% end %>
   <div class="members-setting"><span class="text-sm text-muted"><%= t('member_management.role') %></span><%= render 'role', membership: membership, location: 'panel' %></div>
   <div class="members-setting">
-    <div><label for="membership_access" class="text-sm text-muted"><%= t('member_management.access') %></label><p class="mt-1 text-xs text-muted"><%= t('member_management.access_hint') %></p><% if handover %><p class="mt-1 text-xs text-muted" data-handover-first><%= t('member_management.handover_first', name: membership.user.full_name) %></p><% end %></div>
+    <div><label for="membership_access" class="text-sm text-muted"><%= t('member_management.access') %></label><p class="mt-1 text-xs text-muted"><%= t('member_management.access_hint') %></p><% if handover %><p class="mt-1 text-xs text-muted" data-handover-first><%= t('member_management.handover_first', name: viewer_display_name(membership.user)) %></p><% end %></div>
     <%= form_with model: [@current_organisation, membership], data: { action: 'change->membership-workspace#submit', turbo_frame: (membership.user_id == current_user.id ? '_top' : 'members_workspace') } do |form| %>
       <% membership_list_params.except(:membership_id).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
       <%= hidden_field_tag :membership_id, membership.id %>

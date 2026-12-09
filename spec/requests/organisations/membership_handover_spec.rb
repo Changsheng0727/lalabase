@@ -110,6 +110,17 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
       expect(page.css('.members-panel [data-handover-first]').map { |line| line.text.strip }).to eq([sentence(ben, :en)])
     end
 
+    it 'spells the name under the access as the viewer reads names, and keeps the full name in the question' do
+      ada.update!(preferences: { 'name_display' => 'initial_last' })
+      sign_in ada
+      get members_page(membership_id: membership_of(ben).id)
+
+      shown = I18n.t('member_management.handover_first', name: ben.display_name(mode: 'initial_last'))
+      expect(page.css('.members-panel [data-handover-first]').map { |line| line.text.strip }).to eq([shown])
+      question = I18n.t('member_management.confirm_remove', name: ben.full_name)
+      expect(page.at_css('.members-panel form[data-turbo-confirm]')['data-turbo-confirm']).to eq("#{question} #{sentence(ben)}")
+    end
+
     it 'stands for every member who can be removed, whatever they take part in' do
       give_conversations(ben)
       sign_in ada
