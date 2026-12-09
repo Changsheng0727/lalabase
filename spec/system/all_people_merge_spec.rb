@@ -10,6 +10,9 @@ require 'rails_helper'
 #       controller's, the answer is a redirect out of a frame, and the menu's delete asks
 #       through Turbo. None of that meets anywhere but in a browser: the request spec sees
 #       the markup, not whether a click on "no" keeps the merge.
+#       What the server answers (a refusal and its reason, the notice) is pinned in
+#       spec/requests/all_people_merges_spec.rb: here an example asserts what stays on the
+#       page and in the database, never the flash, which hides itself after two seconds.
 RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2e: true do
   include AllPeopleHelpers
 
@@ -132,18 +135,6 @@ RSpec.describe 'Merging people above the organisations', type: :system, inbox_e2
 
     expect(page).to have_css(bar, visible: :hidden)
     expect(page).to have_no_css('tr[data-all-people-row] input[type="checkbox"]:checked')
-  end
-
-  it 'says why two rows of one organisation are not merged, and merges nothing' do
-    open_list
-    tick('Sina Sued')
-    tick('Kai Kontakt (Sued)')
-
-    click_button merge_button
-
-    expect(page).to have_text(I18n.t('controllers.people.merge.same_organisation'))
-    expect(page).to have_css('tr[data-all-people-row]', count: 4)
-    expect(PersonGroup.count).to eq(0)
   end
 
   # Two rows that are the same human are often written differently and stand far apart. The
