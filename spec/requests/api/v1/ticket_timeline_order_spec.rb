@@ -7,7 +7,9 @@ require 'rails_helper'
 # client shows the comments the same way. Both doors (the id and the number),
 # with and without pages of comments. The rule is User::PreferenceStore's:
 # only the reversed order reads newest first, every other value oldest first.
-# `data` and `permissions` do not depend on it.
+# The order is the reader's own: the author of the ticket and its comments
+# always stores the opposite. `data` and `permissions` do not depend on it, and
+# a write's answer does not carry it.
 RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
   let(:role) { create(:role, organisation: organisation) }
@@ -24,7 +26,19 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
     end
   end
 
-  let(:ticket) { create(:ticket, project: project, organisation: organisation, creator: reader) }
+  # Another member wrote the ticket and every comment.
+  let(:author) do
+    Prosopite.pause do
+      ActsAsTenant.with_tenant(organisation) do
+        user = create(:user)
+        create(:membership, user: user, organisation: organisation, role: role, active: true)
+        create(:project_permission, user: user, project: project, tickets_access: 'read_write')
+        user
+      end
+    end
+  end
+
+  let(:ticket) { create(:ticket, project: project, organisation: organisation, creator: author) }
 
   let!(:posts) do
     Prosopite.pause do
@@ -32,7 +46,7 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
         Projects::DefaultAttributeService.new(project).call
         base = 2.hours.ago
         Array.new(3) do |i|
-          create(:post, ticket: ticket, organisation: organisation, user: reader, content: "Comment #{i}",
+          create(:post, ticket: ticket, organisation: organisation, user: author, content: "Comment #{i}",
                         create_embeddings: false, created_at: base + i.minutes)
         end
       end
@@ -41,13 +55,19 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
 
   after { ActsAsTenant.current_tenant = nil }
 
-  # Stores the web's preference as the preferences form does, or removes it.
+  # Stores the reader's preference as the preferences form does, or removes it,
+  # and the opposite one for the author.
   def prefer(direction)
     Prosopite.pause do
-      stored = (reader.reload.preferences || {}).except('post_direction')
-      stored['post_direction'] = direction unless direction.nil?
-      reader.update_columns(preferences: stored)
+      store(reader, direction)
+      store(author, direction == 'reverse' ? 'chronological' : 'reverse')
     end
+  end
+
+  def store(user, direction)
+    stored = (user.reload.preferences || {}).except('post_direction')
+    stored['post_direction'] = direction unless direction.nil?
+    user.update_columns(preferences: stored)
   end
 
   def token
@@ -70,6 +90,7 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
     'reverse' => 'newest_first',
     'chronological' => 'oldest_first',
     nil => 'oldest_first',
+    '' => 'oldest_first',
     'sideways' => 'oldest_first'
   }.each do |stored, expected|
     context "when the reader's stored timeline order is #{stored.inspect}" do
@@ -119,6 +140,33 @@ RSpec.describe 'REST ticket timeline order', :ci_guard, type: :request do
       expect(oldest['preferences']).to eq('timeline_order' => 'oldest_first')
       expect(newest['data']).to eq(oldest['data'])
       expect(newest['permissions']).to eq(oldest['permissions'])
+    end
+  end
+
+  describe "a write's answer" do
+    # The author writes with a token that may write and has chosen newest first;
+    # neither the new ticket nor the changed one names an order.
+    def write_headers
+      @write_headers ||= Prosopite.pause do
+        token = create(:personal_access_token, user: author, organisations: [organisation], read_only: false).token
+        { 'Authorization' => "Bearer #{token}" }
+      end
+    end
+
+    before { prefer('chronological') }
+
+    it 'leaves preferences out when a ticket is created' do
+      post "/api/v1/projects/#{project.id}/tickets", params: { ticket: { title: 'New ticket' } }, headers: write_headers
+
+      expect(response).to have_http_status(:created)
+      expect(response.parsed_body.keys).to eq(%w[data permissions])
+    end
+
+    it 'leaves preferences out when a ticket is changed' do
+      patch "/api/v1/tickets/#{ticket.id}", params: { ticket: { status: 'in_progress' } }, headers: write_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.keys).to eq(%w[data])
     end
   end
 end

@@ -80,9 +80,10 @@ module Api
         end
       end
 
-      # Without paging parameters the body is what it always was (every readable
+      # Without paging parameters `data` is what it always was (every readable
       # comment, no attachments); gboyke/lalabase-mcp reads it. Any one of them
-      # switches to pages (REST R1).
+      # switches to pages (REST R1). Either way the body also carries the
+      # reader's `preferences` beside `data` (1.24.0).
       def show
         paging = paging_options
         with_readable_ticket(params[:id], preload: SHOW_PRELOAD) { |ticket| render_ticket(ticket, paging) }
