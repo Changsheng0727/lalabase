@@ -11,11 +11,11 @@ RSpec.describe 'organisations/notifications/preferences', type: :view do
   before do
     assign(:ticket_settings, { on_status_change: true, on_priority_change: true,
                                on_comment: true, auto_follow_created: true })
-    assign(:preferences, {})
     # Drive the section off the REAL enum, so dropping index_completed/index_failed
     # from VALID_EVENT_TYPES (→ not in event_types) also turns this red.
     assign(:available_event_types, NotificationPreference.event_types.keys)
     assign(:available_channels, %w[in_app email])
+    assign(:event_settings, NotificationPreference.event_types.keys.index_with { { 'in_app' => true, 'email' => true } })
     # current_organisation is a controller helper_method, not present on the bare
     # view object — bypass partial-double verification to stub it. So is Devise's
     # user_signed_in?, which the page head asks (MobileNavigationHelper#mobile_shell?):

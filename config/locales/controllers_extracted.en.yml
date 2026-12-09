@@ -31,6 +31,7 @@ en:
     notifications:
       ticket_settings_saved: Ticket settings saved
       conversation_settings_saved: Setting for messages saved
+      conversation_settings_failed: The setting for messages could not be saved
       event_settings_saved: Settings for events saved
       event_settings_failed: The settings for events could not be saved
       notifiable_deleted: "%{type} (deleted)"

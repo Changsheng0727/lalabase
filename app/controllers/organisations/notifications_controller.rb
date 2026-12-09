@@ -430,8 +430,16 @@ class Organisations::NotificationsController < Organisations::BaseController
   # without JavaScript) and for the links of the mails (unsubscribe included). On a wide
   # screen the page hops into the lane of the inbox (inbox-settings-page). The same
   # sections as in the lane (_settings, F56 of the Belegungstabelle).
+  #
+  # The link behind "···" names the lane as its frame (_settings_link), for the guard of a
+  # draft in the lane. Clicked before its script listens (a cold cache loads every controller
+  # after the page shows), Turbo asks this page into the lane, where it has no frame: it is
+  # told to visit the address in full instead (turbo-visit-control reload, as in
+  # MeetingsOverviewController), and the page leads a wide screen into the lane.
   def preferences
     authorize :notifications, :preferences?
+    return render html: helpers.tag.meta(name: 'turbo-visit-control', content: 'reload'), layout: false if turbo_frame_request?
+
     load_notification_settings
   end
 
@@ -468,7 +476,8 @@ class Organisations::NotificationsController < Organisations::BaseController
         messages << t('flash.notifications.conversation_settings_saved')
       else
         success = false
-        errors << result.errors.to_sentence
+        # :internal_error carries the exception's own text (BaseActor#handle_unexpected_error).
+        errors << (result.code == :internal_error ? t('flash.notifications.conversation_settings_failed') : result.errors.to_sentence)
       end
     end
 
@@ -560,19 +569,35 @@ class Organisations::NotificationsController < Organisations::BaseController
       auto_follow_created: ticket_prefs['auto_follow_created'] != false
     }
 
-    # The table of events, kept per organisation (NotificationPreference).
-    @preferences = current_user.notification_preferences
-                               .where(organisation: current_organisation)
-                               .group_by(&:event_type)
-
     @available_event_types = NotificationPreference.event_types.keys -
                              Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
     @available_channels = NotificationPreference.channels.keys
+    @event_settings = event_settings_in_organisation
 
     # The mail about new messages in a conversation (Conversations::MailJob): one
     # answer for every organisation of the person, asked only where the person
     # has conversations in one of them. nil: the settings do not ask.
     @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
+  end
+
+  # The table of events, kept per organisation: whether each event and channel is
+  # delivered, as the delivery resolves it without a scope (NotificationPreference.resolve_for):
+  # the row of this organisation, else the person's row for every organisation (a bounce
+  # writes one), else the default, on; and a row on but never delivered (frequency 'never',
+  # held back by Notifications::Suppressor) is off. A section sends every switch it draws, so
+  # a switch drawn otherwise wrote a channel nobody touched with one change of its section.
+  def event_settings_in_organisation
+    rows = current_user.notification_preferences
+                       .where(organisation_id: [current_organisation.id, nil], scope_type: nil, scope_id: nil)
+                       .index_by { |row| [row.event_type, row.channel, row.organisation_id] }
+
+    @available_event_types.index_with do |event_type|
+      @available_channels.index_with do |channel|
+        row = rows[[event_type, channel, current_organisation.id]] || rows[[event_type, channel, nil]] ||
+              NotificationPreference.create_default_for(user: current_user, event_type: event_type, channel: channel)
+        row.should_deliver_now?
+      end
+    end
   end
 
   # A section that saves itself (preferences-autosave) asks for JSON and says
@@ -595,11 +620,11 @@ class Organisations::NotificationsController < Organisations::BaseController
     end
   end
 
+  # The lane comes back beside the list its form carries (_settings_section), read
+  # through the list's own parameters only, so the answer stays in this inbox.
   def preferences_return_path
     if params[:return_to] == 'lane'
-      organisation_notifications_path(current_organisation,
-                                      state_filters: Inbox::MasterListPresenter::STATUS_VIEWS.fetch('all'),
-                                      InboxHelper::INBOX_SETTINGS_PARAM => InboxHelper::INBOX_SETTINGS_VALUE)
+      helpers.inbox_settings_lane_path(request.request_parameters)
     else
       preferences_organisation_notifications_path(current_organisation)
     end

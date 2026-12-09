@@ -42,7 +42,8 @@
 
   <%# The events of this organisation, one switch per channel: the channels side by
       side under a column head (F43). A switch names its event and channel for a
-      screen reader; on the screen its row and column do. %>
+      screen reader; on the screen its row and column do. It shows what applies here,
+      on where no row says otherwise (NotificationsController#event_settings_in_organisation). %>
   <% InboxHelper::SETTINGS_GROUPS.each do |group, event_types| %>
     <% shown = event_types & @available_event_types %>
     <% next if shown.empty? %>
@@ -68,12 +69,11 @@
                 <span class="block text-[13px] leading-5 text-muted"><%= event_description(event_type) %></span>
               </th>
               <% @available_channels.each do |channel| %>
-                <% preference = @preferences[event_type]&.find { |row| row.channel == channel } %>
                 <td class="py-2.5 text-center align-middle">
                   <%= render NeoToggleComponent.new(
                     name: "preferences[#{event_type}][#{channel}][enabled]",
                     label: t("#{scope}.switch_label", event: event, channel: t("#{scope}.th_#{channel}")),
-                    checked: preference&.enabled? || false,
+                    checked: @event_settings.dig(event_type, channel),
                     label_visible: false
                   ) %>
                 </td>

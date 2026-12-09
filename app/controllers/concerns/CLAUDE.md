@@ -260,6 +260,10 @@ the controller serves pages (`serves_pages?`, true by default). Three consumers:
 `:ticket` (inline), `:kind` (subject with its own display in the inner frame, after
 `authorize target, :show?`), `:card` (event card), `:unauthorized`, `:non_ticket` (no
 entry), `:missing`. ONE partial (`organisations/notifications/_pane`) renders the first three.
+Two states hold no row: `:compose` (the form that starts a conversation, `_pane_compose`) and,
+since 2026-12-09, `:settings` (the settings of the notifications at `?settings=1`, set by
+`NotificationsController#load_settings_lane`, `_pane_settings`; a row named beside it wins).
+`inbox_pane_partial` picks the partial for each state.
 The including controller provides `filter_params` (the lane request's list state, for the
 redrawn row's bundle size). That bundle is read through the seam of the list
 (`Inbox::MasterListPresenter.narrow`), with `listed_elsewhere_here`: the lane's organisation while

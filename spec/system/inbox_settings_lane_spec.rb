@@ -75,16 +75,46 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(query).to include('settings' => '1')
     end
 
+    # Without a row of its own a channel is on (NotificationPreference.resolve_for), and its
+    # switch says so; a click switches it off in this organisation.
     it 'saves a switch of the table of events in this organisation' do
       open_settings_from_the_menu
 
       within(section('code_index')) do
+        expect(find('#toggle_preferences_index_failed__email__enabled_', visible: :all)).to be_checked
         find("label[for='toggle_preferences_index_failed__email__enabled_']").click
         expect(page).to have_css('[role="status"][data-state="saved"]', text: saved_text)
       end
 
       email = -> { NotificationPreference.find_by(user: user, organisation: organisation, event_type: 'index_failed', channel: 'email') }
-      expect(eventually { email.call&.enabled? }).to be(true)
+      expect(eventually { email.call&.enabled? == false }).to be(true)
+    end
+
+    # The menu that holds the link shuts with the click, and the focus would fall to the top of
+    # the document, the list between it and the lane.
+    it 'takes the keyboard into the lane it opens' do
+      visit organisation_notifications_path(organisation, state_filters: all_view)
+      wait_for_stimulus('#inbox_settings_link', 'inbox-master-item')
+      find('summary.more-menu__trigger').send_keys(:enter)
+      find('#inbox_settings_link').send_keys(:enter)
+
+      expect(page).to have_css('.layout.show-content [data-inbox-settings-lane] :focus')
+      page.send_keys(:tab)
+      expect(page).to have_css('[data-inbox-settings-lane] :focus')
+    end
+
+    # A cold cache loads every controller after the page shows; until then Turbo takes the
+    # link into the lane's frame, the page answers with a full visit of itself, and the page
+    # leads into the lane.
+    it 'reaches the lane from the link before its script listens' do
+      visit organisation_notifications_path(organisation, state_filters: all_view)
+      wait_for_stimulus('#inbox_settings_link', 'inbox-master-item')
+      page.execute_script("document.getElementById('inbox_settings_link').removeAttribute('data-controller')")
+      find('summary.more-menu__trigger').click
+      click_link I18n.t('views.organisations.notifications.index.settings')
+
+      expect(page).to have_css('.layout.show-content [data-inbox-settings-lane]')
+      expect(query).to include('settings' => '1')
     end
 
     it 'leads a link to the page of the settings into the lane' do
@@ -109,6 +139,24 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
         expect(page).to have_css('[role="status"][data-state="saved"]', text: saved_text)
       end
       expect(page).to have_current_path(preferences_organisation_notifications_path(organisation))
+    end
+
+    # A save that gets no answer (the network) fails inside the browser, whose message is
+    # its own and English ("Failed to fetch"); only the server's reasons are the reader's.
+    it 'says that a save that reached nobody failed, in the reader\'s language alone' do
+      visit preferences_organisation_notifications_path(organisation)
+      wait_for_stimulus("[data-settings-section='tickets']", 'preferences-autosave')
+      page.execute_script(<<~JS)
+        const send = window.fetch
+        window.fetch = (address, options) => String(address).endsWith("/inbox/preferences")
+          ? Promise.reject(new TypeError("Failed to fetch")) : send(address, options)
+      JS
+
+      within(section('tickets')) do
+        find('label.neo-toggle', text: I18n.t("#{scope}.on_comment")).click
+        expect(page).to have_css('[role="status"][data-state="failed"]')
+        expect(find('[role="status"]').text).to eq(I18n.t("#{scope}.autosave.failed"))
+      end
     end
   end
 end

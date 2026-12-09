@@ -65,9 +65,11 @@ Conventions:
   middle click as `auxclick`, never as `click` (the right button too): the controller hears
   `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
   Since 2026-12-09 "Einstellungen" behind "···" of an organisation's inbox uses it as well
-  (`_settings_link`): wide, the settings open in the lane (`?settings=1`); narrow, the page of
-  the settings. `inbox_settings_page` is the other half: that page leads a wide screen into the
-  lane (a link from a mail), replacing its own entry.
+  (`_settings_link`): its `href` is the page of the settings, which a browser without a script
+  follows at every width (below lg no lane is drawn), and its `laneUrl` value names the lane's
+  address: wide, the frame loads that one (`?settings=1`); narrow, the page. `inbox_settings_page`
+  is the other half: that page leads a wide screen into the lane (a link from a mail), replacing
+  its own entry.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on, and since
   2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
@@ -343,8 +345,12 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   to the `aside` (`details_autoclose#reposition`). NOT another `toggle`/`dropdown`: it opens
   a layer over an entire area and disables what lies beneath.
 * `preferences_autosave` (12 November 2026) is mounted on every section of the preferences page
-  (`user_preferences/_section`): a change submits the section's form immediately
-  (JSON), and the result appears beside the heading. If the server answers `reload: true`
+  (`user_preferences/_section`) and, since 9 December 2026, on every section of the settings of the
+  notifications (`organisations/notifications/_settings_section`, in the inbox lane and on their
+  page): a change submits the section's form immediately
+  (JSON), and the result appears beside the heading. A failure shows the failed word, followed by the
+  server's reasons when it sent any; a save that got no answer shows the word alone, never the
+  browser's own message. If the server answers `reload: true`
   (different language, different session duration), the page reloads. Without JS, the button in
   `<noscript>` submits. `user_preferences` (date/time) supports it: a rejected format is marked
   invalid through `setCustomValidity` and is not submitted; a hidden row becomes

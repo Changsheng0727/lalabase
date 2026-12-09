@@ -67,6 +67,9 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       inbox(settings: 1, notification: notification.id)
 
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('.inbox-page')['class']).to include('show-content')
+      expect(html.at_css('turbo-frame#ticket_pane').element_children).not_to be_empty
       expect(html.at_css('[data-inbox-settings-lane]')).to be_nil
     end
 
@@ -80,17 +83,23 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     it 'leaves the lane shut without the parameter' do
       inbox
 
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('.inbox-page')['class']).not_to include('show-content')
       expect(html.at_css('[data-inbox-settings-lane]')).to be_nil
     end
   end
 
   describe 'the way to them' do
-    it 'stands behind "···" with the list state, into the lane, and to the page below lg' do
+    # The address of the link is the page, which a browser without a script follows at
+    # every width (below lg the lane is not drawn); the script opens the lane on a wide
+    # screen from the lane's address beside it.
+    it 'stands behind "···": the page without a script, the lane with the list state on a wide screen' do
       inbox(search: 'Angebot')
 
       link = html.at_css('#inbox_settings_link')
-      query = Rack::Utils.parse_nested_query(URI.parse(link['href']).query)
-      expect(query).to include('settings' => '1', 'search' => 'Angebot', 'state_filters' => all_view)
+      expect(link['href']).to eq(preferences_organisation_notifications_path(organisation))
+      lane = Rack::Utils.parse_nested_query(URI.parse(link['data-inbox-master-item-lane-url-value']).query)
+      expect(lane).to include('settings' => '1', 'search' => 'Angebot', 'state_filters' => all_view)
       expect(link['data-turbo-frame']).to eq('ticket_pane')
       expect(link['data-controller']).to eq('inbox-master-item')
       expect(link['data-inbox-master-item-fullview-url-value'])
@@ -106,8 +115,8 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       stream = html.at_css('turbo-stream[action="replace"][target="inbox_settings_link"] template')
       expect(stream).to be_present
-      href = Nokogiri::HTML.fragment(stream.inner_html).at_css('a')['href']
-      expect(Rack::Utils.parse_nested_query(URI.parse(href).query)).to include('search' => 'Angebot', 'settings' => '1')
+      lane = Nokogiri::HTML.fragment(stream.inner_html).at_css('a')['data-inbox-master-item-lane-url-value']
+      expect(Rack::Utils.parse_nested_query(URI.parse(lane).query)).to include('search' => 'Angebot', 'settings' => '1')
     end
   end
 
@@ -165,6 +174,86 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     end
   end
 
+  # A switch of the table of events shows the setting the delivery applies
+  # (NotificationPreference.resolve_for): a channel without a row of its own is on. A
+  # section sends every switch it draws, so a switch drawn off where its channel is on
+  # wrote "off" with one change for every channel of the section the person never touched.
+  describe 'the switches of the table of events' do
+    def switch(event_type, channel)
+      html.at_css("input[role=switch][name='preferences[#{event_type}][#{channel}][enabled]']")
+    end
+
+    def delivered?(event_type, channel)
+      NotificationPreference.resolve_for(user: user, event_type: event_type, channel: channel).should_deliver_now?
+    end
+
+    # What the form of a section sends after one switch was flipped: every field as
+    # drawn (the script sends FormData), that one checkbox the other way.
+    def section_with_one_switch_flipped(key, flipped)
+      html.at_css("[data-settings-section='#{key}'] form").css('input[name]').filter_map do |input|
+        next [input['name'], input['value']] unless input['type'] == 'checkbox'
+
+        on = input['checked'].present?
+        on = !on if input['name'] == flipped
+        [input['name'], input['value']] if on
+      end
+    end
+
+    def preference(organisation, event_type, enabled)
+      NotificationPreference.create!(user: user, organisation: organisation, event_type: event_type, channel: 'email',
+                                     enabled: enabled, frequency: enabled ? 'immediate' : 'never')
+    end
+
+    it 'shows what applies here: the row of this organisation, else the one for every organisation, else on' do
+      preference(organisation, 'document_added', false)
+      preference(nil, 'system_message', false)
+      preference(nil, 'index_failed', false)
+      preference(organisation, 'index_failed', true)
+
+      inbox(settings: 1)
+
+      expect(switch('document_added', 'in_app')['checked']).to be_present
+      expect(switch('document_added', 'email')['checked']).to be_nil
+      expect(switch('system_message', 'email')['checked']).to be_nil
+      expect(switch('index_failed', 'email')['checked']).to be_present
+    end
+
+    # The suppressor holds back a row that is on but never delivered (frequency 'never', as
+    # rows of older settings may be): drawn on, a change of another switch of its section
+    # wrote it on and immediate.
+    it 'shows a channel held back by its frequency as off and keeps it held back' do
+      NotificationPreference.create!(user: user, organisation: organisation, event_type: 'system_message',
+                                     channel: 'email', enabled: true, frequency: 'never')
+      NotificationPreference.create!(user: user, organisation: nil, event_type: 'system_message',
+                                     channel: 'in_app', enabled: true, frequency: 'never')
+      inbox(settings: 1)
+      expect([switch('system_message', 'email')['checked'], switch('system_message', 'in_app')['checked']]).to all(be_nil)
+
+      body = section_with_one_switch_flipped('system', 'preferences[system_message][in_app][enabled]')
+      patch preferences_organisation_notifications_path(organisation),
+            params: Rack::Utils.parse_nested_query(URI.encode_www_form(body)),
+            headers: { 'Accept' => 'application/json' }
+
+      expect(response.parsed_body).to eq('success' => true, 'errors' => [])
+      expect(delivered?('system_message', 'email')).to be(false)
+      expect(delivered?('system_message', 'in_app')).to be(true)
+    end
+
+    it 'changes the one switch flipped and leaves the channels nobody touched on' do
+      inbox(settings: 1)
+      body = section_with_one_switch_flipped('projects_documents', 'preferences[document_added][email][enabled]')
+
+      patch preferences_organisation_notifications_path(organisation),
+            params: Rack::Utils.parse_nested_query(URI.encode_www_form(body)),
+            headers: { 'Accept' => 'application/json' }
+
+      expect(response.parsed_body).to eq('success' => true, 'errors' => [])
+      expect([delivered?('document_added', 'in_app'), delivered?('project_announcement', 'in_app'),
+              delivered?('project_announcement', 'email')]).to all(be(true))
+      expect(delivered?('document_added', 'email')).to be(false)
+    end
+  end
+
   describe 'saving a section at once' do
     it 'stores the ticket settings and answers JSON' do
       json_patch(ticket_notifications: { on_status_change: '1', on_priority_change: '0',
@@ -201,6 +290,21 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(response.parsed_body).to eq('success' => false,
                                          'errors' => [I18n.t('flash.notifications.event_settings_failed')])
     end
+
+    # In production an unexpected error of the actor is a failure carrying the exception's
+    # own text (BaseActor#handle_unexpected_error, code :internal_error).
+    it 'says that the mail question failed without the text of an unexpected error' do
+      failure = Actors::BaseActor::Result.new(success: false, code: :internal_error,
+                                              errors: ['PG::ConnectionBad: connection to server failed'])
+      allow(Actors::SetConversationMail).to receive(:call).and_return(failure)
+      choice = (User::NotificationSettings::CONVERSATION_MAIL_CHOICES - [user.notification_settings.conversation_mail]).first
+
+      json_patch(conversation_notifications: { mail: choice })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body).to eq('success' => false,
+                                         'errors' => [I18n.t('flash.notifications.conversation_settings_failed')])
+    end
   end
 
   describe 'a form sent without JavaScript' do
@@ -210,6 +314,24 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       expect(response).to redirect_to(organisation_notifications_path(organisation, state_filters: all_view, settings: 1))
       expect(flash[:notice]).to eq(I18n.t('flash.notifications.ticket_settings_saved'))
+    end
+
+    # A form of the lane carries the list beside it, so the answer leads back to that
+    # list with the settings open, not to a bare inbox.
+    it 'comes back into the lane beside the list it was sent from, with its search and view' do
+      unread = Inbox::MasterListPresenter::STATUS_VIEWS.fetch('unread')
+      inbox(settings: 1, search: 'Angebot', state_filters: unread)
+      form = html.at_css("[data-settings-section='tickets'] form")
+      fields = form.css('input[name]').filter_map do |input|
+        [input['name'], input['value']] unless input['type'] == 'checkbox' && input['checked'].blank?
+      end
+
+      patch form['action'], params: Rack::Utils.parse_nested_query(URI.encode_www_form(fields))
+
+      back = URI.parse(response.location)
+      expect(back.path).to eq(organisation_notifications_path(organisation))
+      expect(Rack::Utils.parse_nested_query(back.query))
+        .to eq('settings' => '1', 'search' => 'Angebot', 'state_filters' => unread)
     end
 
     it 'comes back to the page otherwise, the answer in the reader\'s language' do
@@ -238,6 +360,16 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(lane).to eq('settings' => '1', 'state_filters' => all_view)
       expect(hop.at_css('.width-capped [data-testid="notification-settings"]')).to be_present
       expect(hop.css('form input[name="return_to"]').map { |field| field['value'] }.uniq).to eq(['page'])
+    end
+
+    # The link behind "···" names the lane as its frame (_settings_link). Clicked before its
+    # script listens, Turbo asks this page into the lane, where it has no frame of its own.
+    it 'answers a request for the frame of the lane with a full visit of the page' do
+      get preferences_organisation_notifications_path(organisation), headers: { 'Turbo-Frame' => 'ticket_pane' }
+
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('meta[name="turbo-visit-control"][content="reload"]')).to be_present
+      expect(html.at_css('[data-testid="notification-settings"]')).to be_nil
     end
   end
 end
