@@ -120,12 +120,15 @@ module Notifications
     end
 
     # The status of the answer. An address that led inward at the socket
-    # (nothing was written then) is tried again, as before the post.
+    # (nothing was written then) is tried again, as before the post. So is a
+    # socket error Faraday's adapter does not wrap (it wraps only a list of
+    # them: a host or network that is down, EHOSTDOWN or ENETDOWN, comes
+    # through bare): a failed connect, not a bug.
     def post
       Notifications::PushClient.call(endpoint: endpoint_check.endpoint, row_id: row.id)
     rescue Lalabase::Llm::PublicEndpointAdapter::EndpointNotPublicError
       raise RelayUnavailable, 'not_public'
-    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError => e
+    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError, SystemCallError => e
       raise RelayUnavailable, e.class.name, e.backtrace, cause: nil
     rescue StandardError => e
       raise DeliveryFailed, e.class.name, e.backtrace, cause: nil

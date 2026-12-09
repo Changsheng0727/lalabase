@@ -377,6 +377,20 @@ RSpec.describe Notifications::PushDeliveryJob, :ci_guard do
       expect(subscription.reload.failed_attempts).to eq(0)
     end
 
+    # Faraday's adapter turns only a list of socket errors into ConnectionFailed;
+    # a host or network that is down (EHOSTDOWN, ENETDOWN) leaves the client as
+    # the bare error, through the real client and its adapter here.
+    [Errno::EHOSTDOWN, Errno::ENETDOWN].each do |error|
+      it "tries a connect that failed with #{error.name} again, as it tries a failed connect" do
+        allow(Notifications::PushClient).to receive(:call).and_call_original
+        allow(TCPSocket).to receive(:open).and_raise(error)
+
+        expect { run(comment_row) }.not_to raise_error
+        expect(queued_retries).to eq(1)
+        expect(subscription.reload).to have_attributes(failed_attempts: 0, first_failed_at: nil)
+      end
+    end
+
     [400, 413, 301].each do |status|
       it "does not try a #{status} again, reports it and counts one failure; a 201 is not reported" do
         allow(Rails.error).to receive(:report)
