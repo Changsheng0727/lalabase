@@ -32,6 +32,30 @@ module InboxHelper
     archive: { inside: :archive_all_organisation_notifications_path, above: :all_inboxes_selection_archive_path }
   }.freeze
 
+  # The parameter that opens the settings in the lane of an organisation's inbox
+  # (F56 of the Belegungstabelle), and its one value.
+  INBOX_SETTINGS_PARAM = 'settings'
+  INBOX_SETTINGS_VALUE = '1'
+
+  # The sections of the table of events in the settings (organisations/notifications/_settings),
+  # by their locale key, with the event types each shows. An event type the settings do not
+  # offer (Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES) is left out where drawn.
+  SETTINGS_GROUPS = {
+    'projects_documents' => %w[document_added project_announcement],
+    'system' => %w[system_message],
+    'code_index' => %w[index_completed index_failed]
+  }.freeze
+
+  # The inbox of this organisation with the settings open in its lane: the list state of
+  # this request (the search, the status view, the filters), so the list beside the lane
+  # stays the one the person looks at. A request without a list state gets the view a bare
+  # inbox opens with ("Alle").
+  def inbox_settings_lane_path(query = nil)
+    list = inbox_list_query(query)
+    list['state_filters'] = Inbox::MasterListPresenter::STATUS_VIEWS.fetch('all') if list.empty?
+    organisation_notifications_path(current_organisation, list.merge(INBOX_SETTINGS_PARAM => INBOX_SETTINGS_VALUE))
+  end
+
   # The list address with one status view: unread, all or archived.
   def inbox_status_view_url(view, query: nil)
     query = inbox_list_query(query).except('state', 'state_filters')
@@ -85,6 +109,15 @@ module InboxHelper
       (hidden_field_tag(:conversation, conversation, id: nil) if conversation.is_a?(String) && conversation.present?),
       (hidden_field_tag(:new, InboxLane::NEW_CONVERSATION, id: nil) if params[:new] == InboxLane::NEW_CONVERSATION)
     ].compact)
+  end
+
+  # The settings open in the lane (?settings=1) stay open through the search, like an
+  # open row (the search form's hidden fields). Only inside an organisation.
+  def inbox_settings_lane_field
+    return if inbox_above_organisations?
+    return unless params[INBOX_SETTINGS_PARAM] == INBOX_SETTINGS_VALUE
+
+    hidden_field_tag(INBOX_SETTINGS_PARAM, INBOX_SETTINGS_VALUE, id: nil)
   end
 
   # History restores the outer pane through the inbox's authorization, then its

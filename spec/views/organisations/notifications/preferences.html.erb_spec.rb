@@ -19,9 +19,11 @@ RSpec.describe 'organisations/notifications/preferences', type: :view do
     # current_organisation is a controller helper_method, not present on the bare
     # view object — bypass partial-double verification to stub it. So is Devise's
     # user_signed_in?, which the page head asks (MobileNavigationHelper#mobile_shell?):
-    # no phone shell in a view spec.
+    # no phone shell in a view spec, and page_above_organisations?, which the way
+    # into the lane asks (InboxHelper#inbox_settings_lane_path).
     without_partial_double_verification do
-      allow(view).to receive_messages(current_organisation: organisation, user_signed_in?: false)
+      allow(view).to receive_messages(current_organisation: organisation, user_signed_in?: false,
+                                      page_above_organisations?: false)
     end
     render
   end

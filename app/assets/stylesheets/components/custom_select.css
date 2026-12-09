@@ -101,19 +101,3 @@
   display: none;
 }
 
-/* Icon Radio Button Styles */
-input[type="radio"]:checked + i {
-  padding: 2px;
-  border-radius: 9999px;
-  box-shadow: 0 0 0 2px currentColor;
-}
-
-label:has(input[type="radio"]) i {
-  transition: all 0.15s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  label:has(input[type="radio"]):hover i {
-    transform: scale(1.1);
-  }
-}
