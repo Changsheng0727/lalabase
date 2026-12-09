@@ -32,9 +32,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   sign in and still reads the notification, whether it is still unread, whether the address
   still leads outward. `GET /api/v1/me` names `push` with `enabled` and `hosts`.
   Capabilities `push_subscription.show`, `push_subscription.update` and
-  `push_subscription.destroy`, API version 1.24.0.
+  `push_subscription.destroy`, API version 1.24.0 (#420).
 - "Push notifications" in the admin settings switches push off and on for the instance. Off,
-  the API refuses a new subscription and nothing is sent.
+  the API refuses a new subscription and nothing is sent (#420).
 
 ### Upgrade notes
 
