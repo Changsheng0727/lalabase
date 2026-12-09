@@ -147,6 +147,29 @@ RSpec.describe ApplicationHelper, type: :helper do
       expect(path).to eq(organisation_notifications_path(organisation.id))
       expect_no_trace_of_conversation(path, conversation)
     end
+
+    # The same rule as NotificationsHelper's: a request to hand over leads to the
+    # handover list while conversations are on, and is a plain row without them.
+    it 'leads a request to hand over to the handover list while conversations are on, else to the inbox' do
+      organisation = create(:organisation)
+      recipient = create(:user, organisation: organisation)
+      row = ActsAsTenant.with_tenant(organisation) do
+        create(:notification, organisation: organisation, recipient: recipient, notifiable: organisation, project: nil,
+                              event_type: Notifications::Constants::EVENT_TYPE_SYSTEM_MESSAGE,
+                              payload: { 'action' => Conversations::HandoverRequest::ACTION })
+      end
+      target = lambda do
+        ActsAsTenant.with_tenant(organisation) do
+          described_class.instance_method(:notification_target_path).bind_call(helper, row)
+        end
+      end
+
+      organisation.update!(conversations_enabled: true)
+      expect(target.call).to eq(organisation_conversations_path(organisation.id, handover: '1'))
+
+      organisation.update!(conversations_enabled: false)
+      expect(target.call).to eq(organisation_notifications_path(organisation.id))
+    end
   end
 
   # The status in the info line of a ticket card (the overview's "My open tickets",

@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "fa7dcad644c353e46b99fba8344d93ce5288f0d6",
+    "core_commit": "e9bb55b9d3df288d8643f74aef754384edd03462",
     "core_dirty": true,
-    "contract_sha256": "32244161fc904061be1bfd8012f9e63d8a2a549ac6e115de30f1284fd06ec85d"
+    "contract_sha256": "0bbfb87aa7473ec634301cf9324773c8931cbdfe614e04ad5246ddef6dc8d33a"
   },
   "contract": {
     "mcp": {
@@ -5427,7 +5427,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.24.0",
+                "api_version": "1.26.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -5527,7 +5527,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.24.0",
+                "api_version": "1.26.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -6584,6 +6584,9 @@
                 "activities": {
                   "read": true
                 }
+              },
+              "preferences": {
+                "timeline_order": "oldest_first"
               }
             }
           }
@@ -6701,6 +6704,9 @@
                 "activities": {
                   "read": true
                 }
+              },
+              "preferences": {
+                "timeline_order": "oldest_first"
               }
             }
           }
@@ -6825,6 +6831,9 @@
                 "activities": {
                   "read": true
                 }
+              },
+              "preferences": {
+                "timeline_order": "oldest_first"
               }
             }
           }
@@ -6913,6 +6922,9 @@
                 "activities": {
                   "read": true
                 }
+              },
+              "preferences": {
+                "timeline_order": "oldest_first"
               }
             }
           }

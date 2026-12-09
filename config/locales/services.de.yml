@@ -8,6 +8,8 @@ de:
       device_name_too_long: "Der Name des Geräts ist zu lang (höchstens %{count} Zeichen)."
       unsupported_media_type: "Die Anmeldung nimmt nur JSON an (Content-Type application/json)."
     actors:
+      request_conversation_handover:
+        forbidden: "Diese Person kannst du nicht um die Übergabe bitten."
       conversation_mail:
         invalid_choice: "Diese Antwort gibt es nicht."
       conversations:

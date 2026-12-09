@@ -2,7 +2,7 @@
 
 module Api
   module V1
-    # The push subscription of the calling token (API 1.24.0): where its client
+    # The push subscription of the calling token (API 1.26.0): where its client
     # hears about new notifications, a Web Push address (RFC 8030) on a host of
     # LALABASE_PUSH_HOSTS. One per token, so there is no id to name, as at
     # DELETE /api/v1/app_session.

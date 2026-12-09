@@ -20,6 +20,7 @@
  *= require components/markdown_preview
  *= require components/filter_bar
  *= require components/column_picker
+ *= require components/neo_toggle
  *= require components/page_outline
  *= require components/ticket_meeting_panel
  *= require components/transcript_correction

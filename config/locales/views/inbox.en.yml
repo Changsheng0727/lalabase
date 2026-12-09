@@ -100,6 +100,8 @@ en:
           bundle_badge_title:
             one: "%{count} update on this ticket"
             other: "%{count} updates on this ticket"
+        # The words of a request to hand over (Conversations::HandoverRequest), after the name of the admin who asked.
+        handover_request: asks you to hand over your conversations
         event_short:
           ticket_commented: commented
           ticket_assigned: assigned this to you
@@ -212,7 +214,6 @@ en:
             explanation: >-
               The email comes %{first_wait} after the first unread message and sums up everything unread. If
               you are in Lalabase right now, it only comes once a message has stayed unread for %{away_wait}.
-              Applies to all your organisations.
             waits:
               minutes:
                 one: a minute
@@ -221,6 +222,18 @@ en:
                 one: an hour
                 other: "%{count} hours"
           save: Save
+          # Under the heading of every section: whom it applies to. The ticket settings and the
+          # mail about messages are the person's (User#preferences), the table of events is kept
+          # per organisation (NotificationPreference).
+          scope_all: Applies to all your organisations.
+          scope_organisation: Applies to %{organisation} only.
+          # The name of a switch in the table of events, for a screen reader (the row and the
+          # column name it on the screen).
+          switch_label: "%{event}, %{channel}"
+          # Beside the heading of a section once a change was saved (preferences-autosave).
+          autosave:
+            saved: Saved
+            failed: Not saved
         ticket_exceptions:
           subtitle: Tickets with individual notification settings that differ from your default settings
           muted: muted

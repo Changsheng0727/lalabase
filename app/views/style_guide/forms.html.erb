@@ -11,90 +11,79 @@
       <i class="bi bi-toggle-on text-lime-500"></i>
       NeoToggleComponent
     </h2>
-    <p class="text-gray-600 mb-6">Touch-freundliche Toggle-Switches mit visueller Animation und Neo Brutalist Styling.</p>
+    <p class="text-gray-600 mb-6">Ein Schalter für eine Einstellung, die sofort greift (F7 der Belegungstabelle): eine Kapsel ohne harten Schatten, <code>role="switch"</code>, die ganze Zeile ist das Label. Wo nichts sofort gespeichert wird, ist es eine Checkbox (F11).</p>
 
-    <!-- Basic Examples -->
+    <!-- Rows -->
     <div class="mb-8">
-      <h3 class="text-lg font-semibold mb-4">Basic Usage</h3>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 bg-gray-50 rounded border">
-        <!-- Unchecked -->
-        <%= render NeoToggleComponent.new(
-          name: "example_toggle_1",
-          label: "Enable Notifications",
-          description: "Receive notifications in your inbox",
-          interactive: true
-        ) %>
-
-        <!-- Checked -->
-        <%= render NeoToggleComponent.new(
-          name: "example_toggle_2",
-          checked: true,
-          label: "Dark Mode",
-          description: "Use dark theme for better visibility",
-          interactive: true
-        ) %>
-      </div>
+      <h3 class="text-lg font-semibold mb-4">Zeilen mit Text</h3>
+      <ul class="divide-y divide-divider max-w-xl p-6 bg-gray-50 rounded border">
+        <li class="py-2.5">
+          <%= render NeoToggleComponent.new(
+            name: "example_toggle_1",
+            label: "Bei Statusänderung",
+            description: "Wenn sich der Status eines verfolgten Tickets ändert"
+          ) %>
+        </li>
+        <li class="py-2.5">
+          <%= render NeoToggleComponent.new(
+            name: "example_toggle_2",
+            checked: true,
+            label: "Bei neuem Kommentar",
+            description: "Wenn jemand ein verfolgtes Ticket kommentiert"
+          ) %>
+        </li>
+      </ul>
     </div>
 
-    <!-- Sizes -->
+    <!-- Hidden label -->
     <div class="mb-8">
-      <h3 class="text-lg font-semibold mb-4">Sizes</h3>
+      <h3 class="text-lg font-semibold mb-4">In einer Tabelle (Label nur für Screenreader)</h3>
       <div class="flex items-center gap-8 p-6 bg-gray-50 rounded border">
         <%= render NeoToggleComponent.new(
-          name: "small_toggle",
-          size: :small,
-          label: "Small Toggle",
-          interactive: true
-        ) %>
-
-        <%= render NeoToggleComponent.new(
-          name: "medium_toggle",
-          size: :medium,
+          name: "hidden_label_toggle",
+          label: "Dokument hinzugefügt, In-App",
           checked: true,
-          label: "Medium Toggle",
-          interactive: true
+          label_visible: false
         ) %>
-
         <%= render NeoToggleComponent.new(
-          name: "large_toggle",
-          size: :large,
-          label: "Large Toggle",
-          interactive: true
+          name: "hidden_label_toggle_off",
+          label: "Dokument hinzugefügt, E-Mail",
+          label_visible: false
         ) %>
       </div>
     </div>
 
     <!-- States -->
     <div class="mb-8">
-      <h3 class="text-lg font-semibold mb-4">States</h3>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 bg-gray-50 rounded border">
-        <%= render NeoToggleComponent.new(
-          name: "disabled_toggle",
-          disabled: true,
-          label: "Disabled Toggle",
-          description: "This toggle is disabled",
-          interactive: false
-        ) %>
-
-        <%= render NeoToggleComponent.new(
-          name: "disabled_checked_toggle",
-          disabled: true,
-          checked: true,
-          label: "Disabled & Checked",
-          description: "This toggle is disabled but checked",
-          interactive: false
-        ) %>
-      </div>
+      <h3 class="text-lg font-semibold mb-4">Gesperrt</h3>
+      <ul class="divide-y divide-divider max-w-xl p-6 bg-gray-50 rounded border">
+        <li class="py-2.5">
+          <%= render NeoToggleComponent.new(
+            name: "disabled_toggle",
+            disabled: true,
+            label: "Gesperrt",
+            description: "Dieser Schalter lässt sich nicht ändern"
+          ) %>
+        </li>
+        <li class="py-2.5">
+          <%= render NeoToggleComponent.new(
+            name: "disabled_checked_toggle",
+            disabled: true,
+            checked: true,
+            label: "Gesperrt und an",
+            description: "Dieser Schalter ist an und lässt sich nicht ändern"
+          ) %>
+        </li>
+      </ul>
     </div>
 
     <!-- Code Example -->
     <div class="bg-black text-lime-400 p-4 rounded font-mono text-sm overflow-x-auto">
       <pre>render NeoToggleComponent.new(
-  name: "user_preferences[email_notifications]",
-  checked: @user.email_notifications_enabled?,
-  label: "Email Notifications",
-  description: "Receive updates via email",
-  interactive: true
+  name: "ticket_notifications[on_comment]",
+  label: t(".on_comment"),
+  description: t(".on_comment_desc"),
+  checked: on
 )</pre>
     </div>
   </div>

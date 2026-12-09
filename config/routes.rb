@@ -566,6 +566,12 @@ Rails.application.routes.draw do
           post :resend, on: :member
         end
       end
+      # "Um Übergabe bitten" in the "···" of a member on the members page: one row in
+      # that member's inbox (Actors::RequestConversationHandover). Inside the switch:
+      # where conversations are off, the door does not exist.
+      resources :memberships, only: [] do
+        resource :handover_request, only: :create, controller: 'conversation_handover_requests'
+      end
     end
 
     # The translate button of a field somebody writes to others in: the draft
@@ -1088,7 +1094,7 @@ Rails.application.routes.draw do
       # Signing out: revokes the token of the request. Signing in is not here
       # but under /api/auth/v1, where nobody holds a token yet.
       resource :app_session, only: :destroy
-      # API 1.24: where the client of the calling token hears about new
+      # API 1.26: where the client of the calling token hears about new
       # notifications (Web Push). One per token, no id to name; PUT writes it.
       resource :push_subscription, only: %i[show update destroy]
       resources :notifications, only: %i[index] do

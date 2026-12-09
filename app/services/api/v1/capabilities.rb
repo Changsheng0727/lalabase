@@ -83,14 +83,19 @@ module Api
       # reader's language (Notifications::RowLine), and every `bundle` carries
       # `quiet`. `message` now names the values a ticket's sentence asks for
       # instead of falling back. Without it the rows have the fields they had.
-      # 1.24.0 adds push_subscription.show, .update and .destroy: the Web Push
+      # 1.25.0 adds `preferences` beside `data` and `permissions` on tickets.show
+      # and tickets.by_number, with and without pages: `timeline_order` is
+      # newest_first or oldest_first, the order the reader chose for a ticket's
+      # timeline on the web (User::PreferenceStore). A field and no capability:
+      # a client takes its presence as the signal; without it oldest first.
+      # 1.26.0 adds push_subscription.show, .update and .destroy: the Web Push
       # address (RFC 8030) where the client of the calling token hears about new
       # notifications, one per token and one per address, on a host of
       # LALABASE_PUSH_HOSTS; and the field `push` on me.show (enabled: the
       # instance sends push at all, hosts: the hosts an address may name), the
       # same for every token like this list: whether a write is refused is
       # token.read_only.
-      API_VERSION = '1.24.0'
+      API_VERSION = '1.26.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {

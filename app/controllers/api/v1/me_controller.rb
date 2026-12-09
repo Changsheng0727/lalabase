@@ -21,7 +21,7 @@ module Api
             # write is refused is token.read_only.
             api_version: Api::V1::Capabilities::API_VERSION,
             capabilities: Api::V1::Capabilities.names,
-            # API 1.24: whether this instance sends push notifications at all
+            # API 1.26: whether this instance sends push notifications at all
             # (SystemSetting push_delivery_enabled) and the hosts a push address
             # may name (LALABASE_PUSH_HOSTS). The same for every token, like the
             # capabilities: a read-only token reads it too, and token.read_only

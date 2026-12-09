@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
-// One section of the preferences page (user_preferences/_section): a change to any
+// One section of the preferences page (user_preferences/_section) or of the settings
+// of the notifications (organisations/notifications/_settings_section): a change to any
 // field saves the section's form at once and says so beside the heading. There is no
 // button to forget at the end of a long page.
 //

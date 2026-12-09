@@ -23,6 +23,13 @@ en:
     edit_role: "Change role …"
     remove: "Remove from organisation …"
     confirm_remove: "Remove %{name} from this organisation? Access to this organisation will end. Tasks and existing assignments remain and must be reassigned if needed."
+    # Asked before somebody leaves, where conversations are on in the organisation: after
+    # the remove question and under the hint of the access. The same for every member and
+    # without a number, so it tells nobody whether the member takes part in conversations.
+    handover_first: "Ask %{name} to hand over their conversations first."
+    # "···" of a member: asks them to hand over (a row in their inbox), and the answer.
+    request_handover: "Ask to hand over"
+    handover_requested: "%{name} was asked to hand over their conversations."
     no_role: "No role"
     manage_roles: "Manage roles …"
     role_for: "Role for %{name}"

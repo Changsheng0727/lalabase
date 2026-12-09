@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# What: PUT, GET and DELETE /api/v1/push_subscription (API 1.24.0), the Web Push
+# What: PUT, GET and DELETE /api/v1/push_subscription (API 1.26.0), the Web Push
 #   address where the client of the calling token hears about new notifications,
 #   and the field `push` on GET /api/v1/me.
 # Why: the core posts to the address a client names, so the address is checked
@@ -408,10 +408,10 @@ RSpec.describe 'Push subscription (PUT, GET, DELETE /api/v1/push_subscription)',
       json['data']
     end
 
-    it 'names API 1.24.0, the three capabilities and push with enabled and hosts' do
+    it 'names API 1.26.0, the three capabilities and push with enabled and hosts' do
       data = me(device)
 
-      expect(data['api_version']).to eq('1.24.0')
+      expect(data['api_version']).to eq('1.26.0')
       expect(data['capabilities']).to include('push_subscription.show', 'push_subscription.update',
                                               'push_subscription.destroy')
       expect(data['push']).to eq('enabled' => true, 'hosts' => ['push.example.com'])

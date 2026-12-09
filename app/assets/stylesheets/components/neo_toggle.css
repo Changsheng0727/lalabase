@@ -1,0 +1,112 @@
+/* The on/off switch (NeoToggleComponent), F7 of the Belegungstabelle: a
+ * capsule with a travelling knob that takes effect at once. Track h-6 w-11 with
+ * a sand edge, cream while off and cobalt while on; the knob a white circle
+ * with the stroke edge. No shadow (rule 5: a hard shadow means the main
+ * action), no lift on hover: the track turns one step darker. The look follows
+ * the checkbox through CSS, so no script keeps a second copy of the state.
+ *
+ * The row is the label: name and sentence on the left, the switch at the end.
+ * Colours are tokens only (rule 6), so the dark theme follows. */
+.neo-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+}
+
+.neo-toggle--hidden-label {
+  display: inline-flex;
+}
+
+.neo-toggle--disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.neo-toggle__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.neo-toggle__label {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: rgb(var(--cream-900));
+}
+
+.neo-toggle__description {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: rgb(var(--cream-600));
+}
+
+.neo-toggle__track {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 1.5rem;
+  width: 2.75rem;
+  border: 1px solid rgb(var(--cream-300));
+  border-radius: 9999px;
+  background-color: rgb(var(--cream-200));
+  transition: background-color 0.15s ease;
+}
+
+/* The checkbox stays in the page for the keyboard and the screen reader,
+   drawn as nothing (sr-only). */
+.neo-toggle__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.neo-toggle__knob {
+  display: inline-block;
+  height: 1rem;
+  width: 1rem;
+  border: 1px solid rgb(var(--stroke));
+  border-radius: 9999px;
+  background-color: rgb(var(--white));
+  transform: translateX(0.25rem);
+  transition: transform 0.15s ease;
+}
+
+.neo-toggle__track:has(.neo-toggle__input:checked) {
+  background-color: rgb(var(--cobalt-600));
+}
+
+.neo-toggle__input:checked + .neo-toggle__knob {
+  transform: translateX(1.5rem);
+}
+
+.neo-toggle__track:has(.neo-toggle__input:focus-visible) {
+  outline: 2px solid rgb(var(--ink));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .neo-toggle:not(.neo-toggle--disabled):hover .neo-toggle__track {
+    background-color: rgb(var(--cream-300));
+  }
+
+  .neo-toggle:not(.neo-toggle--disabled):hover .neo-toggle__track:has(.neo-toggle__input:checked) {
+    background-color: rgb(var(--cobalt-700));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neo-toggle__track,
+  .neo-toggle__knob {
+    transition: none;
+  }
+}

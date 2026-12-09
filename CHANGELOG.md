@@ -20,6 +20,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
+- The REST API names the order a reader chose for a ticket's timeline on the web
+  (preferences, tickets): `GET /api/v1/tickets/:id` and `GET
+  /api/v1/projects/:project_id/tickets/number/:number` carry `preferences.timeline_order`,
+  `newest_first` or `oldest_first`, beside `data` and `permissions`, so a client shows the
+  comments in the same order. A field and no capability; `data` and `permissions` are as
+  before. API version 1.25.0.
 - Push notifications for clients. A client names a Web Push address (RFC 8030) for its
   access token with `PUT /api/v1/push_subscription`, reads it back with `GET` and removes it
   with `DELETE`: one address per token, and an address that a token of another person names
@@ -32,7 +38,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   sign in and still reads the notification, whether it is still unread, whether the address
   still leads outward. `GET /api/v1/me` names `push` with `enabled` and `hosts`.
   Capabilities `push_subscription.show`, `push_subscription.update` and
-  `push_subscription.destroy`, API version 1.24.0 (#420).
+  `push_subscription.destroy`, API version 1.26.0 (#420).
 - "Push notifications" in the admin settings switches push off and on for the instance. Off,
   the API refuses a new subscription and nothing is sent (#420).
 

@@ -105,7 +105,7 @@ RSpec.describe 'REST ticket view', :ci_guard, type: :request do
           Tickets::Serializer.new(current_user: other).full(Ticket.find(ticket.id)).as_json
         end
       end
-      expect(body.keys).to eq(%w[data permissions])
+      expect(body.keys).to eq(%w[data permissions preferences])
       expect(body['data']).to eq(expected)
       expect(body['data'].keys).not_to include(*page_keys.excluding('posts'))
       expect(body.dig('data', 'posts', 0, 'body_text')).to eq(long_text)
@@ -123,7 +123,7 @@ RSpec.describe 'REST ticket view', :ci_guard, type: :request do
         expect(response).to have_http_status(:ok)
         expect(body['data']['posts_total']).to eq(total)
         expect(body['data'].slice(*page_keys)).to eq(mcp.slice(*page_keys))
-        expect(body.keys).to eq(%w[data permissions])
+        expect(body.keys).to eq(%w[data permissions preferences])
       end
     end
 

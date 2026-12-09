@@ -100,6 +100,8 @@ de:
           bundle_badge_title:
             one: "%{count} Aktualisierung zu diesem Ticket"
             other: "%{count} Aktualisierungen zu diesem Ticket"
+        # The words of a request to hand over (Conversations::HandoverRequest), after the name of the admin who asked.
+        handover_request: bittet dich, deine Unterhaltungen zu übergeben
         event_short:
           ticket_commented: hat kommentiert
           ticket_assigned: hat dir zugewiesen
@@ -194,7 +196,7 @@ de:
           per_ticket_toggle: Du kannst Mitteilungen für einzelne Tickets direkt am Ticket an- und ausschalten.
           th_event: Ereignis
           th_in_app: In-App
-          th_email: Email
+          th_email: E-Mail
           projects_documents: Projekte & Dokumente
           projects_documents_desc: Projektankündigungen und Dokument-Updates
           system: System
@@ -212,7 +214,7 @@ de:
             explanation: >-
               Die E-Mail kommt %{first_wait} nach der ersten ungelesenen Nachricht und fasst alles Ungelesene
               zusammen. Bist du gerade in Lalabase, kommt sie erst, wenn eine Nachricht %{away_wait} ungelesen
-              bleibt. Gilt für alle deine Organisationen.
+              bleibt.
             waits:
               minutes:
                 one: eine Minute
@@ -221,6 +223,18 @@ de:
                 one: eine Stunde
                 other: "%{count} Stunden"
           save: Speichern
+          # Under the heading of every section: whom it applies to. The ticket settings and the
+          # mail about messages are the person's (User#preferences), the table of events is kept
+          # per organisation (NotificationPreference).
+          scope_all: Gilt für alle deine Organisationen.
+          scope_organisation: Gilt nur für %{organisation}.
+          # The name of a switch in the table of events, for a screen reader (the row and the
+          # column name it on the screen).
+          switch_label: "%{event}, %{channel}"
+          # Beside the heading of a section once a change was saved (preferences-autosave).
+          autosave:
+            saved: Gespeichert
+            failed: Nicht gespeichert
         ticket_exceptions:
           subtitle: "Tickets, deren Einstellungen für Mitteilungen von deinen Standard-Einstellungen abweichen"
           muted: stummgeschaltet

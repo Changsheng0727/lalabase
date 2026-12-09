@@ -44,7 +44,7 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`config.x.actors.reraise_unexpected`), reported in production.
   An actor calls it inside `enqueue_after_commit`; it lives here because an actor does not rescue
   `StandardError` itself.
-* **Push to clients** (since 2026-12-09, API 1.24.0): a client names a Web Push address per access
+* **Push to clients** (since 2026-12-09, API 1.26.0): a client names a Web Push address per access
   token (`PushSubscription`, `Actors::SavePushSubscription`, checked by `push_endpoint.rb`). Four
   parts, one seam:
   * `push_announce.rb` (`PushAnnounce.call(rows:)`): the seam between a written row and the push.
@@ -413,6 +413,17 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   (`PushAnnounce`). A fold hands in the post's time, never
   before the time the row already shows (`#leading_time`): the newest post of a conversation, by its
   position, leads the row whatever its clock says.
+* **A row whose subject is the organisation** (since 2026-12-09): the request to hand over the
+  conversations, written by `Actors::RequestConversationHandover` itself (no activity, no outbox, no
+  fanout, no mail): `system_message`, `notifiable` the organisation, no project, payload
+  `{ 'action' => 'conversation_handover_requested' }`, at most one per admin, member and day by the
+  fingerprint (the actor asks nothing of its own and writes inside a savepoint: a save the uniqueness
+  validation refuses with `:taken` counts as done, the index's `RecordNotUnique` is rescued, any other
+  invalid row raises `RecordInvalid`). Its one owner is `Conversations::HandoverRequest`
+  (`.row?`, `.on?`): its words (`Inbox::ActivityLine#label`), both target helpers. Every surface that
+  reads `notifiable` draws it without raising (the title is the organisation's name); the cockpit and
+  the presenter still call it "Systemnachricht". Guard:
+  `spec/services/notifications/handover_request_row_spec.rb` (every surface). A new surface joins it.
 * **The project a row is labelled with** is `Notification#label_project`: the row's own project, the
   one `.readable` measured, never `notifiable.project`, and nil for a conversation (its project is a
   label a participant may have no right on). The card, the list item, the inbox row, the overview

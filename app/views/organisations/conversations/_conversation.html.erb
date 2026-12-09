@@ -1,4 +1,4 @@
-<%# locals: (conversation:, page:, read_position:, head:, viewport_mode:, in_lane: false) %>
+<%# locals: (conversation:, page:, read_position:, head:, viewport_mode:, in_lane: false, panel: nil) %>
 <%# One conversation, for its own page (show.html.erb) and for a lane: the lane of an
     inbox and the lane of the list of conversations
     (ConversationsController#show with frame=content, inside the frame the lane holds):
@@ -70,7 +70,9 @@
         <%= render 'organisations/conversations/head_menu', conversation: conversation, head: head %>
       </div>
       <%= render 'organisations/conversations/head_details', conversation: conversation, head: head %>
-      <div id="conversation_people_panel" data-conversation-head-target="panel"></div>
+      <%# panel: the locals of the participants panel, drawn with the page where the
+          address asked for it (people=1, a row of the handover list). %>
+      <div id="conversation_people_panel" data-conversation-head-target="panel"><% if panel %><%= render 'organisations/conversation_participants/panel', conversation: conversation, **panel %><% end %></div>
     </header>
     <%= render 'organisations/conversations/waiting', conversation: conversation %>
 
