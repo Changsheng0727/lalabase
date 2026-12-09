@@ -52,9 +52,16 @@ module Actors
     end
 
     # A savepoint of its own: a request that raced this one between the question
-    # above and the insert ends here, and the actor's transaction goes on.
+    # above and the insert ends here, and the actor's transaction goes on. It meets
+    # the other row at the check of the model (the other committed in between) or at
+    # the unique index (both wrote at once); either way the request is done already.
+    # Any other refusal of the row goes to the mapping of BaseActor.
     def write_row
-      Notification.transaction(requires_new: true) { Notification.create!(row_attributes) }
+      Notification.transaction(requires_new: true) do
+        row = Notification.new(row_attributes)
+        next row if row.save
+        raise ActiveRecord::RecordInvalid, row unless row.errors.of_kind?(:dedupe_fingerprint, :taken)
+      end
     rescue ActiveRecord::RecordNotUnique
       nil
     end

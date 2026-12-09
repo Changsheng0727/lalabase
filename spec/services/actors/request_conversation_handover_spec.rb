@@ -74,6 +74,38 @@ RSpec.describe Actors::RequestConversationHandover do
     expect(rows.size).to eq(1)
   end
 
+  # Two requests at once: the second does not see the first row when it asks, and
+  # meets it at the check of the model (the first committed in between) or at the
+  # unique index (both wrote at once). Either way the request is done already.
+  it 'succeeds without a second row when a raced request meets the row at the check of the model' do
+    expect(request).to be_success
+    allow_any_instance_of(described_class).to receive(:written_today?).and_return(false)
+
+    expect(request).to be_success
+    expect(rows.size).to eq(1)
+  end
+
+  it 'succeeds without a second row when a raced request meets the row at the unique index, and goes on' do
+    expect(request).to be_success
+    allow_any_instance_of(described_class).to receive(:written_today?).and_return(false)
+    allow_any_instance_of(Notification).to receive(:valid?).and_return(true)
+
+    expect(request).to be_success
+    expect(rows.size).to eq(1)
+  end
+
+  it 'fails, writing nothing, where the row is refused for another reason than the row of today' do
+    allow_any_instance_of(Notification).to receive(:valid?) do |row|
+      row.errors.add(:recipient, :blank)
+      false
+    end
+
+    result = request
+    expect(result).not_to be_success
+    expect(result.code).to eq(:validation_failed)
+    expect(rows).to be_empty
+  end
+
   it 'writes one more row for another admin and for the next day' do
     request
     expect(request(by: eva)).to be_success

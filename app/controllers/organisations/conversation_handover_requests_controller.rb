@@ -21,7 +21,12 @@ module Organisations
 
       result = Actors::RequestConversationHandover.call(membership: membership, current_user: current_user)
       # The actor asks the same policy question again; its refusal is the page's.
-      raise Pundit::NotAuthorizedError unless result.success?
+      # Anything else that went wrong is no refusal: a 500, its text stays in the log.
+      unless result.success?
+        raise Pundit::NotAuthorizedError if result.code == :forbidden
+
+        return head(:internal_server_error)
+      end
 
       redirect_to organisation_memberships_path(current_organisation), status: :see_other,
                                                                        notice: t('member_management.handover_requested', name: membership.user.full_name)

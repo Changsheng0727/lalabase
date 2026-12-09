@@ -326,9 +326,17 @@ module Organisations
 
       case @pane_state
       when :kind
-        organisation_conversation_path(current_organisation, @lane_kind.target, viewport: 'mobile')
+        organisation_conversation_path(current_organisation, @lane_kind.target, viewport: 'mobile', **phone_panel)
       when :compose then new_organisation_conversation_path(current_organisation)
       end
+    end
+
+    # From the handover list a phone opens the conversation with its participants
+    # panel, as the lane of the desk does (#lane_frame_path).
+    def phone_panel
+      return {} unless ConversationsHelper.handover_list?(request)
+
+      { ConversationsHelper::PEOPLE_PARAM.to_sym => ConversationsHelper::PEOPLE_VALUE }
     end
 
     # The list alone, for the page that asked for its rows again by itself: the one

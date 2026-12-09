@@ -205,6 +205,30 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
       expect(handover_requests).to eq(3)
     end
 
+    # Only the actor's refusal is the page's: anything else that went wrong is a 500
+    # whose text stays in the log, never "not allowed".
+    it 'answers an unexpected failure of the actor with a 500 and no refusal, beside a request that passes' do
+      sign_in ada
+      post organisation_membership_handover_request_path(organisation, membership_of(cleo))
+      expect(response).to have_http_status(:see_other)
+
+      failed = Actors::BaseActor::Result.new(success: false, errors: ['Kaputt-Gnu'], code: :internal_error)
+      allow(Actors::RequestConversationHandover).to receive(:call).and_return(failed)
+      post organisation_membership_handover_request_path(organisation, membership_of(ben))
+
+      expect(response).to have_http_status(:internal_server_error)
+      expect(flash[:alert]).to be_nil
+      expect(response.body).not_to include('Kaputt-Gnu')
+
+      # The actor's own refusal (it asks the policy again) is the page's refusal.
+      refused = Actors::BaseActor::Result.new(success: false, errors: ['Kaputt-Gnu'], code: :forbidden)
+      allow(Actors::RequestConversationHandover).to receive(:call).and_return(refused)
+      post organisation_membership_handover_request_path(organisation, membership_of(ben))
+
+      expect(response).to have_http_status(:found)
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
+    end
+
     it 'refuses a non-admin, oneself, a deactivated member, another organisation, and where it is off, writing nothing' do
       sign_in ada
       post organisation_membership_handover_request_path(organisation, membership_of(cleo))

@@ -2856,17 +2856,58 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
     it 'wins over the archive where the address names both, and lists an archived conversation' do
       in_org do
-        ConversationParticipant.find_by!(conversation_id: conversation.id, user_id: ben.id).update!(archived_at: Time.current)
+        [conversation, long].each do |archived|
+          ConversationParticipant.find_by!(conversation_id: archived.id, user_id: ben.id).update!(archived_at: Time.current)
+        end
       end
       as(ben).get list_path(archived: 1)
-      expect(rows).to eq([conversation.id])
+      expect(rows).to contain_exactly(conversation.id, long.id)
 
       get list_path(archived: 1, handover: 1)
 
       expect(crumb).to be_present
-      expect(rows).to eq([conversation.id])
+      expect(rows).to eq([conversation.id]) # `long` is archived as well, but Finn reads it beside Ada
       get list_path
-      expect(rows).to eq([long.id])
+      expect(rows).to be_empty
+    end
+
+    # A read booked from the handover list draws its row again in that list (the page
+    # the read was asked from names the mode), and from the list without it, without.
+    it 'keeps the mode in the row a read draws again, where the read came from the handover list' do
+      scope = "#{'c0ffee' * 5}ab"
+      newest = in_org { ConversationPost.where(conversation_id: conversation.id).order(:position).last.id }
+      drawn = lambda do |**query|
+        patch read_organisation_conversation_path(organisation, conversation),
+              params: { up_to: newest, list_scope: scope },
+              headers: stream_headers.merge('Referer' => "http://www.example.com#{list_path(conversation: conversation.id, **query)}")
+        expect(response).to have_http_status(:ok)
+        target = "[data-conversation-list-scope='#{scope}'] #conversation_row_#{conversation.id}"
+        stream = Nokogiri::HTML5.fragment(response.body).css('turbo-stream').find { |each| each['targets'] == target }
+        Nokogiri::HTML5.fragment(stream.at_css('template').inner_html).element_children.first
+      end
+      as(ben)
+
+      row = drawn.call(handover: 1)
+      expect(row.at_css('[data-handover-action]')).to be_present
+      expect(Rack::Utils.parse_query(URI(row.at_css('a')['href']).query))
+        .to include('handover' => '1', 'conversation' => conversation.id)
+
+      row = drawn.call
+      expect(row.at_css('[data-handover-action]')).to be_nil
+      expect(Rack::Utils.parse_query(URI(row.at_css('a')['href']).query)).not_to have_key('handover')
+    end
+
+    it 'leads a phone from an address of the mode to the page of the conversation with the panel asked for' do
+      as(ben).get list_path(handover: 1, conversation: conversation.id, viewport: 'mobile')
+
+      expect(response).to be_redirect
+      expect(URI(response.location).path).to eq(conversation_path)
+      expect(Rack::Utils.parse_query(URI(response.location).query)).to include('people' => '1', 'viewport' => 'mobile')
+
+      get list_path(conversation: conversation.id, viewport: 'mobile')
+      expect(response).to be_redirect
+      expect(URI(response.location).path).to eq(conversation_path)
+      expect(Rack::Utils.parse_query(URI(response.location).query)).not_to have_key('people')
     end
 
     it 'has no such mode above the organisations, beside the mode in the list of the organisation' do
