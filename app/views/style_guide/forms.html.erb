@@ -425,8 +425,7 @@
             <%= render NeoToggleComponent.new(
               name: "account[two_factor]",
               label: "Two-Factor Authentication",
-              description: "Add an extra layer of security to your account",
-              interactive: false
+              description: "Add an extra layer of security to your account"
             ) %>
 
             <%= render NeoSelectComponent.new(
@@ -450,14 +449,12 @@
             <%= render NeoToggleComponent.new(
               name: "notifications[email]",
               checked: true,
-              label: "Email Notifications",
-              interactive: false
+              label: "Email Notifications"
             ) %>
 
             <%= render NeoToggleComponent.new(
               name: "notifications[push]",
-              label: "Push Notifications",
-              interactive: false
+              label: "Push Notifications"
             ) %>
           </div>
         <% end %>
@@ -638,9 +635,7 @@ end</pre>
               name: "demo[mention][in_app]",
               checked: true,
               label: "In-App",
-              description: "Show in notification center",
-              size: :small,
-              interactive: false
+              description: "Show in notification center"
             ) %>
           </div>
 
@@ -649,9 +644,7 @@ end</pre>
               name: "demo[mention][email]",
               checked: true,
               label: "Email",
-              description: "Send to your email",
-              size: :small,
-              interactive: false
+              description: "Send to your email"
             ) %>
 
             <div class="mt-2">
