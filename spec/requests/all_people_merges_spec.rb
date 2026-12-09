@@ -50,13 +50,15 @@ RSpec.describe 'Merging people above the organisations', :ci_guard, type: :reque
     Nokogiri::HTML(response.body)
   end
 
-  def follow_list_redirect(notice:)
+  # The answer of a merge or a split: back to the list, which names the notice or the
+  # reason of a refusal in the flash of the page.
+  def follow_list_redirect(notice: nil, alert: nil)
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(all_people_path)
-    expect(flash[:notice]).to eq(notice)
+    expect([flash[:notice], flash[:alert]]).to eq([notice, alert])
     follow_redirect!
     expect(response).to have_http_status(:ok)
-    assert_select '#flash', text: notice, count: 1
+    assert_select '#flash', text: notice || alert, count: 1
     Nokogiri::HTML(response.body)
   end
 
@@ -99,6 +101,16 @@ RSpec.describe 'Merging people above the organisations', :ci_guard, type: :reque
       expect(shown(doc)).to include('Kai Kontakt' => ['Nord GmbH', 'Sued AG'])
       expect(shown(doc)).not_to have_key('Kai Kontakt (Sued)')
       expect(doc.at_css('[data-all-people-count]').text).to eq(I18n.t('views.all_people.count', count: 3))
+    end
+
+    it 'says why two rows of one organisation are not merged, and merges nothing' do
+      before_merge = shown(page)
+
+      merge(source(people[:other]), source(people[:south]))
+
+      doc = follow_list_redirect(alert: I18n.t('controllers.people.merge.same_organisation'))
+      expect(shown(doc)).to eq(before_merge)
+      expect(stored).to eq([0, 0])
     end
 
     it 'shows the merge to its owner alone' do
