@@ -67,6 +67,9 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       inbox(settings: 1, notification: notification.id)
 
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('.inbox-page')['class']).to include('show-content')
+      expect(html.at_css('turbo-frame#ticket_pane').element_children).not_to be_empty
       expect(html.at_css('[data-inbox-settings-lane]')).to be_nil
     end
 
@@ -80,6 +83,8 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     it 'leaves the lane shut without the parameter' do
       inbox
 
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css('.inbox-page')['class']).not_to include('show-content')
       expect(html.at_css('[data-inbox-settings-lane]')).to be_nil
     end
   end
