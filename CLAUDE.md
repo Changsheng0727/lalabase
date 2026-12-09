@@ -168,11 +168,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   and sets `permissions:` at the top (read-only unless a job needs more); a new workflow
   does the same. All four raise the OpenSSF Scorecard (SAST, Dependency-Update-Tool,
   Pinned-Dependencies, Token-Permissions).
-* **Two security jobs, deliberately separate.** A job has exactly one status, and
-  `dependencies` is currently red (see below). Combined, Brakeman's red would be
-  indistinguishable from that red, and Brakeman's entire value is “red = NEW finding”:
-  * `brakeman`, against the frozen `config/brakeman.ignore` baseline (36 entries as of
-    27 November 2026; the `constantize` entry in the file proxy was fixed with #915 instead of
+* **Two security jobs, deliberately separate.** A job has exactly one status. Combined, a red
+  `dependencies` would be indistinguishable from Brakeman's red, and Brakeman's entire value
+  is “red = NEW finding”:
+  * `brakeman`, against the frozen `config/brakeman.ignore` baseline (35 entries as of
+    10 December 2026; the `constantize` entry in the file proxy was fixed with #915 instead of
     being frozen again; the title-search entry disappeared with the ticket-search redesign;
     the two entries of the notification group lock went with its interpolated SQL).
     Red = NEW finding. **Every entry has been reviewed** and its `note` field states
@@ -1749,12 +1749,12 @@ event_type = Notifications::Constants::EVENT_TYPE_MAPPING[key]
 
 ---
 
-## Critical Bug Fixes (DO NOT OVERWRITE!)
+## Critical Bug Fixes
 
 ### Turbo URL Object Bug (12 August 2025)
 **Problem**: Pagination did not work from detail views and generated `/tickets/undefined` URLs.
 
-**Fix**: Line ~211 in application.js:
+**Fix** in `app/javascript/application.js` (the line carries its own comment):
 ```javascript
 // ✅ CORRECT - Turbo expects a URL object
 event.detail.url = currentUrl;
@@ -1763,19 +1763,19 @@ event.detail.url = currentUrl;
 // event.detail.url = currentUrl.toString();
 ```
 
-**Important**: NEVER change this line to `.toString()`! Turbo's internal processing expects a URL object.
+Keep the URL object on this line: Turbo's internal processing expects one, and `.toString()` brings the bug back.
 
 ### Stimulus Controller Index Bug (20 August 2025)
 **Problem**: JavaScript Stimulus controller 404 errors in production/staging caused by relative imports.
 
-**CRITICAL RULE**: `app/javascript/controllers/index.js` uses a **custom implementation** with `eagerLoadControllersFrom`.
+`app/javascript/controllers/index.js` uses a **custom implementation** with `eagerLoadControllersFrom`.
 
-**NEVER:**
+**Do not:**
 - Overwrite the file with explicit controller imports
 - Run `rails stimulus:manifest:update` directly (destroys the custom version)
 - Revert to relative imports (`from "./controller"`)
 
-**ALWAYS:**
+**Instead:**
 - Retain the custom `eagerLoadControllersFrom` solution
 - Use `rails stimulus:manifest:update_safe` for updates
 - Follow the documentation in `docs/STIMULUS_CONTROLLER_MANAGEMENT.md`
@@ -1837,19 +1837,6 @@ CREATE TYPE notification_event_type AS ENUM (
 
 ## Background Jobs & Performance
 
-### Solid Queue (Rails 8 Native)
-Main job system for notifications, emails and cleanup tasks.
-```ruby
-# Job definition
-class ProcessNotificationJob < ApplicationJob
-  queue_as :notifications
-  
-  def perform(notification)
-    # Job logic
-  end
-end
-```
-
 ### Performance-Critical Scopes
 ```ruby
 # app/models/notification.rb
@@ -1864,24 +1851,12 @@ scope :with_email_log_counts, -> {
 }
 ```
 
-### Caching Strategy
-* Fragment caching for components: `cache [@notification, 'card_v2']`
-* Russian doll caching for nested structures
-* Database-level indexing for frequent queries
-
 ---
 
 ## Testing Strategy
 
-### Test Pyramid
-* **System tests** (Capybara): Main user flows
-* **Request tests**: Authentication, authorization, API endpoints
-* **Model tests**: Validations, scopes, callbacks, business logic
-* **Component tests**: Test ViewComponents in isolation
-* **JS tests**: Stimulus controllers (when logic is complex)
-
 ### Bug-Fix Rule
-**ALWAYS**: First write a failing test that reproduces the bug → then fix it → keep the test as a regression guard.
+First write a failing test that reproduces the bug, then fix it, and keep the test as a regression guard.
 
 ```ruby
 # spec/models/notification_spec.rb
@@ -2016,20 +1991,6 @@ run. A spec that needs another size still resizes for itself; it no longer has t
 * ⚠️ After a Turbo visit the assistant panel may load its frame again and restore the draft
   into a NEW composer: `turbo_visit_awaiting_panel_frame` (`spec/support/assistant_panel_helpers.rb`).
 
-### Factory Patterns
-```ruby
-# spec/factories/notifications.rb
-FactoryBot.define do
-  factory :notification do
-    association :recipient, factory: :user
-    association :organisation
-    event_type { Notifications::Constants::EVENT_TYPE_TICKET_ASSIGNED }
-    channel { 'in_app' }
-    # tenant-aware factory
-  end
-end
-```
-
 ---
 
 ## Directory Maps (nested CLAUDE.md)
@@ -2046,19 +2007,6 @@ carry an as-of date and **reference rather than duplicate**.
 * Substantial changes to a service without the `.call(**kwargs)` convention → migrate it + remove it from the guard allowlist.
 * Touching inline `<script>` heredocs in controller actions → move them into Turbo Stream templates/Stimulus.
 * Touching a duplicate Stimulus controller → consolidate on the `neo_*` variant (list: `app/javascript/controllers/CLAUDE.md`).
-
----
-
-## Pattern Selection Quick Reference
-
-* **ViewComponent**: Reusable UI components with encapsulation and testability
-* **Service object**: Complex business logic, multiple steps, external APIs
-* **Concern**: Small reusable logic shared across models/controllers
-* **Job (Solid Queue)**: >200 ms, external requests, batching/retries needed
-* **Turbo Stream**: Small local UI update, triggered server-side
-* **Stimulus controller**: More complex client interactions or browser state
-* **Feature flag**: Risky changes, incremental rollout
-* **Form object / view model**: Complex forms, multiple models
 
 ---
 
@@ -2096,9 +2044,9 @@ Deliberately distinct; do not conflate them.
 * **Errors:** Domain failures through `raise Actors::ActorError, msg` (→ failure result);
   `RecordInvalid` is mapped automatically. Everything else is “unexpected” →
   `handle_unexpected_error`: dev/test **re-raise** (crash loudly), production log + failure.
-* **Jobs:** NEVER raw `perform_later` — always `enqueue_after_commit { SomeJob.perform_later(...) }`,
+* **Jobs:** no raw `perform_later`; use `enqueue_after_commit { SomeJob.perform_later(...) }`,
   so the job fires only after the outermost real commit (correct under nesting).
-* **`Current.user`:** NEVER set it manually — `with_actor_context` sets + restores it (no leak).
+* **`Current.user`:** do not set it manually; `with_actor_context` sets and restores it (no leak).
 * **`#record`:** returns the primary record or `nil` (never a collection).
 
 ---
@@ -2752,47 +2700,26 @@ ends that, and a `bundle update` can bring one without anybody noticing.
 
 ---
 
-## Development Checklists
+## Definition of Done
 
-### Multi-Tenancy
-- [ ] `acts_as_tenant` set?
-- [ ] Default scope correct?
-- [ ] Seeds/factories tenant-aware?
-- [ ] Queries correctly filtered by tenant?
+A change is done when:
 
-### Security & Authorization
-- [ ] Strong parameters correct?
-- [ ] Pundit policies applied?
-- [ ] Negative tests: unauthorized users receive 403?
-- [ ] Positive tests: authorized users may perform the action?
-
-### Performance
-- [ ] N+1 queries avoided with `includes`/`joins`?
-- [ ] Indexes for new complex queries?
-- [ ] Caching strategy considered?
-
-### i18n
-- [ ] All new user-facing strings use `t()`?
-- [ ] Keys added in German **AND** English in the appropriate area file (`config/locales/views/<area>.{de,en}.yml`)?
-- [ ] **Changed** text updated in German **AND** English, even if only one language was discussed?
-- [ ] No hardcoded German/English strings in views/controllers?
-- [ ] JavaScript strings translated through ERB or `data-*` attributes?
-
-### Code Quality
-- [ ] Tests green: `rspec`
-- [ ] Linters clean: `rubocop`, `erblint`
-- [ ] Security clean: `brakeman`
-- [ ] Policies checked/created
+* the specs of what it touches are green, and a spec for permissions, tenant boundaries or a
+  fixed vulnerability carries `:ci_guard` and is listed (see “CI” under Build & Test Commands);
+* a bug fix brought the failing test that reproduces it;
+* `rubocop` reports no new offense and `bundle exec brakeman` no new finding; `erblint` adds no
+  new offense (the full run has known drift);
+* every new or changed user-facing text goes through `t()` and exists in German and English,
+  also when only one language was discussed (see “Internationalization”);
+* a new action has its policy, with a spec for somebody who may and one for somebody who may
+  not. Whether a refusal is a 403 or the 404 of something that does not exist is the rule of
+  its area (a conversation never answers 403).
 
 ---
 
 ## Common Scripts & Tools
 
 * **Style guide**: Available in development at `/style-guide`
-* **Change public-page wording**: `/de?wording=1` enables the in-place editor in
-  development (`?wording=0` disables it). Click text; German and English appear
-  side by side; saving writes to the exact lines in `config/locales`. Only `static.*`, development
-  only, no multiline values. Details: `lib/dev/wording_mode.rb`
 * **Server operations (backup, log retention)**: `ops/backup/` — production scripts, systemd units and logrotate configurations, plus restore instructions in `ops/backup/README.md`. These files are **not** deployed automatically: update **both** repository and server when changing them. **Our actual connection details are not stored here** (Storage Box subaccounts, hosts, key paths): scripts read them at runtime from `/etc/lalabase-backup/backup.conf` (template: `ops/backup/backup.conf.example`) and fail loudly without them.
 
 ---
@@ -2806,7 +2733,7 @@ ends that, and a `bundle update` can bring one without anybody noticing.
 ## Internationalization (i18n)
 
 ### Basic Rule
-**NEVER** hardcode user-facing strings in views, controllers, models or mailers. **ALWAYS** use `t()`.
+Do not hardcode user-facing strings in views, controllers, models or mailers; use `t()`.
 
 ### Locale Structure
 * **Files**: View strings live per area in `config/locales/views/<area>.{de,en}.yml`
@@ -2956,26 +2883,4 @@ The instance name comes from `request.host`.
 <h1>Tasks</h1>
 <%= link_to "Back", tickets_path %>
 ```
-
----
-
-## Constants & Magic Numbers
-
-* No “magic numbers/strings” in code — move them into **constants** (`ALL_CAPS`) or I18n
-* Group constants in topical namespaces: `Notifications::Constants::EVENT_TYPE_MAPPING`
-* Make them immutable (`.freeze` for arrays/hashes)
-* Thread-safe access in background jobs: `Notifications::Constants::EVENT_TYPE_MAPPING`
-
----
-
-## Code Review Checklist
-
-- [ ] Tests green & complete (system, request, unit tests)
-- [ ] Regression test added for bug fixes
-- [ ] Policies checked/created & tests present
-- [ ] Linters & security scanners clean
-- [ ] Multi-tenancy correctly implemented
-- [ ] Background jobs use thread-safe constant access
-- [ ] ViewComponents follow the Neo Brutalist design system
-- [ ] **i18n**: All strings through `t()`, keys present in German + English
 
