@@ -110,8 +110,8 @@ en:
         apple_note: Somebody who has a subscription of their own from Apple sees in the app that
           their account includes the app, and can cancel that subscription there.
         row:
-          switch: App seat
-          switch_for: "App seat for %{name}"
+          seat: App seat
+          seat_for: "App seat for %{name}"
           full: All seats are assigned.
           last_sign_in: "Signed in to the app: last on %{date}"
           not_signed_in: Not signed in to the app at the moment

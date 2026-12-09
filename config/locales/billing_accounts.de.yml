@@ -124,8 +124,8 @@ de:
         apple_note: Wer ein eigenes Abo über Apple hat, sieht in der App, dass sein Konto die App
           einschließt, und kann sein Abo dort selbst kündigen.
         row:
-          switch: App-Platz
-          switch_for: "App-Platz für %{name}"
+          seat: App-Platz
+          seat_for: "App-Platz für %{name}"
           full: Alle Plätze sind vergeben.
           last_sign_in: "In der App angemeldet: zuletzt am %{date}"
           not_signed_in: Zurzeit nicht in der App angemeldet
