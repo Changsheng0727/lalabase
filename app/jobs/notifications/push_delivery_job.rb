@@ -56,6 +56,13 @@ module Notifications
 
     RETRY_ATTEMPTS = 5
 
+    # A host or a network that is down. Faraday's adapter turns only a list of
+    # socket errors into ConnectionFailed, and these two come through bare
+    # (from Net::HTTP, and from Lalabase::Llm::AddressRace once every address
+    # failed). Named one by one: another SystemCallError (EMFILE, ENOMEM) is a
+    # fault of this server, not of the relay, and stays a DeliveryFailed.
+    DOWN_ERRORS = [Errno::EHOSTDOWN, Errno::ENETDOWN].freeze
+
     # The relay or the way to it is busy or away for now (429, 5xx, a timeout,
     # a failed connect, a host that led to no public address). Its text is the status or the class of the error,
     # never the address, and it carries no cause (whose text may name it).
@@ -121,14 +128,12 @@ module Notifications
 
     # The status of the answer. An address that led inward at the socket
     # (nothing was written then) is tried again, as before the post. So is a
-    # socket error Faraday's adapter does not wrap (it wraps only a list of
-    # them: a host or network that is down, EHOSTDOWN or ENETDOWN, comes
-    # through bare): a failed connect, not a bug.
+    # host or network that is down (DOWN_ERRORS): a failed connect, not a bug.
     def post
       Notifications::PushClient.call(endpoint: endpoint_check.endpoint, row_id: row.id)
     rescue Lalabase::Llm::PublicEndpointAdapter::EndpointNotPublicError
       raise RelayUnavailable, 'not_public'
-    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError, SystemCallError => e
+    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError, *DOWN_ERRORS => e
       raise RelayUnavailable, e.class.name, e.backtrace, cause: nil
     rescue StandardError => e
       raise DeliveryFailed, e.class.name, e.backtrace, cause: nil
