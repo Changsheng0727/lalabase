@@ -32,7 +32,9 @@ class ConversationSuccessions
   # * a conversation in which the candidate has a participant row (the person
   #   who is alone among them, or somebody deactivated),
   # * one in which this candidate was declined before (a decided row stays),
-  # * one whose open proposal names this candidate already.
+  # * one whose open proposal names this candidate already and still stands
+  #   (ConversationSuccessorProposal#standing?); one that does not stand shows
+  #   nobody anything and is replaced like one of another candidate.
   # Else the open proposal goes and the new one is written. Returns the
   # conversation it wrote a proposal for, else nil.
   def self.propose!(row, candidate:, proposer:)
@@ -47,7 +49,7 @@ class ConversationSuccessions
     return nil if proposals.exists?(candidate_id: candidate.id, decision: ConversationSuccessorProposal::DECLINED)
 
     open = proposals.undecided.lock('FOR NO KEY UPDATE').first
-    return nil if open&.candidate_id == candidate.id
+    return nil if open&.candidate_id == candidate.id && open.standing?
 
     open&.delete
     ConversationSuccessorProposal.create!(conversation: conversation, organisation_id: conversation.organisation_id,

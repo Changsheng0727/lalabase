@@ -882,7 +882,8 @@ guard stood before the first reader did.
     `spec/models/conversation_spec.rb`, `spec/system/conversation_handover_spec.rb`.
   * **A successor, proposed and agreed to** (since 2026-12-09): an account admin may name
     somebody for the conversations in which a person is alone; the person alone decides, and the
-    admin learns nothing of the conversations, not a count and not an outcome.
+    admin learns nothing of the conversations, not a count and not an outcome (an admin who names
+    themselves joins where somebody agrees, as any newcomer does).
     * **The admin's door**: "Nachfolge vorschlagen …" in the "···" of the members page's head,
       where conversations are on, for an account admin (`ConversationSuccessorProposalPolicy#create?`,
       which never asks the switch: the doors do), leads to a page below the list
@@ -901,8 +902,11 @@ guard stood before the first reader did.
       `ConversationSuccessions.propose!`: the conversation, the participant row, the open
       proposal locked in that order, the person asked again there. Left out: a conversation in
       which the candidate has a row, one in which this candidate was declined, one whose open
-      proposal names them already. A conversation holds ONE open proposal (`decision` empty, a
-      partial unique index); a new one replaces another candidate's. After the commits ONE mail
+      proposal names them already and still stands (`#standing?`). A conversation holds ONE open
+      proposal (`decision` empty, a partial unique index); a new one replaces another candidate's,
+      or the same candidate's that does not stand any more (its proposer left), and mails again.
+      ⚠️ The bucket counts per admin, not per person who gets the mail: proposals of two
+      candidates in turn replace each other, and each run mails again. After the commits ONE mail
       per person (`ConversationMailer#successor_proposed`: a subject that names no conversation,
       the conversations as the list names them, who proposes whom), none where
       `Conversations::MailGate` is shut; the proposal stands all the same. A proposal is no post:

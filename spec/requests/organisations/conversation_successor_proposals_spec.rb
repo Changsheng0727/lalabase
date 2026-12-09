@@ -361,6 +361,19 @@ RSpec.describe 'A successor proposed for a conversation', :ci_guard, :conversati
       expect(Conversations::LiveSignal).not_to have_received(:call)
     end
 
+    it 'without a script, with the reason on the conversation it leads back to' do
+      proposal = propose
+      reactivate(ben)
+      decide(:accept, proposal, headers: {})
+
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to eq("http://www.example.com#{show_path}")
+      expect(proposal_state(proposal)).to eq([nil, nil])
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      expect(page.text).to include(I18n.t('services.actors.conversations.not_alone'))
+    end
+
     it 'for a proposal that was replaced, and decides the one that replaced it' do
       replaced = propose
       newer = propose(candidate: dora)

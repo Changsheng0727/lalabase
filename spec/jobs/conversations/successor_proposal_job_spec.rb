@@ -158,6 +158,24 @@ RSpec.describe Conversations::SuccessorProposalJob, :ci_guard, type: :job do
       expect(named(mail)).to eq([other.id])
     end
 
+    # An open proposal that does not stand any more (its proposer left) shows
+    # nobody anything: a new proposal of the same candidate takes its place and
+    # is told, as one of another candidate would be.
+    it 'replaces an open proposal of this candidate that does not stand any more' do
+      conversation = alone_in(ada, title: 'Verwaist')
+      olga = member('Olga', 'Admin', role: admin_role)
+      stale = propose_in(conversation, candidate: cleo, proposer: olga)
+      set_active(olga, false)
+      expect(ActsAsTenant.without_tenant { stale.reload.standing? }).to be(false)
+
+      mail = run_job.sole
+
+      expect(proposals(conversation).map(&:id)).not_to include(stale.id)
+      expect(proposals(conversation).map { |each| [each.candidate_id, each.proposed_by_id, each.decision] })
+        .to eq([[cleo.id, paula.id, nil]])
+      expect(named(mail)).to eq([conversation.id])
+    end
+
     it 'replaces the open proposal of another candidate' do
       conversation = alone_in(ada, title: 'Wechsel')
       dora = member('Dora', 'Erste')
@@ -330,6 +348,19 @@ RSpec.describe Conversations::SuccessorProposalJob, :ci_guard, type: :job do
       conversation = alone_in(ada, title: 'Wieder da')
       allow(ConversationAloneSpells).to receive(:alone).and_wrap_original do |original, **args|
         original.call(**args).tap { set_active(ben, true) }
+      end
+
+      expect(run_job).to be_empty
+      expect(proposals(conversation)).to be_empty
+    end
+
+    # Alone, but not a reader any more: deactivated between the read of the rows
+    # and the lock. Nobody else reads either, so only the second question keeps
+    # the job from proposing to somebody who reads nothing.
+    it 'asks whether the person still reads again under the lock' do
+      conversation = alone_in(ada, title: 'Gegangen')
+      allow(ConversationAloneSpells).to receive(:alone).and_wrap_original do |original, **args|
+        original.call(**args).tap { set_active(ada, false) }
       end
 
       expect(run_job).to be_empty
