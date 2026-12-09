@@ -83,7 +83,7 @@ module Api
       # Without paging parameters `data` is what it always was (every readable
       # comment, no attachments); gboyke/lalabase-mcp reads it. Any one of them
       # switches to pages (REST R1). Either way the body also carries the
-      # reader's `preferences` beside `data` (1.24.0).
+      # reader's `preferences` beside `data` (1.25.0).
       def show
         paging = paging_options
         with_readable_ticket(params[:id], preload: SHOW_PRELOAD) { |ticket| render_ticket(ticket, paging) }
@@ -184,7 +184,7 @@ module Api
 
       # How the reader chose to see a ticket's timeline on the web (preferences,
       # tickets, timeline order), so a client shows the comments in the same
-      # order (API 1.24.0). The rule is User::PreferenceStore's alone: every value
+      # order (API 1.25.0). The rule is User::PreferenceStore's alone: every value
       # but the reversed one reads oldest first, as on the web's ticket page.
       def serialize_preferences
         { timeline_order: current_user.preference_store.prefers_reverse_timeline? ? 'newest_first' : 'oldest_first' }

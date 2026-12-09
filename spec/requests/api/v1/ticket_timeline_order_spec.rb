@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# API 1.24.0: the answer of one ticket names the order its reader chose for a
+# API 1.25.0: the answer of one ticket names the order its reader chose for a
 # ticket's timeline on the web (preferences, tickets, timeline order), so a
 # client shows the comments the same way. Both doors (the id and the number),
 # with and without pages of comments. The rule is User::PreferenceStore's:
