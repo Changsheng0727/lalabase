@@ -101,6 +101,7 @@ en:
             participant_added: "%{actor} added %{name}."
             participant_removed: "%{actor} removed %{name}."
             membership_ended: "%{name} no longer takes part."
+            successor_joined: "%{name} joined · proposed by %{proposer}, agreed by %{actor}"
           written_at: "written on %{time}"
           after_send: "Anyone who has not read it by %{time} is notified according to their settings."
         composer:
@@ -113,6 +114,13 @@ en:
         alone:
           nobody: Nobody else reads here at the moment.
           add_someone: Add someone so the conversation can go on.
+          # A successor an admin proposed: the mark, the sentence, the two decisions.
+          successor:
+            mark: Proposal
+            proposed: "%{proposer} proposes %{candidate}. %{first_name} then sees the whole history."
+            self_proposed: "%{proposer} would like to join and then sees the whole history."
+            accept: Agree
+            decline: Decline
         invitations:
           search_label: Search a name or invite an email address
           search_label_names: Search a name

@@ -31,6 +31,8 @@ en:
         not_participant: "This person does not take part."
         creator: "Whoever started the conversation stays in it."
         self: "You cannot remove yourself."
+        not_alone: "You are no longer alone in this conversation. You no longer decide on the proposal."
+        proposal_gone: "This proposal no longer stands."
       save_ai_configuration:
         unknown_provider: "Unknown provider."
         incomplete: "%{provider} still needs: %{fields}. Without them the own access would be incomplete, and AI would count as not configured for the organisation."
@@ -653,6 +655,18 @@ en:
       add_someone: "A message there reaches somebody again only once you add someone."
       footer:
         footer_reason: "You receive this e-mail because nobody else reads one of your conversations any more."
+        unsubscribe_type: "Stop e-mails about conversations"
+    successor_proposed:
+      subject:
+        one: "A proposal for a conversation in which you are alone"
+        other: "A proposal for %{count} conversations in which you are alone"
+      intro:
+        one: "There is a proposal for a conversation in %{organisation} that nobody but you reads any more."
+        other: "There is a proposal for %{count} conversations in %{organisation} that nobody but you reads any more."
+      open: "Open conversation"
+      decide: "You can agree or decline there."
+      footer:
+        footer_reason: "You receive this e-mail because a successor was proposed for a conversation in which you are alone."
         unsubscribe_type: "Stop e-mails about conversations"
   invitation_mailer:
     invite_email:

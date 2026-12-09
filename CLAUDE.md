@@ -321,22 +321,22 @@ guard stood before the first reader did.
   1. Everywhere under `app/` outside `app/models` and `app/policies` (controllers, channels,
      services, queries, mailers, components, views, presenters, jobs, helpers, and a directory
      that is added later):
-     a use of `Conversation`, `ConversationPost`, `ConversationParticipant` or
-     `ConversationInvitation` on the class that is
+     a use of `Conversation`, `ConversationPost`, `ConversationParticipant`,
+     `ConversationInvitation` or `ConversationSuccessorProposal` on the class that is
      not on its list of what may stand (`visible_to`, `new`, `create`, a constant behind `::`, the
      class as an argument as in `policy_scope(Conversation)`), and SQL text that names one of
-     the four tables behind `JOIN` or `FROM`.
-  2. In the same places: `association(...)` of the posts, the participants or the invitations,
-     and a preload or a join of them. A preloaded association holds every row, whatever the rule
+     the five tables behind `JOIN` or `FROM`.
+  2. In the same places: `association(...)` of the posts, the participants, the invitations or
+     the successor proposals, and a preload or a join of them. A preloaded association holds every row, whatever the rule
      says.
   3. The words `project` and `account_admin` in the rule (`visible_to`, `visible_to?`,
      `visible_participants`, `ConversationPost.visible_to`) and anywhere in
      `app/policies/conversation_policy.rb`, comments left out.
-  4. A Turbo broadcast in any file under `app/` that names one of the four models: a stream
+  4. A Turbo broadcast in any file under `app/` that names one of the five models: a stream
      carries content to whoever listens. The one owner of the live signal names none (refusal 6).
      ⚠️ It goes by the name of the method, so the application's own
      `Notifications::BroadcastService#broadcast_update` counts in such a file as well.
-  5. One of the four models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
+  5. One of the five models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
      `app/controllers/admin` and `app/views/admin`: a conversation is not searched, not read by
      the assistant and not shown in the admin area.
   6. A Turbo broadcast in any file of the conversations (a file or directory under `app/` that
@@ -543,7 +543,7 @@ guard stood before the first reader did.
       A read that failed on the way is said again with a growing pause while its post stands on
       screen (`conversation-read`); a 401, a redirect or another refusal is not.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
-      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the four
+      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the five
       models and reads no row: it sends what it is handed, an id and a position. A second thing to
       signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
       A transport that fails is reported and never raised: the signal is sent after the commit,
@@ -880,6 +880,57 @@ guard stood before the first reader did.
     request; all `:ci_guard`), "the handover
     list" in `spec/requests/organisations/conversations_spec.rb`, `.short_without` in
     `spec/models/conversation_spec.rb`, `spec/system/conversation_handover_spec.rb`.
+  * **A successor, proposed and agreed to** (since 2026-12-09): an account admin may name
+    somebody for the conversations in which a person is alone; the person alone decides, and the
+    admin learns nothing of the conversations, not a count and not an outcome.
+    * **The admin's door**: "Nachfolge vorschlagen …" in the "···" of the members page's head,
+      where conversations are on, for an account admin (`ConversationSuccessorProposalPolicy#create?`,
+      which never asks the switch: the doors do), leads to a page below the list
+      (`Organisations::ConversationSuccessionsController`, inside the constraint of the
+      conversations). It offers the candidates, `Conversations::SuccessorCandidates`: active
+      members whose role takes a seat (`ConversationSuccessions.candidates_in`, the one place of
+      that rule; never a guest). Sending it enqueues `Conversations::SuccessorProposalJob` and
+      answers at once with the members page and "weitergegeben": the same statements, the same
+      answer for no conversation and for five. Per person, 20 an hour (Rack::Attack
+      `conversation_successions/user`, the POST alone). Guards:
+      `spec/requests/conversation_successor_admin_answers_spec.rb`,
+      `spec/requests/conversation_succession_throttle_spec.rb` (both `:ci_guard`).
+    * **The job** asks the switch, the candidate and the proposer (still an account admin) again,
+      reads the rows of the people who read and are alone (`ConversationAloneSpells.alone`, the
+      SQL of the hourly sweep) and writes per row, in a transaction of its own,
+      `ConversationSuccessions.propose!`: the conversation, the participant row, the open
+      proposal locked in that order, the person asked again there. Left out: a conversation in
+      which the candidate has a row, one in which this candidate was declined, one whose open
+      proposal names them already. A conversation holds ONE open proposal (`decision` empty, a
+      partial unique index); a new one replaces another candidate's. After the commits ONE mail
+      per person (`ConversationMailer#successor_proposed`: a subject that names no conversation,
+      the conversations as the list names them, who proposes whom), none where
+      `Conversations::MailGate` is shut; the proposal stands all the same. A proposal is no post:
+      no live signal, an open page shows it at its next draw. Guard:
+      `spec/jobs/conversations/successor_proposal_job_spec.rb` (`:ci_guard`).
+    * **The row in the notice** above the reply field (`_alone`), while the reader is alone and
+      the proposal stands (`Conversation#successor_proposal_for`: the open one, its candidate may
+      still join, its proposer is an active member): who proposes whom, that the candidate then
+      reads the whole history, "Zustimmen" and "Ablehnen"
+      (`Organisations::ConversationSuccessorProposalsController`, `policy_scope(Conversation)`:
+      the 404 for an admin who takes no part and for the proposer).
+      `Actors::DecideConversationSuccessor` asks under the conversation row lock
+      `ConversationPolicy#decide_successor?` (reads it and is alone), not closed, and whether the
+      proposal is still the one drawn. Accept: what "+ Person" does, with the entry
+      `successor_joined` (`user` who agreed, `subject_user` the candidate, `second_user` who
+      proposed: "Cleo ist dabei · vorgeschlagen von Paula, zugestimmt von Ada", one of
+      `Timeline::AUDIENCE_EVENTS`) and the live signal after the commit. Decline: the row is
+      decided, nothing else; it stays, so the same candidate is not proposed there again. Any new
+      participant row, by any way in, ends the open proposals of its conversation
+      (`ConversationParticipant`, `ConversationSuccessorProposal.end_open!`).
+    * **The table** (`conversation_successor_proposals`) goes with its organisation, its
+      conversation and its candidate; who proposed and who decided are emptied with their account.
+      It is a fifth model of the guard above, and the personal data export leaves it out.
+    * Guards: `spec/requests/organisations/conversation_successor_proposals_spec.rb`,
+      `spec/services/actors/decide_conversation_successor_concurrency_spec.rb` (two connections;
+      both `:ci_guard`), `decide_conversation_successor_spec.rb`, `#successor_proposal_for` in
+      `spec/models/conversation_spec.rb`, `spec/models/conversation_successor_proposal_spec.rb`,
+      `spec/system/conversation_successor_spec.rb`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
   The end of a membership deletes participant rows and writes their system entries through the one
@@ -896,6 +947,9 @@ guard stood before the first reader did.
   The rows of `conversation_invitations` name no person and open nothing: reading stays the
   participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
+  And one more: the consent to a proposed successor (`Actors::DecideConversationSuccessor`,
+  through `Organisations::ConversationSuccessorProposalsController`, "A successor, proposed and
+  agreed to" above), which writes the row and the entry as "+ Person" does.
   * **A guest's side** (since 2026-12-08): a member whose role is the guest role (`Role#guest?`)
     starts at the list of the conversations, or at the inbox where conversations are off
     (`Organisations::BriefingsController#show`, carrying the assistant panel's parameters). A guest
@@ -909,7 +963,8 @@ guard stood before the first reader did.
     The author of a post is named as before. It marks people the page names already and opens
     nothing. Guard: `spec/requests/conversation_guest_side_spec.rb` (`:ci_guard`).
   * **Lock order** in every write of a conversation: the conversation row
-    (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
+    (`lock!('FOR NO KEY UPDATE')`), then participant rows, then the open successor proposal (a
+    write of a proposal, its decision), then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and
     `conversation_read_concurrency_spec.rb` (two connections, `:ci_guard`). An invitation row
     comes before the conversation row wherever a write touches both: the acceptance, an
