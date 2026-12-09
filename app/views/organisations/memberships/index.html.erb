@@ -5,6 +5,10 @@
     (gap-6) between its children, and head and tab row are one thing. %>
 <div>
 <% can_manage_members = current_user.account_admin_in?(@current_organisation) %>
+<%# Where conversations are on in this organisation, asked once for the page: the remove
+    question and the access ask to hand them over first, for every member alike (_member,
+    _panel). %>
+<% handover = Conversations.enabled_in?(@current_organisation) %>
 <%# The head of the section (doc/verwaltung_seitennavigation_plan.md §5): the
     count beside the title, the help and the "+" (invite) right, as on every page;
     the access overview is the section's second tab. The head stands outside the
@@ -70,7 +74,7 @@
         </tr></thead>
         <tbody>
           <% @memberships.each do |membership| %>
-            <%= render 'member', membership: membership, can_manage_members: can_manage_members %>
+            <%= render 'member', membership: membership, can_manage_members: can_manage_members, handover: handover %>
           <% end %>
         </tbody>
       </table>
@@ -79,7 +83,7 @@
       <% end %>
       <% if can_manage_members && @invitations.any? %><%= render 'invitations' %><% end %>
     </div>
-    <% if @membership %><%= render 'panel', membership: @membership %><% end %>
+    <% if @membership %><%= render 'panel', membership: @membership, handover: handover %><% end %>
   </div>
 <% end %>
 </div>

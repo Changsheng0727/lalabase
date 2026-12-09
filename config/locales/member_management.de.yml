@@ -23,6 +23,10 @@ de:
     edit_role: "Rolle ändern …"
     remove: "Aus der Organisation entfernen …"
     confirm_remove: "%{name} aus der Organisation entfernen? Der Zugang zu dieser Organisation entfällt. Aufgaben und bisherige Zuweisungen bleiben bestehen und müssen bei Bedarf neu zugewiesen werden."
+    # Asked before somebody leaves, where conversations are on in the organisation: after
+    # the remove question and under the hint of the access. The same for every member and
+    # without a number, so it tells nobody whether the member takes part in conversations.
+    handover_first: "Bitte %{name} vorher, die eigenen Konversationen zu übergeben."
     no_role: "Keine Rolle"
     manage_roles: "Rollen verwalten …"
     role_for: "Rolle für %{name}"

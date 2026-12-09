@@ -20,6 +20,17 @@ module ConversationsHelper
     READ_AFTER_MS
   end
 
+  # The question before a member is removed (organisations/memberships, in the row and
+  # in the panel). Where conversations are on in the organisation (`handover`, asked once
+  # by the page) it asks to hand them over first, with the name the question uses: for
+  # every member alike and without a number, so it tells nobody whether the member takes
+  # part in a conversation.
+  def member_remove_question(membership, handover:)
+    name = membership.user.full_name
+    [t('member_management.confirm_remove', name: name),
+     (t('member_management.handover_first', name: name) if handover)].compact.join(' ')
+  end
+
   # Whether the list this answer belongs to is the one above the organisations
   # (GET /conversations, AllConversationsController) and not the list of one
   # organisation. The page says so itself; an answer drawn into it by a controller of an

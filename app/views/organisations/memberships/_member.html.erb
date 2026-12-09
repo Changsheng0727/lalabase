@@ -29,7 +29,7 @@
         <div class="more-menu__items">
           <%= link_to t('member_management.activity'), organisation_user_activities_path(@current_organisation, user_id: membership.user_id), data: { turbo_frame: '_top' } %>
           <%= link_to t('member_management.edit_role'), membership_list_path(membership_id: membership.id) %>
-          <% if policy(membership).destroy? %><%= button_to t('member_management.remove'), organisation_membership_path(@current_organisation, membership), method: :delete, class: 'more-menu__danger', form: { data: { turbo_confirm: t('member_management.confirm_remove', name: membership.user.full_name) } } %><% end %>
+          <% if policy(membership).destroy? %><%= button_to t('member_management.remove'), organisation_membership_path(@current_organisation, membership), method: :delete, class: 'more-menu__danger', form: { data: { turbo_confirm: member_remove_question(membership, handover: handover) } } %><% end %>
         </div>
       </details>
     </td>
