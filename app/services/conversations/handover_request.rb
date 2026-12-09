@@ -11,8 +11,9 @@
 # leads to the handover list of the organisation) and the words of the row
 # (Inbox::ActivityLine#label, which the token inbox reads as well). Where
 # conversations are off in the row's organisation, the row is a system message
-# like any other: worded by its event, and it leads to the start of the
-# organisation, never into a 404.
+# like any other: worded by its event, and led where each helper leads one
+# (NotificationsHelper to the start of the organisation, the fallback of
+# ApplicationHelper to the inbox), never into a 404.
 #
 # Entry point: row?
 module Conversations

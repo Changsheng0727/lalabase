@@ -379,8 +379,9 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
   conversations, written by `Actors::RequestConversationHandover` itself (no activity, no outbox, no
   fanout, no mail): `system_message`, `notifiable` the organisation, no project, payload
   `{ 'action' => 'conversation_handover_requested' }`, at most one per admin, member and day by the
-  fingerprint (the actor asks first and writes inside a savepoint; the uniqueness validation raises
-  `RecordInvalid`, the index `RecordNotUnique`). Its one owner is `Conversations::HandoverRequest`
+  fingerprint (the actor asks first and writes inside a savepoint: a save the uniqueness validation
+  refuses with `:taken` counts as done, the index's `RecordNotUnique` is rescued, any other invalid
+  row raises `RecordInvalid`). Its one owner is `Conversations::HandoverRequest`
   (`.row?`, `.on?`): its words (`Inbox::ActivityLine#label`), both target helpers. Every surface that
   reads `notifiable` draws it without raising (the title is the organisation's name); the cockpit and
   the presenter still call it "Systemnachricht". Guard:

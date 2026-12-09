@@ -391,9 +391,11 @@ guard stood before the first reader did.
     writes and before `EmailDeliveryJob` sends: switched off, no mail), the hourly sweep of
     conversations nobody else reads (`Conversations::AloneSweepJob`: an organisation that is off
     is not looked at for spells; its first step, which ends participations whose membership is
-    gone, asks nothing), and where the start of an
+    gone, asks nothing), where the start of an
     organisation leads a guest of a conversation (`Organisations::BriefingsController`: the list,
-    or the inbox where they are off).
+    or the inbox where they are off), the members page (the handover sentence and "Um Übergabe
+    bitten", asked once by the page) and the row of a request to hand over
+    (`Conversations::HandoverRequest.on?`: its words and its target).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
     the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
     the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks
@@ -855,7 +857,8 @@ guard stood before the first reader did.
     asks the switch of the row's organisation): the words of the row (`Inbox::ActivityLine#label`,
     so the token inbox names it the same) and both target helpers ask it. Where conversations are
     on it leads to the handover list, and `open` reads every request of that organisation with
-    it; switched off, it is a system message that leads to the start of the organisation.
+    it; switched off, it is a system message, led where each helper leads one (the start of the
+    organisation; the fallback `ApplicationHelper#notification_target_path` to the inbox).
   * **The handover list** is a mode of the organisation's list, `?handover=1`
     (`ConversationsHelper::HANDOVER_PARAM`, `#conversation_list_handover?`; it wins over
     `archived=1`): `Conversation.short_without(user)` behind the rule, the conversations that are
