@@ -83,7 +83,12 @@ module Api
       # reader's language (Notifications::RowLine), and every `bundle` carries
       # `quiet`. `message` now names the values a ticket's sentence asks for
       # instead of falling back. Without it the rows have the fields they had.
-      API_VERSION = '1.23.0'
+      # 1.25.0 adds `preferences` beside `data` and `permissions` on tickets.show
+      # and tickets.by_number, with and without pages: `timeline_order` is
+      # newest_first or oldest_first, the order the reader chose for a ticket's
+      # timeline on the web (User::PreferenceStore). A field and no capability:
+      # a client takes its presence as the signal; without it oldest first.
+      API_VERSION = '1.25.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {

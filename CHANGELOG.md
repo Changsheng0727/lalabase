@@ -18,6 +18,15 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ## [Unreleased]
 
+### Added
+
+- The REST API names the order a reader chose for a ticket's timeline on the web
+  (preferences, tickets): `GET /api/v1/tickets/:id` and `GET
+  /api/v1/projects/:project_id/tickets/number/:number` carry `preferences.timeline_order`,
+  `newest_first` or `oldest_first`, beside `data` and `permissions`, so a client shows the
+  comments in the same order. A field and no capability; `data` and `permissions` are as
+  before. API version 1.25.0.
+
 ## [2026.12.2] - 2026-12-09
 
 <!-- drafted from 1b40cbb604d1efa30bb68dd185a17fc8a279dbd4 -->

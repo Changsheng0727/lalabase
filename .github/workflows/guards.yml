@@ -424,6 +424,7 @@ jobs:
           spec/requests/api/v1/time_session_booking_spec.rb
           spec/requests/api/v1/malformed_list_params_spec.rb
           spec/requests/api/v1/ticket_view_spec.rb
+          spec/requests/api/v1/ticket_timeline_order_spec.rb
           spec/requests/api/v1/comment_files_spec.rb
           spec/requests/api/v1/people_spec.rb
           spec/requests/api/v1/all_people_spec.rb
