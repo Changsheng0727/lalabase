@@ -44,14 +44,14 @@ module Notifications
   class PushDeliveryJob < ApplicationJob
     queue_as :notifications
 
-    # One push at a time on the instance. Pushes share the queue and the
-    # worker threads with the fanout that writes every inbox row, and the mails
-    # wait behind that queue. A relay that takes the connection and never
-    # answers holds a thread up to the client's timeouts on every attempt;
-    # with the limit it holds one thread, and the other pushes wait blocked
-    # instead of taking the rest. A push is one short request without a body,
-    # so one at a time keeps up. The lock outlives the longest attempt (name
-    # lookup 3 s, open 4 s, read 8 s); a worker that dies frees it then.
+    # One push at a time on the instance. Pushes run in the same worker
+    # threads as every other job (config/queue.yml takes all queues), the
+    # fanout that writes every inbox row among them. A relay that takes the
+    # connection and never answers holds a thread up to the client's limits on
+    # every attempt; with the limit it holds one, and the other pushes wait
+    # blocked instead of taking the rest. The lock outlives the longest attempt
+    # (name lookup 3 s, open and TLS 4 s each, read 8 s); Solid Queue gives it
+    # back when it fails the jobs of a worker that died.
     limits_concurrency to: 1, key: 'relay', duration: 1.minute, on_conflict: :block
 
     RETRY_ATTEMPTS = 5

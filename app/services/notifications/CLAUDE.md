@@ -69,7 +69,10 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
     answer: 201 delivered (failures reset), 404/410 the subscription is deleted, 429/5xx/timeout
     and a host that leads to no public address (a failed lookup looks the same) `retry_on`
     (5 attempts, `:polynomially_longer`, the last counts a failure), anything else is reported and
-    counted. The log names the subscription and the outcome, never the address.
+    counted. The log names the subscription and the outcome, never the address. One push runs at
+    a time on the instance (`limits_concurrency`, key `relay`): pushes share the worker threads of
+    every other job (`config/queue.yml`), and a relay that hangs holds one of them
+    (`push_delivery_concurrency_spec.rb`).
   * `push_client.rb` (`PushClient.call`, `.request` builds without sending): `POST` without a body,
     `TTL: 86400`, `Urgency: high`, `Topic:` the row id without dashes; no redirect followed; open 4 s,
     read 8 s; through `Lalabase::Llm::PublicEndpointAdapter` (the plain adapter only where

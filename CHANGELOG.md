@@ -60,6 +60,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 - A new recurring job in `config/recurring.yml`, run by Solid Queue like the others:
   `push_subscription_purge` (daily). It removes the subscriptions whose token ended and those
   whose address failed for 14 days in a row.
+- Pushes go out one at a time for the whole instance, in the worker threads of the other jobs
+  (`config/queue.yml`). A relay that does not answer holds one thread; the other pushes wait.
 
 ## [2026.12.2] - 2026-12-09
 
