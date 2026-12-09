@@ -8,6 +8,9 @@ module Notifications
   #   or to make room for a newer device, PersonalAccessToken
   #   .make_room_for_app_session!) or expired. A token ends without a callback,
   #   by update_all or by time alone, so nothing removed its subscription then.
+  # * The token may only read by now: its owner can switch a token to
+  #   read-only, and such a token gets no push and may not remove its
+  #   subscription itself (Notifications::PushDeliveryJob skips it meanwhile).
   # * The address only failed for FAILING_FOR: the first failure in a row is
   #   older than that and nothing was delivered since.
   #
@@ -19,11 +22,12 @@ module Notifications
     FAILING_FOR = 14.days
 
     def perform
-      dead = PushSubscription.where.not(personal_access_token_id: PersonalAccessToken.active.select(:id)).delete_all
+      writable = PersonalAccessToken.active.where(read_only: false)
+      dead = PushSubscription.where.not(personal_access_token_id: writable.select(:id)).delete_all
       failing = failing_since(FAILING_FOR.ago).delete_all
       return if (dead + failing).zero?
 
-      Rails.logger.info("[PushSubscriptionPurge] removed #{dead} of dead tokens, #{failing} failing since #{FAILING_FOR.inspect}")
+      Rails.logger.info("[PushSubscriptionPurge] removed #{dead} of dead or read-only tokens, #{failing} failing since #{FAILING_FOR.inspect}")
     end
 
     private

@@ -33,6 +33,16 @@ RSpec.describe Notifications::PushSubscriptionPurgeJob do
       expect(PushSubscription.all).to eq([kept])
     end
 
+    it 'removes the subscription of a token switched to read-only, and keeps the one of a token that writes' do
+      switched = subscription_for(create(:personal_access_token, :all_organisations, user: user, read_only: false))
+      switched.personal_access_token.update!(read_only: true)
+      kept = subscription_for(create(:personal_access_token, :all_organisations, user: user, read_only: false))
+
+      described_class.perform_now
+
+      expect(PushSubscription.all).to eq([kept])
+    end
+
     it 'removes the subscription of an expired token, and keeps the one of a live token' do
       expiring = subscription_for(live_token)
       expiring.personal_access_token.update_columns(expires_at: 1.minute.ago)

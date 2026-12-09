@@ -50,6 +50,22 @@ RSpec.describe Actors::SavePushSubscription do
     expect(PushSubscription.all).to eq([first])
   end
 
+  # The purge removes an address that only failed; a client that names it
+  # again shows the device is there.
+  it 'forgets the failures when the same token names the same address again, and keeps those of another address' do
+    first = call(address(1)).resource
+    first.update_columns(failed_attempts: 3, first_failed_at: 15.days.ago)
+    other_user = create(:user)
+    other = call(address(2), current_user: other_user,
+                             for_token: create(:personal_access_token, :app_session, user: other_user)).resource
+    other.update_columns(failed_attempts: 2, first_failed_at: 3.days.ago)
+
+    expect(call(address(1)).resource).to eq(first)
+
+    expect(first.reload).to have_attributes(failed_attempts: 0, first_failed_at: nil)
+    expect(other.reload.failed_attempts).to eq(2)
+  end
+
   it 'takes the address away from another token that named it, and leaves other addresses alone' do
     earlier_token = create(:personal_access_token, :app_session, user: user)
     taken = call(address(1), for_token: earlier_token).resource

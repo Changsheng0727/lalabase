@@ -47,6 +47,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   settings. To use another push relay, set `LALABASE_PUSH_HOSTS` to its host (a comma list,
   `host` or `host:port`); an address on a host no longer listed gets nothing. An empty value
   means the default host, so it does not switch push off.
+- `push.lalabase.com` is the push relay of the Lalabase project. It passes the push on to
+  Apple's push service (APNs). The relay and Apple see the device address, the time and the
+  id of the notification, nothing of its content.
+- Push connects directly to the relay host on port 443, never through an outgoing HTTP proxy.
+  On a server whose environment sets `https_proxy`, no push arrives; let the server reach the
+  relay host directly, or switch push off.
 - New: the setting `push_delivery_enabled` (on unless switched off in the admin settings)
   and the optional environment variable `LALABASE_PUSH_HOSTS`.
 - One migration, the table `push_subscriptions`. It runs by itself when the container starts.

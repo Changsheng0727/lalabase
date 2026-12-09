@@ -194,6 +194,21 @@ RSpec.describe Notifications::PushDeliveryJob, :ci_guard do
       expect(delivered_rows).to eq([row.id])
     end
 
+    # An owner may switch a personal token to read-only after its client
+    # subscribed: such a token gets no push (and may not remove the
+    # subscription itself; the purge does).
+    it 'sends nothing through a token switched to read-only, and through the same token while it writes' do
+      row = comment_row
+      token.update_columns(read_only: true)
+
+      run(row)
+      expect(sent).to be_empty
+
+      token.update_columns(read_only: false)
+      run(row)
+      expect(delivered_rows).to eq([row.id])
+    end
+
     it 'sends nothing through an expired token, and through the same token before it expired' do
       row = comment_row
       token.update_columns(expires_at: 1.minute.ago)
@@ -266,18 +281,36 @@ RSpec.describe Notifications::PushDeliveryJob, :ci_guard do
       expect(delivered_rows).to eq([row.id])
     end
 
-    # Production's rule: the host has to lead to public addresses, asked again now.
-    it 'sends nothing to a host that points inward by now, and to the same host while it points outward' do
+    # Production's rule: the host has to lead to public addresses, asked again
+    # now. A failed name lookup looks the same, and it may fail for a moment,
+    # so the job tries again later instead of counting a failure at once.
+    it 'sends nothing to a host that points inward by now, tries again later, and sends once it points outward' do
       row = comment_row
       allow(Notifications::PushEndpoint).to receive(:local_hosts_allowed?).and_return(false)
       resolve_names('push.example.com' => ['127.0.0.1'])
 
       run(row)
       expect(sent).to be_empty
-      expect(subscription.reload.failed_attempts).to eq(1)
+      expect(queued_retries).to eq(1)
+      expect(subscription.reload.failed_attempts).to eq(0)
 
       resolve_names('push.example.com' => ['52.1.2.3'])
+      run_queued_retries
+      expect(delivered_rows).to eq([row.id])
+    end
+
+    it 'tries again after a name lookup that failed, and sends once the name resolves' do
+      row = comment_row
+      allow(Notifications::PushEndpoint).to receive(:local_hosts_allowed?).and_return(false)
+      Lalabase::PublicAddress.resolver = ->(_hostname, timeout: nil) { raise SocketError, 'lookup failed' } # rubocop:disable Lint/UnusedBlockArgument
+
       run(row)
+      expect(sent).to be_empty
+      expect(queued_retries).to eq(1)
+      expect(subscription.reload.failed_attempts).to eq(0)
+
+      resolve_names('push.example.com' => ['52.1.2.3'])
+      run_queued_retries
       expect(delivered_rows).to eq([row.id])
     end
   end
@@ -375,11 +408,15 @@ RSpec.describe Notifications::PushDeliveryJob, :ci_guard do
       expect(subscription.reload).to have_attributes(failed_attempts: 2, first_failed_at: start)
     end
 
-    it 'counts an address the socket found inward as a failure and does not try it again' do
+    it 'tries an address the socket found inward again, as a failed connect; after the last attempt it counts one failure' do
       allow(Notifications::PushClient).to receive(:call)
         .and_raise(Lalabase::Llm::PublicEndpointAdapter::EndpointNotPublicError, 'not public')
 
       expect { run(comment_row) }.not_to raise_error
+      expect(queued_retries).to eq(1)
+      expect(subscription.reload).to have_attributes(failed_attempts: 0, first_failed_at: nil)
+
+      run_queued_retries
 
       expect(queued_retries).to eq(0)
       expect(subscription.reload).to have_attributes(failed_attempts: 1, first_failed_at: start)

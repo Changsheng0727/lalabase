@@ -8,8 +8,10 @@ module Notifications
   #
   #   1. the instance sends push (SystemSetting push_delivery_enabled)
   #   2. the subscription is still there
-  #   3. its token is valid (not revoked, not expired) and its person may sign
-  #      in (Devise's rule, as Api::TokenAuthenticatable asks it)
+  #   3. its token is valid (not revoked, not expired), may still write (a
+  #      read-only token gets no push, and its client could not remove the
+  #      subscription any more) and its person may sign in (Devise's rule, as
+  #      Api::TokenAuthenticatable asks it)
   #   4. the token reads the row (Notifications::InboxQuery.row with the
   #      token's reach: the person's row, within the reach, still readable)
   #   5. the row is in the app, unread and not archived
@@ -27,7 +29,9 @@ module Notifications
   #   or a failed connect   longer each time); the last one counts a failure
   #   anything else         (400, 413, a redirect, ...) not tried again:
   #                         reported, and counted as a failure
-  #   an inner address      not sent, counted as a failure
+  #   no public address     not sent, tried again like a failed connect: a
+  #                         failed name lookup looks the same as an inner
+  #                         address, and a lookup may fail for a moment
   #
   # A failure counts on the subscription (failed_attempts, first_failed_at:
   # the first failure since the last delivery).
@@ -43,7 +47,7 @@ module Notifications
     RETRY_ATTEMPTS = 5
 
     # The relay or the way to it is busy or away for now (429, 5xx, a timeout,
-    # a failed connect). Its text is the status or the class of the error,
+    # a failed connect, a host that led to no public address). Its text is the status or the class of the error,
     # never the address, and it carries no cause (whose text may name it).
     class RelayUnavailable < StandardError; end
     # An answer that is neither a delivery nor worth another try, as Rails.error
@@ -86,6 +90,7 @@ module Notifications
       return :switched_off unless SystemSetting.push_delivery_enabled?
       return :no_subscription unless subscription
       return :token_ended unless token&.active?
+      return :token_read_only if token.read_only?
       return :no_sign_in unless person
       return :not_readable unless row
       return :not_unread unless row.channel_in_app? && row.unread?
@@ -95,18 +100,21 @@ module Notifications
     end
 
     def deliver
-      return count_failure(outcome: :address_refused, detail: endpoint_check.reason) unless endpoint_check.valid?
+      unless endpoint_check.valid?
+        raise RelayUnavailable, 'not_public' if endpoint_check.reason == :not_public
 
-      status = post
-      status ? answer(status) : count_failure(outcome: :address_refused, detail: :not_public)
+        return count_failure(outcome: :address_refused, detail: endpoint_check.reason)
+      end
+
+      answer(post)
     end
 
-    # The status of the answer, or nil when the address led inward at the
-    # socket (nothing was written then).
+    # The status of the answer. An address that led inward at the socket
+    # (nothing was written then) is tried again, as before the post.
     def post
       Notifications::PushClient.call(endpoint: endpoint_check.endpoint, row_id: row.id)
     rescue Lalabase::Llm::PublicEndpointAdapter::EndpointNotPublicError
-      nil
+      raise RelayUnavailable, 'not_public'
     rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError => e
       raise RelayUnavailable, e.class.name, e.backtrace, cause: nil
     rescue StandardError => e

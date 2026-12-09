@@ -63,18 +63,20 @@ OutboxConsumeJob → here) is mapped in `docs/architektur/seiteneffekt_ketten.md
     action added there stops pushing here (`push_rule_spec.rb`, "following RowLine"). Asked only at
     send time. No code writes a mention row today; the rule and its spec take a hand-built one.
   * `app/jobs/notifications/push_delivery_job.rb`: asks everything again when it runs, in this
-    order: the switch (`SystemSetting.push_delivery_enabled?`), the subscription, the token (active)
-    and its person (may sign in), `InboxQuery.row` with the token's reach, in-app and unread, the
+    order: the switch (`SystemSetting.push_delivery_enabled?`), the subscription, the token (active,
+    not read-only) and its person (may sign in), `InboxQuery.row` with the token's reach, in-app and unread, the
     rule, the address (`PushEndpoint` again: listed host, public). Any no stops it quietly. The
     answer: 201 delivered (failures reset), 404/410 the subscription is deleted, 429/5xx/timeout
-    `retry_on` (5 attempts, `:polynomially_longer`, the last counts a failure), anything else is
-    reported and counted. The log names the subscription and the outcome, never the address.
+    and a host that leads to no public address (a failed lookup looks the same) `retry_on`
+    (5 attempts, `:polynomially_longer`, the last counts a failure), anything else is reported and
+    counted. The log names the subscription and the outcome, never the address.
   * `push_client.rb` (`PushClient.call`, `.request` builds without sending): `POST` without a body,
     `TTL: 86400`, `Urgency: high`, `Topic:` the row id without dashes; no redirect followed; open 4 s,
     read 8 s; through `Lalabase::Llm::PublicEndpointAdapter` (the plain adapter only where
     `PushEndpoint.local_hosts_allowed?`, development and test).
-  `Notifications::PushSubscriptionPurgeJob` (daily) removes subscriptions whose token ended or whose
-  address failed for 14 days. The web inbox, the mails and the MCP tools know nothing of push.
+  `Notifications::PushSubscriptionPurgeJob` (daily) removes subscriptions whose token ended or may
+  only read, or whose address failed for 14 days; a client that names the same address again resets
+  its failures. The web inbox, the mails and the MCP tools know nothing of push.
 * `streams.rb` — the Turbo Stream names (`user:<id>:org:<org_id>:badge|notifications`).
   Publishers and subscribers build the name ONLY here; until
   29 September 2026, a name without an organisation caused org B's inbox count to appear on an open page of org A.

@@ -10,7 +10,9 @@ module Actors
   # token that names the same address, then writes the new one. So a device that
   # signs in under another token takes its address along, and whoever used the
   # device before gets nothing more on it. The same address again for the same
-  # token changes nothing.
+  # token keeps the subscription and forgets its failures: the client that
+  # names it is there (Notifications::PushSubscriptionPurgeJob removes an
+  # address that only failed).
   #
   # Refused before anything is written: push switched off on the instance
   # (code :push_disabled, SystemSetting push_delivery_enabled) and an address
@@ -59,11 +61,17 @@ module Actors
       lock(digest)
 
       @subscription = PushSubscription.find_by(personal_access_token_id: @token.id)
-      return if @subscription&.endpoint_digest == digest
+      return forget_failures if @subscription&.endpoint_digest == digest
 
       PushSubscription.where(personal_access_token_id: @token.id)
                       .or(PushSubscription.where(endpoint_digest: digest)).delete_all
       @subscription = PushSubscription.create!(user: current_user, personal_access_token: @token, endpoint: endpoint)
+    end
+
+    def forget_failures
+      return if @subscription.failed_attempts.zero? && @subscription.first_failed_at.nil?
+
+      @subscription.update_columns(failed_attempts: 0, first_failed_at: nil, updated_at: Time.current)
     end
 
     # Transaction advisory locks on the token and on the address, in one sorted
