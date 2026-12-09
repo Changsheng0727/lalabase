@@ -30,6 +30,8 @@ de:
     notifications:
       ticket_settings_saved: Ticket-Einstellungen gespeichert
       conversation_settings_saved: Einstellung zu Nachrichten gespeichert
+      event_settings_saved: Einstellungen zu Ereignissen gespeichert
+      event_settings_failed: Die Einstellungen zu Ereignissen konnten nicht gespeichert werden
       notifiable_deleted: "%{type} (gelöscht)"
     time_session_groups:
       customer_description_updated: Kundenbeschreibung aktualisiert

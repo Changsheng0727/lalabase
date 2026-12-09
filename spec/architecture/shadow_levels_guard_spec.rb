@@ -103,8 +103,6 @@ module ShadowLevels
   # LEGACY. These keep their shadow in the dark theme until a later slice: the attribute
   # rule of the dark theme (.dark [class*="shadow-["]) cannot reach a style attribute.
   INLINE_LEGACY = {
-    'app/components/neo_toggle_component.rb' => 1,
-    'app/javascript/controllers/neo_toggle_controller.js' => 1,
     'app/javascript/controllers/time_session_popup_controller.js' => 1
   }.freeze
 

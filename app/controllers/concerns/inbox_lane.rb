@@ -358,6 +358,7 @@ module InboxLane
   def inbox_pane_partial
     case @pane_state
     when :compose then 'organisations/notifications/pane_compose'
+    when :settings then 'organisations/notifications/pane_settings'
     when *LANE_SHOWN_STATES then 'organisations/notifications/pane'
     when :unauthorized  then 'organisations/notifications/pane_unauthorized'
     when :non_ticket    then 'organisations/notifications/pane_non_ticket'

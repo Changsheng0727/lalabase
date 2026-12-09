@@ -31,6 +31,8 @@ en:
     notifications:
       ticket_settings_saved: Ticket settings saved
       conversation_settings_saved: Setting for messages saved
+      event_settings_saved: Settings for events saved
+      event_settings_failed: The settings for events could not be saved
       notifiable_deleted: "%{type} (deleted)"
     time_session_groups:
       customer_description_updated: Customer description updated

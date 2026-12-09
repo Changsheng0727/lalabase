@@ -23,12 +23,17 @@
 <%# The lane's parameters: switched on, a conversation without a row (?conversation=)
     names the open lane as well, and the form that starts one (?new=conversation) is a
     form state; the ✕ and Escape take them out of the address like ?notification=. %>
+<%# Inside an organisation the settings of the notifications stand in the lane as well
+    (?settings=1, F56 of the Belegungstabelle): a selection like a row, so a row click,
+    the ✕, Escape and Back treat them as one; Forward to them draws the page again
+    (no row names them). %>
 <% conversations_on = inbox_conversations_on? %>
+<% settings_param = inbox_above_organisations? ? [] : [InboxHelper::INBOX_SETTINGS_PARAM] %>
 <% lane_params = if conversations_on
-                   lane_params_json(selection: %w[notification conversation],
+                   lane_params_json(selection: %w[notification conversation] + settings_param,
                                     preview: KnowledgeFilterHelper::PREVIEW_PARAM, form: %w[new])
                  else
-                   lane_params_json(selection: 'notification', preview: KnowledgeFilterHelper::PREVIEW_PARAM)
+                   lane_params_json(selection: %w[notification] + settings_param, preview: KnowledgeFilterHelper::PREVIEW_PARAM)
                  end %>
 <% page_data = if conversations_on
                 { controller: 'layout-toggle index-page lane-draft-guard',

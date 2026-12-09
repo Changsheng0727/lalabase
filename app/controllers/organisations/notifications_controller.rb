@@ -48,7 +48,11 @@ class Organisations::NotificationsController < Organisations::BaseController
     # Inbox pane: with ?notification=:id the associated ticket is shown in the
     # pane. Sets @selected_notification, @ticket, @project as well as
     # @pane_state (InboxLane#load_inbox_pane_context names the states).
-    load_inbox_pane_context if inbox_lane_requested?
+    if inbox_lane_requested?
+      load_inbox_pane_context
+    elsif settings_lane_requested?
+      load_settings_lane
+    end
 
     respond_to do |format|
       format.html do
@@ -422,32 +426,13 @@ class Organisations::NotificationsController < Organisations::BaseController
     end
   end
 
+  # The settings on a page of their own: where there is no lane (a phone, a page
+  # without JavaScript) and for the links of the mails (unsubscribe included). On a wide
+  # screen the page hops into the lane of the inbox (inbox-settings-page). The same
+  # sections as in the lane (_settings, F56 of the Belegungstabelle).
   def preferences
     authorize :notifications, :preferences?
-
-    # Ticket notification settings (from user.preferences JSONB)
-    ticket_prefs = current_user.preferences['ticket_notifications'] || {}
-    @ticket_settings = {
-      on_status_change: ticket_prefs['on_status_change'] != false,
-      on_priority_change: ticket_prefs['on_priority_change'] != false,
-      on_comment: ticket_prefs['on_comment'] != false,
-      auto_follow_created: ticket_prefs['auto_follow_created'] != false
-    }
-
-    # Non-ticket preferences (existing system for project/document/system events)
-    @preferences = current_user.notification_preferences
-                               .where(organisation: current_organisation)
-                               .includes(:organisation, :scope)
-                               .group_by(&:event_type)
-
-    @available_event_types = NotificationPreference.event_types.keys -
-                             Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
-    @available_channels = NotificationPreference.channels.keys
-
-    # The mail about new messages in a conversation (Conversations::MailJob): one
-    # answer for every organisation of the person, asked only where the person
-    # has conversations in one of them. nil: the page does not ask.
-    @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
+    load_notification_settings
   end
 
   def update_preferences
@@ -455,6 +440,7 @@ class Organisations::NotificationsController < Organisations::BaseController
 
     success = true
     messages = []
+    errors = []
 
     # 1. Handle ticket notification settings (new simple system)
     if params[:ticket_notifications].present?
@@ -478,8 +464,12 @@ class Organisations::NotificationsController < Organisations::BaseController
     if User::NotificationSettings::CONVERSATION_MAIL_CHOICES.include?(conversation_mail) &&
        conversation_mail != current_user.notification_settings.conversation_mail
       result = Actors::SetConversationMail.call(current_user: current_user, choice: conversation_mail)
-      success &&= result.success?
-      messages << (result.success? ? t('flash.notifications.conversation_settings_saved') : result.errors.to_sentence)
+      if result.success?
+        messages << t('flash.notifications.conversation_settings_saved')
+      else
+        success = false
+        errors << result.errors.to_sentence
+      end
     end
 
     # 2. Handle non-ticket preferences (existing system for project/document/system)
@@ -494,20 +484,14 @@ class Organisations::NotificationsController < Organisations::BaseController
       )
 
       if result[:success]
-        messages << build_success_message(result)
+        messages << t('flash.notifications.event_settings_saved')
       else
         success = false
-        messages << result[:error]
+        errors << t('flash.notifications.event_settings_failed')
       end
     end
 
-    if success
-      redirect_to preferences_organisation_notifications_path(current_organisation),
-                  notice: messages.any? ? messages.join('. ') : t('flash.notifications.settings_saved')
-    else
-      redirect_to preferences_organisation_notifications_path(current_organisation),
-                  alert: t('flash.notifications.settings_error', error: messages.join('. '))
-    end
+    respond_with_preferences(success, messages, errors)
   end
 
   private
@@ -551,15 +535,73 @@ class Organisations::NotificationsController < Organisations::BaseController
     }
   end
 
-  def build_success_message(result)
-    parts = []
-    parts << "#{result[:updated_count]} preferences updated" if result[:updated_count] > 0
-    parts << "#{result[:created_count]} new preferences saved" if result[:created_count] > 0
+  # Whether the address of the inbox names the settings for its lane (?settings=1).
+  # A row named beside it wins: one thing stands in the lane (InboxLane).
+  def settings_lane_requested?
+    params[InboxHelper::INBOX_SETTINGS_PARAM] == InboxHelper::INBOX_SETTINGS_VALUE
+  end
 
-    if parts.any?
-      "Preferences updated successfully (#{parts.join(', ')})."
+  # The settings in the lane of the inbox: the state :settings of the lane
+  # (InboxLane#inbox_pane_partial), with what the page of the settings reads.
+  def load_settings_lane
+    authorize :notifications, :preferences?
+    load_notification_settings
+    @pane_state = :settings
+  end
+
+  # What the sections of the settings show (_settings), in the lane and on the page.
+  def load_notification_settings
+    # Ticket notification settings (from user.preferences JSONB)
+    ticket_prefs = current_user.preferences['ticket_notifications'] || {}
+    @ticket_settings = {
+      on_status_change: ticket_prefs['on_status_change'] != false,
+      on_priority_change: ticket_prefs['on_priority_change'] != false,
+      on_comment: ticket_prefs['on_comment'] != false,
+      auto_follow_created: ticket_prefs['auto_follow_created'] != false
+    }
+
+    # The table of events, kept per organisation (NotificationPreference).
+    @preferences = current_user.notification_preferences
+                               .where(organisation: current_organisation)
+                               .group_by(&:event_type)
+
+    @available_event_types = NotificationPreference.event_types.keys -
+                             Notifications::Constants::PREFERENCE_HIDDEN_EVENT_TYPES
+    @available_channels = NotificationPreference.channels.keys
+
+    # The mail about new messages in a conversation (Conversations::MailJob): one
+    # answer for every organisation of the person, asked only where the person
+    # has conversations in one of them. nil: the settings do not ask.
+    @conversation_mail = (current_user.notification_settings.conversation_mail if Conversations.enabled_for?(current_user))
+  end
+
+  # A section that saves itself (preferences-autosave) asks for JSON and says
+  # "Gespeichert" or why not beside its heading. A form sent without JavaScript (its
+  # <noscript> button) goes back to where it was sent from: the lane of the inbox or
+  # the page of the settings (return_to), with the answer as a flash.
+  def respond_with_preferences(success, messages, errors)
+    respond_to do |format|
+      format.json do
+        render json: { success: success, errors: errors }, status: (success ? :ok : :unprocessable_content)
+      end
+      format.html do
+        flash_message = if success
+                          { notice: messages.any? ? messages.to_sentence : t('flash.notifications.settings_saved') }
+                        else
+                          { alert: t('flash.notifications.settings_error', error: errors.to_sentence) }
+                        end
+        redirect_to preferences_return_path, **flash_message
+      end
+    end
+  end
+
+  def preferences_return_path
+    if params[:return_to] == 'lane'
+      organisation_notifications_path(current_organisation,
+                                      state_filters: Inbox::MasterListPresenter::STATUS_VIEWS.fetch('all'),
+                                      InboxHelper::INBOX_SETTINGS_PARAM => InboxHelper::INBOX_SETTINGS_VALUE)
     else
-      'Preferences updated successfully.'
+      preferences_organisation_notifications_path(current_organisation)
     end
   end
 

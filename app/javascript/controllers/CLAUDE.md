@@ -64,6 +64,10 @@ Conventions:
   on a narrow page a modified or middle click opens the full view in another tab. ⚠️ Chrome sends a
   middle click as `auxclick`, never as `click` (the right button too): the controller hears
   `auxclick` itself in `connect` (no `data-action`, so a row's markup stays) and takes button 1 only.
+  Since 2026-12-09 "Einstellungen" behind "···" of an organisation's inbox uses it as well
+  (`_settings_link`): wide, the settings open in the lane (`?settings=1`); narrow, the page of
+  the settings. `inbox_settings_page` is the other half: that page leads a wide screen into the
+  lane (a link from a mail), replacing its own entry.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page` while conversations are switched on, and since
   2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
   (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
@@ -252,10 +256,10 @@ Conventions:
   aborted Turbo's visit and hit the 500-ms double-click protection in `application.js`.
 
 Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplicates:
-* `toggle` (generic reversible show/hide, targets `content`/`icon`, 13+ mounts) vs.
-  `neo_toggle` (form switch with visuals + `relatedSelect`/`relatedInput`) vs. `reveal_more`
+* `toggle` (generic reversible show/hide, targets `content`/`icon`, 13+ mounts) vs. `reveal_more`
   (ONE-WAY reveal: shows `[data-more-item]` beneath its element + hides the trigger, no
-  collapse) — three distinct purposes. From ONE source, `reveal_more` powers
+  collapse) — two distinct purposes. (`neo_toggle`, the form switch, was deleted on 2026-12-09:
+  `NeoToggleComponent` draws its state in CSS, `components/neo_toggle.css`.) From ONE source, `reveal_more` powers
   the sidebar's project “more …” (`neo_sidebar_project_item_component`) AND, since S5b (2 September 2026),
   the time list's status table, which collapses projects without recorded time
   (`time_sessions/_billing_overview_panel`). Org navigation (`_navigation_application`) no longer

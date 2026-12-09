@@ -1,0 +1,18 @@
+<%# The settings of the notifications in the lane of the inbox (?settings=1, state
+    :settings of NotificationsController#index; F56 of the Belegungstabelle): the lane's
+    own head with the word and the way out, the sections below
+    (organisations/notifications/_settings), each saving a change at once. It takes the
+    place of an open row: one thing stands in the lane. Below lg there is no lane, and
+    "Einstellungen" leads to the page with the same sections (preferences).
+    Partial names in full, as in the other states of the lane. %>
+<%= turbo_frame_tag 'ticket_pane', class: 'block' do %>
+  <%= tag.div class: 'inbox-lane-content', data: { inbox_settings_lane: true } do %>
+    <div class="inbox-lane-head">
+      <span class="inbox-lane-head__project"><%= t('views.organisations.notifications.index.settings') %></span>
+      <div class="inbox-lane-head__actions">
+        <%= render 'organisations/notifications/pane_close' %>
+      </div>
+    </div>
+    <%= render 'organisations/notifications/settings', return_to: 'lane' %>
+  <% end %>
+<% end %>
