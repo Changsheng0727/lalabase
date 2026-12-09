@@ -27,6 +27,9 @@ de:
     # the remove question and under the hint of the access. The same for every member and
     # without a number, so it tells nobody whether the member takes part in conversations.
     handover_first: "Bitte %{name} vorher, die eigenen Konversationen zu übergeben."
+    # "···" of a member: asks them to hand over (a row in their inbox), and the answer.
+    request_handover: "Um Übergabe bitten"
+    handover_requested: "%{name} wurde gebeten, die eigenen Konversationen zu übergeben."
     no_role: "Keine Rolle"
     manage_roles: "Rollen verwalten …"
     role_for: "Rolle für %{name}"

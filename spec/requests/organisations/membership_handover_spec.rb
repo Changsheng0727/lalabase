@@ -87,6 +87,8 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
         .gsub(/nonce="[^"]+"/, 'nonce="NONCE"')
   end
 
+  def handover_requests = in_org { Notification.where(event_type: 'system_message').count }
+
   describe 'the fixed sentence', :conversations_on do
     it 'stands in the remove question of the row and of the panel and under the hint of the access, in both languages' do
       sign_in ada
@@ -147,6 +149,88 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
 
       expect(response).to have_http_status(:ok)
       expect(normalised(response.body)).to eq(normalised(first))
+    end
+  end
+
+  describe '"Um Übergabe bitten" in the "···" of a member', :conversations_on do
+    def menu_entries(user) = row(user)&.css('.more-menu__items > *').to_a
+    def request_entry(user) = row(user)&.at_css("form[action='#{organisation_membership_handover_request_path(organisation, membership_of(user))}']")
+
+    it 'stands first in the menu of every active member but oneself, and nowhere where conversations are off' do
+      give_conversations(ben)
+      sign_in ada
+      get members_page
+
+      [ben, cleo, gus].each do |member|
+        first_entry = menu_entries(member).first
+        expect(first_entry.text.strip).to eq(I18n.t('member_management.request_handover')), "not first for #{member.first_name}"
+        expect(request_entry(member)).to be_present
+      end
+      expect(menu_entries(ada)).to be_present
+      expect(request_entry(ada)).to be_nil
+      expect(menu_entries(dirk)).to be_present
+      expect(request_entry(dirk)).to be_nil
+
+      switch_conversations(on: false)
+      get members_page
+      expect(menu_entries(ben)).to be_present
+      expect(response.body).not_to include(I18n.t('member_management.request_handover'))
+    end
+
+    it 'gives one answer for a member, a guest, somebody with and somebody without conversations' do
+      give_conversations(ben)
+      sign_in ada
+      answers = [ben, cleo, gus, ben].map do |member|
+        post organisation_membership_handover_request_path(organisation, membership_of(member))
+        [response.status, response.location, flash[:notice]&.sub(member.full_name, 'NAME'), flash[:alert]]
+      end
+
+      expect(answers.uniq).to eq([[303, "http://www.example.com#{members_page}",
+                                   I18n.t('member_management.handover_requested', name: 'NAME'), nil]])
+      follow_redirect!
+      expect(page.at_css('#members_workspace [role=status]').text.strip)
+        .to eq(I18n.t('member_management.handover_requested', name: ben.full_name))
+      # One row each: the second request of the day for Ben is the same answer and no row.
+      expect(handover_requests).to eq(3)
+    end
+
+    it 'refuses a non-admin, oneself, a deactivated member, another organisation, and where it is off, writing nothing' do
+      sign_in ada
+      post organisation_membership_handover_request_path(organisation, membership_of(cleo))
+      expect(response).to have_http_status(:see_other)
+      expect(handover_requests).to eq(1) # the same door writes for an admin and an active member
+
+      # Ben works in a project, so he sees the admins (MembershipPolicy::Scope): his refusal is the
+      # policy's, as for the other writes of the page, not the 404 of a membership he cannot see.
+      in_org do
+        project = create(:project, organisation: organisation)
+        create(:project_permission, user: ben, project: project, tickets_access: 'read_write')
+      end
+      refusals = {
+        'a non-admin' => [ben, -> { post organisation_membership_handover_request_path(organisation, membership_of(ada)) }],
+        'oneself' => [ada, -> { post organisation_membership_handover_request_path(organisation, membership_of(ada)) }],
+        'a deactivated member' => [ada, -> { post organisation_membership_handover_request_path(organisation, membership_of(dirk)) }],
+        'another organisation' => [ada, lambda {
+          post organisation_membership_handover_request_path(organisation, membership_of(olga, other_organisation))
+        }]
+      }
+      refusals.each do |name, (user, request)|
+        sign_in user
+        request.call
+        if name == 'another organisation'
+          expect(response).to have_http_status(:not_found), name
+        else
+          expect(response).to have_http_status(:found), name
+          expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized')), name
+        end
+        expect(handover_requests).to eq(1), name
+      end
+
+      switch_conversations(on: false)
+      sign_in ada
+      post organisation_membership_handover_request_path(organisation, membership_of(ben))
+      expect(response).to have_http_status(:not_found)
+      expect(handover_requests).to eq(1)
     end
   end
 end

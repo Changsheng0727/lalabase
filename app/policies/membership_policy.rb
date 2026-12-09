@@ -46,6 +46,13 @@ class MembershipPolicy < ApplicationPolicy
     user_is_admin?
   end
 
+  # "Um Übergabe bitten" in the "···" of a member: an account admin asks an active
+  # member, never themselves, to hand over their conversations
+  # (Actors::RequestConversationHandover). It reads no conversation.
+  def request_handover?
+    user_is_admin? && record.user_id != user.id && record.active?
+  end
+
   private
 
   def user_in_same_organisation?

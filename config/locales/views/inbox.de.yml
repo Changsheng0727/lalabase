@@ -100,6 +100,8 @@ de:
           bundle_badge_title:
             one: "%{count} Aktualisierung zu diesem Ticket"
             other: "%{count} Aktualisierungen zu diesem Ticket"
+        # The words of a request to hand over (Conversations::HandoverRequest), after the name of the admin who asked.
+        handover_request: bittet dich, deine Konversationen zu übergeben
         event_short:
           ticket_commented: hat kommentiert
           ticket_assigned: hat dir zugewiesen
