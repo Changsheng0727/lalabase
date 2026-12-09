@@ -109,11 +109,13 @@ module NavigationHelper
   ].each(&:freeze).freeze
 
   # Pages below a section that are no section of their own: the section they belong to
-  # stays marked in the sidebar while they are open. The access overview and the
-  # invitation form belong to the members; every page of the AI area to "KI".
+  # stays marked in the sidebar while they are open. The access overview, the
+  # invitation form and the proposal of a successor in conversations belong to the
+  # members; every page of the AI area to "KI".
   MANAGEMENT_PAGE_SECTIONS = {
     'access_matrix' => :members,
-    'invitations' => :members
+    'invitations' => :members,
+    'conversation_successions' => :members
   }.merge(AI_AREA_CONTROLLERS.index_with { :ai }).freeze
 
   # Where the logo in the sidebar leads. Someone in two or more organisations gets the
