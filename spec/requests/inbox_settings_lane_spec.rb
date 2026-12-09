@@ -264,6 +264,21 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(response.parsed_body).to eq('success' => false,
                                          'errors' => [I18n.t('flash.notifications.event_settings_failed')])
     end
+
+    # In production an unexpected error of the actor is a failure carrying the exception's
+    # own text (BaseActor#handle_unexpected_error, code :internal_error).
+    it 'says that the mail question failed without the text of an unexpected error' do
+      failure = Actors::BaseActor::Result.new(success: false, code: :internal_error,
+                                              errors: ['PG::ConnectionBad: connection to server failed'])
+      allow(Actors::SetConversationMail).to receive(:call).and_return(failure)
+      choice = (User::NotificationSettings::CONVERSATION_MAIL_CHOICES - [user.notification_settings.conversation_mail]).first
+
+      json_patch(conversation_notifications: { mail: choice })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body).to eq('success' => false,
+                                         'errors' => [I18n.t('flash.notifications.conversation_settings_failed')])
+    end
   end
 
   describe 'a form sent without JavaScript' do

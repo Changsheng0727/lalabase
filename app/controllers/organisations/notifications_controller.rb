@@ -468,7 +468,8 @@ class Organisations::NotificationsController < Organisations::BaseController
         messages << t('flash.notifications.conversation_settings_saved')
       else
         success = false
-        errors << result.errors.to_sentence
+        # :internal_error carries the exception's own text (BaseActor#handle_unexpected_error).
+        errors << (result.code == :internal_error ? t('flash.notifications.conversation_settings_failed') : result.errors.to_sentence)
       end
     end
 
