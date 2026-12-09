@@ -134,6 +134,22 @@ RSpec.describe Actors::RequestConversationHandover do
     expect(rows.size).to eq(1)
   end
 
+  # The policy is asked again under a lock of the member's row: a deactivation that
+  # committed after the caller found the membership (the record it hands in still
+  # says active) is seen, and nobody who reads nothing any more gets a request.
+  it 'refuses a member deactivated after the caller found the membership, writing nothing' do
+    found = membership_of(ben)
+    in_org { Membership.where(id: found.id).update_all(active: false) }
+
+    result = described_class.call(membership: found, current_user: ada)
+
+    expect(result).not_to be_success
+    expect(result.code).to eq(:forbidden)
+    expect(rows).to be_empty
+    expect(request(eva)).to be_success # the same door, for an active member
+    expect(rows.map(&:recipient_id)).to eq([eva.id])
+  end
+
   it 'announces the row after the commit' do
     allow(Notifications::AnnounceRows).to receive(:call)
 

@@ -121,6 +121,20 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
       expect(page.at_css('.members-panel form[data-turbo-confirm]')['data-turbo-confirm']).to eq("#{question} #{sentence(ben)}")
     end
 
+    # The admin's own panel has the select of the access as well: the line would ask
+    # them to ask themselves.
+    it 'is not in the own panel of the admin, beside the panel of a member' do
+      sign_in ada
+      get members_page(membership_id: membership_of(ada).id)
+
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css('.members-panel')).to be_present
+      expect(page.css('.members-panel [data-handover-first]')).to be_empty
+
+      get members_page(membership_id: membership_of(ben).id)
+      expect(page.css('.members-panel [data-handover-first]').map { |line| line.text.strip }).to eq([sentence(ben)])
+    end
+
     it 'stands for every member who can be removed, whatever they take part in' do
       give_conversations(ben)
       sign_in ada
@@ -203,6 +217,31 @@ RSpec.describe 'Handing over before leaving, on the members page', :ci_guard, ty
         .to eq(I18n.t('member_management.handover_requested', name: ben.full_name))
       # One row each: the second request of the day for Ben is the same answer and no row.
       expect(handover_requests).to eq(3)
+    end
+
+    it 'names the member in the notice as the viewer reads names' do
+      ada.update!(preferences: { 'name_display' => 'initial_last' })
+      sign_in ada
+      post organisation_membership_handover_request_path(organisation, membership_of(ben))
+
+      expect(response).to have_http_status(:see_other)
+      expect(flash[:notice])
+        .to eq(I18n.t('member_management.handover_requested', name: ben.display_name(mode: 'initial_last')))
+    end
+
+    # The entry stands in the "···" of a row of the list: the search, the order and an
+    # open panel stay as they were, as after a change of a member.
+    it 'leads back to the members list as it stood: the search, the order and the open panel' do
+      state = { q: 'Berg', sort: 'name', direction: 'desc', membership_id: membership_of(cleo).id }
+      sign_in ada
+      get members_page(**state)
+      form = request_entry(ben)
+      sent = form.css('input[type=hidden]').to_h { |input| [input['name'], input['value']] }.except('authenticity_token')
+
+      post form['action'], params: sent
+
+      expect(response).to have_http_status(:see_other)
+      expect(response.location).to eq("http://www.example.com#{members_page(**state)}")
     end
 
     # Only the actor's refusal is the page's: anything else that went wrong is a 500

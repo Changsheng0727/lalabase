@@ -9,6 +9,11 @@
 # action in its payload. It names no conversation and holds no id of one, so the
 # answer is the same whether the member has conversations or not.
 #
+# The policy is asked again under a lock of the member's row (FOR SHARE, the one
+# row it locks): a deactivation that committed after the caller found the
+# membership is seen there, and one that comes later waits for this transaction.
+# So nobody who reads nothing any more gets a request.
+#
 # At most one row a day per admin and member: the fingerprint holds the action,
 # the organisation, both people and the date of the application. A second request
 # that day writes nothing and succeeds; the unique index refuses a request that
@@ -30,6 +35,7 @@ module Actors
 
     def perform
       ActsAsTenant.with_tenant(organisation) do
+        @membership.lock!('FOR SHARE')
         refuse! unless MembershipPolicy.new(current_user, @membership).request_handover?
 
         @row = write_row unless written_today?

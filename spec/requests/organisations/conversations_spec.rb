@@ -2756,6 +2756,12 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(row.at_css('[data-handover-action]').text.squish).to eq(I18n.t(handover_key('action')))
       expect(Rack::Utils.parse_query(URI(row.at_css('a')['href']).query))
         .to include('handover' => '1', 'conversation' => conversation.id)
+      # The link names itself (aria-label): the action of the row is part of its name.
+      expect(row.at_css('a')['aria-label']).to end_with(", #{I18n.t(handover_key('action'))}")
+
+      get list_path
+      expect(page.at_css("#conversation_row_#{conversation.id} a")['aria-label'])
+        .not_to include(I18n.t(handover_key('action')))
     end
 
     it 'shows the empty line where nothing is short, and the address names nobody: each reader gets their own list' do

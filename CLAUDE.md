@@ -839,13 +839,15 @@ guard stood before the first reader did.
     (`Conversations.enabled_in?`, asked once by the members page), the question before "remove"
     (`ConversationsHelper#member_remove_question`) and the hint under "Aktiv / Gesperrt" of the
     panel say "Bitte <name> vorher, die eigenen Konversationen zu übergeben.": for every member
-    alike, without a number, so it tells nothing about the member.
+    alike, without a number, so it tells nothing about the member (not in the admin's own panel:
+    it would ask them to ask themselves).
   * **"Um Übergabe bitten"**, the first entry of a member's "···" (`MembershipPolicy#request_handover?`:
     an account admin, another person, an active membership). `POST
     /org/:id/memberships/:membership_id/handover_request`
     (`Organisations::ConversationHandoverRequestsController`, inside the constraint of the
-    conversations) runs `Actors::RequestConversationHandover`, which reads no conversation: the
-    answer is the same whether the member takes part in none or in many. It writes one inbox row
+    conversations) runs `Actors::RequestConversationHandover`, which reads no conversation and
+    asks the policy again under a lock of the member's row (`FOR SHARE`): the answer is the same
+    whether the member takes part in none or in many, and leads back to the list as it stood. It writes one inbox row
     for the member (`system_message`, the organisation as its subject, no project, payload
     `{ 'action' => 'conversation_handover_requested' }`, at most one per admin, member and day by
     the fingerprint) and announces it after the commit (`Notifications::AnnounceRows`). No mail.

@@ -252,6 +252,15 @@ RSpec.describe 'The inbox row of a request to hand over', :ci_guard, :conversati
     end
   end
 
+  # Asked per row, on surfaces that may not preload the organisation: while the
+  # switch of the instance answers, the organisation of the row is not read.
+  it 'reads no organisation of the row while the switch of the instance is on' do
+    row = ActsAsTenant.without_tenant { Notification.find(request_handover(ben).id) }
+
+    expect(Conversations::HandoverRequest.on?(row)).to be true
+    expect(row.association(:organisation)).not_to be_loaded
+  end
+
   it 'sends no mail' do
     expect(EmailDeliveryJob).not_to receive(:perform_later)
 

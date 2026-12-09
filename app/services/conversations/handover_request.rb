@@ -9,7 +9,7 @@
 # Three readers ask this module and nothing else: the two target helpers
 # (NotificationsHelper and ApplicationHelper#notification_target_path: the row
 # leads to the handover list of the organisation) and the words of the row
-# (Inbox::ActivityLine#event_words, which the token inbox reads as well). Where
+# (Inbox::ActivityLine#label, which the token inbox reads as well). Where
 # conversations are off in the row's organisation, the row is a system message
 # like any other: worded by its event, and it leads to the start of the
 # organisation, never into a 404.
@@ -30,9 +30,10 @@ module Conversations
 
     # A request in an organisation where conversations are on: worded as a request,
     # and it leads to the handover list. Asks the row first, so another row costs
-    # nothing; the organisation is the row's own (the lists preload it).
+    # nothing; the organisation is the row's own, read only while the switch of the
+    # instance is off (a surface may not preload it).
     def on?(notification)
-      row?(notification) && Conversations.enabled_in?(notification.organisation)
+      row?(notification) && Conversations.enabled_in? { notification.organisation }
     end
   end
 end

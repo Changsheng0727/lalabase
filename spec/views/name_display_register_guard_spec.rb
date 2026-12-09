@@ -31,7 +31,14 @@ NAME_DISPLAY_ALLOWED_RAW_FULL_NAME = {
     'Bestaetigungsdialoge und Hover-Titel tragen bewusst den vollen Namen',
   # data-name feeds the member-picker substring search, not the display.
   'app/views/organisations/project_permissions/index.html.erb' =>
-    'data-name-Filterattribut: Suche matcht auf den vollen Namen'
+    'data-name-Filterattribut: Suche matcht auf den vollen Namen',
+  # The same rule as the subscriber list: only the turbo_confirm before removing a
+  # member names them in full (ConversationsHelper#member_remove_question takes it
+  # from the template); the visible labels go through viewer_display_name.
+  'app/views/organisations/memberships/_member.html.erb' =>
+    'Bestaetigungsdialog vor dem Entfernen traegt bewusst den vollen Namen',
+  'app/views/organisations/memberships/_panel.html.erb' =>
+    'Bestaetigungsdialog vor dem Entfernen traegt bewusst den vollen Namen'
 }.freeze
 
 # Repository#full_name (the GitHub "owner/repo" string) and form-field

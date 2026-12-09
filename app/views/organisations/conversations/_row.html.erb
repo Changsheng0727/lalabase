@@ -41,7 +41,8 @@
               class: class_names('people-row', 'selected-row': open),
               data: (conversation_row_data(conversation) unless mobile),
               aria: { label: [t('views.organisations.conversations.index.open', name: name), organisation&.name,
-                              (t('views.organisations.conversations.index.unread_label', count: unread) if unread.positive?)].compact.join(', ') } do %>
+                              (t('views.organisations.conversations.index.unread_label', count: unread) if unread.positive?),
+                              (t('views.organisations.conversations.handover.action') if conversation_rows_handover?)].compact.join(', ') } do %>
     <span class="w-2 flex-none" aria-hidden="true">
       <% if unread.positive? %><span class="block h-2 w-2 rounded-full bg-ink" data-conversation-dot></span><% end %>
     </span>

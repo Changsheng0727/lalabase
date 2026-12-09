@@ -109,6 +109,10 @@ class Conversation < ApplicationRecord
     where.not(id: ConversationParticipant.where(user_id: user.id).where.not(archived_at: nil).select(:conversation_id))
   }
 
+  # How many OTHER people who read keep a conversation off a person's handover list:
+  # with fewer, at most one person would stay without them (.short_without).
+  HANDOVER_COMPANY = 2
+
   # The handover list of a person (?handover=1, ConversationsHelper::HANDOVER_PARAM):
   # the conversations in which, without this person, at most one other person would
   # stay. Not frozen, and fewer than two OTHER participants who read now (a
@@ -118,7 +122,7 @@ class Conversation < ApplicationRecord
   # behind the read rule (policy_scope(Conversation).short_without(user)).
   scope :short_without, lambda { |user|
     company = ConversationParticipant.where.not(user_id: user.id).where(ConversationAloneSpells::READS)
-                                     .group(:conversation_id).having('COUNT(*) >= 2').select(:conversation_id)
+                                     .group(:conversation_id).having('COUNT(*) >= ?', HANDOVER_COMPANY).select(:conversation_id)
     where(frozen_at: nil).where.not(id: company)
   }
 
