@@ -290,6 +290,24 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(flash[:notice]).to eq(I18n.t('flash.notifications.ticket_settings_saved'))
     end
 
+    # A form of the lane carries the list beside it, so the answer leads back to that
+    # list with the settings open, not to a bare inbox.
+    it 'comes back into the lane beside the list it was sent from, with its search and view' do
+      unread = Inbox::MasterListPresenter::STATUS_VIEWS.fetch('unread')
+      inbox(settings: 1, search: 'Angebot', state_filters: unread)
+      form = html.at_css("[data-settings-section='tickets'] form")
+      fields = form.css('input[name]').filter_map do |input|
+        [input['name'], input['value']] unless input['type'] == 'checkbox' && input['checked'].blank?
+      end
+
+      patch form['action'], params: Rack::Utils.parse_nested_query(URI.encode_www_form(fields))
+
+      back = URI.parse(response.location)
+      expect(back.path).to eq(organisation_notifications_path(organisation))
+      expect(Rack::Utils.parse_nested_query(back.query))
+        .to eq('settings' => '1', 'search' => 'Angebot', 'state_filters' => unread)
+    end
+
     it 'comes back to the page otherwise, the answer in the reader\'s language' do
       patch preferences_organisation_notifications_path(organisation),
             params: { return_to: 'page', preferences: { 'system_message' => { 'in_app' => { 'enabled' => '1' } } } }

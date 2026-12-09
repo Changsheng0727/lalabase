@@ -611,11 +611,11 @@ class Organisations::NotificationsController < Organisations::BaseController
     end
   end
 
+  # The lane comes back beside the list its form carries (_settings_section), read
+  # through the list's own parameters only, so the answer stays in this inbox.
   def preferences_return_path
     if params[:return_to] == 'lane'
-      organisation_notifications_path(current_organisation,
-                                      state_filters: Inbox::MasterListPresenter::STATUS_VIEWS.fetch('all'),
-                                      InboxHelper::INBOX_SETTINGS_PARAM => InboxHelper::INBOX_SETTINGS_VALUE)
+      helpers.inbox_settings_lane_path(request.request_parameters)
     else
       preferences_organisation_notifications_path(current_organisation)
     end
