@@ -38,6 +38,49 @@ RSpec.describe Lalabase::Llm::Provider do
     end
   end
 
+  # The second half of "Verbindung testen" (2026-12-10): one tiny chat with the model a
+  # real request uses, because listing models could not see a chat the provider refuses.
+  describe '#answer_check' do
+    it 'sends the fixed sentence with the small budget and reports success' do
+      allow(provider).to receive(:chat).and_return(content: 'OK')
+
+      expect(provider.answer_check).to be(true)
+      expect(provider).to have_received(:chat)
+        .with(messages: described_class::ANSWER_CHECK_MESSAGES, max_tokens: described_class::ANSWER_CHECK_MAX_TOKENS)
+    end
+
+    # A thinking model can spend the whole budget before its first word; the provider
+    # accepted the request all the same, which is the question.
+    it 'counts an answer cut at the limit as accepted' do
+      allow(provider).to receive(:chat).and_raise(described_class::TruncatedError, 'cut')
+
+      expect(provider.answer_check).to be(true)
+    end
+
+    it 'raises what the chat raises otherwise, so the check can name it' do
+      allow(provider).to receive(:chat).and_raise(described_class::RequestRefusedError, '400 temperature')
+
+      expect { provider.answer_check }.to raise_error(described_class::RequestRefusedError, /temperature/)
+    end
+  end
+
+  # Whether the connection test may show the words of a failure: never for an address
+  # the customer typed (AiConnectionCheckable).
+  describe '#customer_endpoint?' do
+    it 'is false for the fixed endpoint of the provider' do
+      expect(described_class.new(api_key: 'k').customer_endpoint?).to be(false)
+    end
+
+    it 'is false for the endpoint an operator put on a credential' do
+      expect(described_class.new(api_key: 'k', uri_base: 'https://llm.example.com/v1', operator_endpoint: true)
+        .customer_endpoint?).to be(false)
+    end
+
+    it 'is true for an endpoint the organisation typed' do
+      expect(described_class.new(api_key: 'k', uri_base: 'https://llm.example.com/v1').customer_endpoint?).to be(true)
+    end
+  end
+
   # The per-text fallback (KI-Pakete P4a+). NOT a placeholder: the Vertex :predict
   # endpoint accepts one instance per call, so GoogleVertexProvider stays on this
   # path deliberately — and it is the path that has to keep the token sum honest,

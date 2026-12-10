@@ -271,6 +271,14 @@ RSpec.describe Lalabase::Llm::GoogleVertexProvider do
           .to raise_error(Lalabase::Llm::Provider::AuthError, /transport/)
       end
 
+      # Its own subclass, so the connection test does not tell the admin that Google
+      # rejected a key nobody at Google looked at.
+      it 'marks a transport failure as one that never reached the judge of the key' do
+        allow(fake_creds).to receive(:fetch_access_token!).and_raise(Timeout::Error)
+        expect { described_class.mint_access_token(sa_json) }
+          .to raise_error(Lalabase::Llm::Provider::AuthTransportError)
+      end
+
       it 'maps a mint timeout to AuthError (no unbounded hang escaping to a 500)' do
         allow(fake_creds).to receive(:fetch_access_token!).and_raise(Timeout::Error)
         expect { described_class.mint_access_token(sa_json) }

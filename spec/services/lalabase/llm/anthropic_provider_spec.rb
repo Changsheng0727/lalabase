@@ -177,21 +177,33 @@ RSpec.describe Lalabase::Llm::AnthropicProvider do
       expect(fake_messages).to have_received(:create).with(hash_including(model: 'claude-opus-4-7'))
     end
 
-    it 'forwards max_tokens and temperature' do
+    # REGRESSION (2026-12-10): since API version 2026-10-21, which the gem sends since
+    # anthropic 2.0, a request with `temperature` is a 400 on every model, and every chat
+    # of every organisation on Anthropic failed with it.
+    it 'forwards max_tokens and leaves temperature out' do
       provider.chat(messages: messages, max_tokens: 42, temperature: 0.1)
-      expect(fake_messages).to have_received(:create).with(hash_including(max_tokens: 42, temperature: 0.1))
+      expect(fake_messages).to have_received(:create)
+        .with(satisfy { |params| params[:max_tokens] == 42 && !params.key?(:temperature) })
     end
 
-    it 'passes provider_options through to the Anthropic params (e.g. top_p)' do
+    it 'passes provider_options through to the Anthropic params (e.g. stop_sequences)' do
       # Anthropic-appropriate extras must reach the API; kills a mutation dropping the
       # provider_options merge in build_params.
-      provider.chat(messages: messages, provider_options: { top_p: 0.9 })
-      expect(fake_messages).to have_received(:create).with(hash_including(top_p: 0.9))
+      provider.chat(messages: messages, provider_options: { stop_sequences: ['END'] })
+      expect(fake_messages).to have_received(:create).with(hash_including(stop_sequences: ['END']))
     end
 
-    it 'uses default max_tokens=1500 and temperature=0.7 when omitted (locked defaults)' do
+    it 'drops the sampling settings from provider_options, under either key type' do
+      provider.chat(messages: messages, provider_options: { 'top_p' => 0.9, top_k: 5, temperature: 0.2 })
+      expect(fake_messages).to have_received(:create).with(
+        satisfy { |params| !params.keys.map(&:to_sym).intersect?(described_class::SAMPLING_PARAMS) }
+      )
+    end
+
+    it 'uses default max_tokens=1500 when omitted and sends no temperature (locked defaults)' do
       provider.chat(messages: messages)
-      expect(fake_messages).to have_received(:create).with(hash_including(max_tokens: 1500, temperature: 0.7))
+      expect(fake_messages).to have_received(:create)
+        .with(satisfy { |params| params[:max_tokens] == 1500 && !params.key?(:temperature) })
     end
 
     it 'preserves user/assistant ordering when stripping system messages' do
@@ -306,6 +318,55 @@ RSpec.describe Lalabase::Llm::AnthropicProvider do
     end
   end
 
+  # The examples above read the hash handed to a double. This one reads what the gem
+  # puts on the wire: the gem decides the API version and passes an unknown key through
+  # unchanged, and a double sees neither. Until 2026-12-10 every double was satisfied
+  # while Anthropic answered every chat with a 400.
+  describe 'the request on the wire' do
+    let(:server) { TCPServer.new('127.0.0.1', 0) }
+    let(:requests) { Queue.new }
+    let(:reply) do
+      { id: 'msg_1', type: 'message', role: 'assistant', model: described_class::DEFAULT_CHAT_MODEL,
+        content: [{ type: 'text', text: 'OK' }], stop_reason: 'end_turn', stop_sequence: nil,
+        usage: { input_tokens: 5, output_tokens: 1 } }.to_json
+    end
+    let!(:server_thread) do
+      Thread.new do
+        socket = server.accept
+        socket.gets
+        headers = {}
+        while (line = socket.gets) && line != "\r\n"
+          name, value = line.split(':', 2)
+          headers[name.downcase] = value.strip
+        end
+        requests << socket.read(headers['content-length'].to_i)
+        socket.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" \
+                     "Content-Length: #{reply.bytesize}\r\nConnection: close\r\n\r\n#{reply}")
+        socket.close
+      end
+    end
+
+    before do
+      allow(Anthropic::Client).to receive(:new).and_wrap_original do |original, **kwargs|
+        original.call(**kwargs, base_url: "http://127.0.0.1:#{server.addr[1]}", max_retries: 0)
+      end
+    end
+
+    after do
+      server_thread.join(5)
+      server.close
+    end
+
+    it 'carries no sampling setting, whatever the caller passed' do
+      result = provider.chat(messages: messages, temperature: 0.2, provider_options: { top_p: 0.9, top_k: 5 })
+      body = JSON.parse(requests.pop(timeout: 5))
+
+      expect(body.keys).not_to include('temperature', 'top_p', 'top_k')
+      expect(body).to include('model' => described_class::DEFAULT_CHAT_MODEL, 'max_tokens' => 1500)
+      expect(result[:content]).to eq('OK')
+    end
+  end
+
   # -------------------------------------------------------------------------
   # stream_chat
   # -------------------------------------------------------------------------
@@ -335,6 +396,13 @@ RSpec.describe Lalabase::Llm::AnthropicProvider do
         satisfy do |params|
           params[:messages] == [{ role: 'user', content: 'Fasse zusammen.' }] && !params.key?(:system_)
         end
+      )
+    end
+
+    it 'sends no sampling setting, like #chat' do
+      provider.stream_chat(messages: messages, temperature: 0.3, provider_options: { top_p: 0.9 }) { |_| }
+      expect(fake_messages).to have_received(:stream).with(
+        satisfy { |params| !params.keys.map(&:to_sym).intersect?(described_class::SAMPLING_PARAMS) }
       )
     end
 

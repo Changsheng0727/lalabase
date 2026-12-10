@@ -421,6 +421,13 @@ de:
       connection_no_models: "Verbindungstest fehlgeschlagen: Keine Modelle gefunden."
       client_configured: "Client für %{provider} konfiguriert."
       connection_error: "Verbindungstest fehlgeschlagen. Der Anbieter war nicht erreichbar oder hat die Anfrage abgelehnt. Prüfe Endpunkt-URL, Schlüssel und Modell."
+      # Was der Test über einen Fehler des eigenen Zugangs sagen darf, wenn niemand die
+      # Adresse getippt hat (Lalabase::Llm::ConnectionCheck::REASONS). Bei einer getippten
+      # Adresse bleibt es bei connection_error: deren Fehler verrät, welche Ports sie
+      # erreicht. Ebenso beim Zugang des Betreibers: dessen Schlüssel prüft der Kunde nicht.
+      connection_key_rejected: "Verbindungstest fehlgeschlagen: %{provider} hat den Schlüssel abgelehnt. Prüfe, ob er vollständig kopiert und noch gültig ist."
+      connection_rate_limited: "Verbindungstest fehlgeschlagen: %{provider} meldet ein erreichtes Limit für diesen Schlüssel. Prüfe Kontingent und Guthaben beim Anbieter."
+      connection_refused: "Verbindungstest fehlgeschlagen: %{provider} hat die Anfrage abgelehnt. Antwort des Anbieters: „%{detail}“"
       activated: "KI-Features wurden für diese Organisation aktiviert."
       # Die Einwilligung ist erteilt, der Zugang fehlt trotzdem. Ohne diesen Satz meldete
       # die Seite schlicht Erfolg, und die erste Rueckmeldung war Tage spaeter eine Suche,
@@ -449,6 +456,10 @@ de:
     # ai_settings (AiConnectionCheckable: eine Formulierung fuer beide Knoepfe).
     ai_configurations:
       saved: "Die eigenen Zugangsdaten wurden gespeichert."
+      # „Speichern und prüfen“, während ein Paket gewählt ist: Der Test prüfte das Paket,
+      # über das die Anfragen laufen, und meldete grün, obwohl der eben gespeicherte
+      # Schlüssel nie gefragt worden war.
+      saved_package_governs: "Die eigenen Zugangsdaten wurden gespeichert, aber nicht geprüft: Gewählt ist das Paket „%{package}“, und darüber laufen die Anfragen. Die eigenen Zugangsdaten gelten, sobald unter „Zugang“ „Eigene Konfiguration“ gewählt ist. Dort prüft sie „Verbindung testen“."
       removed: "Der eigene Zugang wurde entfernt. Es gilt wieder der Zugang des Betreibers, sofern für den gewählten Anbieter einer hinterlegt ist."
     ai_sync_statuses:
       started: "Embedding-Verarbeitung für %{count} Einträge gestartet."
