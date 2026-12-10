@@ -291,6 +291,14 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(Conversation.find(conversation.id).frozen_at).to eq(start)
   end
 
+  # The texts of a closed conversation went with its refusals: no actor raises them,
+  # and a text left in one language would stand for nothing.
+  it 'has no text for a closed conversation, in either language' do
+    keys = %w[services.actors.conversations.frozen services.actors.conversations.closed]
+
+    expect(%i[de en].product(keys).select { |locale, key| I18n.exists?(key, locale) }).to be_empty
+  end
+
   it 'refuses a conversation nobody else reads any more' do
     expect(post).to be_success
     Membership.find_by!(user_id: reader.id, organisation_id: organisation.id).update!(active: false)
