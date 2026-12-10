@@ -5,9 +5,9 @@
 # person who is alone in it.
 #
 # * Under the lock of the conversation row: the person reads the conversation
-#   and is alone in it (ConversationPolicy#decide_successor?), it is not
-#   closed, and the proposal is the open one of this conversation with this id
-#   and still stands (#successor_proposal_for), locked. A proposal that was
+#   and is alone in it (ConversationPolicy#decide_successor?), and the proposal
+#   is the open one of this conversation with this id and still stands
+#   (#successor_proposal_for), locked. A proposal that was
 #   replaced, decided or is gone refuses; so does one that does not stand any
 #   more.
 # * Accept: the candidate has no participant row, else refused. Then what
@@ -46,7 +46,6 @@ module Actors
       ActsAsTenant.with_tenant(@conversation.organisation) do
         @conversation.lock!('FOR NO KEY UPDATE')
         refuse!(:forbidden) unless @conversation.visible_to?(current_user)
-        refuse!(:closed) if @conversation.frozen_at
         refuse!(:not_alone) unless ConversationPolicy.new(current_user, @conversation).decide_successor?
 
         proposal = locked_proposal || refuse!(:proposal_gone)

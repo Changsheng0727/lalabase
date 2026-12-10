@@ -71,11 +71,9 @@ module Conversations
     private
 
     # The links of this conversation to the person's pending invitations go.
-    # An invitation left without a conversation is deleted as well, but never
-    # waited for: an acceptance locks the invitation before the conversation,
-    # this holds the conversation, and waiting for the invitation here would be
-    # the other order. An acceptance that holds one finds nothing to join once
-    # this commits.
+    # An invitation left without a conversation is deleted as well, by the rule
+    # the delete of a conversation keeps too (Invitation.delete_left_by_conversations!,
+    # never waited for).
     def revoke_pending_invitations
       pending = Invitation.pending.where(conversation_only: true).addressed_to_account(@user.id)
       links = @conversation.conversation_invitations.where(invitation_id: pending.select(:id))
@@ -83,8 +81,7 @@ module Conversations
       return if revoked.empty?
 
       links.delete_all
-      emptied = Invitation.where(id: revoked).sent_for_no_conversation.lock('FOR UPDATE SKIP LOCKED').pluck(:id)
-      Invitation.where(id: emptied).delete_all
+      Invitation.delete_left_by_conversations!(revoked)
     end
 
     def fold_read_mark(position)

@@ -206,4 +206,73 @@ RSpec.describe EmailDeliveryJob, type: :job do
       end
     end
   end
+
+  # A deleted conversation takes its email rows that no run of this job tried
+  # along (the job is discarded), and keeps a row whose mail was tried, for its
+  # log: that row names a conversation nobody reads, so the access rule says no.
+  # Beside them, the same row of a conversation that lives goes.
+  describe 'a mail about new messages in a conversation that was deleted', :conversations_on do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:author) { conversation_member }
+    let(:reader) { conversation_member }
+
+    around { |example| with_test_queue_adapter { example.run } }
+
+    before do
+      ActsAsTenant.current_tenant = organisation
+      travel_to(Time.zone.local(2026, 12, 8, 9, 0, 0))
+      ActionMailer::Base.deliveries.clear
+    end
+
+    after do
+      travel_back
+      ActsAsTenant.current_tenant = nil
+    end
+
+    def conversation_member
+      user = create(:user)
+      create(:membership, user: user, organisation: organisation, role: create(:role, organisation: organisation))
+      User.find(user.id)
+    end
+
+    # The email row Conversations::MailJob writes for the reader, five minutes after a message.
+    def email_row_in(conversation)
+      [author, reader].each { |user| create(:conversation_participant, conversation: conversation, user: user) }
+      written = Actors::PostToConversation.call(conversation: Conversation.find(conversation.id),
+                                                params: { body: 'Hier ist der Stand.' }, current_user: author)
+      expect(written).to be_success
+      travel(Conversations::MailJob::FIRST_WAIT)
+      Conversations::MailJob.perform_now(Conversation.find(conversation.id), reader)
+      Notification.find_by!(notifiable: conversation, channel: Notifications::Constants::CHANNEL_EMAIL)
+    end
+
+    it 'sends nothing and raises nothing for its rows, while the row of a living conversation goes' do
+      living = email_row_in(create(:conversation, creator: author, title: 'Budget'))
+      untried = email_row_in(create(:conversation, creator: author, title: 'Altes Budget'))
+      tried = email_row_in(create(:conversation, creator: author, title: 'Alter Plan'))
+      EmailLog.create_for_notification!(tried, initial_status: :failed)
+
+      [untried, tried].each do |row|
+        deleted = Prosopite.pause do
+          Actors::DestroyConversation.call(conversation: Conversation.find(row.notifiable_id), current_user: author)
+        end
+        expect(deleted).to be_success
+      end
+
+      expect(Notification.where(id: [untried.id, tried.id]).pluck(:id)).to eq([tried.id])
+      expect(described_class.readable_by_recipient?(tried)).to be(false)
+      # Two runs of the job, one per row, read the same way.
+      expect { Prosopite.pause { [untried, tried].each { |row| described_class.perform_now(row.id) } } }
+        .not_to raise_error
+      expect(ActionMailer::Base.deliveries).to be_empty
+      expect(tried.reload.state).to eq('queued')
+      expect(EmailLog.where(notification_id: tried.id).pluck(:status)).to eq(['failed'])
+
+      described_class.perform_now(living.id)
+
+      expect(ActionMailer::Base.deliveries.map(&:to)).to eq([[reader.email]])
+      expect(living.reload.state).to eq('sent')
+    end
+  end
 end

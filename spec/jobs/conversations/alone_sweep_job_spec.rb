@@ -168,12 +168,14 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(row(conversation, ada).alone_notified_at).to be_present
     end
 
-    it 'neither marks nor mails a closed conversation' do
+    it 'marks and mails a conversation whose mark is set like any other: the mark decides nothing' do
       in_org { Conversation.where(id: conversation.id).update_all(frozen_at: Time.current) }
       set_active(ben, false)
 
-      expect(sweep).to be_empty
-      expect(row(conversation, ada).alone_notified_at).to be_nil
+      mails = sweep
+
+      expect(mails.map { |mail| [mail[:user], named(mail)] }).to eq([[ada, [conversation.id]]])
+      expect(row(conversation, ada).alone_notified_at).to be_present
     end
   end
 
@@ -483,6 +485,255 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
     end
   end
 
+  # The mark frozen_at says since when nobody reads a conversation. The job is its one
+  # writer; nothing decides anything by it (the examples of the doors say so).
+  # A delete takes the participant rows with the conversation, marks and all: a
+  # run after it has nothing of it to read, before or after it mailed about it.
+  describe 'after a delete' do
+    let(:dora) { member('Dora', 'Dabei') }
+    let(:eva) { member('Eva', 'Einzeln') }
+
+    def delete_as(person, conversation)
+      in_org do
+        Actors::DestroyConversation.call(conversation: Conversation.find(conversation.id), current_user: User.find(person.id))
+      end
+    end
+
+    it 'raises nothing and names nothing of the deleted conversation, beside one in the same state it mails about' do
+      gone = conversation_with(ada, ben, title: 'Weg')
+      kept = conversation_with(dora, eva, title: 'Bleibt')
+      [ben, eva].each { |other| set_active(other, false) }
+      expect(delete_as(ada, gone)).to be_success
+
+      mails = nil
+      expect { mails = sweep }.not_to raise_error
+      expect(mails.map { |mail| [mail[:user], named(mail)] }).to eq([[dora, [kept.id]]])
+      expect(row(kept, dora).alone_notified_at).to be_present
+
+      expect(delete_as(dora, kept)).to be_success
+      expect { mails = sweep }.not_to raise_error
+      expect(mails).to be_empty
+      expect([row(gone, ada), row(kept, dora)]).to eq([nil, nil])
+    end
+  end
+
+  describe 'the mark of a conversation nobody reads' do
+    def frozen_at(conversation) = ActsAsTenant.without_tenant { Conversation.find(conversation.id).frozen_at }
+
+    def write(conversation, author, body)
+      in_org do
+        result = Actors::PostToConversation.call(conversation: Conversation.find(conversation.id),
+                                                 params: { body: body }, current_user: User.find(author.id))
+        raise result.errors.to_s unless result.success?
+      end
+    end
+
+    it 'marks with the time of the run where nobody reads, by each way the last reader went, and not where one person reads' do
+      removed = conversation_with(ada, title: 'Entfernt')
+      deactivated = conversation_with(ben, title: 'Gesperrt')
+      cara = member('Cara', 'Chefin')
+      erased = conversation_with(cara, title: 'Geloescht')
+      dora = member('Dora', 'Dabei')
+      waiting = conversation_with(dora, title: 'Warte')
+      invite_into(waiting, sent_at: 1.hour.ago, by: dora)
+      eva = member('Eva', 'Einzeln')
+      read = conversation_with(eva, title: 'Gelesen')
+      end_membership(ada)
+      set_active(ben, false)
+      User.where(id: cara.id).update_all(deleted_at: Time.current)
+      set_active(dora, false)
+
+      freeze_time do
+        sweep
+        expect([removed, deactivated, erased, waiting, read].map { |each| frozen_at(each) })
+          .to eq([Time.current, Time.current, Time.current, Time.current, nil])
+      end
+    end
+
+    it 'marks no conversation one person reads, alone or not' do
+      conversation
+      alone = conversation_with(ada, title: 'Allein')
+
+      sweep
+
+      expect([frozen_at(conversation), frozen_at(alone)]).to eq([nil, nil])
+    end
+
+    # The leftovers end first: a conversation whose last row was a leftover is marked
+    # in the same run. The spells come after the marks.
+    it 'runs after the leftovers and before the spells' do
+      left = conversation_with(ben, title: 'Rest')
+      conversation
+      Membership.where(user_id: ben.id, organisation_id: organisation.id).delete_all
+
+      statements = capture_sql { sweep }
+
+      expect(frozen_at(left)).to be_present
+      expect(row(conversation, ada).alone_notified_at).to be_present
+      ended = statements.index { |sql| sql.match?(/\ADELETE FROM "conversation_participants"/) }
+      marked = statements.index { |sql| sql.match?(/\AUPDATE "conversations" SET "frozen_at"/) }
+      spell = statements.index { |sql| sql.match?(/\AUPDATE "conversation_participants" SET "alone_notified_at"/) }
+      expect([ended, marked, spell]).to all(be_an(Integer)), statements.join("\n")
+      expect(ended).to be < marked
+      expect(marked).to be < spell
+    end
+
+    it 'marks a conversation whose only hope is a running invitation, and clears it at the run after the acceptance' do
+      waiting = conversation_with(ada, title: 'Warte')
+      invitation = invite_into(waiting, sent_at: 1.hour.ago).invitation
+      end_membership(ada)
+
+      sweep
+      expect(frozen_at(waiting)).to be_present
+
+      newcomer = create(:user, first_name: 'Neu', last_name: 'Gast', email: 'neu@example.com')
+      in_org { create(:membership, user: newcomer, organisation: organisation, role: create(:role, organisation: organisation), active: true) }
+      in_org { create(:conversation_participant, conversation: Conversation.find(waiting.id), user: newcomer) }
+      invitation.update_columns(accepted_at: Time.current)
+
+      sweep
+      expect(frozen_at(waiting)).to be_nil
+    end
+
+    it 'takes the mark away once somebody reads again, and keeps the time of a mark that stands' do
+      conversation
+      set_active(ada, false)
+      set_active(ben, false)
+      first = 2.hours.ago.change(usec: 0)
+      travel_to(first) { sweep }
+      expect(frozen_at(conversation)).to eq(first)
+
+      sweep
+      expect(frozen_at(conversation)).to eq(first)
+
+      set_active(ben, true)
+      sweep
+      expect(frozen_at(conversation)).to be_nil
+    end
+
+    it 'moves neither last_post_at nor updated_at' do
+      write(conversation, ada, 'Hallo Ben.')
+      stored = -> { ActsAsTenant.without_tenant { Conversation.find(conversation.id).attributes.slice('updated_at', 'last_post_at') } }
+      before = stored.call
+      set_active(ada, false)
+      set_active(ben, false)
+
+      travel(1.day) { sweep }
+      expect(frozen_at(conversation)).to be_present
+      expect(stored.call).to eq(before)
+
+      set_active(ben, true)
+      travel(2.days) { sweep }
+      expect(frozen_at(conversation)).to be_nil
+      expect(stored.call).to eq(before)
+    end
+
+    it 'asks no switch: marks and clears where conversations are off' do
+      south = create(:organisation, name: 'Sued AG')
+      eva = member('Eva', 'Ende', south)
+      off = conversation_with(eva, org: south)
+      set_active(eva, false, south)
+
+      sweep
+      expect(frozen_at(off)).to be_present
+
+      set_active(eva, true, south)
+      sweep
+      expect(frozen_at(off)).to be_nil
+    end
+
+    it 'marks at most BATCH conversations a run, and the rest at the next; and clears at most BATCH' do
+      stub_const("#{described_class}::BATCH", 2)
+      three = Array.new(3) { |i| conversation_with(ada, title: "Nr. #{i}") }.sort_by(&:id)
+      set_active(ada, false)
+
+      sweep
+      expect(three.map { |each| frozen_at(each).present? }).to eq([true, true, false])
+      sweep
+      expect(three.map { |each| frozen_at(each).present? }).to all(be(true))
+
+      set_active(ada, true)
+      sweep
+      expect(three.map { |each| frozen_at(each).present? }).to eq([false, false, true])
+      sweep
+      expect(three.map { |each| frozen_at(each) }).to all(be_nil)
+    end
+
+    it 'reports a conversation that fails and marks the next one' do
+      first, second = Array.new(2) { |i| conversation_with(ada, title: "Nr. #{i}") }.sort_by(&:id)
+      set_active(ada, false)
+      allow(Rails.error).to receive(:report)
+      allow(ConversationFrozenMarks).to receive(:mark!).and_wrap_original do |original, conversation, **options|
+        raise ActiveRecord::StatementInvalid, 'the first one fails' if conversation.id == first.id
+
+        original.call(conversation, **options)
+      end
+      loud = Rails.application.config.x.actors.reraise_unexpected
+      begin
+        Rails.application.config.x.actors.reraise_unexpected = false
+        sweep
+      ensure
+        Rails.application.config.x.actors.reraise_unexpected = loud
+      end
+
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(ActiveRecord::StatementInvalid),
+              hash_including(source: 'conversations.alone_sweep_job', context: { conversation_id: first.id }))
+      expect([frozen_at(first), frozen_at(second)].map(&:present?)).to eq([false, true])
+    end
+
+    it 'reports a conversation whose mark fails to go and clears the next one' do
+      first, second = Array.new(2) { |i| conversation_with(ada, title: "Nr. #{i}") }.sort_by(&:id)
+      set_active(ada, false)
+      sweep
+      set_active(ada, true)
+      allow(Rails.error).to receive(:report)
+      allow(ConversationFrozenMarks).to receive(:clear!).and_wrap_original do |original, conversation|
+        raise ActiveRecord::StatementInvalid, 'the first one fails' if conversation.id == first.id
+
+        original.call(conversation)
+      end
+      loud = Rails.application.config.x.actors.reraise_unexpected
+      begin
+        Rails.application.config.x.actors.reraise_unexpected = false
+        sweep
+      ensure
+        Rails.application.config.x.actors.reraise_unexpected = loud
+      end
+
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(ActiveRecord::StatementInvalid),
+              hash_including(source: 'conversations.alone_sweep_job', context: { conversation_id: first.id }))
+      expect([frozen_at(first), frozen_at(second)].map(&:present?)).to eq([true, false])
+    end
+
+    # Nothing deletes a conversation by itself: no period, no job. A year after the
+    # last reader went, every recurring job of the conversations has run, and the
+    # conversation is there with its messages and their text.
+    it 'keeps a conversation nobody has read for a year, with its posts and their rich text' do
+      write(conversation, ada, 'Hallo Ben.')
+      write(conversation, ben, 'Hallo Ada.')
+      end_membership(ada)
+      set_active(ben, false)
+      post_ids = ActsAsTenant.without_tenant { ConversationPost.where(conversation_id: conversation.id).ids }
+      texts = ActionText::RichText.where(record_type: 'ConversationPost', record_id: post_ids)
+      expect(texts.count).to eq(2)
+
+      travel(1.year) do
+        [Conversations::MailSweepJob, described_class].each do |job|
+          ActsAsTenant.current_tenant = nil
+          job.perform_now
+        end
+        sweep
+      end
+
+      expect(ActsAsTenant.without_tenant { Conversation.exists?(conversation.id) }).to be(true)
+      expect(ActsAsTenant.without_tenant { ConversationPost.where(conversation_id: conversation.id).ids }).to match_array(post_ids)
+      expect(texts.map { |text| text.body.to_plain_text }).to contain_exactly('Hallo Ben.', 'Hallo Ada.')
+      expect(frozen_at(conversation)).to be_present
+    end
+  end
+
   describe 'what fails' do
     it 'reports an enqueue that fails and keeps the mark, so the next run sends nothing' do
       conversation
@@ -558,14 +809,14 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(begun).to be_empty
     end
 
-    it 'hands on no row of a closed conversation' do
+    it 'hands on the row of a conversation whose mark is set, as without it' do
       conversation
       set_active(ben, false)
       expect(begun.map(&:user_id)).to eq([ada.id])
 
       in_org { Conversation.find(conversation.id).update_column(:frozen_at, Time.current) }
 
-      expect(begun).to be_empty
+      expect(begun.map(&:user_id)).to eq([ada.id])
     end
 
     it 'keeps the mark of a row it was handed that is alone again under the lock' do

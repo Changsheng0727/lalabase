@@ -5,8 +5,7 @@
 #
 # * Whoever reads the conversation may change them (ConversationPolicy#update?,
 #   asked under the lock of the conversation row): a participation that ended
-#   meanwhile changes nothing, and nobody changes a conversation that is
-#   closed (frozen_at).
+#   meanwhile changes nothing.
 # * The label follows Conversations::Label, read under the lock, so a label that
 #   changed meanwhile is judged as it stands: a project the reader may see and
 #   that is not archived, the label there is sent back unchanged, or none. A
@@ -37,7 +36,6 @@ module Actors
       ActsAsTenant.with_tenant(@conversation.organisation) do
         @conversation.lock!('FOR NO KEY UPDATE')
         refuse!(:forbidden) unless ConversationPolicy.new(current_user, @conversation).update?
-        refuse!(:closed) if @conversation.frozen_at
 
         relabel if @changes.key?(:project_id)
         @conversation.title = @changes[:title] if @changes.key?(:title)

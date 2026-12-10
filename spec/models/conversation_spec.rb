@@ -321,10 +321,12 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(listed).to eq(['Kurz', conversation.title].sort)
     end
 
-    it 'leaves out a frozen conversation, beside the open one' do
+    it 'lists a conversation whose mark is set as without it: the mark decides nothing' do
+      expect(listed).to eq(['Kurz', conversation.title].sort)
+
       conversation.update_column(:frozen_at, Time.current)
 
-      expect(listed).to eq(['Kurz'])
+      expect(listed).to eq(['Kurz', conversation.title].sort)
     end
 
     it 'lists a conversation the person archived: their archive is not asked' do
@@ -361,9 +363,10 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     def state(user = writer)
       fresh_conversation = described_class.find(conversation.id)
       answer = fresh_conversation.state_for(fresh(user))
-      # The actor's own question, asked after frozen_at, answers the same.
+      # The actor's own question answers the same, in every case.
       somebody_else = fresh_conversation.somebody_else_for?(fresh(user))
-      expect(somebody_else).to eq(answer == Conversation::STATE_OPEN) unless answer == Conversation::STATE_FROZEN
+      expect(somebody_else).to eq(answer == Conversation::STATE_OPEN)
+      expect([Conversation::STATE_OPEN, Conversation::STATE_ALONE]).to include(answer)
       expect(fresh_conversation.alone_for?(fresh(user))).to eq(answer == Conversation::STATE_ALONE)
       answer
     end
@@ -445,14 +448,16 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(state).to eq('open')
     end
 
-    it 'is frozen when the conversation is closed, whoever else reads it' do
+    it 'answers open or alone with the mark set, as without it: the mark decides nothing' do
       expect(state).to eq('open')
 
       conversation.update_column(:frozen_at, Time.current)
 
-      expect(state).to eq('frozen')
+      expect(state).to eq('open')
       membership_of(other).update!(active: false)
-      expect(state).to eq('frozen')
+      expect(state).to eq('alone')
+      membership_of(other).update!(active: true)
+      expect(state).to eq('open')
     end
   end
 
@@ -497,13 +502,14 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(proposal_for(alone: false)).to be_nil
     end
 
-    it 'answers nothing in a closed conversation and for somebody who takes no part' do
-      propose
-      expect(proposal_for).to be_present
+    it 'answers the proposal with the mark set as without it, and nothing for somebody who takes no part' do
+      open = propose
+      expect(proposal_for).to eq(open)
       expect(proposal_for(candidate)).to be_nil
 
       conversation.update_columns(frozen_at: Time.current)
-      expect(proposal_for).to be_nil
+      expect(proposal_for).to eq(open)
+      expect(proposal_for(candidate)).to be_nil
     end
 
     it 'leaves a decided proposal out' do
@@ -869,6 +875,230 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       described_class.where(id: conversation.id).delete_all
 
       expect(ConversationSuccessorProposal.where(id: proposal.id)).to be_empty
+    end
+  end
+
+  # The one way to delete a conversation is its destroy. Each row of what it takes
+  # stands beside what it keeps: the same kind of row of a neighbouring conversation
+  # with the same people, counted before and after.
+  describe 'what a delete takes and what it keeps' do
+    let(:project) { create(:project, organisation: organisation) }
+    let(:participant) { member_of(organisation) }
+    let(:guest) { member_of(organisation, role: Role.guest_for(organisation)) }
+    let(:doomed) { create(:conversation, creator: creator, project: project, title: 'Angebot') }
+    let(:neighbour) { create(:conversation, creator: creator, project: project, title: 'Rechnung') }
+
+    before do
+      [doomed, neighbour].each do |each_conversation|
+        [creator, participant, guest].each { |person| take_part(person, each_conversation) }
+      end
+    end
+
+    def file_blob
+      ActiveStorage::Blob.create_and_upload!(io: StringIO.new("\x89PNG\r\n\x1a\n#{'x' * 64}"), filename: 'plan.png',
+                                             content_type: 'image/png')
+    end
+
+    # A message with a file in its text and a kept translation. No writer of the
+    # application puts a file into a message (it is stored as escaped plain text);
+    # the rich text could hold one all the same.
+    def message_in(in_conversation)
+      text = %(<div>Anbei</div><action-text-attachment sgid="#{file_blob.attachable_sgid}"></action-text-attachment>)
+      create(:conversation_post, conversation: in_conversation, user: participant, body: text).tap do |post|
+        post.keep_translation!(language: 'en', text: 'Attached')
+      end
+    end
+
+    def rich_texts_of(posts)
+      ActionText::RichText.where(record_type: 'ConversationPost', record_id: posts.map(&:id))
+    end
+
+    def files_of(rich_text_ids)
+      ActiveStorage::Attachment.where(record_type: 'ActionText::RichText', record_id: rich_text_ids)
+    end
+
+    def mute(person, in_conversation)
+      NotificationSubscription.create!(user: person, subscribable: in_conversation, organisation: organisation,
+                                       mode: 'mute', source: NotificationSubscription::SOURCE_SELF)
+    end
+
+    def guest_invitation(**attributes)
+      create(:invitation, organisation: organisation, conversation_only: true, role: Role.guest_for(organisation),
+                          **attributes)
+    end
+
+    def link(invitation, in_conversation)
+      create(:conversation_invitation, conversation: in_conversation, invitation: invitation)
+    end
+
+    # A row as the notifier (in_app) or the mail job (email) writes it: no project, ids only.
+    def row_about(in_conversation, recipient, channel: 'in_app')
+      Notification.create!(
+        organisation: organisation, recipient: recipient, actor: creator, notifiable: in_conversation, project: nil,
+        event_type: 'conversation_posted', channel: channel, priority: 'normal', score: 30, state: 'queued',
+        group_count: 1, first_event_at: Time.current, happened_at: Time.current, last_event_at: Time.current,
+        payload: { 'actor_ids' => [creator.id] }, group_key: "conversation:#{in_conversation.id}",
+        dedupe_fingerprint: SecureRandom.hex(16)
+      )
+    end
+
+    def mailed(row)
+      row.tap { create(:email_log, organisation: organisation, notification: row) }
+    end
+
+    # One rich text per message; the files of the rich texts are counted apart.
+    def delete_doomed
+      Prosopite.pause { doomed.destroy! }
+    end
+
+    it 'takes the messages, their rich text, its files and the kept translations, and keeps the neighbour’s' do
+      gone = [message_in(doomed), create(:conversation_post, conversation: doomed, user: creator)]
+      kept = [message_in(neighbour), create(:conversation_post, conversation: neighbour, user: creator)]
+      gone_texts = rich_texts_of(gone).ids
+      kept_texts = rich_texts_of(kept).ids
+      expect([gone_texts.size, kept_texts.size]).to eq([2, 2])
+      expect(files_of(gone_texts + kept_texts).group(:record_id).count.values).to eq([1, 1])
+      expect(ConversationPost.find(gone.first.id).translations).to eq('en' => 'Attached')
+
+      delete_doomed
+
+      expect(ConversationPost.where(id: gone.map(&:id))).to be_empty
+      expect(ActionText::RichText.where(id: gone_texts)).to be_empty
+      expect(files_of(gone_texts)).to be_empty
+      expect(ConversationPost.where(id: kept.map(&:id)).count).to eq(2)
+      expect(ActionText::RichText.where(id: kept_texts).count).to eq(2)
+      expect(files_of(kept_texts).count).to eq(1)
+      expect(ConversationPost.find(kept.first.id).translations).to eq('en' => 'Attached')
+    end
+
+    it 'takes the participant rows, and keeps the neighbour’s' do
+      expect(ConversationParticipant.where(conversation_id: [doomed.id, neighbour.id]).count).to eq(6)
+
+      delete_doomed
+
+      expect(ConversationParticipant.where(conversation_id: doomed.id)).to be_empty
+      expect(ConversationParticipant.where(conversation_id: neighbour.id).pluck(:user_id))
+        .to contain_exactly(creator.id, participant.id, guest.id)
+    end
+
+    it 'takes the mutes, and keeps the neighbour’s' do
+      gone = mute(participant, doomed)
+      kept = mute(participant, neighbour)
+
+      delete_doomed
+
+      expect(NotificationSubscription.where(id: gone.id)).to be_empty
+      expect(NotificationSubscription.where(id: kept.id)).to exist
+    end
+
+    it 'takes the proposed successors, and keeps the neighbour’s' do
+      gone = create(:conversation_successor_proposal, conversation: doomed)
+      kept = create(:conversation_successor_proposal, conversation: neighbour)
+
+      delete_doomed
+
+      expect(ConversationSuccessorProposal.where(id: gone.id)).to be_empty
+      expect(ConversationSuccessorProposal.where(id: kept.id)).to exist
+    end
+
+    it 'takes an open invitation sent for it alone, and keeps one another conversation holds and an accepted one' do
+      alone = guest_invitation(email: 'nur-hier@example.com')
+      shared = guest_invitation(email: 'auch-dort@example.com')
+      accepted = guest_invitation(email: 'schon-da@example.com', accepted_at: 1.hour.ago)
+      elsewhere = guest_invitation(email: 'nur-dort@example.com')
+      link(alone, doomed)
+      link(shared, doomed)
+      kept_link = link(shared, neighbour)
+      link(accepted, doomed)
+      link(elsewhere, neighbour)
+      expect(ConversationInvitation.where(conversation_id: doomed.id).count).to eq(3)
+
+      delete_doomed
+
+      expect(ConversationInvitation.where(conversation_id: doomed.id)).to be_empty
+      expect(Invitation.where(id: alone.id)).to be_empty
+      expect(Invitation.where(id: [shared.id, accepted.id, elsewhere.id]).count).to eq(3)
+      expect(ConversationInvitation.where(conversation_id: neighbour.id).pluck(:id, :invitation_id))
+        .to contain_exactly([kept_link.id, shared.id], [anything, elsewhere.id])
+    end
+
+    it 'takes the inbox rows about it, and keeps an e-mail row with its log and the neighbour’s rows' do
+      gone = [row_about(doomed, participant), row_about(doomed, guest), row_about(doomed, guest, channel: 'email')]
+      kept_mail = mailed(row_about(doomed, participant, channel: 'email'))
+      kept = [row_about(neighbour, participant), mailed(row_about(neighbour, guest, channel: 'email'))]
+
+      delete_doomed
+
+      expect(Notification.where(id: gone.map(&:id))).to be_empty
+      expect(Notification.where(id: kept_mail.id)).to exist
+      expect(EmailLog.where(notification_id: kept_mail.id)).to exist
+      expect(Notification.where(id: kept.map(&:id)).count).to eq(2)
+    end
+
+    # A mail log written beside the delete would otherwise fail it: the rows are
+    # held before the statement that deletes them, in the order every write of a
+    # conversation takes its locks.
+    it 'holds the rows about it before it deletes them, after the participants and the proposals' do
+      row_about(doomed, participant)
+      create(:conversation_successor_proposal, conversation: doomed)
+
+      statements = capture_sql { delete_doomed }
+
+      first = lambda { |pattern|
+        statements.index { |sql| sql.match?(pattern) } || raise("no statement matches #{pattern.inspect}")
+      }
+      participants = first.call(/\ADELETE FROM "conversation_participants"/)
+      proposals = first.call(/\ADELETE FROM "conversation_successor_proposals"/)
+      held = first.call(/\ASELECT "notifications"\."id" FROM "notifications" .*FOR UPDATE\z/)
+      deleted = first.call(/\ADELETE FROM "notifications"/)
+      expect([participants, proposals, held, deleted]).to eq([participants, proposals, held, deleted].sort)
+      expect(participants).to be < held
+    end
+
+    it 'keeps the accounts, the memberships, a guest’s too, and the project of the label' do
+      people = [creator, participant, guest].map(&:id)
+      expect(Membership.where(user_id: people, organisation_id: organisation.id).count).to eq(3)
+
+      delete_doomed
+
+      expect(User.where(id: people).count).to eq(3)
+      expect(Membership.where(user_id: people, organisation_id: organisation.id).count).to eq(3)
+      expect(Membership.find_by!(user_id: guest.id, organisation_id: organisation.id).role).to be_guest
+      expect(Project.where(id: project.id)).to exist
+      expect(described_class.where(id: doomed.id)).to be_empty
+    end
+
+    it 'keeps everything of a neighbouring conversation with the same people' do
+      # Setup, not code under test: the same rows for both conversations.
+      Prosopite.pause do
+        [doomed, neighbour].each do |each_conversation|
+          message_in(each_conversation)
+          mute(guest, each_conversation)
+          create(:conversation_successor_proposal, conversation: each_conversation)
+          link(guest_invitation, each_conversation)
+          row_about(each_conversation, participant)
+          mailed(row_about(each_conversation, guest, channel: 'email'))
+        end
+      end
+      everything = lambda {
+        posts = ConversationPost.where(conversation_id: neighbour.id)
+        texts = rich_texts_of(posts).ids
+        [neighbour.reload.attributes, posts.order(:position).map(&:attributes), texts.sort, files_of(texts).count,
+         ConversationParticipant.where(conversation_id: neighbour.id).order(:id).map(&:attributes),
+         NotificationSubscription.where(subscribable: neighbour).order(:id).map(&:attributes),
+         ConversationSuccessorProposal.where(conversation_id: neighbour.id).order(:id).map(&:attributes),
+         ConversationInvitation.where(conversation_id: neighbour.id).order(:id).map(&:attributes),
+         Invitation.where(id: ConversationInvitation.where(conversation_id: neighbour.id).select(:invitation_id))
+                   .order(:id).map(&:attributes),
+         Notification.where(notifiable: neighbour).order(:id).map(&:attributes),
+         EmailLog.where(notification_id: Notification.where(notifiable: neighbour).select(:id)).count]
+      }
+      untouched = everything.call
+      expect(untouched[4].size).to eq(3)
+
+      delete_doomed
+
+      expect(everything.call).to eq(untouched)
     end
   end
 

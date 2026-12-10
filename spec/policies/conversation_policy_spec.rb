@@ -416,11 +416,11 @@ RSpec.describe ConversationPolicy, :ci_guard, type: :policy do
       expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(false)
     end
 
-    it 'says no in a closed conversation' do
+    it 'does not ask the mark: says yes with it set as without it' do
       expect(described_class.new(fresh(creator), conversation).decide_successor?).to be(true)
       conversation.update_columns(frozen_at: Time.current)
 
-      expect(described_class.new(fresh(creator), conversation.reload).decide_successor?).to be(false)
+      expect(described_class.new(fresh(creator), conversation.reload).decide_successor?).to be(true)
     end
   end
 

@@ -158,12 +158,14 @@ RSpec.describe Actors::DecideConversationSuccessor, type: :service do
       expect(decide(proposal, :decline)).to be_success
     end
 
-    it 'refuses a closed conversation' do
+    it 'refuses nothing by the mark: a proposal in a conversation whose mark is set is decided as without it' do
       proposal = propose
-      conversation.update_columns(frozen_at: Time.current)
+      marked_at = 1.day.ago.change(usec: 0)
+      conversation.update_columns(frozen_at: marked_at)
 
-      expect(decide(proposal, :accept).code).to eq(:closed)
-      expect(proposal.reload.decision).to be_nil
+      expect(decide(proposal, :accept)).to be_success
+      expect(proposal.reload.decision).to eq(ConversationSuccessorProposal::ACCEPTED)
+      expect(Conversation.find(conversation.id).frozen_at).to eq(marked_at)
     end
 
     it 'refuses a proposal that was replaced, and takes the one that replaced it' do

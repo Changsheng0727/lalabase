@@ -150,11 +150,12 @@ RSpec.describe Actors::AddConversationParticipant, :ci_guard, type: :service do
     expect(participant(admin)).to be_present
   end
 
-  it 'refuses a conversation that is closed, and writes nothing' do
+  it 'adds a person to a conversation whose mark is set, as without it, and leaves the mark' do
     conversation.update_columns(frozen_at: start)
 
-    expect { expect(add(newcomer).code).to eq(:closed) }.not_to change(ConversationPost, :count)
-    expect(ConversationParticipant.where(conversation_id: conversation.id, user_id: newcomer.id)).to be_empty
+    expect { expect(add(newcomer)).to be_success }.to change(ConversationPost, :count).by(1)
+    expect(ConversationParticipant.where(conversation_id: conversation.id, user_id: newcomer.id)).to exist
+    expect(Conversation.find(conversation.id).frozen_at).to eq(start)
   end
 
   it 'refuses a person who already takes part, and writes nothing' do

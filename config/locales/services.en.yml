@@ -17,8 +17,6 @@ en:
         no_recipients: "Please choose at least one person besides yourself."
         invalid_recipient: "Only active members of the organisation can take part."
         invalid_project: "This project is not available."
-        frozen: "This conversation is closed. New messages cannot be added."
-        closed: "This conversation is closed and can no longer be changed."
         alone: "Nobody else takes part in this conversation any more."
         invalid_body: "The message contains characters that cannot be read."
         blank_body: "Please write a message."

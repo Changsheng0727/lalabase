@@ -213,7 +213,7 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(posts).to be_empty
   end
 
-  it 'decides on the conversation as the database holds it under the lock' do
+  it 'reads the conversation as the database holds it under the lock, and a mark set meanwhile refuses nothing' do
     loaded = Conversation.find(conversation.id)
     Conversation.where(id: conversation.id).update_all(frozen_at: start)
     expect(loaded.frozen_at).to be_nil
@@ -221,8 +221,10 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     travel_to(start + 1.minute)
     result = described_class.call(conversation: loaded, params: { body: 'Hallo' }, current_user: author)
 
-    expect(result.code).to eq(:frozen)
-    expect(posts).to be_empty
+    expect(result).to be_success
+    expect(posts.map(&:id)).to eq([result.resource.id])
+    expect(loaded.frozen_at).to eq(start)
+    expect(Conversation.find(conversation.id).frozen_at).to eq(start)
   end
 
   it 'sends the new row under the tenant of the conversation, also when the caller set none' do
@@ -278,15 +280,23 @@ RSpec.describe Actors::PostToConversation, :ci_guard, type: :service do
     expect(posts.size).to eq(1)
   end
 
-  it 'refuses a frozen conversation' do
+  it 'writes into a conversation whose mark is set, as without it, and leaves the mark as it stood' do
     expect(post).to be_success
     Conversation.where(id: conversation.id).update_all(frozen_at: start)
 
     result = post(at: start + 2.minutes)
 
-    expect(result.code).to eq(:frozen)
-    expect(result.errors).to eq([I18n.t('services.actors.conversations.frozen')])
-    expect(posts.size).to eq(1)
+    expect(result).to be_success
+    expect(posts.size).to eq(2)
+    expect(Conversation.find(conversation.id).frozen_at).to eq(start)
+  end
+
+  # The texts of a closed conversation went with its refusals: no actor raises them,
+  # and a text left in one language would stand for nothing.
+  it 'has no text for a closed conversation, in either language' do
+    keys = %w[services.actors.conversations.frozen services.actors.conversations.closed]
+
+    expect(%i[de en].product(keys).select { |locale, key| I18n.exists?(key, locale) }).to be_empty
   end
 
   it 'refuses a conversation nobody else reads any more' do

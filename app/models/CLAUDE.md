@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-09)
+# Map: app/models (as of 2026-12-10)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -354,16 +354,18 @@ inferred from the directory layout — this map groups them:
     organisation with the entry `membership_ended`, and a membership that is created ends the rows
     an earlier one left. Deactivating ends nothing. An erased account ends its rows without an
     entry.
-  * **The state for a person** (since 2026-12-08): `Conversation#state_for(user)` (`frozen`, `open`,
-    `alone`) is the one owner; `#alone_for?` asks it, `#departure_that_left_alone(user)` names whose
+  * **The state for a person** (since 2026-12-08): `Conversation#state_for(user)` (`open`, `alone`;
+    since 2026-12-10 no `frozen`: no door asks `frozen_at`) is the one owner; `#alone_for?` asks it, `#departure_that_left_alone(user)` names whose
     leaving left the person alone (nil in doubt: another row stands, or an invitation ran after it;
     an erased account in the entry is named by nobody)
-    and `#unread_by_others_count` counts the person's messages nobody else read. Two readers of the
-    system for `Conversations::AloneSweepJob` live beside the models, because the visibility guard
-    keeps every other read of the conversation models to the rule: `conversation_alone_spells.rb`
+    and `#unread_by_others_count` counts the person's messages nobody else read. Three readers of
+    the system for `Conversations::AloneSweepJob` live beside the models, because the visibility
+    guard keeps every other read of the conversation models to the rule: `conversation_alone_spells.rb`
     (the rows whose spell began or ended, narrowed in SQL, and `mark!`/`clear!` under the lock of
-    the conversation, then the row) and `conversation_leftovers.rb` (participant rows without a
-    membership row). Both read without a tenant, across the organisations the job names.
+    the conversation, then the row), `conversation_leftovers.rb` (participant rows without a
+    membership row) and `conversation_frozen_marks.rb` (the mark `frozen_at`, since when nobody
+    reads a conversation: `begun`/`ended` narrowed in SQL, `mark!`/`clear!` under the lock of the
+    conversation row; nothing decides by it). All read without a tenant, across the organisations.
   * **The person's own state** (since 2026-12-08): the archive is `archived_at` on the
     participant row (`Conversation.archived_by` / `.not_archived_by`, `#archived_by?`; scopes that
     narrow and stand behind the rule); a new message takes it out of the archive of everybody who
@@ -371,6 +373,17 @@ inferred from the directory layout — this map groups them:
     `mute` on the conversation (`#muted_by?`, `#muted_user_ids`): ONE question, asked by the
     notifier (no inbox row) and the head. The subscription's access branch for a conversation is
     the read rule (`visible_to?`).
+  * **What `destroy` takes along** (since 2026-12-10; its one caller is
+    `Actors::DestroyConversation`): the participant rows, the mutes, the successor proposals and
+    the links to invitations through `dependent:`; the posts with their rich text and kept
+    translations in statements of their own (`#delete_posts`, in the place of a dependent: a
+    rich text that holds a file goes through its own destroy; 2,000 posts went in about 8,000
+    statements before); then two `after_destroy` steps: the in-app rows about it (locked, those without a
+    mail log deleted; an e-mail row with its log stays) and a pending invitation sent for this
+    conversation alone (`Invitation.delete_left_by_conversations!`, noted before the dependents by
+    a `before_destroy` with `prepend: true`; the same rule `Conversations::EndParticipation` asks).
+    Accounts, memberships and the project of the label stay (rules: root `CLAUDE.md`, "Deleting a
+    conversation").
   * **References stay within the row's organisation**: `conversation.project`,
     `conversation_post.invitation` and `conversation` on participants and posts are declared BEFORE
     `acts_as_tenant` and additionally enforced by `same_organisation_references`, even without

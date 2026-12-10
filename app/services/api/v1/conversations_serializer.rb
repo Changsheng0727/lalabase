@@ -37,7 +37,7 @@ module Api
       #
       # @param conversation [Conversation] found through the read rule, with its people
       # @param project [Project, nil] the label, only when the reader may see that project
-      # @param state [String] open, alone or frozen
+      # @param state [String] open or alone
       def self.head(conversation:, organisation:, project:, last_message:, unread:, read_position:, state:, person_ref:)
         summary(id: conversation.id, title: conversation.title, organisation: organisation, people: conversation.people,
                 last_post_at: conversation.last_post_at, last_message: last_message, unread: unread,

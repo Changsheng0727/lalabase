@@ -334,17 +334,14 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
       expect(messages_of(offer)).to eq(['Erste.'])
     end
 
-    it 'refuses a frozen conversation, and writes nothing' do
+    it 'writes into a conversation whose mark is set, as without it: frozen is never a refusal' do
       in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: Time.current) }
 
-      send_message(offer.id, 'Zu spät.')
+      send_message(offer.id, 'Trotz Marke.')
 
-      refused_with('frozen')
-      expect(messages_of(offer)).to eq(['Erste.'])
-      # The counterpart: the same conversation, not frozen, takes the message.
-      in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: nil) }
-      send_message(offer.id, 'Rechtzeitig.')
       expect(response).to have_http_status(:created)
+      expect(messages_of(offer)).to eq(['Erste.', 'Trotz Marke.'])
+      expect(in_org(north) { Conversation.find(offer.id).frozen_at }).to be_present
     end
 
     it 'refuses a conversation nobody else reads any more, and writes nothing' do
@@ -503,14 +500,15 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
         end
       end
 
-      it 'keeps a key free after a refusal, so the corrected retry writes' do
+      it 'keeps a key free after a refusal, so the corrected retry writes, also with the mark set' do
         Prosopite.pause do
           token = token_for
-          in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: Time.current) }
+          deactivate!(north, author)
           send_message(offer.id, 'Später.', token, 'Idempotency-Key' => 'post-key-0005')
-          refused_with('frozen')
+          refused_with('alone')
 
-          in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: nil) }
+          Membership.where(organisation_id: north.id, user_id: author.id).update_all(active: true)
+          in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: Time.current) }
           send_message(offer.id, 'Später.', token, 'Idempotency-Key' => 'post-key-0005')
           expect(response).to have_http_status(:created)
           expect(messages_of(offer)).to eq(['Erste.', 'Später.'])

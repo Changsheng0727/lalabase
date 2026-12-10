@@ -382,12 +382,11 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       expect(response.body).not_to include('Kiefernweg')
     end
 
-    it 'says frozen for a conversation that is closed, and alone when nobody else reads it' do
+    it 'says open or alone with the mark set, as without it: frozen is never a state' do
       in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: Time.current) }
       show(offer.id)
-      expect(data['state']).to eq('frozen')
+      expect(data['state']).to eq('open')
 
-      in_org(north) { Conversation.where(id: offer.id).update_all(frozen_at: nil) }
       deactivate!(north, author)
       show(offer.id)
       expect(data['state']).to eq('alone')

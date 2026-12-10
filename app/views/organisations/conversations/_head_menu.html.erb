@@ -10,7 +10,11 @@
     opening (ConversationsHelper#conversation_stream_target). The two items of
     the person's own state stand in an element of their own, which every answer
     that brings a message draws again (_own_state_updates) without closing an
-    open menu. Full keys. %>
+    open menu. "Unterhaltung löschen" is the last row, below a line and in red,
+    drawn where the policy lets the reader delete (ConversationHead::Head
+    #deletable). It is a form of its own that leaves every frame: in a lane
+    the head stands in the lane's frame, and the answer is a page (the list).
+    Full keys. %>
 <div id="conversation_menu" class="shrink-0">
   <details class="more-menu" data-controller="details-autoclose" data-conversation-menu>
     <summary class="more-menu__trigger" title="<%= t('views.organisations.conversations.head.more_actions') %>"
@@ -27,6 +31,13 @@
       <div id="conversation_own_actions" class="contents">
         <%= render 'organisations/conversations/own_actions', conversation: conversation, muted: head.muted, archived: head.archived %>
       </div>
+      <% if head.deletable %>
+        <div class="more-menu__divider" role="separator"></div>
+        <%= button_to t('views.organisations.conversations.head.delete'),
+                      organisation_conversation_path(current_organisation, conversation),
+                      method: :delete, class: 'more-menu__danger',
+                      form: { data: { turbo_confirm: t('views.confirm.delete_conversation'), turbo_frame: '_top' } } %>
+      <% end %>
     </div>
   </details>
 </div>

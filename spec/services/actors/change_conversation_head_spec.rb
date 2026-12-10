@@ -88,11 +88,12 @@ RSpec.describe Actors::ChangeConversationHead, :ci_guard, type: :service do
     expect(current.title).to eq('Budget-Giraffe')
   end
 
-  it 'refuses a conversation that is closed, and changes nothing' do
-    conversation.update_columns(frozen_at: Time.current)
+  it 'changes a conversation whose mark is set, as without it, and leaves the mark' do
+    marked_at = 1.day.ago.change(usec: 0)
+    conversation.update_columns(frozen_at: marked_at)
 
-    expect(change({ title: 'Neu', project_id: '' }).code).to eq(:closed)
-    expect(Conversation.find(conversation.id)).to have_attributes(title: 'Budget-Giraffe', project_id: project.id)
+    expect(change({ title: 'Neu', project_id: '' })).to be_success
+    expect(Conversation.find(conversation.id)).to have_attributes(title: 'Neu', project_id: nil, frozen_at: marked_at)
   end
 
   it 'answers a title the model refuses with its reason' do

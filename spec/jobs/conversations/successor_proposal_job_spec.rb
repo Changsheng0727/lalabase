@@ -106,19 +106,24 @@ RSpec.describe Conversations::SuccessorProposalJob, :ci_guard, type: :job do
       open = conversation_with(ada, cleo, title: 'Offen')
       waiting = conversation_with(ada, title: 'Wartet')
       invite_into(waiting, sent_at: 1.hour.ago, by: ada)
-      frozen = alone_in(ada, title: 'Geschlossen')
-      in_org { Conversation.where(id: frozen.id).update_all(frozen_at: Time.current) }
+      # The mark decides nothing: a conversation whose mark is set and that one person
+      # reads is found as alone like any other.
+      marked = alone_in(ada, title: 'Markiert')
+      in_org { Conversation.where(id: marked.id).update_all(frozen_at: Time.current) }
       nils = member('Nils', 'Niemand')
       nobody = conversation_with(nils, title: 'Niemand')
       set_active(nils, false)
 
       mails = run_job
 
-      expect(proposals(alone).map { |each| [each.candidate_id, each.proposed_by_id, each.decision] })
-        .to eq([[cleo.id, paula.id, nil]])
+      [alone, marked].each do |each|
+        expect(proposals(each).map { |proposal| [proposal.candidate_id, proposal.proposed_by_id, proposal.decision] })
+          .to eq([[cleo.id, paula.id, nil]])
+      end
       expect(proposals(alone).sole.organisation_id).to eq(organisation.id)
-      expect([open, waiting, frozen, nobody].flat_map { |each| proposals(each) }).to be_empty
-      expect(mails.map { |mail| [mail[:user], named(mail)] }).to eq([[ada, [alone.id]]])
+      expect([open, waiting, nobody].flat_map { |each| proposals(each) }).to be_empty
+      expect(mails.map { |mail| mail[:user] }).to eq([ada])
+      expect(named(mails.sole)).to contain_exactly(alone.id, marked.id)
     end
 
     it 'leaves out a conversation in which the candidate has a participant row' do

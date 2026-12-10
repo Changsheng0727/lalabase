@@ -41,8 +41,7 @@
 # then let every participant delete.
 class Conversation < ApplicationRecord
   MAX_TITLE_LENGTH = 255
-  # The three answers of #state_for; the token API hands them out as they are.
-  STATE_FROZEN = 'frozen'
+  # The two answers of #state_for; the token API hands them out as they are.
   STATE_OPEN = 'open'
   STATE_ALONE = 'alone'
 
@@ -65,7 +64,12 @@ class Conversation < ApplicationRecord
   # Through the model, never by a raw delete: the database cascade removes the
   # rows of the posts and leaves their rich text behind.
   has_many :conversation_participants, dependent: :destroy
-  has_many :conversation_posts, dependent: :destroy
+  # The posts go with their rich text in statements of their own, still inside
+  # destroy and in this place among the dependents (#delete_posts). Through the
+  # destroy of each post, a conversation of 2,000 posts took about 8,000
+  # statements and over three seconds.
+  has_many :conversation_posts, dependent: nil
+  before_destroy :delete_posts
   # The invitations sent for this conversation (P8). The database removes them
   # with the conversation; they hold no rich text.
   has_many :conversation_invitations, dependent: :delete_all
@@ -75,6 +79,15 @@ class Conversation < ApplicationRecord
   # The successors proposed for it (ConversationSuccessorProposal). The database
   # removes them with the conversation; they hold no rich text.
   has_many :conversation_successor_proposals, dependent: :delete_all
+
+  # Its destroy is THE way to delete a conversation (Actors::DestroyConversation
+  # calls it under the lock of the row; spec/architecture/conversation_delete_path_guard_spec.rb).
+  # Besides the rows above it takes the open invitations sent for it alone and
+  # the inbox rows about it. The invitations are noted before the links go
+  # (prepend: the dependents above run as callbacks too).
+  before_destroy :note_sent_invitations, prepend: true
+  after_destroy :delete_inbox_rows
+  after_destroy :delete_left_invitations
 
   before_validation :normalize_title
   before_validation :start_the_clock, on: :create
@@ -118,15 +131,16 @@ class Conversation < ApplicationRecord
 
   # The handover list of a person (?handover=1, ConversationsHelper::HANDOVER_PARAM):
   # the conversations in which, without this person, at most one other person would
-  # stay. Not frozen, and fewer than two OTHER participants who read now (a
-  # participant row, an active membership in the organisation, an account that is
-  # one: ConversationAloneSpells::READS). An invitation that runs is nobody yet, and
-  # the person's archive is not asked. It narrows and opens nothing, so it stands
-  # behind the read rule (policy_scope(Conversation).short_without(user)).
+  # stay: fewer than two OTHER participants who read now (a participant row, an
+  # active membership in the organisation, an account that is one:
+  # ConversationAloneSpells::READS). An invitation that runs is nobody yet, and the
+  # person's archive and the mark frozen_at are not asked. It narrows and opens
+  # nothing, so it stands behind the read rule
+  # (policy_scope(Conversation).short_without(user)).
   scope :short_without, lambda { |user|
     company = ConversationParticipant.where.not(user_id: user.id).where(ConversationAloneSpells::READS)
                                      .group(:conversation_id).having('COUNT(*) >= ?', HANDOVER_COMPANY).select(:conversation_id)
-    where(frozen_at: nil).where.not(id: company)
+    where.not(id: company)
   }
 
   # Whether the person put this conversation into their archive.
@@ -291,22 +305,20 @@ class Conversation < ApplicationRecord
     visible_participants.where.not(id: user.id).exists? || awaiting_invitation?(except: [user.login_email_address])
   end
 
-  # What a message `user` writes here meets: STATE_FROZEN (nobody writes any more,
-  # frozen_at), STATE_OPEN (somebody else reads it, or an invitation into it can
-  # still be accepted by somebody else: #somebody_else_for?), else STATE_ALONE.
-  # Waiting for an invitation is no state of its own: it is open, and the line of
-  # the waiting invitations says so.
+  # What a message `user` writes here meets: STATE_OPEN (somebody else reads it, or
+  # an invitation into it can still be accepted by somebody else:
+  # #somebody_else_for?), else STATE_ALONE. Waiting for an invitation is no state of
+  # its own: it is open, and the line of the waiting invitations says so. The mark
+  # frozen_at is no state either: whoever is asked about reads the conversation, so
+  # somebody reads it, whatever the mark says.
   #
   # The ONE owner of the state, for a person: an invitation to the address
   # somebody signs in with is nobody else for them. The token API names it
   # (Api::V1::ConversationsController), the page draws the notice above the reply
   # field and locks the field by it (organisations/conversations/_alone), and
   # Conversations::AloneSweepJob asks it again under the lock before it marks a
-  # spell. Actors::PostToConversation refuses by the same two questions, in this
-  # order.
+  # spell. Actors::PostToConversation refuses by the same question.
   def state_for(user)
-    return STATE_FROZEN if frozen_at
-
     somebody_else_for?(user) ? STATE_OPEN : STATE_ALONE
   end
 
@@ -387,6 +399,50 @@ class Conversation < ApplicationRecord
   # The list orders by the last post. Until a post is written, that is the start.
   def start_the_clock
     self.last_post_at ||= Time.current
+  end
+
+  # The posts and their rich text in a few statements, whatever their number. A
+  # rich text that holds a file (the application writes none: a message is plain
+  # text) goes through its own destroy, which takes the file as it always did.
+  # A post has nothing else to take along: its translations are a column of its
+  # own, and nothing refers to it.
+  def delete_posts
+    posts = ConversationPost.where(conversation_id: id)
+    texts = ActionText::RichText.where(record_type: ConversationPost.name, record_id: posts.select(:id))
+    files = ActiveStorage::Attachment.where(record_type: ActionText::RichText.name, record_id: texts.select(:id))
+    texts.where(id: files.select(:record_id)).find_each(&:destroy!)
+    texts.delete_all
+    posts.delete_all
+  end
+
+  # The invitations this conversation sends, noted while their link rows still
+  # stand. After the delete Invitation.delete_left_by_conversations! takes the
+  # open ones no other conversation holds.
+  def note_sent_invitations
+    @sent_invitation_ids = conversation_invitations.pluck(:invitation_id)
+  end
+
+  def delete_left_invitations
+    Invitation.delete_left_by_conversations!(@sent_invitation_ids || [])
+  end
+
+  # The inbox rows about this conversation go with it, in the two statements
+  # ProjectDeletionJob deletes the rows of a project with: the rows are held
+  # first, then those without a mail log are deleted. A log written between the
+  # two would otherwise fail the delete. A row with a log stays (only an e-mail
+  # row gets one, and no inbox shows e-mail rows): the log is how a later bounce
+  # finds its person, and its notification_id cannot be empty. That row names a
+  # conversation nobody reads, so Notification.readable hides it. The logs are
+  # read past their tenant scope, as a plain table: a log may name no
+  # organisation, and a row with such a log must stay as well. In the model, so
+  # nothing outside it deletes notification rows. A bulk delete skips the
+  # callbacks of the rows: an unread count is right at its next read.
+  def delete_inbox_rows
+    rows = Notification.where(organisation_id: organisation_id, notifiable_type: self.class.name, notifiable_id: id)
+    rows.lock.pluck(:id)
+    logs = EmailLog.arel_table
+    mailed = logs.project(Arel.sql('1')).where(logs[:notification_id].eq(Notification.arel_table[:id])).exists
+    rows.where(mailed.not).delete_all
   end
 
   # The same check as in the glossary (TermCorrection), a copy on purpose: each
