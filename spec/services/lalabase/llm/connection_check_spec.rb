@@ -9,8 +9,11 @@
 #   neither of which is a statement about the access. And its result lived exactly as
 #   long as one flash, which is why the hub card could not report a broken access at all.
 #   Both halves are invisible in a happy-path test, so they are what this file is about.
-# Contract: probes GATE-FREE; classifies into exactly four outcomes; stores ok/failed
-#   plus a timestamp on the organisation and NEVER the provider's error text.
+# Contract: probes GATE-FREE; lists models, then asks for one tiny answer; classifies
+#   into exactly four outcomes; names a failure only for the organisation's own access
+#   at an endpoint nobody typed;
+#   stores ok/failed plus a timestamp on the organisation and NEVER the provider's
+#   error text.
 
 require 'rails_helper'
 
@@ -19,10 +22,14 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
 
   # instance_double verifies the method really exists — a probe stubbed on a name the
   # providers no longer carry would make every example here vacuously green.
-  def stub_probe(answer)
-    probe = instance_double(Lalabase::Llm::OpenAiProvider)
-    allow(probe).to receive(:connectivity_check) { answer.is_a?(Exception) ? raise(answer) : answer }
+  def stub_probe(listing, answer: true, customer_endpoint: false, own_access: true)
+    probe = instance_double(Lalabase::Llm::OpenAiProvider, customer_endpoint?: customer_endpoint,
+                                                           billing_credential: nil)
+    allow(probe).to receive(:connectivity_check) { listing.is_a?(Exception) ? raise(listing) : listing }
+    allow(probe).to receive(:answer_check) { answer.is_a?(Exception) ? raise(answer) : answer }
     allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(probe)
+    allow(Lalabase::Llm::Factory).to receive(:own_chat_access?).with(organisation).and_return(own_access)
+    probe
   end
 
   describe 'the gates it deliberately does not run through (L6)' do
@@ -87,6 +94,147 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
       stub_probe(true)
 
       expect(described_class.call(organisation: organisation).provider_name).to eq('anthropic')
+    end
+  end
+
+  # Listing the models proves the key and the address, not that the model takes a
+  # chat. On 2026-12-09 Anthropic refused every chat of an organisation (the 400 for
+  # `temperature`) while this check, which only listed models, stayed green.
+  describe 'the answer it asks for' do
+    it 'asks the model for an answer once the models listed' do
+      probe = stub_probe(true)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).to have_received(:answer_check)
+    end
+
+    it 'does not ask when no models came back' do
+      probe = stub_probe(false)
+
+      described_class.call(organisation: organisation)
+
+      expect(probe).not_to have_received(:answer_check)
+    end
+
+    it 'fails when the models list but the chat is refused' do
+      stub_probe(true, answer: Lalabase::Llm::Provider::RequestRefusedError.new('400 temperature: Extra inputs'))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, ok?: false)
+      expect(organisation.reload.ai_connection_failed?).to be(true)
+    end
+
+    # A package rung or a system credential refuses chats as well (the 400 for
+    # `temperature` hit them too): listing its models alone would be the false green
+    # again, for an organisation whose chats run there.
+    it "asks an operator's access for an answer while the organisation may chat there" do
+      organisation.update!(ai_enabled: true)
+      probe = stub_probe(true, own_access: false)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).to have_received(:answer_check)
+    end
+
+    # The answer is booked nowhere. An organisation that may not chat on the operator's
+    # access would spend the operator's tokens past the opt-in, and every new account
+    # would be another free channel to that key.
+    it "does not ask an operator's access while AI is off for the organisation" do
+      probe = stub_probe(true, own_access: false)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).not_to have_received(:answer_check)
+    end
+
+    it "does not ask an operator's access once the quota is spent" do
+      organisation.update!(ai_enabled: true)
+      probe = stub_probe(true, own_access: false)
+      allow(Lalabase::Llm::Gate).to receive(:ensure_within_quota!)
+        .and_raise(Lalabase::Llm::QuotaExceededError, 'AI quota exhausted')
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).not_to have_received(:answer_check)
+    end
+
+    # Its own key pays: the opt-in and the quota are no question there, and "configure
+    # first, switch on afterwards" is the order the check exists for.
+    it 'asks the own access for an answer while AI is still off' do
+      probe = stub_probe(true)
+
+      described_class.call(organisation: organisation)
+
+      expect(probe).to have_received(:answer_check)
+    end
+  end
+
+  # The flash says more than "failed" only where the address is nobody's typing: the
+  # fixed endpoint of Anthropic, OpenAI or Google, or an operator's. Behind an address
+  # the customer typed, the words of a failure say which ports it reaches.
+  describe 'what a failure may name' do
+    it 'names a rejected key' do
+      stub_probe(Lalabase::Llm::Provider::AuthError.new('401 invalid x-api-key'))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(reason: :key_rejected, detail: nil)
+    end
+
+    it 'names a reached limit' do
+      stub_probe(Lalabase::Llm::Provider::RateLimitError.new('429'))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(reason: :rate_limited, detail: nil)
+    end
+
+    # The case of 2026-12-09: the provider's own sentence was the whole diagnosis.
+    it 'passes the words of a refused request on, on one line' do
+      stub_probe(Lalabase::Llm::Provider::RequestRefusedError.new(
+                   "400 This API key is not scoped to a workspace,\n  so add the header"
+                 ))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(
+        reason: :refused, detail: '400 This API key is not scoped to a workspace, so add the header'
+      )
+    end
+
+    it 'cuts the words of a refused request' do
+      stub_probe(true, answer: Lalabase::Llm::Provider::RequestRefusedError.new("400 #{'x' * 1000}"))
+
+      expect(described_class.call(organisation: organisation).detail.length).to eq(described_class::DETAIL_LIMIT)
+    end
+
+    it 'names nothing behind an endpoint the customer typed' do
+      stub_probe(Lalabase::Llm::Provider::RequestRefusedError.new('400 connect to 10.0.0.5:6379 refused'),
+                 customer_endpoint: true)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil,
+                                                                                  detail: nil)
+    end
+
+    # The words of an operator's access are the operator's: its endpoint, its
+    # account's state. And the key a named rejection sends the admin to is not theirs.
+    it "names nothing on an operator's access" do
+      stub_probe(Lalabase::Llm::Provider::RequestRefusedError.new(
+                   '400 for POST https://llm.internal.example:8443/v1/chat/completions'
+                 ), own_access: false)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil,
+                                                                                  detail: nil)
+    end
+
+    # Google's token mint timed out: nobody judged the key, so the admin must not be
+    # sent to check it.
+    it 'does not call an auth backend it never reached a rejected key' do
+      stub_probe(Lalabase::Llm::Provider::AuthTransportError.new('google token mint failed (transport): Timeout::Error'))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil)
+    end
+
+    it 'names nothing for a failure no provider maps' do
+      stub_probe(Lalabase::Llm::Provider::Error.new('Connection refused - connect(2)'))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil)
+    end
+
+    it 'names nothing when the provider could not be built' do
+      allow(Lalabase::Llm::Factory).to receive(:chat_probe).and_raise(JSON::ParserError, 'unexpected token')
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil)
     end
   end
 

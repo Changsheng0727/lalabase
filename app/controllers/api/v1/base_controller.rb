@@ -51,6 +51,12 @@ module Api
 
       private
 
+      # How this answer names a person with an account: id, name and picture (API 1.27.0).
+      # One per request, so every picture of the answer is signed for the same slot.
+      def person_ref
+        @person_ref ||= PersonRef.with_pictures
+      end
+
       def refuse_write_with_read_only_token
         return unless current_token.read_only? && !(request.get? || request.head?)
 

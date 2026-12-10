@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'timeout'
 
 module Lalabase
   module Llm
@@ -17,6 +18,10 @@ module Lalabase
       class NotSupportedError < Error; end
       class AuthError       < Error; end
       class RateLimitError  < Error; end
+      # The auth backend could not be reached, so nobody judged the key (Google's token
+      # mint timed out or refused the connection). Still an AuthError for every caller
+      # that rescues one; Lalabase::Llm::ConnectionCheck does not call it a rejected key.
+      class AuthTransportError < AuthError; end
       # The provider UNDERSTOOD the request and refused it: an exhausted prepaid
       # balance, a model the key has no access to, a parameter the endpoint rejects.
       # Its own class because the two error properties a caller acts on differ from
@@ -112,6 +117,15 @@ module Lalabase
         @operator_endpoint == true
       end
 
+      # Did a customer type the address this provider talks to? Only then may the
+      # words of a failure not be shown: they tell an open port from a closed one, and
+      # with an endpoint somebody typed that is a scan of whatever it reaches
+      # (AiConnectionCheckable). No endpoint means the vendor's own one; an endpoint
+      # the operator put on an AiCredential is the operator's (Factory#operator_endpoint?).
+      def customer_endpoint?
+        api_base.present? && !operator_endpoint?
+      end
+
       # Non-streaming chat completion.
       #
       # @param messages [Array<Hash>] Canonical (provider-neutral) message form:
@@ -198,6 +212,34 @@ module Lalabase
       # may raise a mapped AuthError/RateLimitError so the caller can surface why.
       def connectivity_check
         raise NotImplementedError
+      end
+
+      # The fixed text of #answer_check: no tenant content, so the probe may run while
+      # AI is still switched off for the organisation (Factory#chat_probe).
+      ANSWER_CHECK_MESSAGES = [{ role: 'user', content: 'Reply with OK.' }].freeze
+      ANSWER_CHECK_MAX_TOKENS = 16
+      # The chat timeouts of the SDKs are minutes; this runs inside a page request.
+      ANSWER_CHECK_TIMEOUT_SECONDS = 20
+
+      # The second half of the "test connection" button: one tiny chat request with
+      # the model a real request would use. #connectivity_check lists models or mints
+      # a token and so cannot see what only a chat request meets: a model name the key
+      # cannot use, a parameter the endpoint refuses, a key that may list models but
+      # not send messages. It once reported green while every chat answer failed.
+      #
+      # It spends a handful of tokens on the configured access and is not metered: a
+      # diagnostic an admin starts by hand, like the models probe, counted per person
+      # instead (Rack::Attack `ai_connection_checks/user`). An answer cut at the limit
+      # before any text (a thinking model) still proves the request was accepted.
+      #
+      # @return [true] or raises like #chat
+      def answer_check
+        Timeout.timeout(ANSWER_CHECK_TIMEOUT_SECONDS) do
+          chat(messages: ANSWER_CHECK_MESSAGES, max_tokens: ANSWER_CHECK_MAX_TOKENS)
+        end
+        true
+      rescue TruncatedError
+        true
       end
 
       # @return [String] the ROUTING key, e.g. "openai", "anthropic",

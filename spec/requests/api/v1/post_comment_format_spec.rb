@@ -153,7 +153,7 @@ RSpec.describe 'API V1 comment format', :ci_guard, type: :request do
       comment(body: html)
       expect(response).to have_http_status(:created)
       post_record = saved
-      expected = { data: { id: post_record.id, ticket_id: ticket.id, author: { id: user.id, name: user.display_name },
+      expected = { data: { id: post_record.id, ticket_id: ticket.id, author: { id: user.id, name: user.display_name, picture: nil },
                            body_html: html, body_text: 'fett & mehr', is_private: false, visible_to_user_id: nil,
                            created_at: post_record.created_at.iso8601, updated_at: post_record.updated_at.iso8601 } }
       expect(response.body).to eq(expected.to_json)

@@ -11,7 +11,9 @@ module Api
     #   missing one and a malformed id answer the same 404.
     # * Rights: the people right of the people page (PersonPolicy), 403 without it.
     # * Fields: the list rows never carry contact details or notes, the card carries the notes
-    #   (E2 B). A missing and an invisible person are the same 404.
+    #   (E2 B). A missing and an invisible person are the same 404. Row and card carry the
+    #   picture of a member's account (API 1.27.0, Api::V1::PersonRef), a contact none; the
+    #   MCP twins do not.
     # * Paging (E4): 50 rows by default, at most 100, with the total. A value outside is
     #   refused, not cut: a program would get fewer rows than it asked for without being told.
     class PeopleController < BaseController
@@ -39,7 +41,7 @@ module Api
           per_page = whole_number(:per_page, default: DEFAULT_PER_PAGE, max: MAX_PER_PAGE)
           found = people.find(query: query, kind: params[:kind], limit: per_page, offset: (page - 1) * per_page)
 
-          render json: { data: found.entries.map { |entry| People::Lookup.row(entry) },
+          render json: { data: found.entries.map { |entry| with_picture(People::Lookup.row(entry), entry) },
                          meta: { page: page, per_page: per_page, total: found.total } }
         end
       end
@@ -50,11 +52,18 @@ module Api
         with_directory do |people|
           entry = people.entry(params[:id]) || raise(ActiveRecord::RecordNotFound)
 
-          render json: { data: People::Lookup.card(entry, notes: true) }
+          render json: { data: with_picture(People::Lookup.card(entry, notes: true), entry) }
         end
       end
 
       private
+
+      # The picture of a member's account beside the fields of People::Lookup, which the
+      # assistant's tools share and which therefore carries none. A contact has no account
+      # and no picture. People::Directory loads the pictures with the accounts.
+      def with_picture(fields, entry)
+        fields.merge(picture: person_ref.picture(entry.member? ? entry.user : nil))
+      end
 
       # The reach (E1), then the organisation's tenant, then the people right, the order the
       # MCP twins keep (PeopleTool.with_token_lookup). PersonPolicy#index? reads the tenant.

@@ -146,8 +146,9 @@ module Lalabase
       rescue Faraday::Error, Timeout::Error, SocketError, SystemCallError => e
         # Transport failure / hang while reaching Google's auth backend. Map it
         # to AuthError so callers (controller, #test_connection) surface a flash
-        # instead of a 500; the class alone is enough — no secret in it.
-        raise AuthError, "google token mint failed (transport): #{e.class}"
+        # instead of a 500; the class alone is enough — no secret in it. The subclass
+        # keeps the connection test from calling an unreachable backend a rejected key.
+        raise AuthTransportError, "google token mint failed (transport): #{e.class}"
       end
 
       # Deliberately UNGATED asymmetry: these two accept any location including

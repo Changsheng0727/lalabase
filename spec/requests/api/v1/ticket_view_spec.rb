@@ -98,7 +98,7 @@ RSpec.describe 'REST ticket view', :ci_guard, type: :request do
   end
 
   describe 'GET /tickets/:id without paging parameters' do
-    it 'keeps the body it always had: the whole ticket with every readable comment, uncut' do
+    it 'keeps the body it always had, its people with their pictures: the whole ticket with every readable comment, uncut' do
       body = get_json(other, ticket_path)
       expected = Prosopite.pause do
         ActsAsTenant.with_tenant(organisation) do
@@ -106,7 +106,9 @@ RSpec.describe 'REST ticket view', :ci_guard, type: :request do
         end
       end
       expect(body.keys).to eq(%w[data permissions preferences])
-      expect(body['data']).to eq(expected)
+      expect(without_pictures(body['data'])).to eq(expected)
+      expect(body.dig('data', 'creator').keys).to eq(%w[id name picture])
+      expect(body.dig('data', 'posts').map { |post| post['author'].keys }).to all(eq(%w[id name picture]))
       expect(body['data'].keys).not_to include(*page_keys.excluding('posts'))
       expect(body.dig('data', 'posts', 0, 'body_text')).to eq(long_text)
     end
@@ -122,7 +124,9 @@ RSpec.describe 'REST ticket view', :ci_guard, type: :request do
 
         expect(response).to have_http_status(:ok)
         expect(body['data']['posts_total']).to eq(total)
-        expect(body['data'].slice(*page_keys)).to eq(mcp.slice(*page_keys))
+        expect(without_pictures(body['data'].slice(*page_keys))).to eq(mcp.slice(*page_keys))
+        expect(pictures_in(body['data']['posts']).size).to eq(body['data']['posts'].size)
+        expect(pictures_in(mcp)).to be_empty
         expect(body.keys).to eq(%w[data permissions preferences])
       end
     end

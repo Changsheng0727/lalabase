@@ -408,10 +408,10 @@ RSpec.describe 'Push subscription (PUT, GET, DELETE /api/v1/push_subscription)',
       json['data']
     end
 
-    it 'names API 1.26.0, the three capabilities and push with enabled and hosts' do
+    it 'names API 1.26.0 or later, the three capabilities and push with enabled and hosts' do
       data = me(device)
 
-      expect(data['api_version']).to eq('1.26.0')
+      expect(Gem::Version.new(data['api_version'])).to be >= Gem::Version.new('1.26.0')
       expect(data['capabilities']).to include('push_subscription.show', 'push_subscription.update',
                                               'push_subscription.destroy')
       expect(data['push']).to eq('enabled' => true, 'hosts' => ['push.example.com'])

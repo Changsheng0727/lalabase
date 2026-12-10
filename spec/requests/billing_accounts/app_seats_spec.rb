@@ -524,7 +524,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
     end
 
     # E4: the operator lowered the number below what is handed out.
-    it 'says so when more seats are taken than booked, and switches every free row off' do
+    it 'says so when more seats are taken than booked, and locks the box of every free row' do
       contract = book_seats(account, seats: 3)
       [ada, bela, cleo].each { |person| give_seat(account, person, by: owner) }
       contract.update!(seats: 2)
@@ -534,20 +534,45 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
 
       expect(roster_text).to include('3 von 2 vergeben')
       expect(roster_text).to include(I18n.t('views.billing_accounts.app_seats.over_limit', taken: 3, booked: 2, locale: :de).squish)
-      expect(row_of(dora).at_css('[role="switch"]')['disabled']).to be_present
+      expect(row_of(dora).at_css('[role="checkbox"]')['disabled']).to be_present
       expect(row_of(dora).text).to include('Alle Plätze sind vergeben.')
-      expect(row_of(ada).at_css('form [role="switch"]')['aria-checked']).to eq('true')
+      expect(row_of(ada).at_css('form [role="checkbox"]')['aria-checked']).to eq('true')
     end
 
-    it 'switches a free row off once every seat is taken, with the reason as text' do
+    it 'locks the box of a free row once every seat is taken, with the reason as text' do
       book_seats(account, seats: 1)
       give_seat(account, ada, by: owner)
 
       get seats_page
 
-      expect(row_of(bela).at_css('[role="switch"]')['disabled']).to be_present
+      expect(row_of(bela).at_css('[role="checkbox"]')['disabled']).to be_present
       expect(row_of(bela).at_css('form')).to be_nil
       expect(row_of(bela).text).to include('Alle Plätze sind vergeben.')
+    end
+
+    # One line for every on/off of the application: a box with a tick, in ink,
+    # the box first. Until 2026-12-09 the seat was a capsule with a travelling
+    # knob, cobalt while on, the only one of its kind beside the notification
+    # settings.
+    it 'draws the seat as a box with a tick, the word behind it, and no switch' do
+      book_seats(account, seats: 2)
+      give_seat(account, ada, by: owner)
+
+      get seats_page
+
+      taken = row_of(ada).at_css('form button[role="checkbox"]')
+      free = row_of(bela).at_css('form button[role="checkbox"]')
+      expect([taken['aria-checked'], free['aria-checked']]).to eq(%w[true false])
+      expect(taken.at_css('span.bg-ink i.bi-check')).to be_present
+      expect(free.at_css('i.bi-check')).to be_nil
+      [taken, free].each do |button|
+        box, word = button.element_children
+        expect(box['class'].split).to include('h-4', 'w-4', 'border-2')
+        expect(word.text).to eq(I18n.t('views.billing_accounts.app_seats.row.seat', locale: :de))
+      end
+      page = Nokogiri::HTML(response.body)
+      expect(page.css('[role="switch"]')).to be_empty
+      expect(page.css("#app_seat_person_#{ada.id} [class*='cobalt']")).to be_empty
     end
 
     # The seat stays taken and opens nothing, until somebody releases it.
@@ -559,7 +584,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       get seats_page
 
       expect(row_of(ada).text).to include('Zählt nicht: kein bezahlter Nutzer mehr.')
-      expect(row_of(ada).at_css('form [role="switch"]')['aria-checked']).to eq('true')
+      expect(row_of(ada).at_css('form [role="checkbox"]')['aria-checked']).to eq('true')
       expect(roster_text).to include('1 von 3 vergeben')
     end
 
@@ -725,7 +750,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(flash[:notice]).to include('Ada Alpha')
     end
 
-    it 'gives the switch that was used the focus back' do
+    it 'gives the box that was used the focus back' do
       sign_in owner
 
       post seats_page, params: { user_id: ada.id }, headers: turbo
@@ -734,7 +759,7 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       expect(fragment.css('[autofocus]').map { |node| node.ancestors('li').first['id'] }).to eq(["app_seat_person_#{ada.id}"])
     end
 
-    # Turbo focuses the first `[autofocus]` it can focus; a disabled switch is
+    # Turbo focuses the first `[autofocus]` it can focus; a disabled box is
     # none. Without one the focus falls to the page's body, and a keyboard user
     # starts again from the top.
     def focused_after_answer
@@ -742,13 +767,13 @@ RSpec.describe 'BillingAccounts::AppSeats', :app_seats, :ci_guard, type: :reques
       fragment.css('[autofocus]').reject { |node| node.matches?('[disabled]') }
     end
 
-    it 'gives the message the focus when the switch comes back switched off' do
+    it 'gives the message the focus when the box comes back locked' do
       give_seat(account, ada, by: owner)
       sign_in owner
 
       post seats_page, params: { user_id: bela.id }, headers: turbo
 
-      expect(row_of_stream(bela).at_css('[role="switch"]')['disabled']).to be_present
+      expect(row_of_stream(bela).at_css('[role="checkbox"]')['disabled']).to be_present
       expect(focused_after_answer.map { |node| [node['role'], node['tabindex']] }).to eq([%w[alert -1]])
     end
 

@@ -25,12 +25,12 @@ module Api
           # Controller helper instead of Pundit.policy_scope: identical scope class,
           # but only the helper sets the tripwire's verify_policy_scoped flag.
           relation = policy_scope(ticket.time_sessions)
-                     .includes(:creator)
+                     .includes(person_ref.including(:creator))
                      .order(occurred_on: :desc)
           paged, total = paginate(relation)
 
           render json: {
-            data: paged.map { |s| TimeSessions::Serializer.row(s) },
+            data: paged.map { |s| TimeSessions::Serializer.row(s, person_ref: person_ref) },
             meta: pagination_meta(total)
           }
         end
@@ -72,7 +72,7 @@ module Api
 
           result = booking.save(session)
           if result.success?
-            render json: { data: TimeSessions::Serializer.row(result.resource) }, status: :created
+            render json: { data: TimeSessions::Serializer.row(result.resource, person_ref: person_ref) }, status: :created
           else
             render_booking_failure(result)
           end

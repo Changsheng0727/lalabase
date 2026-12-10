@@ -43,8 +43,19 @@ RSpec.describe 'API V1 conversation recipients', :ci_guard, type: :request do
       recipients(north, token_for(reader))
 
       expect(response).to have_http_status(:ok)
-      expect(data).to eq([{ 'id' => author.id, 'name' => 'Ada Autorin' }, { 'id' => third.id, 'name' => 'Ben Dritter' }])
+      expect(data).to eq([{ 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil },
+                          { 'id' => third.id, 'name' => 'Ben Dritter', 'picture' => nil }])
       expect(meta).to eq('page' => 1, 'per_page' => 25, 'total' => 2)
+    end
+
+    it 'names the picture of every person it lists, in one go (API 1.27.0)' do
+      give_picture(author)
+      give_picture(third)
+
+      recipients(north, token_for(reader))
+
+      expect_picture_of(data.find { |entry| entry['id'] == author.id }['picture'], author)
+      expect_picture_of(data.find { |entry| entry['id'] == third.id }['picture'], third)
     end
 
     it 'lists an external member the people of their project and the account admins, never a member of another project' do

@@ -7,9 +7,13 @@
     Partial names in full, as in the other states of the lane. The word in the head takes the
     focus when the lane opens (Turbo focuses [autofocus] after a frame loads), since the menu
     that held the link shuts and would drop it to the top of the page; not the ✕, which an
-    Enter would close. %>
+    Enter would close.
+
+    The lane stands on the tinted ground of the column picker while it shows the settings
+    (inbox-settings-lane, application.tailwind.css): they say how the list reaches the
+    person, they are no object opened from it. %>
 <%= turbo_frame_tag 'ticket_pane', class: 'block' do %>
-  <%= tag.div class: 'inbox-lane-content', data: { inbox_settings_lane: true } do %>
+  <%= tag.div class: 'inbox-lane-content inbox-settings-lane', data: { inbox_settings_lane: true } do %>
     <div class="inbox-lane-head">
       <%= tag.span t('views.organisations.notifications.index.settings'), class: 'inbox-lane-head__project', tabindex: -1, autofocus: true %>
       <div class="inbox-lane-head__actions">

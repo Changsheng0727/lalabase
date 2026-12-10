@@ -41,7 +41,7 @@ module Api
       # answer the same 404 as an unreadable ticket.
       def show
         with_readable_ticket(params[:ticket_id]) do |ticket|
-          post = Tickets::Reading.new(serializer: Tickets::Serializer.new(current_user: current_user))
+          post = Tickets::Reading.new(serializer: Tickets::Serializer.new(current_user: current_user, person_ref: person_ref))
                                  .post(ticket, params[:id])
           raise ActiveRecord::RecordNotFound if post.nil?
 
@@ -98,7 +98,7 @@ module Api
         {
           id: post.id,
           ticket_id: post.ticket_id,
-          author: { id: post.user_id, name: post.user&.display_name },
+          author: person_ref.call(post.user, id: post.user_id),
           body_html: post.content&.body&.to_html,
           body_text: post.plain_text_version,
           is_private: post.is_private?,

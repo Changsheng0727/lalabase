@@ -20,8 +20,9 @@ module Api
     #   A parameter outside its form answers 400. A page beyond the end is no refusal: no
     #   rows, the number asked for and the total.
     # * Fields: Api::V1::AllPeopleSerializer names every key; a row has no contact details
-    #   and no notes, and nothing of the web's actions (the merge, lanes, edits, takeover,
-    #   the picture) leaves.
+    #   and no notes, and nothing of the web's actions (the merge, lanes, edits, takeover)
+    #   leaves. The picture does since API 1.27.0, as `picture` of row and card
+    #   (Api::V1::PersonRef): the one the web shows beside the name.
     # * Read only: the router has index and show, nothing that writes.
     class AllPeopleController < BaseController
       DEFAULT_PER_PAGE = People::AcrossOrganisations::PER_PAGE
@@ -48,7 +49,8 @@ module Api
         result = reader(query: query, org: params[:organisation_id], page: page, per_page: per_page,
                         hold_last_page: false).call
 
-        render json: AllPeopleSerializer.list(result)
+        person_ref.preload(result.rows.map(&:avatar_user))
+        render json: AllPeopleSerializer.list(result, person_ref: person_ref)
       end
 
       # GET /api/v1/people/:id, the id "<organisation id>:<entry address>" of any source.
@@ -59,7 +61,8 @@ module Api
         card = People::MergedCard.call(viewer: current_user, address: address, across: reader, include_actions: false)
         raise ActiveRecord::RecordNotFound unless card
 
-        render json: AllPeopleSerializer.card(card)
+        person_ref.preload([card.avatar_user])
+        render json: AllPeopleSerializer.card(card, person_ref: person_ref)
       end
 
       private

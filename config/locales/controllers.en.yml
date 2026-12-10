@@ -417,6 +417,13 @@ en:
       connection_no_models: "Connection test failed: No models found."
       client_configured: "Client for %{provider} configured."
       connection_error: "Connection test failed. The provider could not be reached or refused the request. Check the endpoint URL, the key and the model."
+      # What the test may say about a failure of the own access when nobody typed the
+      # address (Lalabase::Llm::ConnectionCheck::REASONS). A typed address keeps
+      # connection_error: its failure tells which ports it reaches. So does the
+      # operator's access: the customer does not check the operator's key.
+      connection_key_rejected: "Connection test failed: %{provider} rejected the key. Check that it was copied in full and is still valid."
+      connection_rate_limited: "Connection test failed: %{provider} reports a limit reached for this key. Check the quota and the credit with the provider."
+      connection_refused: "Connection test failed: %{provider} refused the request. The provider said: “%{detail}”"
       activated: "AI features have been activated for this organisation."
       activated_without_embedding_access: >-
         AI features are active. Embedding access is still missing. New content stays
@@ -436,6 +443,10 @@ en:
     # (AiConnectionCheckable: one wording for both buttons).
     ai_configurations:
       saved: "Your own credentials have been saved."
+      # "Save and check" while a package is selected: the test checked the package the
+      # requests go through and reported green, although the key just saved was never
+      # asked.
+      saved_package_governs: "Your own credentials have been saved but not checked: the package “%{package}” is selected, and requests go through it. Your own credentials apply once “Own configuration” is chosen under “Access”. “Test connection” checks them there."
       removed: "The own access has been removed. The operator's access applies again, as far as one is stored for the selected provider."
     ai_sync_statuses:
       started: "Embedding processing started for %{count} entries."

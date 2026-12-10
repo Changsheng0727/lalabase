@@ -41,7 +41,7 @@ module Api
           # Tickets::Serializer). Authorization scoping stays here in the controller.
           filter = Tickets::Filter.new(params, current_user: current_user)
           scope = filter.ordered(filter.filtered(policy_scope(project.tickets)))
-                        .includes(:creator, :assignees)
+                        .includes(person_ref.including(:creator), person_ref.including(:assignees))
 
           render json: {
             data: filter.paginate(scope).map { |t| ticket_serializer.summary(t) },
@@ -151,7 +151,7 @@ module Api
         with_readable_ticket(params[:id]) do |ticket, project|
           return render json: { data: [], meta: pagination_meta(0) } unless ProjectPolicy.new(current_user, project).view_activities?
 
-          relation = ticket.activities.includes(:actor).order(created_at: :desc)
+          relation = ticket.activities.includes(person_ref.including(:actor)).order(created_at: :desc)
           paged, total = paginate(relation)
 
           render json: {
@@ -390,7 +390,7 @@ module Api
       # the MCP read tools cannot drift (D4). The web-only `permissions` block and
       # signed attachment URLs stay here in the controller.
       def ticket_serializer
-        @ticket_serializer ||= Tickets::Serializer.new(current_user: current_user)
+        @ticket_serializer ||= Tickets::Serializer.new(current_user: current_user, person_ref: person_ref)
       end
 
       def serialize_permissions(ticket)
@@ -436,7 +436,7 @@ module Api
           id: activity.id,
           key: activity.key,
           action: activity.action,
-          actor: { id: activity.actor_id, name: activity.actor&.display_name },
+          actor: person_ref.call(activity.actor, id: activity.actor_id),
           parameters: activity.parameters,
           attribute_changes: activity.attribute_changes,
           created_at: activity.created_at.iso8601

@@ -51,6 +51,15 @@ module Organisations
       # the admin typed — which is L5, just moved one line up.
       return redirect_to(configuration_path, notice: t('flash.ai_configurations.saved')) unless check_requested?
 
+      # While a package is selected its rung routes first, so the probe would test the
+      # package and answer green for a key it never asked (production, 2026-12-09). Not
+      # probing, and saying why, is the honest answer; probing the package is not one.
+      package = governing_package
+      if package
+        return redirect_to(configuration_path,
+                           notice: t('flash.ai_configurations.saved_package_governs', package: package.name))
+      end
+
       redirect_to configuration_path, **ai_connection_check_flash(@organisation)
     end
 
@@ -91,6 +100,15 @@ module Organisations
 
     def configuration_params
       params.permit(*PERMITTED).to_h.symbolize_keys
+    end
+
+    # The package the connection probe would reach instead of the own access, or nil.
+    # Asked of the Factory (a curated rung with a chat credential routes before BYOK,
+    # Factory#resolve_credentials), never of the organisation's columns, so this
+    # answer and the routing cannot disagree.
+    def governing_package
+      tier = ::Lalabase::Llm::Factory.curated_chat_tier(@organisation)
+      tier.ai_package if tier&.chat_credential
     end
 
     # Re-renders with what the admin typed still in the fields. The Actor assigns the

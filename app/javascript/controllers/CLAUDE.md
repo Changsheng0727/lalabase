@@ -261,7 +261,7 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
 * `toggle` (generic reversible show/hide, targets `content`/`icon`, 13+ mounts) vs. `reveal_more`
   (ONE-WAY reveal: shows `[data-more-item]` beneath its element + hides the trigger, no
   collapse) — two distinct purposes. (`neo_toggle`, the form switch, was deleted on 2026-12-09:
-  `NeoToggleComponent` draws its state in CSS, `components/neo_toggle.css`.) From ONE source, `reveal_more` powers
+  an on/off setting is `NeoCheckboxComponent`, a checkbox that needs no script.) From ONE source, `reveal_more` powers
   the sidebar's project “more …” (`neo_sidebar_project_item_component`) AND, since S5b (2 September 2026),
   the time list's status table, which collapses projects without recorded time
   (`time_sessions/_billing_overview_panel`). Org navigation (`_navigation_application`) no longer

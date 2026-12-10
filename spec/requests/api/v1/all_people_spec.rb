@@ -491,8 +491,8 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
 
   describe 'fields' do
     let(:last_meeting_at) { 2.days.ago }
-    let(:row_keys) { %w[id name kind function department company last_contact lead_organisation_id sources] }
-    let(:card_keys) { %w[id name kind lead_organisation_id fields sources last_contact] }
+    let(:row_keys) { %w[id name picture kind function department company last_contact lead_organisation_id sources] }
+    let(:card_keys) { %w[id name picture kind lead_organisation_id fields sources last_contact] }
 
     before do
       Prosopite.pause do
@@ -517,6 +517,17 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(answer.parsed_body['data'].find { |row| row['name'] == 'Kai Kontakt' }['last_contact'].keys).to eq(%w[on kind])
     end
 
+    it "names the picture of a member's account on the row and the card, none for a contact (API 1.27.0)" do
+      give_picture(mara)
+
+      rows = list.parsed_body['data']
+
+      expect_picture_of(rows.find { |row| row['name'] == 'Mara Mitglied' }['picture'], mara)
+      expect(rows.find { |row| row['name'] == 'Kai Kontakt' }['picture']).to be_nil
+      expect_picture_of(card(address(beta, "member:#{mara.id}")).parsed_body.dig('data', 'picture'), mara)
+      expect(card(address(alpha, "person:#{kai_alpha.id}")).parsed_body.dig('data', 'picture')).to be_nil
+    end
+
     it 'carries no email, phone number or note in a row, of a member or of a contact' do
       body = list.body
 
@@ -528,7 +539,7 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
       expect(card(address(alpha, "member:#{mara.id}")).body).to include('mara@example.org', 'Nur dienstags im Haus.')
     end
 
-    it 'hands out no merge, no field of the web actions and no picture, in any answer' do
+    it 'hands out no merge and no field of the web actions in any answer, and the picture only as picture' do
       answers = [list,
                  list(organisation_id: alpha.id),
                  card(address(alpha, "person:#{kai_alpha.id}")),
@@ -536,9 +547,9 @@ RSpec.describe 'API V1 people above the organisations', :ci_guard, type: :reques
                  card(address(alpha, "person:#{nora.id}"))]
       keys = answers.flat_map { |answer| keys_of(answer.parsed_body) }.uniq
 
-      expect(keys & %w[merge_id holdings lane edit takeover detachable avatar avatar_user avatar_url picture
+      expect(keys & %w[merge_id holdings lane edit takeover detachable avatar avatar_user avatar_url
                        person_id member_id value_count]).to be_empty
-      expect(keys.grep(/merge|avatar|picture/)).to be_empty
+      expect(keys.grep(/merge|avatar/)).to be_empty
       expect(keys).to include('lead_organisation_id', 'organisation_ids', 'notes')
     end
 

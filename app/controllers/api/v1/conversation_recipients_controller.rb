@@ -44,8 +44,9 @@ module Api
                                                                  max: MAX_PER_PAGE)
           people = Conversations::Recipients.for(user: current_user, organisation: organisation, search: query)
           rows = people.order(:first_name, :last_name, :id).limit(per_page).offset((page - 1) * per_page)
+                       .includes(PersonRef::PICTURE)
 
-          render json: { data: rows.map { |user| { id: user.id, name: user.display_name } },
+          render json: { data: rows.map { |user| person_ref.call(user) },
                          meta: { page: page, per_page: per_page, total: people.count } }
         end
       end

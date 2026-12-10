@@ -879,6 +879,13 @@
   .inbox-lane-notice__body { @apply text-[13px] text-muted; }
   .inbox-lane-notice__link { @apply mt-3 inline-flex text-[13px] text-heading underline underline-offset-2; }
 
+  /* The settings in the lane (_pane_settings, F56) stand on the ground of the
+     column picker (F30, cream-100), not on the white of an opened row: the
+     lane then holds how the list behaves, no object to work on. The tone is the
+     column's, so it reaches the lane's edges; a tone on the block inside would
+     be a box within the lane's inset. An opened row takes the lane back to white. */
+  .inbox-page .column.content:has(.inbox-settings-lane) { background: rgb(var(--cream-100)); }
+
   /* Below lg the inbox is a plain page: the list alone, the window scrolls
      (the scroll-to-top button and the endless scroll rely on it), and a click
      opens the ticket's full view (inbox_master_item_controller). The grid's

@@ -904,10 +904,12 @@ module Lalabase
       #
       # Gate-free on purpose, and the reasoning is the same one
       # #active_space_credential_error and AiCredentialConnectivity already state:
-      # Provider#connectivity_check lists models or verifies a key. It sends no tenant
-      # content, spends no tokens and books nothing against the quota, so it is an
-      # operator diagnostic rather than inference on somebody's data — the one thing the
-      # opt-in gate exists to hold back.
+      # Provider#connectivity_check lists models or verifies a key, and
+      # Provider#answer_check sends one fixed sentence. Neither sends tenant content,
+      # and both book nothing against the quota (the second spends a handful of tokens
+      # on the configured access; the clicks count per person in Rack::Attack
+      # `ai_connection_checks/user`), so it is an operator diagnostic rather than
+      # inference on somebody's data — the one thing the opt-in gate exists to hold back.
       #
       # Without this seam the check answered the wrong question twice over. L6: the
       # natural order is "configure first, switch on afterwards", so the probe raised

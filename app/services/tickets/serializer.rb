@@ -7,13 +7,17 @@ module Tickets
   #
   # NOTE: this serializes the ticket DATA only. Web-client concerns (the Pundit
   # `permissions` block, signed attachment URLs) stay in the API controller — the
-  # MCP surface neither needs nor should leak them.
+  # MCP surface neither needs nor should leak them. The same holds for the pictures
+  # of the people: REST hands in Api::V1::PersonRef.with_pictures, every other caller
+  # names people as { id:, name: } (Api::V1::PersonRef.names_only).
   class Serializer
-    def initialize(current_user:)
+    def initialize(current_user:, person_ref: Api::V1::PersonRef.names_only)
       @current_user = current_user
+      @person_ref = person_ref
     end
 
     def summary(ticket)
+      @person_ref.preload([ticket.creator, *ticket.assignees])
       {
         id: ticket.id,
         number: ticket.number,
@@ -23,7 +27,7 @@ module Tickets
         ticket_type: ticket.ticket_type,
         parent_id: ticket.parent_id,
         assignees: assignees(ticket),
-        creator: { id: ticket.creator_id, name: ticket.creator&.display_name },
+        creator: @person_ref.call(ticket.creator, id: ticket.creator_id),
         created_at: ticket.created_at.iso8601,
         updated_at: ticket.updated_at.iso8601
       }
@@ -33,7 +37,7 @@ module Tickets
     # MCP contract and every client diff would flicker. Sorted in Ruby, so a
     # preloaded association stays preloaded.
     def assignees(ticket)
-      ticket.assignees.map { |user| { id: user.id, name: user.display_name } }
+      ticket.assignees.map { |user| @person_ref.call(user) }
             .sort_by { |entry| [entry[:name].to_s.downcase, entry[:id].to_s] }
     end
 
@@ -147,13 +151,13 @@ module Tickets
     # rows and their blobs) so a ticket with many posts does not N+1. Shared by the
     # API show action and the MCP get_ticket tool, both of which can return many posts.
     def loaded(scope)
-      scope.includes(:user, post_documents: { post_document_file_attachment: :blob }).with_rich_text_content
+      scope.includes(@person_ref.including(:user), post_documents: { post_document_file_attachment: :blob }).with_rich_text_content
     end
 
     def post_payload(post)
       {
         id: post.id,
-        author: { id: post.user_id, name: post.user&.display_name },
+        author: @person_ref.call(post.user, id: post.user_id),
         body_html: post.content&.body&.to_html,
         body_text: post.plain_text_version,
         is_private: post.is_private?,
