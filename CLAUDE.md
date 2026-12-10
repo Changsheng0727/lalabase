@@ -992,9 +992,14 @@ guard stood before the first reader did.
   * **Nothing else happens**: no activity, no outbox event, no entry in the register of
     deletions, no job, no mail, no live signal. Nobody is told: an open page of another
     participant leaves at its next question (a reply, a read, the tab looked at again), each
-    answered with the 404; the lists drop the row at their next refetch; a mail still on its way
-    does not leave (its job is discarded, `EmailDeliveryJob` asks the read rule). An admin learns
-    nothing either.
+    answered with the 404; the lists drop the row at their next refetch; a mail about new
+    messages still on its way does not leave (its job is discarded, `EmailDeliveryJob` asks the
+    read rule). An admin is not told; the members page lists one pending invitation less where a
+    guest invitation was sent for this conversation alone (it goes with it, above).
+    ⚠️ Two mails queued before the delete still leave: `ConversationMailer#left_alone` and
+    `#successor_proposed` are handed plain values (the title, the link) and read no conversation
+    when they are sent. Their recipient was alone in it, in practice the person who deleted it,
+    and the link answers the 404.
   * ⚠️ A writer that waited for the row of a conversation deleted meanwhile raises the
     `RecordNotFound` of its `lock!`: in a request the 404, in a job or in production an actor's
     unexpected error.

@@ -215,6 +215,24 @@ RSpec.describe 'Deleting a conversation', :ci_guard, :conversations_on, type: :r
       expect(response).to have_http_status(:see_other)
       expect(gone?).to be(true)
     end
+
+    # BaseActor answers an unexpected error with :internal_error in production
+    # instead of raising it. That is our failure, not a refusal: no 404, no list
+    # and no line that says it was deleted, and the text of the error stays in
+    # the log.
+    it 'answers an unexpected failure with a 500 without its text, and nothing is gone' do
+      failure = Actors::BaseActor::Result.new(success: false, errors: ['PG::ConnectionBad: geheim'], code: :internal_error)
+      allow(Actors::DestroyConversation).to receive(:call).and_return(failure)
+      before_state = stored
+      as(author)
+      remove!(conversation)
+
+      expect(response).to have_http_status(:internal_server_error)
+      expect(response.location).to be_nil
+      expect(flash[:notice]).to be_nil
+      expect(response.body).not_to include('geheim')
+      expect(stored).to eq(before_state)
+    end
   end
 
   # Each refusal is the answer of an id that names nothing, never a 403, and the

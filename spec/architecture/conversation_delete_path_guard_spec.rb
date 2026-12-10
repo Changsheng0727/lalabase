@@ -3,17 +3,18 @@
 require 'rails_helper'
 
 # What: a conversation is deleted in one place. Under app/ and lib/, outside
-#   app/models, a destroy, destroy! or delete called on a conversation (and a
-#   destroy_all, delete_all, destroy_by or delete_by called on conversations)
-#   stands in Actors::DestroyConversation and nowhere else. The owner has to
-#   exist and hold exactly one such call. There is no allow list.
+#   app/models, a destroy, destroy! or delete called on a conversation or on
+#   conversations (Conversation.destroy(id) as well), and a destroy_all,
+#   delete_all, destroy_by or delete_by called on conversations, stands in
+#   Actors::DestroyConversation and nowhere else. The owner has to exist and
+#   hold exactly one such call. There is no allow list.
 # Why: the delete of a conversation takes everything of it for everybody in it.
 #   Who may is ConversationPolicy#destroy?, asked under the lock of the row, and
 #   what goes and what stays is the model's (Conversation#destroy: the posts with
 #   their rich text, the inbox rows, an invitation sent for it alone). A second
-#   caller would skip one or the other. The class-level deletes
-#   (Conversation.delete, .where(...).delete_all) are refused by
-#   spec/architecture/conversation_visibility_guard_spec.rb already.
+#   caller would skip one or the other. Under app/ the class-level deletes
+#   are refused by spec/architecture/conversation_visibility_guard_spec.rb as
+#   well; that guard does not read lib/, this one does.
 # How: syntax trees (Prism) of the Ruby files and of the tags of the templates;
 #   no model is loaded. A receiver counts as a conversation by its NAME: a
 #   variable, an instance variable or a method whose name ends in
@@ -56,8 +57,9 @@ module ConversationDeletePathGuard
     found
   end
 
+  # A delete of one conversation, also named by its id (Conversation.destroy(id)).
   def self.deletes_one?(node)
-    ONE.include?(node.name) && one?(node.receiver)
+    ONE.include?(node.name) && (one?(node.receiver) || many?(node.receiver))
   end
 
   def self.deletes_many?(node)
@@ -144,12 +146,15 @@ RSpec.describe ConversationDeletePathGuard do
           post.conversation.destroy!
           Conversation.visible_to(current_user).where(project: nil).destroy_all
           current_organisation.conversations.delete_all
+          Conversation.destroy(params[:id])
+          ::Conversation.delete(id)
+          current_organisation.conversations.destroy(id)
         end
       end
     RUBY
     template = "<p>\n<% @conversation.destroy %>\n</p>\n"
 
-    expect(described_class.deletes(controller)).to eq([3, 4, 5, 6, 7, 8])
+    expect(described_class.deletes(controller)).to eq([3, 4, 5, 6, 7, 8, 9, 10, 11])
     expect(described_class.deletes(template, erb: true)).to eq([2])
   end
 
