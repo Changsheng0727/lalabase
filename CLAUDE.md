@@ -367,7 +367,8 @@ guard stood before the first reader did.
   wrong when it did not; a reader that only shows the fields of a notification about a
   conversation; SQL built from parts; `app/models`, `app/policies` and `lib/`. A comment that
   quotes a forbidden form trips nothing, a string does not count as a call.
-* ⚠️ **A conversation is deleted through the model** (`dependent: :destroy`). The cascade of the
+* ⚠️ **A conversation is deleted through the model** (`dependent: :destroy`), by
+  `Actors::DestroyConversation` alone ("Deleting a conversation" below). The cascade of the
   database removes the rows of the posts and leaves their rich text behind. That holds for the
   organisation above it as well: its conversations hang on it by the database cascade alone.
   No path deletes an organisation today; the first one that does destroys its conversations
@@ -958,6 +959,54 @@ guard stood before the first reader did.
       both `:ci_guard`), `decide_conversation_successor_spec.rb`, `#successor_proposal_for` in
       `spec/models/conversation_spec.rb`, `spec/models/conversation_successor_proposal_spec.rb`,
       `spec/system/conversation_successor_spec.rb`.
+* **Deleting a conversation** (since 2026-12-10): "Unterhaltung löschen", the last row of the "···"
+  of the head, red and below a line (`more-menu__danger`, `more-menu__divider`), drawn where
+  `ConversationPolicy#destroy?` says yes (`ConversationHead::Head#deletable`, asked again by every
+  answer that draws the head): the creator while they read it, and once the creator is no active
+  member of the organisation (removed or deactivated), every reader, a guest too. Nobody else: no
+  account admin who takes no part, no operator, no job, no token (the token API deletes nothing).
+  * **The door**: `DELETE /org/:organisation_id/conversations/:id`, inside the constraint of the
+    switch (`Organisations::ConversationsController#destroy`): the conversation through
+    `policy_scope(Conversation)`, then `Actors::DestroyConversation`, which locks the row
+    (`FOR NO KEY UPDATE`) and asks `destroy?` there again. A refusal (a reader who may not delete,
+    a participation that ended meanwhile, a second delete) is the 404 of an id that names nothing,
+    never a 403; an unexpected error is a 500 without its text. The item asks first
+    (`views.confirm.delete_conversation`) and leaves every frame (`data-turbo-frame="_top"`). The
+    answer (303) is the list of the organisation, or `/conversations` narrowed as it was where the
+    delete came from the lane above the organisations (`#after_delete_path`, the referrer rule of
+    `page_above_organisations?`), never the archive or the handover list, with the line
+    "Unterhaltung gelöscht.".
+  * **The one delete path is the model's `destroy`**, and its one caller is the actor (guard
+    `spec/architecture/conversation_delete_path_guard_spec.rb`: under `app/` and `lib/`, outside
+    `app/models`, a `destroy`, `destroy!` or `delete` of a conversation, one or many, stands once in
+    `Actors::DestroyConversation` and nowhere else; it reads names, not types). What goes: the
+    posts with their rich text and the translations kept at them (in statements of their own,
+    `Conversation#delete_posts`, whatever their number), the participant rows (read
+    marks, archive, mail clocks), the mutes, the successor proposals, the links to invitations, a
+    pending invitation sent for this conversation alone (`Invitation.delete_left_by_conversations!`,
+    the rule `Conversations::EndParticipation` uses as well: one that another conversation still
+    holds and an accepted one stay; `SKIP LOCKED`, never waited for), and the in-app rows about it
+    (an `after_destroy` locks them and deletes those without a mail log, as `ProjectDeletionJob`
+    does). What stays: an e-mail row with its log (ids only, hidden by `Notification.readable`),
+    the accounts, the memberships (a guest's too) and the project of the label.
+  * **Nothing else happens**: no activity, no outbox event, no entry in the register of
+    deletions, no job, no mail, no live signal. Nobody is told: an open page of another
+    participant leaves at its next question (a reply, a read, the tab looked at again), each
+    answered with the 404; the lists drop the row at their next refetch; a mail about new
+    messages still on its way does not leave (its job is discarded, `EmailDeliveryJob` asks the
+    read rule). An admin is not told; the members page lists one pending invitation less where a
+    guest invitation was sent for this conversation alone (it goes with it, above).
+    ⚠️ Two mails queued before the delete still leave: `ConversationMailer#left_alone` and
+    `#successor_proposed` are handed plain values (the title, the link) and read no conversation
+    when they are sent. Their recipient was alone in it, in practice the person who deleted it,
+    and the link answers the 404.
+  * ⚠️ A writer that waited for the row of a conversation deleted meanwhile raises the
+    `RecordNotFound` of its `lock!`: in a request the 404, in a job or in production an actor's
+    unexpected error.
+  * Guards: `spec/requests/organisations/conversation_destroy_spec.rb`,
+    `spec/services/actors/destroy_conversation_spec.rb` and `destroy_conversation_concurrency_spec.rb`
+    (two connections; all `:ci_guard`), "what a delete takes and what it keeps" in
+    `spec/models/conversation_spec.rb`, `spec/system/conversation_delete_spec.rb`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
   The end of a membership deletes participant rows and writes their system entries through the one
@@ -976,7 +1025,9 @@ guard stood before the first reader did.
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
   And one more: the consent to a proposed successor (`Actors::DecideConversationSuccessor`,
   through `Organisations::ConversationSuccessorProposalsController`, "A successor, proposed and
-  agreed to" above), which writes the row and the entry as "+ Person" does.
+  agreed to" above), which writes the row and the entry as "+ Person" does. And the delete
+  (`Actors::DestroyConversation`, "Deleting a conversation" above), which takes the conversation
+  and what hangs on it.
   * **A guest's side** (since 2026-12-08): a member whose role is the guest role (`Role#guest?`)
     starts at the list of the conversations, or at the inbox where conversations are off
     (`Organisations::BriefingsController#show`, carrying the assistant panel's parameters). A guest
@@ -991,9 +1042,12 @@ guard stood before the first reader did.
     nothing. Guard: `spec/requests/conversation_guest_side_spec.rb` (`:ci_guard`).
   * **Lock order** in every write of a conversation: the conversation row
     (`lock!('FOR NO KEY UPDATE')`), then participant rows, then the open successor proposal (a
-    write of a proposal, its decision), then notification rows. Guards:
-    `spec/services/actors/conversation_post_concurrency_spec.rb` and
-    `conversation_read_concurrency_spec.rb` (two connections, `:ci_guard`). An invitation row
+    write of a proposal, its decision), then notification rows. A delete keeps that order (the
+    dependents of the model, then the rows about it in an `after_destroy`) and never waits for
+    an invitation row after the conversation (`SKIP LOCKED`). Guards:
+    `spec/services/actors/conversation_post_concurrency_spec.rb`,
+    `conversation_read_concurrency_spec.rb` and `destroy_conversation_concurrency_spec.rb` (two
+    connections, `:ci_guard`). An invitation row
     comes before the conversation row wherever a write touches both: the acceptance, an
     invitation by address and its resend (which locks no conversation). An invitation by address
     holds each address of the organisation first (a transaction advisory lock, in the order of

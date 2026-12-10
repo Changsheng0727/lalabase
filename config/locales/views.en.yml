@@ -197,6 +197,7 @@ en:
       delete_document_version: Delete this version and its file?
       delete_last_document_version: This is the last version. Deleting it deletes the document. Delete anyway?
       set_current_document_version_renames: 'The document will be called "%{new_title}" instead of "%{old_title}". Continue?'
+      delete_conversation: Delete this conversation? Its messages are gone for everybody in it. This cannot be undone.
       delete_post: Are you sure you want to delete this post?
       delete_chat: Are you sure you want to delete this chat?
       ai_activate: Activate AI features for this organisation? Content of your organisation will then be transferred to the selected AI provider (USA) for processing.

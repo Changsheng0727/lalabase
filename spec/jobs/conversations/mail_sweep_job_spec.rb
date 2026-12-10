@@ -262,5 +262,31 @@ RSpec.describe Conversations::MailSweepJob, :ci_guard, :conversations_on, type: 
 
       expect(jobs(EmailDeliveryJob)).to be_empty
     end
+
+    # A deleted conversation takes its queued rows without a mail log along, so
+    # nothing of it is left to hand over; a lost row of a living one still goes.
+    it 'is nothing of a conversation that was deleted, beside a lost row of one that lives' do
+      row = lost_row
+      deleted_conversation = create(:conversation, creator: author, title: 'Altes Budget')
+      [author, reader].each { |user| create(:conversation_participant, conversation: deleted_conversation, user: user) }
+      allow(EmailDeliveryJob).to receive(:perform_later).and_raise(ActiveJob::EnqueueError)
+      written = Actors::PostToConversation.call(conversation: Conversation.find(deleted_conversation.id),
+                                                params: { body: 'Alte Nachricht' }, current_user: author)
+      expect(written).to be_success
+      run_due(at: Time.current + mail_job::FIRST_WAIT)
+      allow(EmailDeliveryJob).to receive(:perform_later).and_call_original
+      gone = Notification.find_by!(notifiable: deleted_conversation, channel: Notifications::Constants::CHANNEL_EMAIL)
+
+      deleted = Prosopite.pause do
+        Actors::DestroyConversation.call(conversation: Conversation.find(deleted_conversation.id),
+                                         current_user: author)
+      end
+      expect(deleted).to be_success
+
+      sweep(at: gone.created_at + lost_after + 1.second)
+
+      expect(jobs(EmailDeliveryJob).map { |job| job[:args] }).to eq([[row.id]])
+      expect(Notification.exists?(gone.id)).to be(false)
+    end
   end
 end

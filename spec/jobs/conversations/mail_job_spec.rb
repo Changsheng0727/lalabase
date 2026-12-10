@@ -365,6 +365,34 @@ RSpec.describe Conversations::MailJob, :ci_guard, :conversations_on, type: :job 
       expect(email_rows).to be_empty
       expect(participant(reader).mail_open_since).to be_nil
     end
+
+    # The job the writer enqueued names a conversation that is gone by the time it
+    # runs: it cannot be loaded, and the job is discarded. Beside it, the job of a
+    # conversation that lives writes its row.
+    it 'when the conversation was deleted before it was due, while the job of a living one writes its row' do
+      living = create(:conversation, creator: author, title: 'Budget Süd')
+      [author, reader].each { |user| create(:conversation_participant, conversation: living, user: user) }
+      # Two writes and two jobs, one per conversation, each reading its own.
+      Prosopite.pause do
+        write('Erste Nachricht', at: start + 1.minute)
+        written = Actors::PostToConversation.call(conversation: Conversation.find(living.id),
+                                                  params: { body: 'Nachricht, die bleibt' }, current_user: author)
+        expect(written).to be_success
+      end
+      expect(mail_jobs_for(reader).size).to eq(2)
+
+      deleted = Prosopite.pause do
+        Actors::DestroyConversation.call(conversation: Conversation.find(conversation.id), current_user: author)
+      end
+      expect(deleted).to be_success
+
+      expect { Prosopite.pause { run_mail_jobs(at: start + 6.minutes) } }.not_to raise_error
+
+      rows = Notification.where(recipient_id: reader.id, channel: Notifications::Constants::CHANNEL_EMAIL)
+      expect(rows.pluck(:notifiable_id)).to eq([living.id])
+      deliver_mails
+      expect(ActionMailer::Base.deliveries.map(&:subject)).to contain_exactly(a_string_including('Budget Süd'))
+    end
   end
 
   # The job asks the gates before it writes the row; EmailDeliveryJob asks them again before

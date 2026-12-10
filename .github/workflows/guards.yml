@@ -924,6 +924,8 @@ jobs:
           spec/services/actors/mute_conversation_spec.rb
           spec/services/actors/archive_conversation_spec.rb
           spec/services/actors/change_conversation_head_spec.rb
+          spec/services/actors/destroy_conversation_spec.rb
+          spec/services/actors/destroy_conversation_concurrency_spec.rb
           spec/services/notifications/conversation_notifier_spec.rb
           spec/services/notifications/announce_rows_spec.rb
           spec/services/conversations/timeline_spec.rb
@@ -938,6 +940,7 @@ jobs:
           spec/requests/conversation_list_live_spec.rb
           spec/requests/organisations/conversations_spec.rb
           spec/requests/organisations/conversation_head_spec.rb
+          spec/requests/organisations/conversation_destroy_spec.rb
           spec/requests/organisations/conversation_participants_spec.rb
           spec/system/conversations_spec.rb
           spec/system/conversation_list_live_spec.rb
@@ -945,6 +948,7 @@ jobs:
           spec/system/messages_end_to_end_spec.rb
           spec/system/all_conversations_spec.rb
           spec/system/conversation_head_spec.rb
+          spec/system/conversation_delete_spec.rb
           spec/system/conversation_alone_spec.rb
           spec/system/conversation_handover_spec.rb
           spec/requests/organisations/membership_handover_spec.rb

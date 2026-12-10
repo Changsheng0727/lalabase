@@ -543,7 +543,7 @@ Rails.application.routes.draw do
     # own; `participants` is "+ Person" in the head (the panel, adding one,
     # removing one by the id of their account).
     constraints(->(request) { !ConversationsSwitch.shut?(request.path_parameters[:organisation_id]) { ConversationsSwitch.person_of(request) } }) do
-      resources :conversations, only: %i[index show new create update] do
+      resources :conversations, only: %i[index show new create update destroy] do
         get :recipients, on: :collection
         member do
           get :timeline

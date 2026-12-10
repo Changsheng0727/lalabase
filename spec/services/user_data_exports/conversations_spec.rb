@@ -177,5 +177,34 @@ RSpec.describe 'Conversations in the personal data export', :ci_guard do
       expect(JSON.parse(files.fetch("#{other_folder}/conversation_posts.json"))).to eq([])
       expect(JSON.parse(files.fetch("#{other_folder}/conversation_participations.json"))).to eq([])
     end
+
+    # A delete takes the rows of everybody in the conversation, what a person
+    # wrote there too: unlike leaving it, nothing of it stays theirs to ask for.
+    it 'gives a former participant of a deleted conversation nothing of it, beside one that stays' do
+      take_part(colleague)
+      take_part(person, created_at: Time.utc(2026, 11, 1, 8, 0))
+      write(person, 'In der Unterhaltung, die bleibt', at: Time.utc(2026, 11, 2, 9, 0))
+      deleted_conversation = ActsAsTenant.with_tenant(organisation) do
+        create(:conversation, creator: colleague, title: 'Gelöschtes Angebot').tap do |doomed|
+          create(:conversation_participant, conversation: doomed, user: colleague)
+          create(:conversation_participant, conversation: doomed, user: person, created_at: Time.utc(2026, 11, 3, 8, 0))
+          create(:conversation_post, conversation: doomed, user: person, content: 'In der Unterhaltung, die geht',
+                                     created_at: Time.utc(2026, 11, 4, 9, 0))
+        end
+      end
+      expect(exported(person, 'conversation_posts.json').size).to eq(2)
+
+      deleted = ActsAsTenant.with_tenant(organisation) do
+        Prosopite.pause do
+          Actors::DestroyConversation.call(conversation: Conversation.find(deleted_conversation.id),
+                                           current_user: User.find(colleague.id))
+        end
+      end
+      expect(deleted).to be_success
+
+      dates = ->(file) { exported(person, file).map { |row| Time.zone.parse(row['created_at']) } }
+      expect(dates.call('conversation_posts.json')).to eq([Time.utc(2026, 11, 2, 9, 0)])
+      expect(dates.call('conversation_participations.json')).to eq([Time.utc(2026, 11, 1, 8, 0)])
+    end
   end
 end

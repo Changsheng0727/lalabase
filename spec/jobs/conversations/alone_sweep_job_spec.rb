@@ -487,6 +487,36 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
 
   # The mark frozen_at says since when nobody reads a conversation. The job is its one
   # writer; nothing decides anything by it (the examples of the doors say so).
+  # A delete takes the participant rows with the conversation, marks and all: a
+  # run after it has nothing of it to read, before or after it mailed about it.
+  describe 'after a delete' do
+    let(:dora) { member('Dora', 'Dabei') }
+    let(:eva) { member('Eva', 'Einzeln') }
+
+    def delete_as(person, conversation)
+      in_org do
+        Actors::DestroyConversation.call(conversation: Conversation.find(conversation.id), current_user: User.find(person.id))
+      end
+    end
+
+    it 'raises nothing and names nothing of the deleted conversation, beside one in the same state it mails about' do
+      gone = conversation_with(ada, ben, title: 'Weg')
+      kept = conversation_with(dora, eva, title: 'Bleibt')
+      [ben, eva].each { |other| set_active(other, false) }
+      expect(delete_as(ada, gone)).to be_success
+
+      mails = nil
+      expect { mails = sweep }.not_to raise_error
+      expect(mails.map { |mail| [mail[:user], named(mail)] }).to eq([[dora, [kept.id]]])
+      expect(row(kept, dora).alone_notified_at).to be_present
+
+      expect(delete_as(dora, kept)).to be_success
+      expect { mails = sweep }.not_to raise_error
+      expect(mails).to be_empty
+      expect([row(gone, ada), row(kept, dora)]).to eq([nil, nil])
+    end
+  end
+
   describe 'the mark of a conversation nobody reads' do
     def frozen_at(conversation) = ActsAsTenant.without_tenant { Conversation.find(conversation.id).frozen_at }
 

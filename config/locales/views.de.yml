@@ -199,6 +199,7 @@ de:
       delete_last_document_version: Das ist die letzte Version. Mit ihr wird das Dokument gelöscht. Trotzdem löschen?
       set_current_document_version_renames: 'Damit heißt das Dokument „%{new_title}" statt „%{old_title}". Fortfahren?'
       delete_post: Möchten Sie diesen Beitrag wirklich löschen?
+      delete_conversation: Unterhaltung löschen? Alle Nachrichten gehen für alle Beteiligten verloren. Das lässt sich nicht rückgängig machen.
       delete_chat: Sind Sie sicher, dass Sie diesen Chat löschen möchten?
       ai_activate: KI-Features für diese Organisation aktivieren? Inhalte Ihrer Organisation werden dann zur Verarbeitung an den gewählten KI-Anbieter (USA) übertragen.
       ai_deactivate: KI-Features für diese Organisation deaktivieren? Es werden keine Inhalte mehr an den KI-Anbieter übertragen.
