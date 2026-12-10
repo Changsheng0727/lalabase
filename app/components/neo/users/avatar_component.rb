@@ -69,23 +69,13 @@ module Neo
       end
 
       # The thumb variant when a usable avatar is attached, nil otherwise
-      # (initials fallback). respond_to? because Admin::User shares the
-      # NameDisplay concern but deliberately has no attachment (user.rb).
-      #
-      # persisted?: attached? is ALSO true for a pending attachment — the file
-      # the user just picked on a form whose save then failed (wrong current
-      # password, a picture over the size limit). Its blob is a new record, and
-      # signed_id refuses those with ArgumentError, which turns every such
-      # re-render into a 500 — including the one that should show the size
-      # error. Nothing is stored yet, so the honest preview is the initials.
+      # (initials fallback). When a picture can be shown is UserAvatar.thumb's
+      # rule, shared with the picture of the API (Api::V1::PersonRef).
       def avatar_image
-        return unless user.respond_to?(:avatar) && user.avatar.attached?
+        thumb = UserAvatar.thumb(user)
+        return unless thumb
 
-        blob = user.avatar.blob
-        return unless blob&.persisted? && blob.representable?
-
-        image_tag(helpers.rails_storage_proxy_path(user.avatar.variant(:thumb),
-                                                   expires_at: picture_url_expires_at),
+        image_tag(helpers.rails_storage_proxy_path(thumb, expires_at: picture_url_expires_at),
                   alt: '', class: 'w-full h-full object-cover rounded-[5px]',
                   data: { avatar_fallback_target: 'image', action: 'error->avatar-fallback#showInitials' })
       end
@@ -106,12 +96,11 @@ module Neo
       # lives two slots at most. Slots count from the epoch, not from the wall clock.
       # nil when no expiry is configured: the route then builds the plain, unexpiring
       # address, which is stable already.
+      #
+      # The rule has one owner since 2026-12-10: SlotSignedUrl.expires_at, asked through
+      # UserAvatar.picture_expires_at, which the picture of the API asks too.
       def picture_url_expires_at(now = Time.current)
-        slot = ActiveStorage.urls_expire_in.to_i
-        return if slot.zero?
-
-        slot_start = now.to_i - (now.to_i % slot)
-        Time.at(slot_start + (2 * slot)).utc
+        UserAvatar.picture_expires_at(now)
       end
 
       def classes

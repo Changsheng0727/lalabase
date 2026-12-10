@@ -405,6 +405,7 @@ jobs:
           spec/requests/api/v1/notifications_bundles_spec.rb
           spec/requests/api/v1/notification_lines_spec.rb
           spec/requests/api/v1/push_subscription_spec.rb
+          spec/requests/api/v1/person_pictures_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb

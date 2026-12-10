@@ -37,7 +37,7 @@ module Api
           page = Conversations::Timeline.call(conversation: conversation, user: current_user,
                                               before: params[:before], after: params[:after], limit: limit)
 
-          render json: { data: page.items.map { |post| ConversationsSerializer.post(post) },
+          render json: { data: page.items.map { |post| ConversationsSerializer.post(post, person_ref: person_ref) },
                          meta: { older: page.older, newer: page.newer } }
         end
       end
@@ -54,7 +54,7 @@ module Api
           )
           next render_conversation_refusal(result) unless result.success?
 
-          render json: { data: ConversationsSerializer.post(result.resource) }, status: :created
+          render json: { data: ConversationsSerializer.post(result.resource, person_ref: person_ref) }, status: :created
         end
       end
 

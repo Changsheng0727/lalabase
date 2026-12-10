@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "e9bb55b9d3df288d8643f74aef754384edd03462",
+    "core_commit": "df190790939fa38e4405b8c930aef3724bf16ad0",
     "core_dirty": true,
-    "contract_sha256": "0bbfb87aa7473ec634301cf9324773c8931cbdfe614e04ad5246ddef6dc8d33a"
+    "contract_sha256": "1ca1b41f671e08960944c7940d5411f606ad7887339ad5ac95273d73ee9890b6"
   },
   "contract": {
     "mcp": {
@@ -5427,7 +5427,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.26.0",
+                "api_version": "1.27.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -5527,7 +5527,7 @@
                     "all_projects": true
                   }
                 ],
-                "api_version": "1.26.0",
+                "api_version": "1.27.0",
                 "capabilities": [
                   "all_people.list",
                   "all_people.show",
@@ -6054,7 +6054,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "Per REST, einmal.",
                 "body_text": "Per REST, einmal.",
@@ -6086,7 +6087,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "Per REST, einmal.",
                 "body_text": "Per REST, einmal.",
@@ -6140,7 +6142,8 @@
                   "last_contact": {
                     "on": "2026-01-05",
                     "kind": "ticket"
-                  }
+                  },
+                  "picture": null
                 },
                 {
                   "id": "member:00000000-0000-4000-8000-000000000012",
@@ -6149,7 +6152,8 @@
                   "function": "Entwicklung",
                   "department": null,
                   "company": null,
-                  "last_contact": null
+                  "last_contact": null,
+                  "picture": null
                 },
                 {
                   "id": "person:00000000-0000-4000-8000-000000000091",
@@ -6158,7 +6162,8 @@
                   "function": "Technische Ansprechpartnerin",
                   "department": "Technik",
                   "company": "Hosting AG",
-                  "last_contact": null
+                  "last_contact": null,
+                  "picture": null
                 }
               ],
               "meta": {
@@ -6185,7 +6190,8 @@
                   "function": "Technische Ansprechpartnerin",
                   "department": "Technik",
                   "company": "Hosting AG",
-                  "last_contact": null
+                  "last_contact": null,
+                  "picture": null
                 }
               ],
               "meta": {
@@ -6212,7 +6218,8 @@
                   "function": "Entwicklung",
                   "department": null,
                   "company": null,
-                  "last_contact": null
+                  "last_contact": null,
+                  "picture": null
                 }
               ],
               "meta": {
@@ -6347,7 +6354,8 @@
                     "value": "+49 170 1234567"
                   }
                 ],
-                "notes": "Nur vormittags anrufen."
+                "notes": "Nur vormittags anrufen.",
+                "picture": null
               }
             }
           }
@@ -6372,7 +6380,8 @@
                 "email": "ben@example.com",
                 "phone": "+49 30 7654321",
                 "additional_details": [],
-                "notes": null
+                "notes": null,
+                "picture": null
               }
             }
           }
@@ -6480,20 +6489,24 @@
                   "assignees": [
                     {
                       "id": "00000000-0000-4000-8000-000000000011",
-                      "name": "Anna Albers"
+                      "name": "Anna Albers",
+                      "picture": null
                     },
                     {
                       "id": "00000000-0000-4000-8000-000000000012",
-                      "name": "Ben Berger"
+                      "name": "Ben Berger",
+                      "picture": null
                     },
                     {
                       "id": "00000000-0000-4000-8000-000000000013",
-                      "name": "Carla Conrad"
+                      "name": "Carla Conrad",
+                      "picture": null
                     }
                   ],
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   },
                   "created_at": "2026-01-05T09:21:00Z",
                   "updated_at": "2026-01-05T09:36:00Z"
@@ -6535,12 +6548,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z",
@@ -6612,20 +6627,24 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   },
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   },
                   {
                     "id": "00000000-0000-4000-8000-000000000013",
-                    "name": "Carla Conrad"
+                    "name": "Carla Conrad",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:21:00Z",
                 "updated_at": "2026-01-05T09:36:00Z",
@@ -6645,7 +6664,8 @@
                     "id": "00000000-0000-4000-8000-000000000052",
                     "author": {
                       "id": "00000000-0000-4000-8000-000000000011",
-                      "name": "Anna Albers"
+                      "name": "Anna Albers",
+                      "picture": null
                     },
                     "body_html": "Ich schaue es mir an.",
                     "body_text": "Ich schaue es mir an.",
@@ -6732,20 +6752,24 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   },
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   },
                   {
                     "id": "00000000-0000-4000-8000-000000000013",
-                    "name": "Carla Conrad"
+                    "name": "Carla Conrad",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:21:00Z",
                 "updated_at": "2026-01-05T09:36:00Z",
@@ -6765,7 +6789,8 @@
                     "id": "00000000-0000-4000-8000-000000000051",
                     "author": {
                       "id": "00000000-0000-4000-8000-000000000012",
-                      "name": "Ben Berger"
+                      "name": "Ben Berger",
+                      "picture": null
                     },
                     "body_html": "Tritt nur in Safari auf.",
                     "body_text": "Tritt nur in Safari auf.",
@@ -6873,12 +6898,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z",
@@ -6967,7 +6994,8 @@
                 "id": "00000000-0000-4000-8000-000000000051",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "body_html": "Tritt nur in Safari auf.",
                 "body_text": "Tritt nur in Safari auf.",
@@ -7021,7 +7049,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 30,
@@ -7055,7 +7084,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-04T00:00:00Z",
                 "duration_minutes": 90,
@@ -7087,7 +7117,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 45,
@@ -7287,7 +7318,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 15,
@@ -7321,7 +7353,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 15,
@@ -7398,7 +7431,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "<p>Ein <b>fetter</b> Satz &amp; mehr</p>",
                 "body_text": "Ein fetter Satz & mehr",
@@ -7430,7 +7464,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "<p>Noch ein <i>Satz</i></p>",
                 "body_text": "Noch ein Satz",
@@ -7484,7 +7519,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "<p>Zeile 1<br>Zeile 2</p><p>Absatz &lt;b&gt;&amp;</p>",
                 "body_text": "Zeile 1\nZeile 2\n\nAbsatz <b>&",
@@ -7517,7 +7553,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "<p>&lt;privat&gt;</p>",
                 "body_text": "<privat>",
@@ -7722,7 +7759,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "<p>Per REST, einmal, als Text.</p>",
                 "body_text": "Per REST, einmal, als Text.",
@@ -7755,7 +7793,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "author": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "body_html": "<p>Per REST, einmal, als Text.</p>",
                 "body_text": "Per REST, einmal, als Text.",
@@ -7966,12 +8005,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8008,16 +8049,19 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   },
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8054,12 +8098,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8099,12 +8145,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8139,12 +8187,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8181,16 +8231,19 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   },
                   {
                     "id": "00000000-0000-4000-8000-000000000013",
-                    "name": "Carla Conrad"
+                    "name": "Carla Conrad",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:21:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8485,12 +8538,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8526,12 +8581,14 @@
                 "assignees": [
                   {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 ],
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "created_at": "2026-01-05T09:22:00Z",
                 "updated_at": "2026-01-05T09:36:00Z"
@@ -8579,7 +8636,8 @@
                   "duration_minutes": 45,
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 },
                 {
@@ -8590,7 +8648,8 @@
                   "duration_minutes": null,
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 }
               ],
@@ -8619,7 +8678,8 @@
                   "duration_minutes": 45,
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 }
               ],
@@ -8648,7 +8708,8 @@
                   "duration_minutes": null,
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000012",
-                    "name": "Ben Berger"
+                    "name": "Ben Berger",
+                    "picture": null
                   }
                 }
               ],
@@ -8677,7 +8738,8 @@
                   "duration_minutes": null,
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000011",
-                    "name": "Anna Albers"
+                    "name": "Anna Albers",
+                    "picture": null
                   }
                 },
                 {
@@ -8688,7 +8750,8 @@
                   "duration_minutes": null,
                   "creator": {
                     "id": "00000000-0000-4000-8000-000000000107",
-                    "name": null
+                    "name": null,
+                    "picture": null
                   }
                 }
               ],
@@ -8819,7 +8882,8 @@
                 "duration_minutes": 45,
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "participants": [
                   {
@@ -8855,7 +8919,8 @@
                 "duration_minutes": null,
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000012",
-                  "name": "Ben Berger"
+                  "name": "Ben Berger",
+                  "picture": null
                 },
                 "participants": [],
                 "generated_summary": "",
@@ -8884,7 +8949,8 @@
                 "duration_minutes": null,
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000107",
-                  "name": null
+                  "name": null,
+                  "picture": null
                 },
                 "participants": [],
                 "generated_summary": "",

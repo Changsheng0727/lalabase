@@ -167,9 +167,10 @@ module Api
         per_page = whole_number(:per_page, default: DEFAULT_PER_PAGE, max: MAX_PER_PAGE)
         chosen, listing = choice_and_listing(page: page, per_page: per_page)
         unread = unread_conversations_in(chosen)
+        person_ref.preload(listing.rows.flat_map { |row| [*row.people, row.last_message&.author] })
 
         render json: {
-          data: listing.rows.map { |row| ConversationsSerializer.row(row) },
+          data: listing.rows.map { |row| ConversationsSerializer.row(row, person_ref: person_ref) },
           meta: { page: listing.page, per_page: per_page, total: listing.total, unread_conversations: unread.values.sum,
                   by_organisation: chosen.map { |org| { id: org.id, name: org.name, unread_conversations: unread.fetch(org.id) } } }
         }
@@ -257,11 +258,14 @@ module Api
       end
 
       def head_of(conversation, organisation)
+        last_message = Conversations::LastMessages.call(user: current_user, conversation_ids: [conversation.id])[conversation.id]
+        person_ref.preload([*conversation.people, last_message&.author])
         ConversationsSerializer.head(
           conversation: conversation, organisation: organisation, project: label_project(conversation),
-          last_message: Conversations::LastMessages.call(user: current_user, conversation_ids: [conversation.id])[conversation.id],
+          last_message: last_message,
           unread: unread_messages_of(conversation, organisation),
-          read_position: conversation.read_position_of(current_user), state: state_of(conversation)
+          read_position: conversation.read_position_of(current_user), state: state_of(conversation),
+          person_ref: person_ref
         )
       end
 

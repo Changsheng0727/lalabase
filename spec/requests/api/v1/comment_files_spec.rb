@@ -295,9 +295,15 @@ RSpec.describe 'Comment files in the ticket view', :ci_guard, type: :request do
   # enough for it to speak. This one says what it would only imply: one read of
   # each table for a whole page.
   describe 'the reads behind the list' do
+    # The statements with the values bound to them: the pictures of the people (API 1.27.0)
+    # read the attachments too, by the name avatar.
     def sql_during(&)
       statements = []
-      counter = ->(*, payload) { statements << payload[:sql] }
+      counter = lambda do |*, payload|
+        binds = payload[:type_casted_binds]
+        binds = binds.call if binds.respond_to?(:call)
+        statements << [payload[:sql], Array(binds).map(&:to_s)]
+      end
       ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
       statements
     end
@@ -308,8 +314,11 @@ RSpec.describe 'Comment files in the ticket view', :ci_guard, type: :request do
         get ticket_path, params: { posts_page: 1 }, headers: { 'Authorization' => "Bearer #{token}" }
       end
       expect(response.parsed_body.dig('data', 'posts').sum { |entry| entry['attachments'].size }).to eq(4)
-      expect(statements.grep(/FROM "active_storage_attachments"/).size).to eq(1)
-      expect(statements.grep(/FROM "active_storage_blobs"/).size).to eq(1)
+      attachments, pictures = statements.select { |sql, _binds| sql.include?('FROM "active_storage_attachments"') }
+                                        .partition { |_sql, binds| binds.exclude?('avatar') }
+      expect(attachments.size).to eq(1)
+      expect(pictures.size).to eq(2) # the people of the ticket, the authors of the page
+      expect(statements.count { |sql, _binds| sql.include?('FROM "active_storage_blobs"') }).to eq(1)
     end
   end
 end

@@ -95,7 +95,17 @@ module Api
       # instance sends push at all, hosts: the hosts an address may name), the
       # same for every token like this list: whether a write is refused is
       # token.read_only.
-      API_VERSION = '1.26.0'
+      # 1.27.0 adds `picture` to every person with an account that REST names
+      # (Api::V1::PersonRef): the creator, assignees and comment authors of a
+      # ticket, the creator of a time booking, the actor of an activity and of a
+      # notification, the people and authors of a conversation, the recipients,
+      # the rows and cards of the directory and of all_people, the creator of a
+      # meeting. { url, version } or null: url is the signed
+      # address of the picture the web shows (96x96, square), the same within a
+      # slot of ActiveStorage.urls_expire_in; version stays while the picture does.
+      # A field and no capability; null for a contact and without a picture. me.show
+      # and the MCP tools carry none.
+      API_VERSION = '1.27.0'
 
       # name => [verb, path as the router spells it]
       ENDPOINTS = {

@@ -8,6 +8,9 @@
 # this answer. A row carries no text of the meeting: the list selects only
 # Meetings::ListQuery::LIST_COLUMNS, and a transcript is up to 1 MB per row.
 #
+# The creator is an account, named with its picture through the answer's
+# Api::V1::PersonRef (API 1.27.0); the caller loads the pictures with the creators.
+#
 # Formats: generated_summary is Markdown, the LLM answers in it; notes and transcript are
 # text a person pasted, and the web renders them as Markdown too. Nothing is cut. All three
 # are foreign text for whoever shows them. A leading metadata block is left off notes and
@@ -16,22 +19,22 @@
 # Entry point: summary, full
 module Meetings
   module Serializer
-    def self.summary(meeting)
+    def self.summary(meeting, person_ref:)
       {
         id: meeting.id,
         project_id: meeting.project_id,
         title: meeting.title,
         occurred_at: meeting.occurred_at.iso8601,
         duration_minutes: meeting.duration_minutes,
-        creator: { id: meeting.creator_id, name: meeting.creator&.display_name }
+        creator: person_ref.call(meeting.creator, id: meeting.creator_id)
       }
     end
 
     # The caller preloads creator, meeting_participants and term_applications. sort_by,
     # not in_row_order: a scope would ask the database again. Without an explicit viewer,
     # the glossary's resolved ids stay private.
-    def self.full(meeting, viewer: nil)
-      summary(meeting).merge(
+    def self.full(meeting, person_ref:, viewer: nil)
+      summary(meeting, person_ref: person_ref).merge(
         participants: meeting.meeting_participants.sort_by(&:created_at)
                              .map { |participant| { display_name: participant.display_name } },
         generated_summary: meeting.generated_summary,

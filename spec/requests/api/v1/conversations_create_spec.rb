@@ -72,9 +72,9 @@ RSpec.describe 'API V1 a new conversation', :ci_guard, type: :request do
       expect(created).to include('title' => 'Angebot Musterprojekt', 'organisation' => { 'id' => north.id, 'name' => 'Nordwerk Beispiel' },
                                  'project' => nil, 'state' => 'open', 'unread' => 0, 'last_post_position' => 1)
       # Rows that came in one insert stand in the order of their ids (Conversation#people).
-      expect(created['people']).to contain_exactly({ 'id' => reader.id, 'name' => 'Lea Leserin' },
-                                                   { 'id' => author.id, 'name' => 'Ada Autorin' })
-      expect(created['last_message']).to eq('text' => "Guten Morgen.\nBis bald.", 'author' => { 'id' => reader.id, 'name' => 'Lea Leserin' },
+      expect(created['people']).to contain_exactly({ 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil },
+                                                   { 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil })
+      expect(created['last_message']).to eq('text' => "Guten Morgen.\nBis bald.", 'author' => { 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil },
                                             'own' => true)
       expect(posts_of(started).map(&:origin)).to eq(['token'])
 

@@ -10,10 +10,16 @@
 #
 # It copies named keys only. The values it is handed also carry what the web's
 # actions need (the merge, the lanes, what a form would edit, a takeover, whether a
-# source can leave, the picture, what each source holds); none of it leaves here, and
-# a member added to one of those values does not leave by itself either. A row
-# carries no contact detail and no note; the card carries every value with the
-# organisations that hold it, and the notes per source.
+# source can leave, what each source holds); none of it leaves here, and a member
+# added to one of those values does not leave by itself either. A row carries no
+# contact detail and no note; the card carries every value with the organisations
+# that hold it, and the notes per source.
+#
+# Since API 1.27.0 row and card carry `picture`, the picture of the member's account
+# the web shows beside the name (avatar_user), through the answer's
+# Api::V1::PersonRef: { url:, version: }, nil for a contact or an account without
+# one. The account itself does not leave. The reader loads the pictures with the
+# accounts (People::Directory), so nothing here reads a table.
 #
 # Entry point: list
 # Entry point: card
@@ -23,9 +29,9 @@ module Api
       # One page of the list, with its numbers and the organisations that took part.
       #
       # @param result [People::AcrossOrganisations::Result]
-      def self.list(result)
+      def self.list(result, person_ref:)
         {
-          data: result.rows.map { |row| row(row) },
+          data: result.rows.map { |row| row(row, person_ref: person_ref) },
           meta: {
             page: result.page,
             per_page: result.per_page,
@@ -41,11 +47,12 @@ module Api
       # all; every source's address opens it, so a client keeps the card's id.
       #
       # @param row [People::AcrossOrganisations::Row]
-      def self.row(row)
+      def self.row(row, person_ref:)
         first = row.sources.first
         {
           id: People::MergedCard.address_of(first.organisation_id, first.fields[:id]),
           name: row.name,
+          picture: person_ref.picture(row.avatar_user),
           kind: row.kind,
           function: row.function,
           department: row.department,
@@ -63,11 +70,12 @@ module Api
       # sources with their notes, the last contact.
       #
       # @param card [People::MergedCard::Card]
-      def self.card(card)
+      def self.card(card, person_ref:)
         {
           data: {
             id: card.address,
             name: card.name,
+            picture: person_ref.picture(card.avatar_user),
             kind: card.kind,
             lead_organisation_id: card.lead,
             fields: card.fields.map { |field| field(field) },

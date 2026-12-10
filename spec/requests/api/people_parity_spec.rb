@@ -72,19 +72,20 @@ RSpec.describe 'People on REST and MCP', :ci_guard, type: :request do
 
     expect(rows.pluck('name')).to eq(['Anna Albers', 'Carl Kollege', 'Doris Dienstleister', 'Jürgen Müller'])
     expect(rows.filter_map { |row| row['last_contact']&.fetch('kind') }).to contain_exactly('meeting', 'ticket')
-    expect(mcp('find_people')['data']).to eq(rows)
+    expect(rows.map(&:keys)).to all(include('picture'))
+    expect(mcp('find_people')['data']).to eq(without_pictures(rows))
   end
 
   it 'searches and filters alike' do
-    expect(mcp('find_people', query: 'mueller')['data']).to eq(rest('', q: 'mueller'))
-    expect(mcp('find_people', kind: 'contacts')['data']).to eq(rest('', kind: 'contacts'))
+    expect(mcp('find_people', query: 'mueller')['data']).to eq(without_pictures(rest('', q: 'mueller')))
+    expect(mcp('find_people', kind: 'contacts')['data']).to eq(without_pictures(rest('', kind: 'contacts')))
   end
 
   it 'gives the REST card the MCP card plus the notes' do
     card = rest("/person:#{contact.id}")
 
-    expect(card.except('notes')).to eq(mcp('get_person', id: "person:#{contact.id}"))
+    expect(without_pictures(card.except('notes'))).to eq(mcp('get_person', id: "person:#{contact.id}"))
     expect(card['notes']).to eq('Nur vormittags anrufen.')
-    expect(rest("/member:#{colleague.id}").except('notes')).to eq(mcp('get_person', id: "member:#{colleague.id}"))
+    expect(without_pictures(rest("/member:#{colleague.id}").except('notes'))).to eq(mcp('get_person', id: "member:#{colleague.id}"))
   end
 end

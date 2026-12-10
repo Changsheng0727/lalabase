@@ -35,7 +35,9 @@ module Api
         ActsAsTenant.with_tenant(project.organisation) do
           rows = Meetings::ListQuery.call(scope: policy_scope(project.meetings), search: options.query)
           total = rows.count(:all)
-          render json: { data: page_of(rows, options, total).map { |meeting| Meetings::Serializer.summary(meeting) },
+          page = page_of(rows, options, total).to_a
+          person_ref.preload(page.map(&:creator))
+          render json: { data: page.map { |meeting| Meetings::Serializer.summary(meeting, person_ref: person_ref) },
                          meta: { page: options.page, per_page: options.per_page, total: total } }
         end
       end
@@ -43,7 +45,7 @@ module Api
       def show
         shown = Meetings::Readable.call(id: params[:id], user: current_user, token: current_token) do |meeting|
           authorize meeting, :show?
-          render json: { data: Meetings::Serializer.full(meeting, viewer: current_user) }
+          render json: { data: Meetings::Serializer.full(meeting, person_ref: person_ref, viewer: current_user) }
         end
         raise ActiveRecord::RecordNotFound unless shown
       end

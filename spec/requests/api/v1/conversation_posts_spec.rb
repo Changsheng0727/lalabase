@@ -28,6 +28,17 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
 
     def positions = data.pluck('position')
 
+    it 'names the picture of each author (API 1.27.0)' do
+      give_picture(author)
+      write(offer, from: reader, body: 'Antwort.')
+
+      page(offer.id)
+
+      expect(response).to have_http_status(:ok)
+      expect_picture_of(data.first.dig('author', 'picture'), author)
+      expect(data.second.dig('author', 'picture')).to be_nil
+    end
+
     it 'answers the posts oldest first, each with its author, its time and its plain text' do
       second = write(offer, from: reader, body: 'Preis < 5 & "fest".')
 
@@ -38,10 +49,10 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
       expect(data).to eq(
         [
           { 'id' => first.id, 'position' => 1, 'kind' => 'message', 'system_event' => nil,
-            'author' => { 'id' => author.id, 'name' => 'Ada Autorin' }, 'created_at' => first.created_at.iso8601,
+            'author' => { 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil }, 'created_at' => first.created_at.iso8601,
             'text' => 'Erste.', 'origin' => 'web' },
           { 'id' => second.id, 'position' => 2, 'kind' => 'message', 'system_event' => nil,
-            'author' => { 'id' => reader.id, 'name' => 'Lea Leserin' }, 'created_at' => second.created_at.iso8601,
+            'author' => { 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil }, 'created_at' => second.created_at.iso8601,
             'text' => 'Preis < 5 & "fest".', 'origin' => 'web' }
         ]
       )
@@ -57,7 +68,7 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
       page(offer.id)
 
       expect(data.last).to include('id' => entry.id, 'kind' => 'system', 'system_event' => 'participant_added', 'text' => nil,
-                                   'author' => { 'id' => author.id, 'name' => 'Ada Autorin' })
+                                   'author' => { 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil })
     end
 
     it 'does not move the read mark: reading the posts reads nothing' do
@@ -218,7 +229,7 @@ RSpec.describe 'API V1 conversation posts', :ci_guard, type: :request do
       expect(written).to have_attributes(user_id: reader.id, kind: 'message', origin: 'token', position: 2)
       expect(data).to eq(
         'id' => written.id, 'position' => 2, 'kind' => 'message', 'system_event' => nil,
-        'author' => { 'id' => reader.id, 'name' => 'Lea Leserin' }, 'created_at' => written.created_at.iso8601,
+        'author' => { 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil }, 'created_at' => written.created_at.iso8601,
         'text' => written.plain_text_version, 'origin' => 'token'
       )
       expect(data['text']).to include('Passt.').and(include('Bis morgen < 9 Uhr.'))
