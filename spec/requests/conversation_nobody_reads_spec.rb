@@ -394,6 +394,24 @@ RSpec.describe 'A conversation nobody reads', :ci_guard, :conversations_on, type
       end
     end
 
+    # The doors above close for a deactivated or erased person before they ask the
+    # rule (the organisation, the reach of a token). The rule itself, which a job or
+    # a mail asks with no gate in front, says nobody as well.
+    it 'is listed by the read rule itself for nobody, beside the last reader before' do
+      people = knocking(way) | [author]
+      listed = lambda {
+        people.select do |person|
+          in_org(north) { Conversation.visible_to(User.find_by(id: person.id)).exists?(conversation.id) }
+        end
+      }
+      expect(listed.call).to contain_exactly(author, reader)
+
+      remove_from_conversation!(reader)
+      go!(way)
+
+      expect(listed.call).to be_empty
+    end
+
     it 'answers every token door like an id that names nothing, after the same door let the last reader in' do
       tokens = (knocking(way) | [author]).index_with do |person|
         token_for(person, organisations: person.in?([reader, author, third]) ? [north, south, quiet] : [north])
