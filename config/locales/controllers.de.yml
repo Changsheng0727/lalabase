@@ -455,7 +455,7 @@ de:
     # Schreibwegen ist; die connection_*-Texte teilt er sich bewusst mit
     # ai_settings (AiConnectionCheckable: eine Formulierung fuer beide Knoepfe).
     ai_configurations:
-      saved: "Die eigenen Zugangsdaten wurden gespeichert."
+      saved: "Die eigene Konfiguration wurde gespeichert."
       # „Speichern und prüfen“, während ein Paket gewählt ist: Der Test prüfte das Paket,
       # über das die Anfragen laufen, und meldete grün, obwohl der eben gespeicherte
       # Schlüssel nie gefragt worden war.

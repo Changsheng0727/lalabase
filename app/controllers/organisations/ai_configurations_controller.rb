@@ -40,6 +40,11 @@ module Organisations
       load_form
     end
 
+    # Two forms of the page post here: the form of the access, and the form of the
+    # model, which names the stored provider and the model and nothing else. One write
+    # for both: the actor keeps every column a request does not name, so the model
+    # changes without the key, and a model form that names another provider than the
+    # stored one is refused like any move of a kept key.
     def update
       result = Actors::SaveAiConfiguration.call(organisation: @organisation,
                                                 params: configuration_params,
@@ -119,19 +124,38 @@ module Organisations
     #
     # The key is the one exception, and it is not an oversight: it is never echoed back
     # (Organisation#masked_ai_token is the only rendering of it anywhere).
+    #
+    # Everything the page says about the STORED access (the "Aktuell" box, the model
+    # choice) is read from the row again: this record now holds what was refused, and
+    # the models of a key or an endpoint that was never saved are nobody's to list.
     def render_invalid(result)
       flash.now[:alert] = result.errors.join(' ')
-      load_form
+      load_form(stored: Organisation.find(@organisation.id))
       render :show, status: :unprocessable_entity
     end
 
-    def load_form
+    # Two things on one page: the form of the access shows this record (after a
+    # refusal: what was typed), everything else shows `stored`.
+    def load_form(stored: @organisation)
       # S1 honest facade, same list as the settings page: only offer providers the
       # Factory can actually build.
       @provider_options = AiCredential.provider_options_for_select
       @selected_provider = @organisation.ai_provider.presence || AiCredential::PROVIDER_OPENAI
-      @has_own_access = @organisation.has_own_ai_credentials?(@selected_provider)
-      @masked_token = @organisation.masked_ai_token
+      @stored_provider = stored.ai_provider.presence || AiCredential::PROVIDER_OPENAI
+      @has_own_access = stored.has_own_ai_credentials?(@stored_provider)
+      @masked_token = stored.masked_ai_token
+      @stored = stored
+      # The models the stored key can name. Asked of the provider at most once an hour
+      # (the catalogue keeps its answer), never on a save.
+      @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: stored)
+      @access_form_open = !@has_own_access || access_form_sent?
+    end
+
+    # Did this request come from the form of the access? It always sends the key
+    # field (empty: keep the stored one); the form of the model never does. Decides
+    # only whether the access form is drawn open after a refusal.
+    def access_form_sent?
+      params.key?(:ai_access_token)
     end
 
     def configuration_path

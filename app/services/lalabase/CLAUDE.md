@@ -395,3 +395,16 @@ Important:
    A token mint Google never answered (`Provider::AuthTransportError`) is not a rejected key.
    Guard: "the request on the wire" in `anthropic_provider_spec.rb` reads the body the
    gem sends, not the hash handed to a double.
+10. **The model of an own access is chosen from a list** (2026-12-10). `Provider#chat_models`
+   names what a key can chat with (Anthropic and OpenAI ask the provider, Google is the
+   constant `CHAT_MODELS`, an endpoint of the customer lists what it lists, the base `nil`);
+   `.fallback_chat_model` is what the provider chats with while none is chosen.
+   `ModelCatalogue.call(organisation:)` is the ONE reader for the page "Eigene Konfiguration":
+   through `Factory.own_chat_probe` (gate-free, the own access also while a package governs),
+   the list kept for an hour and a failure for a minute, under a key that holds a keyed digest
+   of the access and never the key. A provider that does not answer is a state
+   (`:unavailable`, or `:free_text` where there is no default), never an error of the page.
+   ⚠️ It decides nothing on a save: `Actors::SaveAiConfiguration` takes any model name (the
+   key is the organisation's own, and "Speichern und prüfen" asks with that model), and drops
+   the model when the provider changes and the write names none. ⚠️ A request or browser spec
+   never asks a provider: `spec/support/ai_model_listing.rb` (`stub_ai_model_list`).

@@ -442,7 +442,7 @@ en:
     # paths; the connection_* texts are deliberately shared with ai_settings
     # (AiConnectionCheckable: one wording for both buttons).
     ai_configurations:
-      saved: "Your own credentials have been saved."
+      saved: "Your own configuration has been saved."
       # "Save and check" while a package is selected: the test checked the package the
       # requests go through and reported green, although the key just saved was never
       # asked.

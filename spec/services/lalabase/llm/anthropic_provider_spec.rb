@@ -99,6 +99,76 @@ RSpec.describe Lalabase::Llm::AnthropicProvider do
     end
   end
 
+  describe '.fallback_chat_model' do
+    it 'is the model a chat runs on while none is chosen' do
+      expect(described_class.fallback_chat_model).to eq(described_class::DEFAULT_CHAT_MODEL)
+    end
+  end
+
+  # The model choice of an organisation's own access reads this list.
+  describe '#chat_models' do
+    let(:fake_models) { double('models-resource') }
+
+    before { allow(fake_client).to receive(:models).and_return(fake_models) }
+
+    def model_info(id, name)
+      Struct.new(:id, :display_name).new(id, name)
+    end
+
+    def page(models, next_page: nil)
+      double('page', data: models, next_page?: !next_page.nil?, next_page: next_page)
+    end
+
+    it 'names every listed model by id and display name, in the order of the list' do
+      allow(fake_models).to receive(:list).and_return(
+        page([model_info('claude-opus-5-5', 'Claude Opus 5.5'), model_info('claude-haiku-4-5-20251001', 'Claude Haiku 4.5')])
+      )
+
+      expect(provider.chat_models.map(&:to_h)).to eq(
+        [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+         { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' }]
+      )
+    end
+
+    it 'asks with a short timeout and without the retries of the client' do
+      allow(fake_models).to receive(:list).and_return(page([]))
+
+      provider.chat_models
+
+      expect(fake_models).to have_received(:list)
+        .with(limit: described_class::MODEL_LIST_PAGE_SIZE, request_options: { timeout: 5, max_retries: 0 })
+    end
+
+    it 'reads the pages that follow' do
+      second = page([model_info('claude-haiku-4-5-20251001', 'Claude Haiku 4.5')])
+      allow(fake_models).to receive(:list).and_return(page([model_info('claude-opus-5-5', 'Claude Opus 5.5')],
+                                                           next_page: second))
+
+      expect(provider.chat_models.map(&:id)).to eq(%w[claude-opus-5-5 claude-haiku-4-5-20251001])
+    end
+
+    it 'stops after a fixed number of pages' do
+      endless = double('page', data: [model_info('claude-x', 'X')], next_page?: true)
+      allow(endless).to receive(:next_page).and_return(endless)
+      allow(fake_models).to receive(:list).and_return(endless)
+
+      expect(provider.chat_models.size).to eq(described_class::MODEL_LIST_PAGES)
+    end
+
+    it 'names a model without a display name by its id' do
+      allow(fake_models).to receive(:list).and_return(page([model_info('claude-next', nil)]))
+
+      expect(provider.chat_models.first.label).to eq('claude-next')
+    end
+
+    it 'maps a rejected key to AuthError' do
+      allow(fake_models).to receive(:list)
+        .and_raise(anthropic_error(Anthropic::Errors::AuthenticationError, '401'))
+
+      expect { provider.chat_models }.to raise_error(Lalabase::Llm::Provider::AuthError)
+    end
+  end
+
   describe 'cost constants' do
     # S2: per-token cost constants were removed — pricing lives on the AiCredential
     # and is applied by Lalabase::Llm::CostCalculator, not the provider.

@@ -834,6 +834,57 @@ RSpec.describe Lalabase::Llm::Factory do
       organisation
     end
 
+    # The model choice of "Eigene Konfiguration" lists the models of the STORED key.
+    # While a package governs, .chat_probe answers with the package's provider, and
+    # its models are not the ones the organisation's own key can call.
+    describe '.own_chat_probe' do
+      it 'is the provider of the own access while a package routes the chat' do
+        put_on_package(tier_key: 'fast')
+        organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}",
+                             preferred_chat_model: 'claude-opus-5-5')
+
+        probe = described_class.own_chat_probe(organisation)
+
+        expect(probe).to be_a(Lalabase::Llm::AnthropicProvider)
+        expect(probe).to have_attributes(api_key: "sk-ant-#{'a' * 95}", default_chat_model: 'claude-opus-5-5',
+                                         billing_credential: nil)
+        expect(described_class.chat_probe(organisation)).to be_a(Lalabase::Llm::OpenAiCompatibleProvider)
+      end
+
+      it 'is nil without a stored key, also where a system credential would serve the chat' do
+        create(:ai_credential, :active, provider: 'openai')
+        organisation.update!(ai_provider: 'openai', ai_access_token: nil)
+
+        expect(described_class.own_chat_probe(organisation)).to be_nil
+      end
+
+      it 'reads a key without a provider as an OpenAI access' do
+        organisation.update_columns(ai_provider: nil, ai_access_token: 'sk-org-own-key-123456789')
+
+        expect(described_class.own_chat_probe(organisation)).to be_a(Lalabase::Llm::OpenAiProvider)
+      end
+
+      it 'is nil for a provider nothing here builds' do
+        organisation.update_columns(ai_provider: 'cohere', ai_access_token: 'some-key-1234567890')
+
+        expect(described_class.own_chat_probe(organisation)).to be_nil
+      end
+
+      it 'asks neither the opt-in nor the quota' do
+        organisation.update!(ai_enabled: false, ai_provider: 'openai', ai_access_token: 'sk-org-own-key-123456789')
+        expect(Lalabase::Llm::Gate).not_to receive(:ensure_within_quota!)
+
+        expect(described_class.own_chat_probe(organisation)).to be_a(Lalabase::Llm::OpenAiProvider)
+      end
+
+      it "treats an endpoint the organisation typed as not the operator's" do
+        organisation.update!(ai_provider: 'openai_compatible', ai_access_token: 'own-endpoint-key-123456',
+                             ai_api_base: 'https://llm.example.com/v1', preferred_chat_model: 'my-model')
+
+        expect(described_class.own_chat_probe(organisation)).to have_attributes(customer_endpoint?: true)
+      end
+    end
+
     # Whose access does the chat run on? The caller that has to NAME the owner of a
     # failed request (ChatResponseJob#refused_copy) asks this instead of deriving it,
     # so it has to answer for the same branch #resolve_credentials takes.

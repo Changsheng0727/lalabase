@@ -272,6 +272,27 @@ module Lalabase
         raise NotImplementedError
       end
 
+      # The model a chat runs on when nobody named one, or nil where the provider has
+      # none (an endpoint of the customer's own). Asked of the class: the settings page
+      # names the default beside the models an access offers, before any request.
+      def self.fallback_chat_model
+        nil
+      end
+
+      # One model a chat can name: `id` goes into the request, `label` is what a
+      # person reads in a list.
+      ChatModel = Struct.new(:id, :label, keyword_init: true)
+
+      # The chat models this access can name, the newest first where the provider
+      # says so, for the model choice of an organisation's own access
+      # (Lalabase::Llm::ModelCatalogue). Like #connectivity_check it spends no tokens
+      # and sends no tenant content.
+      #
+      # @return [Array<ChatModel>, nil] nil where the provider offers no list
+      def chat_models
+        nil
+      end
+
       # Subclasses that support embeddings should override this; default raises.
       def default_embedding_model
         raise NotSupportedError, "Embeddings not supported by #{self.class.provider_name}"

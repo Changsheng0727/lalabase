@@ -163,8 +163,25 @@ module Lalabase
         "/v1/projects/#{project_id}/locations/#{location}/publishers/google/models/#{model}:#{action}"
       end
 
+      # Vertex has no list of the models a project may call, so the choice is this
+      # fixed one: the Gemini 2.5 family, which #chat knows the thinking budget of
+      # (see THINKING_BUDGET). A newer family joins here once #chat speaks its dialect.
+      CHAT_MODELS = {
+        'gemini-2.5-flash' => 'Gemini 2.5 Flash',
+        'gemini-2.5-pro' => 'Gemini 2.5 Pro',
+        'gemini-2.5-flash-lite' => 'Gemini 2.5 Flash-Lite'
+      }.freeze
+
+      def self.fallback_chat_model
+        DEFAULT_CHAT_MODEL
+      end
+
       def default_chat_model
         configured_chat_model.presence || DEFAULT_CHAT_MODEL
+      end
+
+      def chat_models
+        CHAT_MODELS.map { |id, label| ChatModel.new(id: id, label: label) }
       end
 
       # Constant wins deliberately (parity with OpenAiProvider): a google

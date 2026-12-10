@@ -53,6 +53,65 @@ RSpec.describe Lalabase::Llm::OpenAiProvider do
     end
   end
 
+  describe '.fallback_chat_model' do
+    it 'is the model a chat runs on while none is chosen' do
+      expect(described_class.fallback_chat_model).to eq(described_class::DEFAULT_CHAT_MODEL)
+    end
+  end
+
+  # The model choice of an organisation's own access reads this list.
+  describe '#chat_models' do
+    def listing(*models)
+      double('models', list: { 'data' => models.map { |id, created| { 'id' => id, 'created' => created } } })
+    end
+
+    it 'keeps the chat models and leaves every other kind out' do
+      allow(fake_client).to receive(:models).and_return(
+        listing(['gpt-4o', 3], ['text-embedding-3-small', 9], ['whisper-1', 9], ['tts-1', 9], ['dall-e-3', 9],
+                ['gpt-image-1', 9], ['omni-moderation-latest', 9], ['gpt-4o-realtime-preview', 9],
+                ['gpt-4o-audio-preview', 9], ['gpt-4o-transcribe', 9], ['gpt-4o-search-preview', 9],
+                ['gpt-3.5-turbo-instruct', 9], ['gpt-5-codex', 9], ['computer-use-preview', 9],
+                ['o4-mini-deep-research', 9], ['babbage-002', 9], ['o3', 2], ['chatgpt-4o-latest', 1])
+      )
+
+      expect(provider.chat_models.map(&:id)).to eq(%w[gpt-4o o3 chatgpt-4o-latest])
+    end
+
+    it 'lists the newest first, and equal dates by name' do
+      allow(fake_client).to receive(:models).and_return(listing(['gpt-4o', 10], ['gpt-6', 30], ['gpt-5', 30]))
+
+      expect(provider.chat_models.map(&:id)).to eq(%w[gpt-5 gpt-6 gpt-4o])
+    end
+
+    it 'names a model by its id' do
+      allow(fake_client).to receive(:models).and_return(listing(['gpt-4o', 1]))
+
+      expect(provider.chat_models.first.to_h).to eq(id: 'gpt-4o', label: 'gpt-4o')
+    end
+
+    it 'asks through a client with a short timeout' do
+      allow(fake_client).to receive(:models).and_return(listing)
+
+      provider.chat_models
+
+      expect(OpenAI::Client).to have_received(:new).with(hash_including(access_token: 'sk-test', request_timeout: 5))
+    end
+
+    it 'is empty for an answer without a list' do
+      allow(fake_client).to receive(:models).and_return(double('models', list: { 'error' => 'nope' }))
+
+      expect(provider.chat_models).to eq([])
+    end
+
+    it 'maps a rejected key to AuthError' do
+      allow(fake_client).to receive(:models).and_return(double('models').tap do |m|
+        allow(m).to receive(:list).and_raise(Faraday::UnauthorizedError.new('401'))
+      end)
+
+      expect { provider.chat_models }.to raise_error(Lalabase::Llm::Provider::AuthError)
+    end
+  end
+
   describe 'model + tokenizer constants (locked as contract)' do
     it { expect(described_class::DEFAULT_EMBEDDING_MODEL).to eq('text-embedding-3-small') }
     it { expect(described_class::CHARS_PER_TOKEN).to eq(4.0) }

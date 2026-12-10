@@ -118,6 +118,26 @@ RSpec.describe Lalabase::Llm::GoogleVertexProvider do
     end
   end
 
+  # The model choice of an organisation's own access reads this list. Vertex has no
+  # list call, so it is a fixed one and asks nobody.
+  describe '#chat_models' do
+    it 'is the fixed list of the Gemini 2.5 family, without a request' do
+      allow(Faraday).to receive(:new)
+
+      expect(provider.chat_models.map(&:to_h)).to eq(
+        [{ id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+         { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+         { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite' }]
+      )
+      expect(Faraday).not_to have_received(:new)
+    end
+
+    it 'holds the model a chat runs on while none is chosen' do
+      expect(described_class.fallback_chat_model).to eq('gemini-2.5-flash')
+      expect(provider.chat_models.map(&:id)).to include(described_class.fallback_chat_model)
+    end
+  end
+
   describe 'configuration fail-fast (GDPR: no implicit endpoint)' do
     before { stub_post(body: chat_response(parts: [{ 'text' => 'x' }])) }
 

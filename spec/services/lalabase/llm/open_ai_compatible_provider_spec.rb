@@ -152,6 +152,48 @@ RSpec.describe Lalabase::Llm::OpenAiCompatibleProvider do
     end
   end
 
+  describe '.fallback_chat_model' do
+    it 'is none: an endpoint of the customer has no model we could name' do
+      expect(described_class.fallback_chat_model).to be_nil
+    end
+  end
+
+  # The model choice of an organisation's own access reads this list.
+  describe '#chat_models' do
+    let(:provider) { described_class.new(api_key: 'k', uri_base: 'https://sovereign.eu/v1', chat_model: 'm') }
+
+    before { allow(OpenAI::Client).to receive(:new).and_return(fake_client) }
+
+    def listing(*ids)
+      double('models', list: { 'data' => ids.map { |id| { 'id' => id } } })
+    end
+
+    it 'names what the endpoint lists, in its order and without the family filter of OpenAI' do
+      allow(fake_client).to receive(:models).and_return(listing('mistral-large-latest', 'llama3:8b', 'my-deployment'))
+
+      expect(provider.chat_models.map(&:to_h)).to eq(
+        [{ id: 'mistral-large-latest', label: 'mistral-large-latest' },
+         { id: 'llama3:8b', label: 'llama3:8b' },
+         { id: 'my-deployment', label: 'my-deployment' }]
+      )
+    end
+
+    it 'leaves out a model that says it embeds' do
+      allow(fake_client).to receive(:models).and_return(listing('mistral-embed', 'text-embedding-3-small', 'mistral-small'))
+
+      expect(provider.chat_models.map(&:id)).to eq(%w[mistral-small])
+    end
+
+    it 'asks the configured endpoint, with a short timeout' do
+      allow(fake_client).to receive(:models).and_return(listing('m'))
+
+      provider.chat_models
+
+      expect(OpenAI::Client).to have_received(:new)
+        .with(hash_including(uri_base: 'https://sovereign.eu/v1', request_timeout: 5))
+    end
+  end
+
   describe 'configured non-1536 dimension (v2 §3.2)' do
     before { allow(OpenAI::Client).to receive(:new).and_return(fake_client) }
 

@@ -103,6 +103,7 @@ module Actors
       # RECORD, which is also what Organisation#own_ai_token_usable? reads. One
       # representation of "what is about to be stored" instead of two that can drift.
       @organisation.assign_attributes(writable_attributes)
+      drop_model_of_previous_provider(previous)
 
       reject_invalid!(provider, previous)
       @organisation.save!
@@ -158,6 +159,26 @@ module Actors
 
         attrs[field] = @params[field].presence
       end
+    end
+
+    # A model belongs to its provider: "claude-…" names nothing at OpenAI. The form of
+    # the access no longer sends the model for a provider that has a list (its choice
+    # is a form of its own, which keeps the stored key), so a change of provider that
+    # says nothing about the model would otherwise carry the old provider's model
+    # along, and every chat would ask the new provider for a model it does not have.
+    # Cleared, the provider's default serves. A write that names a model keeps it.
+    #
+    def drop_model_of_previous_provider(previous)
+      return if @params.key?(:preferred_chat_model)
+
+      @organisation.preferred_chat_model = nil if @organisation.ai_provider != provider_stored_in(previous)
+    end
+
+    # A stored key without a provider column is an OpenAI access: that is where the
+    # Factory sends it (Factory#chat_provider_name, Organisation#has_own_ai_credentials?).
+    # So naming OpenAI for such a row moves nothing, neither the model nor the key.
+    def provider_stored_in(previous)
+      previous['ai_provider'].presence || AiCredential::PROVIDER_OPENAI
     end
 
     # Reads the RECORD, i.e. what is about to be stored — a form that leaves the token
@@ -221,7 +242,7 @@ module Actors
     def reject_token_reentry!(previous)
       return if @params[:ai_access_token].present?
       return if previous['ai_access_token'].blank?
-      return unless @organisation.ai_provider != previous['ai_provider'] ||
+      return unless @organisation.ai_provider != provider_stored_in(previous) ||
                     @organisation.ai_api_base != previous['ai_api_base']
 
       reject!(:token_reentry_required)

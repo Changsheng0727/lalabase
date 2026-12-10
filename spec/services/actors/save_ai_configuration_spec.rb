@@ -296,6 +296,81 @@ RSpec.describe Actors::SaveAiConfiguration do
     end
   end
 
+  # The model has a form of its own on the page: it names the stored provider and the
+  # model and nothing else. And the form of the access says nothing about the model
+  # (but for an endpoint of the customer), so the rule for a change of provider is here.
+  describe 'the model of an access' do
+    let(:stored_key) { "sk-#{'y' * 30}" }
+
+    before do
+      organisation.update!(ai_provider: 'openai', ai_access_token: stored_key, preferred_chat_model: 'gpt-4o')
+    end
+
+    it 'changes the model without the key, which stays as it is' do
+      expect(save(ai_provider: 'openai', preferred_chat_model: 'gpt-6')).to be_success
+
+      expect(organisation.reload).to have_attributes(preferred_chat_model: 'gpt-6', ai_access_token: stored_key)
+    end
+
+    it 'goes back to the default of the provider with an empty model' do
+      expect(save(ai_provider: 'openai', preferred_chat_model: '')).to be_success
+
+      expect(organisation.reload.preferred_chat_model).to be_nil
+    end
+
+    it 'notes the change of the model with both sides, and no rotation of the key' do
+      expect { save(ai_provider: 'openai', preferred_chat_model: 'gpt-6') }.to change { activities.size }.by(1)
+
+      expect(activities.last.parameters).to include('from_model' => 'gpt-4o', 'to_model' => 'gpt-6',
+                                                    'token_rotated' => false)
+    end
+
+    # A model of OpenAI means nothing to Anthropic: kept, every chat would ask for a
+    # model the new provider does not have.
+    it 'drops the model when the provider changes and the write names none' do
+      expect(save(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 20}")).to be_success
+
+      expect(organisation.reload).to have_attributes(ai_provider: 'anthropic', preferred_chat_model: nil)
+    end
+
+    it 'takes the model a change of provider names' do
+      result = save(ai_provider: 'openai_compatible', ai_access_token: 'key-123456',
+                    ai_api_base: 'https://llm.example.com/v1', preferred_chat_model: 'my-model')
+
+      expect(result).to be_success
+      expect(organisation.reload.preferred_chat_model).to eq('my-model')
+    end
+
+    # A token stored before the provider column was written counts as an OpenAI access
+    # (Factory#chat_provider_name). Naming that provider is no change of provider.
+    it 'keeps the model when an access without a provider column is saved as OpenAI' do
+      organisation.update_columns(ai_provider: nil)
+
+      expect(save(ai_provider: 'openai', ai_organization_id: 'org-1')).to be_success
+
+      expect(organisation.reload.preferred_chat_model).to eq('gpt-4o')
+    end
+
+    it 'refuses an empty model for an endpoint of the customer, which has no default' do
+      organisation.update!(ai_provider: 'openai_compatible', ai_access_token: 'key-123456',
+                           ai_api_base: 'https://llm.example.com/v1', preferred_chat_model: 'my-model')
+
+      result = save(ai_provider: 'openai_compatible', preferred_chat_model: '')
+
+      expect(result).not_to be_success
+      expect(organisation.reload.preferred_chat_model).to eq('my-model')
+    end
+
+    # The form of the model names the provider it was drawn with. Meanwhile changed
+    # elsewhere, it would move the stored key to another provider without it being typed.
+    it 'refuses a model sent with another provider than the stored one' do
+      result = save(ai_provider: 'anthropic', preferred_chat_model: 'claude-opus-5-5')
+
+      expect(result).not_to be_success
+      expect(organisation.reload).to have_attributes(ai_provider: 'openai', preferred_chat_model: 'gpt-4o')
+    end
+  end
+
   # ⚠️ The five literals that walked straight through the first version of the guard.
   # IPAddr#loopback?/#private?/#link_local? judge the address AS WRITTEN, so an
   # IPv4-mapped IPv6 literal is none of them — and the second entry below is the cloud
