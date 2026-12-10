@@ -386,10 +386,11 @@ Important:
    connection test, which only listed models, stayed green. So "Verbindung testen" now
    also asks for one tiny answer (`Provider#answer_check`, unmetered, a fixed sentence),
    and `ConnectionCheck` names a key rejection, a limit or a refusal (with the
-   provider's words). Both only on the organisation's own access
-   (`Factory.own_chat_access?`), and the naming only at an endpoint the customer did not
-   type (`Provider#customer_endpoint?`): on an operator's access the answer would spend
-   the operator's tokens past opt-in and quota, and its words are the operator's. A token
-   mint Google never answered (`Provider::AuthTransportError`) is not a rejected key.
+   provider's words) only on the organisation's own access (`Factory.own_chat_access?`)
+   at an endpoint the customer did not type (`Provider#customer_endpoint?`): an
+   operator's words are the operator's, and its key is not the admin's. The answer is
+   booked nowhere and passes opt-in and quota, so the clicks count per person (Rack::Attack
+   `ai_connection_checks/user`). A token mint Google never answered
+   (`Provider::AuthTransportError`) is not a rejected key.
    Guard: "the request on the wire" in `anthropic_provider_spec.rb` reads the body the
    gem sends, not the hash handed to a double.

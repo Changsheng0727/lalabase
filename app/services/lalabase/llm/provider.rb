@@ -227,11 +227,10 @@ module Lalabase
       # cannot use, a parameter the endpoint refuses, a key that may list models but
       # not send messages. It once reported green while every chat answer failed.
       #
-      # It spends a handful of tokens and is not metered: a diagnostic an admin starts
-      # by hand, like the models probe. So ConnectionCheck asks it only on the
-      # organisation's own access, whose key pays for it, never on an operator's. An
-      # answer cut at the limit before any text (a thinking model) still proves the
-      # request was accepted.
+      # It spends a handful of tokens on the configured access and is not metered: a
+      # diagnostic an admin starts by hand, like the models probe, counted per person
+      # instead (Rack::Attack `ai_connection_checks/user`). An answer cut at the limit
+      # before any text (a thinking model) still proves the request was accepted.
       #
       # @return [true] or raises like #chat
       def answer_check

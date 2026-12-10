@@ -9,9 +9,9 @@
 #   neither of which is a statement about the access. And its result lived exactly as
 #   long as one flash, which is why the hub card could not report a broken access at all.
 #   Both halves are invisible in a happy-path test, so they are what this file is about.
-# Contract: probes GATE-FREE; lists models, then asks the organisation's own access for
-#   one tiny answer; classifies into exactly four outcomes; names a failure only for the
-#   own access at an endpoint nobody typed;
+# Contract: probes GATE-FREE; lists models, then asks for one tiny answer; classifies
+#   into exactly four outcomes; names a failure only for the organisation's own access
+#   at an endpoint nobody typed;
 #   stores ok/failed plus a timestamp on the organisation and NEVER the provider's
 #   error text.
 
@@ -122,14 +122,14 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
       expect(organisation.reload.ai_connection_failed?).to be(true)
     end
 
-    # The answer costs tokens and is booked nowhere. On a package rung or a system
-    # credential those are the operator's, past the opt-in and the quota, for every
-    # click of an admin of any organisation.
-    it "does not ask an operator's access for an answer" do
+    # A package rung or a system credential refuses chats as well (the 400 for
+    # `temperature` hit them too): listing its models alone would be the false green
+    # again. Its clicks count per person instead (ai_connection_checks/user).
+    it "asks an operator's access for an answer as well" do
       probe = stub_probe(true, own_access: false)
 
       expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
-      expect(probe).not_to have_received(:answer_check)
+      expect(probe).to have_received(:answer_check)
     end
   end
 

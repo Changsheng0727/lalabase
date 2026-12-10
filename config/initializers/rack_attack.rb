@@ -108,6 +108,17 @@ class Rack::Attack
   CONVERSATION_SUCCESSION_PATH = %r{\A/org/[^/]+/conversation_succession#{FORMAT_SUFFIX}\z}
   CONVERSATION_SUCCESSIONS_LIMIT = 20
   CONVERSATION_SUCCESSIONS_PERIOD = 1.hour
+  # The connection test of the AI access ("Verbindung testen", "Speichern und
+  # prüfen"): each asks the configured model for one short answer
+  # (Lalabase::Llm::ConnectionCheck), booked nowhere and past the opt-in and the
+  # quota. On a package or a system credential those tokens are the operator's,
+  # and every account admin may press the button, so it counts per person
+  # (ai_connection_checks/user below). Ten in ten minutes is more than somebody
+  # setting up an access presses.
+  AI_CONNECTION_TEST_PATH = %r{\A/org/[^/]+/ai_settings/test_connection#{FORMAT_SUFFIX}\z}
+  AI_CONFIGURATION_PATH = %r{\A/org/[^/]+/ai_configuration#{FORMAT_SUFFIX}\z}
+  AI_CONNECTION_CHECKS_LIMIT = 10
+  AI_CONNECTION_CHECKS_PERIOD = 10.minutes
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
   SIGNED_IN_USER_ID = 'rack.attack.signed_in_user_id'
   # What loading the user returns when no hook threw (a throw may carry nil).
@@ -399,6 +410,13 @@ class Rack::Attack
     signed_in_user_id(req) || req.ip if post_to?(req, CONVERSATION_SUCCESSION_PATH)
   end
 
+  ### Connection tests of the AI access, per person ###
+  # The address of the request where nobody is signed in (the door then refuses).
+  throttle('ai_connection_checks/user', limit: AI_CONNECTION_CHECKS_LIMIT,
+                                        period: AI_CONNECTION_CHECKS_PERIOD) do |req|
+    signed_in_user_id(req) || req.ip if ai_connection_check?(req)
+  end
+
   ### General throttling per IP (all requests) ###
   # Not what a page of the conversations of a signed-in person sends by
   # itself: that counts in its own bucket above.
@@ -547,6 +565,16 @@ class Rack::Attack
   # start whose form names at least one address (read from Rails' own
   # parameters, as the controller reads them). A start to people alone is an
   # ordinary request.
+  # "Verbindung testen", or a save of the own access with "Speichern und prüfen"
+  # (the `check` the controller reads, Organisations::AiConfigurationsController).
+  # A save without it asks no model and stays out of the bucket.
+  def self.ai_connection_check?(req)
+    return true if post_to?(req, AI_CONNECTION_TEST_PATH)
+    return false unless (req.post? || req.patch? || req.put?) && normalized_path(req).match?(AI_CONFIGURATION_PATH)
+
+    rails_params(req)['check'].present?
+  end
+
   def self.conversation_invitation_write?(req)
     return true if post_to?(req, CONVERSATION_INVITATION_RESEND_PATH)
     return false unless post_to?(req, CONVERSATION_START_PATH)

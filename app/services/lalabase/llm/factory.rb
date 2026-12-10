@@ -906,10 +906,10 @@ module Lalabase
       # #active_space_credential_error and AiCredentialConnectivity already state:
       # Provider#connectivity_check lists models or verifies a key, and
       # Provider#answer_check sends one fixed sentence. Neither sends tenant content,
-      # and both book nothing against the quota (the second spends a handful of tokens,
-      # which is why ConnectionCheck sends it on the organisation's own access only), so
-      # it is an operator diagnostic rather than inference on somebody's data — the one
-      # thing the opt-in gate exists to hold back.
+      # and both book nothing against the quota (the second spends a handful of tokens
+      # on the configured access; the clicks count per person in Rack::Attack
+      # `ai_connection_checks/user`), so it is an operator diagnostic rather than
+      # inference on somebody's data — the one thing the opt-in gate exists to hold back.
       #
       # Without this seam the check answered the wrong question twice over. L6: the
       # natural order is "configure first, switch on afterwards", so the probe raised

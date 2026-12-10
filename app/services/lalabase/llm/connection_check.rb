@@ -34,14 +34,13 @@
 #     would say which ports it reaches. So does an operator's access (a package rung,
 #     a system credential): its words are the operator's (an endpoint of its own
 #     network, its account's state), and the key they point at is not the admin's.
-#   * IT ASKS FOR AN ANSWER (2026-12-10), ON THE OWN ACCESS. Listing the models proves
-#     the key and the address; it does not prove that the model takes a chat. Until
-#     then a request the provider refused on every call (Anthropic's 400 for
-#     `temperature`) left this check green. So a check that listed models goes on to
-#     one tiny chat with the configured model (Provider#answer_check): a handful of
-#     tokens per click, booked nowhere. Only where the organisation's own key pays for
-#     them: on an operator's access every click would spend the operator's tokens past
-#     the opt-in and the quota, as often as an admin of any organisation clicks.
+#   * IT ASKS FOR AN ANSWER (2026-12-10). Listing the models proves the key and the
+#     address; it does not prove that the model takes a chat. Until then a request the
+#     provider refused on every call (Anthropic's 400 for `temperature`) left this check
+#     green. So a check that listed models goes on to one tiny chat with the configured
+#     model (Provider#answer_check): a handful of tokens per click, booked nowhere. On
+#     an operator's access those tokens are the operator's, past the opt-in and the
+#     quota, so the clicks count per person (Rack::Attack `ai_connection_checks/user`).
 #   * A CHECK NEVER FAILS THE REQUEST. Every error becomes a result, because this is a
 #     diagnostic: an admin pressing "prüfen" on a broken access must get a red answer,
 #     not a 500.
@@ -107,7 +106,7 @@ module Lalabase
         # a refused request.
         return Result.new(outcome: :no_models, provider_name: provider_name) unless provider.connectivity_check
 
-        provider.answer_check if own_access
+        provider.answer_check
         Result.new(outcome: :ok, provider_name: provider_name)
       rescue ::Lalabase::Llm::Factory::MissingCredentialError => e
         Result.new(outcome: :missing_credential, provider_name: provider_name, message: e.message)
