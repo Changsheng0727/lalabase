@@ -13,8 +13,9 @@
 # The four outcomes are kept apart on purpose. "Keine Modelle gefunden" and "kein
 # Zugang hinterlegt" send the admin to two very different places, and folding either
 # into the generic error text would cost exactly the information the button exists to
-# give. For the same reason a failure the check may name (`reason`, only for an
-# endpoint nobody typed) gets its own sentence: until 2026-12-10 an Anthropic key that
+# give. For the same reason a failure the check may name (`reason`, only for the
+# organisation's own access at an endpoint nobody typed) gets its own sentence: until
+# 2026-12-10 an Anthropic key that
 # was not scoped to a workspace read as "not reachable or refused", and the provider's
 # one useful sentence stood in the log alone.
 module AiConnectionCheckable

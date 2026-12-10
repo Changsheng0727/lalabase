@@ -421,9 +421,10 @@ de:
       connection_no_models: "Verbindungstest fehlgeschlagen: Keine Modelle gefunden."
       client_configured: "Client für %{provider} konfiguriert."
       connection_error: "Verbindungstest fehlgeschlagen. Der Anbieter war nicht erreichbar oder hat die Anfrage abgelehnt. Prüfe Endpunkt-URL, Schlüssel und Modell."
-      # Was der Test über einen Fehler sagen darf, wenn niemand die Adresse getippt hat
-      # (Lalabase::Llm::ConnectionCheck::REASONS). Bei einer getippten Adresse bleibt es
-      # bei connection_error: deren Fehler verrät, welche Ports sie erreicht.
+      # Was der Test über einen Fehler des eigenen Zugangs sagen darf, wenn niemand die
+      # Adresse getippt hat (Lalabase::Llm::ConnectionCheck::REASONS). Bei einer getippten
+      # Adresse bleibt es bei connection_error: deren Fehler verrät, welche Ports sie
+      # erreicht. Ebenso beim Zugang des Betreibers: dessen Schlüssel prüft der Kunde nicht.
       connection_key_rejected: "Verbindungstest fehlgeschlagen: %{provider} hat den Schlüssel abgelehnt. Prüfe, ob er vollständig kopiert und noch gültig ist."
       connection_rate_limited: "Verbindungstest fehlgeschlagen: %{provider} meldet ein erreichtes Limit für diesen Schlüssel. Prüfe Kontingent und Guthaben beim Anbieter."
       connection_refused: "Verbindungstest fehlgeschlagen: %{provider} hat die Anfrage abgelehnt. Antwort des Anbieters: „%{detail}“"

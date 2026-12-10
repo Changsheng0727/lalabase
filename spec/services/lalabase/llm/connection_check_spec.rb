@@ -9,8 +9,9 @@
 #   neither of which is a statement about the access. And its result lived exactly as
 #   long as one flash, which is why the hub card could not report a broken access at all.
 #   Both halves are invisible in a happy-path test, so they are what this file is about.
-# Contract: probes GATE-FREE; lists models, then asks for one tiny answer; classifies
-#   into exactly four outcomes; names a failure only for an endpoint nobody typed;
+# Contract: probes GATE-FREE; lists models, then asks the organisation's own access for
+#   one tiny answer; classifies into exactly four outcomes; names a failure only for the
+#   own access at an endpoint nobody typed;
 #   stores ok/failed plus a timestamp on the organisation and NEVER the provider's
 #   error text.
 
@@ -21,11 +22,12 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
 
   # instance_double verifies the method really exists — a probe stubbed on a name the
   # providers no longer carry would make every example here vacuously green.
-  def stub_probe(listing, answer: true, customer_endpoint: false)
+  def stub_probe(listing, answer: true, customer_endpoint: false, own_access: true)
     probe = instance_double(Lalabase::Llm::OpenAiProvider, customer_endpoint?: customer_endpoint)
     allow(probe).to receive(:connectivity_check) { listing.is_a?(Exception) ? raise(listing) : listing }
     allow(probe).to receive(:answer_check) { answer.is_a?(Exception) ? raise(answer) : answer }
     allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(probe)
+    allow(Lalabase::Llm::Factory).to receive(:own_chat_access?).with(organisation).and_return(own_access)
     probe
   end
 
@@ -119,6 +121,16 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
       expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, ok?: false)
       expect(organisation.reload.ai_connection_failed?).to be(true)
     end
+
+    # The answer costs tokens and is booked nowhere. On a package rung or a system
+    # credential those are the operator's, past the opt-in and the quota, for every
+    # click of an admin of any organisation.
+    it "does not ask an operator's access for an answer" do
+      probe = stub_probe(true, own_access: false)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).not_to have_received(:answer_check)
+    end
   end
 
   # The flash says more than "failed" only where the address is nobody's typing: the
@@ -160,6 +172,25 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
 
       expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil,
                                                                                   detail: nil)
+    end
+
+    # The words of an operator's access are the operator's: its endpoint, its
+    # account's state. And the key a named rejection sends the admin to is not theirs.
+    it "names nothing on an operator's access" do
+      stub_probe(Lalabase::Llm::Provider::RequestRefusedError.new(
+                   '400 for POST https://llm.internal.example:8443/v1/chat/completions'
+                 ), own_access: false)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil,
+                                                                                  detail: nil)
+    end
+
+    # Google's token mint timed out: nobody judged the key, so the admin must not be
+    # sent to check it.
+    it 'does not call an auth backend it never reached a rejected key' do
+      stub_probe(Lalabase::Llm::Provider::AuthTransportError.new('google token mint failed (transport): Timeout::Error'))
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :error, reason: nil)
     end
 
     it 'names nothing for a failure no provider maps' do

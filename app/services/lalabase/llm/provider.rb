@@ -18,6 +18,10 @@ module Lalabase
       class NotSupportedError < Error; end
       class AuthError       < Error; end
       class RateLimitError  < Error; end
+      # The auth backend could not be reached, so nobody judged the key (Google's token
+      # mint timed out or refused the connection). Still an AuthError for every caller
+      # that rescues one; Lalabase::Llm::ConnectionCheck does not call it a rejected key.
+      class AuthTransportError < AuthError; end
       # The provider UNDERSTOOD the request and refused it: an exhausted prepaid
       # balance, a model the key has no access to, a parameter the endpoint rejects.
       # Its own class because the two error properties a caller acts on differ from
@@ -223,9 +227,11 @@ module Lalabase
       # cannot use, a parameter the endpoint refuses, a key that may list models but
       # not send messages. It once reported green while every chat answer failed.
       #
-      # It spends a handful of tokens on the configured access and is not metered: a
-      # diagnostic an admin starts by hand, like the models probe. An answer cut at the
-      # limit before any text (a thinking model) still proves the request was accepted.
+      # It spends a handful of tokens and is not metered: a diagnostic an admin starts
+      # by hand, like the models probe. So ConnectionCheck asks it only on the
+      # organisation's own access, whose key pays for it, never on an operator's. An
+      # answer cut at the limit before any text (a thinking model) still proves the
+      # request was accepted.
       #
       # @return [true] or raises like #chat
       def answer_check

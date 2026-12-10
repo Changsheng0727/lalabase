@@ -417,9 +417,10 @@ en:
       connection_no_models: "Connection test failed: No models found."
       client_configured: "Client for %{provider} configured."
       connection_error: "Connection test failed. The provider could not be reached or refused the request. Check the endpoint URL, the key and the model."
-      # What the test may say about a failure when nobody typed the address
-      # (Lalabase::Llm::ConnectionCheck::REASONS). A typed address keeps
-      # connection_error: its failure tells which ports it reaches.
+      # What the test may say about a failure of the own access when nobody typed the
+      # address (Lalabase::Llm::ConnectionCheck::REASONS). A typed address keeps
+      # connection_error: its failure tells which ports it reaches. So does the
+      # operator's access: the customer does not check the operator's key.
       connection_key_rejected: "Connection test failed: %{provider} rejected the key. Check that it was copied in full and is still valid."
       connection_rate_limited: "Connection test failed: %{provider} reports a limit reached for this key. Check the quota and the credit with the provider."
       connection_refused: "Connection test failed: %{provider} refused the request. The provider said: “%{detail}”"

@@ -189,6 +189,9 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
 
         allow(organisation).to receive(:ai_provider).and_return('openai')
         allow(organisation).to receive(:name).and_return('Test Org')
+        # The organisation's own key: only there does the check ask for an answer and
+        # name a failure (Lalabase::Llm::ConnectionCheck).
+        allow(Lalabase::Llm::Factory).to receive(:own_chat_access?).with(organisation).and_return(true)
 
         # authorize_ai_settings runs normally — admin user has access
       end
@@ -287,6 +290,19 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
 
         expect(flash[:alert]).not_to include('6379')
         expect(flash[:alert]).not_to include('refused')
+        expect(flash[:alert]).to eq(I18n.t('flash.ai_settings.connection_error'))
+      end
+
+      # On the operator's access the words are the operator's, and the key a named
+      # rejection points at is not the admin's.
+      it "does not name a failure of the operator's access" do
+        allow(Lalabase::Llm::Factory).to receive(:own_chat_access?).with(organisation).and_return(false)
+        provider = instance_double(Lalabase::Llm::OpenAiProvider, customer_endpoint?: false)
+        allow(provider).to receive(:connectivity_check).and_raise(Lalabase::Llm::Provider::AuthError, '401 bad key')
+        allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(provider)
+
+        post :test_connection, params: test_params
+
         expect(flash[:alert]).to eq(I18n.t('flash.ai_settings.connection_error'))
       end
 
