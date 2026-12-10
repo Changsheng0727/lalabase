@@ -922,6 +922,7 @@ jobs:
           spec/services/actors/mute_conversation_spec.rb
           spec/services/actors/archive_conversation_spec.rb
           spec/services/actors/change_conversation_head_spec.rb
+          spec/services/actors/destroy_conversation_spec.rb
           spec/services/notifications/conversation_notifier_spec.rb
           spec/services/notifications/announce_rows_spec.rb
           spec/services/conversations/timeline_spec.rb
