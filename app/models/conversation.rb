@@ -64,7 +64,12 @@ class Conversation < ApplicationRecord
   # Through the model, never by a raw delete: the database cascade removes the
   # rows of the posts and leaves their rich text behind.
   has_many :conversation_participants, dependent: :destroy
-  has_many :conversation_posts, dependent: :destroy
+  # The posts go with their rich text in statements of their own, still inside
+  # destroy and in this place among the dependents (#delete_posts). Through the
+  # destroy of each post, a conversation of 2,000 posts took about 8,000
+  # statements and over three seconds.
+  has_many :conversation_posts, dependent: nil
+  before_destroy :delete_posts
   # The invitations sent for this conversation (P8). The database removes them
   # with the conversation; they hold no rich text.
   has_many :conversation_invitations, dependent: :delete_all
@@ -394,6 +399,20 @@ class Conversation < ApplicationRecord
   # The list orders by the last post. Until a post is written, that is the start.
   def start_the_clock
     self.last_post_at ||= Time.current
+  end
+
+  # The posts and their rich text in a few statements, whatever their number. A
+  # rich text that holds a file (the application writes none: a message is plain
+  # text) goes through its own destroy, which takes the file as it always did.
+  # A post has nothing else to take along: its translations are a column of its
+  # own, and nothing refers to it.
+  def delete_posts
+    posts = ConversationPost.where(conversation_id: id)
+    texts = ActionText::RichText.where(record_type: ConversationPost.name, record_id: posts.select(:id))
+    files = ActiveStorage::Attachment.where(record_type: ActionText::RichText.name, record_id: texts.select(:id))
+    texts.where(id: files.select(:record_id)).find_each(&:destroy!)
+    texts.delete_all
+    posts.delete_all
   end
 
   # The invitations this conversation sends, noted while their link rows still

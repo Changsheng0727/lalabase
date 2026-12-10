@@ -374,9 +374,11 @@ inferred from the directory layout — this map groups them:
     notifier (no inbox row) and the head. The subscription's access branch for a conversation is
     the read rule (`visible_to?`).
   * **What `destroy` takes along** (since 2026-12-10; its one caller is
-    `Actors::DestroyConversation`): the posts with their rich text and kept translations, the
-    participant rows, the mutes, the successor proposals and the links to invitations through
-    `dependent:`, then two `after_destroy` steps: the in-app rows about it (locked, those without a
+    `Actors::DestroyConversation`): the participant rows, the mutes, the successor proposals and
+    the links to invitations through `dependent:`; the posts with their rich text and kept
+    translations in statements of their own (`#delete_posts`, in the place of a dependent: a
+    rich text that holds a file goes through its own destroy; 2,000 posts went in about 8,000
+    statements before); then two `after_destroy` steps: the in-app rows about it (locked, those without a
     mail log deleted; an e-mail row with its log stays) and a pending invitation sent for this
     conversation alone (`Invitation.delete_left_by_conversations!`, noted before the dependents by
     a `before_destroy` with `prepend: true`; the same rule `Conversations::EndParticipation` asks).

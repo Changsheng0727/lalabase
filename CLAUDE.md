@@ -980,7 +980,8 @@ guard stood before the first reader did.
     `spec/architecture/conversation_delete_path_guard_spec.rb`: under `app/` and `lib/`, outside
     `app/models`, a `destroy`, `destroy!` or `delete` of a conversation, one or many, stands once in
     `Actors::DestroyConversation` and nowhere else; it reads names, not types). What goes: the
-    posts with their rich text and the translations kept at them, the participant rows (read
+    posts with their rich text and the translations kept at them (in statements of their own,
+    `Conversation#delete_posts`, whatever their number), the participant rows (read
     marks, archive, mail clocks), the mutes, the successor proposals, the links to invitations, a
     pending invitation sent for this conversation alone (`Invitation.delete_left_by_conversations!`,
     the rule `Conversations::EndParticipation` uses as well: one that another conversation still
