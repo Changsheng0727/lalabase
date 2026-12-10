@@ -54,20 +54,49 @@ de:
         configuration:
           title: "Eigene Konfiguration"
           intro: >-
-            Hier hinterlegst du die Zugangsdaten deines eigenen KI-Anbieters. Sie gelten,
-            solange kein KI-Paket gewählt ist. Welche Felder ein Anbieter braucht, ist
-            unterschiedlich: was das Formular für den gewählten Anbieter nicht zeigt, gilt
-            für ihn auch nicht und wird beim Speichern geleert.
+            Hier hinterlegst du die Zugangsdaten deines eigenen KI-Anbieters und wählst das
+            Modell, auf dem die KI läuft. Beides gilt, solange kein KI-Paket gewählt ist.
           current: "Hinterlegt: %{provider} · %{token}"
+          current_model: "Modell: %{model}"
+          current_model_default: "Modell: %{model} (Standard)"
           check_never: "Dieser Zugang wurde noch nie geprüft."
           check_ok: "Zuletzt geprüft am %{date}, die Verbindung stand."
           check_failed: "Zuletzt geprüft am %{date}, die Verbindung kam nicht zustande."
           none_title: "Noch kein eigener Zugang hinterlegt"
           none_body: >-
             Ohne eigene Zugangsdaten läuft die KI über das gewählte Paket oder über den
-            Zugang des Betreibers.
+            Zugang des Betreibers. Das Modell wählst du, sobald ein Zugang gespeichert ist.
+          # Die Modellwahl des gespeicherten Zugangs: ein eigenes Formular, das den
+          # Schlüssel nie verlangt (Lalabase::Llm::ModelCatalogue liefert die Liste).
+          model_title: "Modell"
+          model_choice_label: "Modell für alle KI-Funktionen"
+          model_choice_hint: >-
+            Auf diesem Modell laufen der Assistent und alle anderen KI-Funktionen über
+            deinen Zugang. Der Schlüssel bleibt, wie er ist.
+          model_default_option: "Standard: %{model}"
+          model_not_listed_option: "%{model} (nicht in der Liste)"
+          model_default_hint: >-
+            Ohne eigene Wahl gilt das Standardmodell, ein kleines und günstiges Modell des
+            Anbieters. Größere Modelle antworten gründlicher und kosten bei deinem Anbieter
+            mehr.
+          model_list_unavailable: >-
+            Die Modell-Liste von %{provider} ließ sich gerade nicht laden. Zur Wahl stehen
+            deshalb nur das Standardmodell und das gespeicherte Modell. Lade die Seite in
+            einer Minute neu. Bleibt die Liste aus, prüfe den Schlüssel mit „Speichern und
+            prüfen“.
+          model_endpoint_list_hint: >-
+            Die Liste kommt von deinem Endpunkt. Ein Modell, das dort fehlt, trägst du unter
+            „Zugang ändern“ ein.
+          model_free_text_hint: >-
+            Dein Endpunkt nennt keine Modelle. Trage den Namen ein, unter dem er das
+            Chat-Modell führt.
+          access_new_title: "Zugang hinterlegen"
+          access_change_title: "Zugang ändern"
+          access_change_hint: "Anbieter, Schlüssel oder Endpunkt"
           provider_label: "Anbieter"
-          provider_hint: "Bestimmt, welche Felder unten gelten."
+          provider_hint: >-
+            Bestimmt, welche Felder unten gelten. Ein anderer Anbieter braucht seinen eigenen
+            Schlüssel, und das Modell fällt auf dessen Standard zurück.
           key_label: "Schlüssel"
           key_hint: >-
             Wird verschlüsselt gespeichert und nie im Klartext angezeigt. Leer lassen,

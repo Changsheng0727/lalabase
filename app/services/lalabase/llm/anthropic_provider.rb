@@ -32,8 +32,37 @@ module Lalabase
       # `temperature:` argument: OpenAI and Gemini still read it.
       SAMPLING_PARAMS = %i[temperature top_p top_k].freeze
 
+      # A page of the models list. One page holds every model Anthropic serves today;
+      # MODEL_LIST_PAGES bounds the walk should the list ever outgrow it.
+      MODEL_LIST_PAGE_SIZE = 100
+      MODEL_LIST_PAGES = 5
+      # The list is asked while a settings page is drawn: it answers fast or not at
+      # all, and is not asked a second time by the client's own retries.
+      MODEL_LIST_OPTIONS = { timeout: 5, max_retries: 0 }.freeze
+
+      def self.fallback_chat_model
+        DEFAULT_CHAT_MODEL
+      end
+
       def default_chat_model
         configured_chat_model.presence || DEFAULT_CHAT_MODEL
+      end
+
+      # GET /v1/models, the request #connectivity_check sends: every model there takes
+      # a chat, and the API lists the newest first. Without a `lifecycle` filter it
+      # leaves retired models out.
+      def chat_models
+        page = client.models.list(limit: MODEL_LIST_PAGE_SIZE, request_options: MODEL_LIST_OPTIONS)
+        models = []
+        MODEL_LIST_PAGES.times do
+          models.concat(page.data.to_a)
+          break unless page.next_page?
+
+          page = page.next_page
+        end
+        models.map { |model| ChatModel.new(id: model.id.to_s, label: model.display_name.presence || model.id.to_s) }
+      rescue Anthropic::Errors::APIError => e
+        raise mapped_error(e)
       end
 
       # `temperature` is the Provider contract and goes nowhere here: see SAMPLING_PARAMS.

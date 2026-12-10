@@ -54,20 +54,47 @@ en:
         configuration:
           title: "Own configuration"
           intro: >-
-            This is where you store the credentials of your own AI provider. They apply as
-            long as no AI package is selected. Which fields a provider needs differs: what
-            the form does not show for the selected provider does not apply to it and is
-            cleared on save.
+            This is where you store the credentials of your own AI provider and choose the
+            model AI runs on. Both apply as long as no AI package is selected.
           current: "Stored: %{provider} · %{token}"
+          current_model: "Model: %{model}"
+          current_model_default: "Model: %{model} (default)"
           check_never: "This access has never been checked."
           check_ok: "Last checked on %{date}, the connection worked."
           check_failed: "Last checked on %{date}, the connection could not be established."
           none_title: "No own access stored yet"
           none_body: >-
             Without your own credentials, AI runs through the selected package or through
-            the operator's access.
+            the operator's access. You choose the model once an access is saved.
+          # The model choice of the stored access: a form of its own that never asks for
+          # the key (Lalabase::Llm::ModelCatalogue gives the list).
+          model_title: "Model"
+          model_choice_label: "Model for all AI features"
+          model_choice_hint: >-
+            The assistant and every other AI feature run on this model through your
+            access. The key stays as it is.
+          model_default_option: "Default: %{model}"
+          model_not_listed_option: "%{model} (not in the list)"
+          model_default_hint: >-
+            Without a choice of your own the default model applies, a small and inexpensive
+            model of the provider. Larger models answer more thoroughly and cost more at
+            your provider.
+          model_list_unavailable: >-
+            The model list of %{provider} could not be loaded just now. So only the default
+            model and the stored model can be chosen. Reload the page in a minute. If the
+            list stays away, check the key with “Save and check”.
+          model_endpoint_list_hint: >-
+            The list comes from your endpoint. Enter a model that is missing there under
+            “Change access”.
+          model_free_text_hint: >-
+            Your endpoint names no models. Enter the name it uses for the chat model.
+          access_new_title: "Store an access"
+          access_change_title: "Change access"
+          access_change_hint: "Provider, key or endpoint"
           provider_label: "Provider"
-          provider_hint: "Decides which fields below apply."
+          provider_hint: >-
+            Decides which fields below apply. Another provider needs its own key, and the
+            model falls back to that provider's default.
           key_label: "Key"
           key_hint: >-
             Stored encrypted and never shown in clear. Leave empty to keep the existing

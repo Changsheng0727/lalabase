@@ -931,6 +931,24 @@ module Lalabase
         instantiate_chat(klass, resolve_credentials(provider_name, organisation), organisation)
       end
 
+      # The provider of the organisation's OWN access (its provider column, its token),
+      # whatever governs its chat today, or nil where it has none. For the model choice
+      # of the own-configuration screen (Lalabase::Llm::ModelCatalogue): that screen
+      # edits the own access also while a package routes the chat, and the models to
+      # choose from are those of the key it stores, never of an operator's.
+      #
+      # Gate-free like #chat_probe and for its reason: Provider#chat_models lists
+      # models, sends no tenant content and spends nothing.
+      #
+      # @return [Lalabase::Llm::Provider, nil]
+      def own_chat_probe(organisation)
+        # A token without a provider column is an OpenAI access, as in #chat_provider_name.
+        provider_name = (organisation&.ai_provider.presence || ::AiCredential::PROVIDER_OPENAI).downcase
+        return nil unless PROVIDER_CLASSES.key?(provider_name) && organisation_has_own?(organisation, provider_name)
+
+        instantiate_chat(PROVIDER_CLASSES.fetch(provider_name), own_chat_credentials(organisation), organisation)
+      end
+
       # Split out of #build so the probe above cannot drift from it. Kept as two
       # methods rather than one, because the ORDER in #build is load-bearing: an
       # unknown provider must raise before #resolve_credentials gets a chance to raise
@@ -976,15 +994,7 @@ module Lalabase
           # BYOK: the org's own token + own chat api_base — and THEREFORE the org's own
           # preferred_chat_model. This is the ONE branch that reads that column, which is
           # the whole rule: whoever's key pays for the request names the model on it.
-          {
-            api_key: organisation.ai_access_token,
-            organization_id: organisation.ai_organization_id,
-            api_base: organisation.try(:ai_api_base),
-            chat_model: organisation.try(:preferred_chat_model).presence,
-            display_name: nil,
-            additional_config: nil,
-            credential: nil
-          }
+          own_chat_credentials(organisation)
         else
           credential = AiCredential.active_for_provider(provider_name)
           unless credential&.enabled?
@@ -1019,6 +1029,22 @@ module Lalabase
           }
         end
       end
+
+      # The organisation's own access as the hash #resolve_credentials answers with:
+      # its token, its endpoint, its model. One definition for the chat and for
+      # #own_chat_probe, which reads the same access while a package governs the chat.
+      def own_chat_credentials(organisation)
+        {
+          api_key: organisation.ai_access_token,
+          organization_id: organisation.ai_organization_id,
+          api_base: organisation.try(:ai_api_base),
+          chat_model: organisation.try(:preferred_chat_model).presence,
+          display_name: nil,
+          additional_config: nil,
+          credential: nil
+        }
+      end
+      private_class_method :own_chat_credentials
 
       # The curated chat leg: the rung's credential, addressed BY ID. Never
       # active_for_provider — that is the whole point of P0. With two

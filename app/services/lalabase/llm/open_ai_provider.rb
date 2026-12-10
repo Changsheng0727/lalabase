@@ -103,8 +103,34 @@ module Lalabase
         true
       end
 
+      # The models list holds every kind of model an account can call: embeddings,
+      # speech, images, moderation. A chat names one of the families below, and none
+      # of the kinds that take another request than a chat with tools on this
+      # endpoint. A list of names, not a proof: OpenAI's list carries no capability.
+      # The `-pro` models (o1-pro, o3-pro, gpt-5-pro) answer on the Responses API only, and
+      # gpt-6.1-sol takes no tools on Chat Completions (TOOLS_WITHOUT_REASONING_PATTERN):
+      # chosen, the one breaks every chat and the other the assistant.
+      CHAT_MODEL_FAMILIES = /\A(?:gpt-|o[1-9]|chatgpt-)/i
+      NOT_A_CHAT_MODEL = /embedding|whisper|tts|audio|realtime|transcribe|image|dall-e|moderation|
+                          search|instruct|codex|computer-use|deep-research|-pro\b|\Agpt-6\.1-sol\b/ix
+      # The list is asked while a settings page is drawn: it answers fast or not at all.
+      MODEL_LIST_TIMEOUT_SECONDS = 5
+
+      def self.fallback_chat_model
+        DEFAULT_CHAT_MODEL
+      end
+
       def default_chat_model
         configured_chat_model.presence || DEFAULT_CHAT_MODEL
+      end
+
+      # GET /v1/models, cut to the chat models (see CHAT_MODEL_FAMILIES), the newest
+      # first by the date the list gives.
+      def chat_models
+        listed_models
+          .select { |model| chat_model_id?(model['id']) }
+          .sort_by { |model| [-model['created'].to_i, model['id'].to_s] }
+          .map { |model| ChatModel.new(id: model['id'].to_s, label: model['id'].to_s) }
       end
 
       def default_embedding_model
@@ -305,10 +331,29 @@ module Lalabase
       end
 
       def client
-        @client ||= OpenAI::Client.new(
+        @client ||= build_client
+      end
+
+      # One place that builds a client, so the one that lists the models with a short
+      # timeout goes to the same address with the same key (OpenAiCompatibleProvider
+      # overrides it with its endpoint and its address check).
+      def build_client(**options)
+        OpenAI::Client.new(
           access_token: api_key,
-          organization_id: organisation_id_param.presence
+          organization_id: organisation_id_param.presence,
+          **options
         )
+      end
+
+      def listed_models
+        response = build_client(request_timeout: MODEL_LIST_TIMEOUT_SECONDS).models.list
+        Array(response['data']).select { |model| model.is_a?(Hash) && model['id'].present? }
+      rescue Faraday::UnauthorizedError, Faraday::TooManyRequestsError => e
+        raise mapped_error(e)
+      end
+
+      def chat_model_id?(id)
+        id.to_s.match?(CHAT_MODEL_FAMILIES) && !id.to_s.match?(NOT_A_CHAT_MODEL)
       end
 
       def chat_parameters(messages:, model:, max_tokens:, temperature:, provider_options: {})

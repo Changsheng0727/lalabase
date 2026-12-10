@@ -57,6 +57,20 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         expect(response.body).to include('name="preferred_chat_model"')
       end
 
+      # The model of another provider names nothing at an endpoint. Prefilled, a switch to
+      # openai_compatible sent it along, the actor kept it (the write named a model), and
+      # every chat asked the customer's endpoint for "claude-…".
+      it 'leaves the endpoint model empty while another provider is stored' do
+        organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}",
+                             preferred_chat_model: 'claude-opus-5-5')
+        stub_ai_model_list(['claude-opus-5-5'])
+
+        get organisation_ai_configuration_path(organisation)
+
+        field = Nokogiri::HTML(response.body).at_css('#preferred_chat_model_field')
+        expect(field['value']).to be_blank
+      end
+
       # The DISABLED half is what decides what gets SUBMITTED — a hidden field still
       # posts. Without it, switching to OpenAI would keep re-submitting the endpoint the
       # form no longer shows, and that is precisely where the key would keep going.
@@ -179,11 +193,12 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         organisation.update!(ai_provider: 'openai_compatible', ai_access_token: 'key-123',
                              ai_api_base: 'https://old.example/v1', preferred_chat_model: 'm')
 
-        # Exactly what the rendered OpenAI form submits: the three blank defaults, with
-        # only ai_organization_id overwritten by its visible field.
+        # Exactly what the rendered OpenAI form submits: the two blank defaults, with
+        # only ai_organization_id overwritten by its visible field. The model is not
+        # among them: it goes with the provider that named it (the actor's rule).
         patch organisation_ai_configuration_path(organisation),
               params: { ai_provider: 'openai', ai_access_token: openai_key,
-                        ai_organization_id: 'org-1', ai_api_base: '', preferred_chat_model: '' }
+                        ai_organization_id: 'org-1', ai_api_base: '' }
 
         expect(organisation.reload).to have_attributes(ai_api_base: nil, preferred_chat_model: nil)
       end
@@ -193,9 +208,24 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
 
         get organisation_ai_configuration_path(organisation)
 
-        %w[ai_api_base preferred_chat_model ai_organization_id].each do |field|
+        %w[ai_api_base ai_organization_id].each do |field|
           expect(response.body).to include(%(type="hidden" name="#{field}" value=""))
         end
+      end
+
+      # The model has a form of its own. A blank default for it in the form of the
+      # access would reset the chosen model with every new key.
+      it 'renders no blank default for the model, so a new key keeps the chosen model' do
+        organisation.update!(ai_provider: 'openai', ai_access_token: openai_key, preferred_chat_model: 'gpt-6')
+        new_key = "sk-#{'y' * 30}"
+
+        get organisation_ai_configuration_path(organisation)
+        expect(response.body).not_to include(%(type="hidden" name="preferred_chat_model"))
+
+        patch organisation_ai_configuration_path(organisation),
+              params: { ai_provider: 'openai', ai_access_token: new_key, ai_organization_id: '', ai_api_base: '' }
+
+        expect(organisation.reload).to have_attributes(ai_access_token: new_key, preferred_chat_model: 'gpt-6')
       end
 
       it 're-renders with the message when the Actor refuses' do
@@ -205,6 +235,265 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         expect(response).to have_http_status(:unprocessable_content)
         expect(response.body).to include('Endpunkt-URL')
         expect(organisation.reload.ai_provider).not_to eq('openai_compatible')
+      end
+    end
+
+    # The model of a stored access: chosen from the list its key can name, with a
+    # default, and saved by a form that never asks for the key.
+    describe 'the model of a stored access' do
+      let(:anthropic_key) { "sk-ant-#{'a' * 95}" }
+      let(:configuration) { 'views.organisations.ai_overview.configuration' }
+
+      def page
+        Nokogiri::HTML(response.body)
+      end
+
+      def model_options
+        page.css('#ai_model_form select#ai_model_choice option').map { |option| [option.text, option['value']] }
+      end
+
+      def selected_model
+        page.at_css('#ai_model_form select#ai_model_choice option[selected]')&.[]('value')
+      end
+
+      def current_line
+        page.at_css('#ai_configuration_current').text.squish
+      end
+
+      context 'with a provider that lists its models' do
+        before do
+          organisation.update!(ai_provider: 'anthropic', ai_access_token: anthropic_key)
+          stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-haiku-4-5-20251001', 'Claude Haiku 4.5'])
+        end
+
+        it 'offers the default first and then the list, the default chosen' do
+          get organisation_ai_configuration_path(organisation)
+
+          expect(model_options).to eq(
+            [[I18n.t("#{configuration}.model_default_option", model: 'Claude Haiku 4.5'), ''],
+             ['Claude Opus 5.5 (claude-opus-5-5)', 'claude-opus-5-5'],
+             ['Claude Haiku 4.5 (claude-haiku-4-5-20251001)', 'claude-haiku-4-5-20251001']]
+          )
+          expect(selected_model).to be_blank
+        end
+
+        it 'names the model in the line of the stored access' do
+          get organisation_ai_configuration_path(organisation)
+          expect(current_line).to include(I18n.t("#{configuration}.current_model_default", model: 'Claude Haiku 4.5'))
+
+          organisation.update!(preferred_chat_model: 'claude-opus-5-5')
+          get organisation_ai_configuration_path(organisation)
+          expect(current_line)
+            .to include(I18n.t("#{configuration}.current_model", model: 'Claude Opus 5.5 (claude-opus-5-5)'))
+        end
+
+        it 'shows the stored model as chosen' do
+          organisation.update!(preferred_chat_model: 'claude-opus-5-5')
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(selected_model).to eq('claude-opus-5-5')
+        end
+
+        it 'keeps a stored model the list no longer names, marked as such' do
+          organisation.update!(preferred_chat_model: 'claude-3-opus-20240229')
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(model_options).to include(
+            [I18n.t("#{configuration}.model_not_listed_option", model: 'claude-3-opus-20240229'),
+             'claude-3-opus-20240229']
+          )
+          expect(selected_model).to eq('claude-3-opus-20240229')
+        end
+
+        it 'sends the stored provider and the model, and no field of the key' do
+          get organisation_ai_configuration_path(organisation)
+
+          form = page.at_css('#ai_model_form')
+          expect(form.css('[name]').map { |field| field['name'] } - %w[_method authenticity_token])
+            .to contain_exactly('ai_provider', 'preferred_chat_model', 'check')
+          expect(form.at_css('input[name="ai_provider"]')['value']).to eq('anthropic')
+        end
+
+        # What the model form posts: the stored provider and the model.
+        it 'saves the model without the key, which stays as it is' do
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'anthropic', preferred_chat_model: 'claude-opus-5-5' }
+
+          expect(response).to redirect_to(organisation_ai_configuration_path(organisation))
+          expect(flash[:notice]).to eq(I18n.t('flash.ai_configurations.saved'))
+          expect(organisation.reload).to have_attributes(preferred_chat_model: 'claude-opus-5-5',
+                                                         ai_access_token: anthropic_key, ai_provider: 'anthropic')
+        end
+
+        it 'goes back to the default with the empty choice' do
+          organisation.update!(preferred_chat_model: 'claude-opus-5-5')
+
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'anthropic', preferred_chat_model: '' }
+
+          expect(organisation.reload.preferred_chat_model).to be_nil
+        end
+
+        it 'notes the change of the model in the protocol' do
+          expect do
+            patch organisation_ai_configuration_path(organisation),
+                  params: { ai_provider: 'anthropic', preferred_chat_model: 'claude-opus-5-5' }
+          end.to change {
+            ActsAsTenant.with_tenant(organisation) { Activity.where(action: AiConfigurationAudit::ACTION).count }
+          }.by(1)
+        end
+
+        # "Speichern und prüfen" of the model form: the check asks the model just chosen.
+        it 'checks the connection with the model it has just saved' do
+          seen = nil
+          allow(Lalabase::Llm::Factory).to receive(:chat_probe) do |checked|
+            seen = checked.preferred_chat_model
+            instance_double(Lalabase::Llm::AnthropicProvider, connectivity_check: true, answer_check: true,
+                                                              customer_endpoint?: false)
+          end
+
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'anthropic', preferred_chat_model: 'claude-opus-5-5', check: '1' }
+
+          expect(seen).to eq('claude-opus-5-5')
+          expect(organisation.reload.ai_connection_ok?).to be(true)
+        end
+
+        # A model form that was open while somebody changed the provider elsewhere: it
+        # names the old provider, and a key is never moved to a provider without being typed.
+        it 'does not move the key to another provider' do
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'openai', preferred_chat_model: 'gpt-6' }
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(organisation.reload).to have_attributes(ai_provider: 'anthropic', preferred_chat_model: nil)
+        end
+
+        it 'folds the form of the access, and opens it after a save of it that was refused' do
+          get organisation_ai_configuration_path(organisation)
+          expect(page.at_css('details#ai_access_details')['open']).to be_nil
+          expect(page.at_css('details#ai_access_details #ai_configuration_form')).to be_present
+
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'openai_compatible', ai_access_token: '', ai_api_base: '' }
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(page.at_css('details#ai_access_details')['open']).not_to be_nil
+        end
+
+        it 'leaves the form of the access folded after a refused save of the model' do
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'openai', preferred_chat_model: 'gpt-6' }
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(page.at_css('details#ai_access_details')['open']).to be_nil
+        end
+
+        # After a refused save the page lists the models of the STORED access, and the
+        # line of the stored access still names what is stored.
+        it 'keeps the stored state on the page after a refused save of the access' do
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'openai_compatible', ai_access_token: 'another-key-123456',
+                          ai_api_base: 'http://insecure.example/v1', preferred_chat_model: 'typed-model' }
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(current_line).to include('Anthropic')
+          expect(page.at_css('#ai_model_form input[name="ai_provider"]')['value']).to eq('anthropic')
+          expect(model_options.map(&:last)).to include('claude-opus-5-5')
+          expect(page.at_css('#preferred_chat_model_field')['value']).to eq('typed-model')
+          expect(page.at_css('#ai_provider option[selected]')['value']).to eq('openai_compatible')
+        end
+      end
+
+      context 'when the provider does not answer' do
+        before do
+          organisation.update!(ai_provider: 'anthropic', ai_access_token: anthropic_key,
+                               preferred_chat_model: 'claude-opus-5-5')
+          stub_ai_model_list(Lalabase::Llm::Provider::RateLimitError.new('429'))
+        end
+
+        it 'still draws the page, with the default and the stored model, and says the list is missing' do
+          get organisation_ai_configuration_path(organisation)
+
+          expect(response).to have_http_status(:ok)
+          expect(model_options.map(&:last)).to eq(['', 'claude-opus-5-5'])
+          expect(selected_model).to eq('claude-opus-5-5')
+          expect(page.at_css('#ai_model_list_unavailable').text.squish)
+            .to eq(I18n.t("#{configuration}.model_list_unavailable", provider: 'Anthropic (Claude)'))
+        end
+      end
+
+      context 'with an endpoint of the customer' do
+        before do
+          organisation.update!(ai_provider: 'openai_compatible', ai_access_token: 'own-endpoint-key-123456',
+                               ai_api_base: 'https://llm.example.com/v1', preferred_chat_model: 'my-model')
+        end
+
+        it 'offers what the endpoint lists, without a default' do
+          stub_ai_model_list(['my-model'], ['other-model'])
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(model_options).to eq([%w[my-model my-model], %w[other-model other-model]])
+          expect(selected_model).to eq('my-model')
+        end
+
+        it 'takes the name as text when the endpoint lists nothing' do
+          stub_ai_model_list(Faraday::ResourceNotFound.new('404'))
+
+          get organisation_ai_configuration_path(organisation)
+
+          field = page.at_css('#ai_model_form input#ai_model_choice[name="preferred_chat_model"]')
+          expect(field['value']).to eq('my-model')
+          expect(page.at_css('#ai_model_form select')).to be_nil
+        end
+
+        it 'refuses an empty model: such an endpoint has no default' do
+          patch organisation_ai_configuration_path(organisation),
+                params: { ai_provider: 'openai_compatible', preferred_chat_model: '' }
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(organisation.reload.preferred_chat_model).to eq('my-model')
+        end
+      end
+
+      context 'with Google, whose list is fixed' do
+        it 'offers the fixed list without asking anybody' do
+          sa_json = { type: 'service_account', project_id: 'p', private_key: 'PEM',
+                      client_email: 'vertex@p.iam.gserviceaccount.com' }.to_json
+          organisation.update!(ai_provider: 'google', ai_access_token: sa_json)
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(model_options.map(&:last)).to eq(['', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite'])
+        end
+      end
+
+      context 'without a stored access' do
+        it 'draws no model form and the form of the access unfolded' do
+          organisation.update!(ai_provider: 'anthropic', ai_access_token: nil)
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(page.at_css('#ai_model_form')).to be_nil
+          expect(page.at_css('details#ai_access_details')).to be_nil
+          expect(page.at_css('#ai_configuration_form')).to be_present
+        end
+      end
+
+      # While a package governs, the models to choose from are still those of the
+      # stored key, never those of the package.
+      context 'while a package governs' do
+        it 'lists the models of the own access' do
+          organisation.update!(ai_provider: 'anthropic', ai_access_token: anthropic_key,
+                               ai_package: create(:ai_package, :with_tiers, name: 'Europäisch', active: true))
+          stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'])
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(model_options.map(&:last)).to eq(['', 'claude-opus-5-5'])
+        end
       end
     end
 

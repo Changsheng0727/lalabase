@@ -258,6 +258,14 @@ module Lalabase
                   '⚠️ Spelled with a # on purpose — the guard greps this file too, and the dotted form ' \
                   'in a reason string makes the registry look like a routing caller of itself'
         },
+        'app/services/lalabase/llm/model_catalogue.rb' => {
+          calls: 1,
+          reason: 'the model choice of "Eigene Konfiguration": lists the chat models of the ' \
+                  'organisation\'s OWN key through Factory#own_chat_probe, also while a package routes ' \
+                  'its chat. A models list sends no tenant content and spends nothing, so it asks no ' \
+                  'gate, and no chat runs through it: a registry row would gate a feature that is none. ' \
+                  '⚠️ Spelled with a # on purpose, as above'
+        },
         'app/services/embeddings/organisation_reindexer.rb' => {
           calls: 1,
           reason: 'ops machinery (embedding v2): rebuilds vector spaces for a model flip under operator ' \

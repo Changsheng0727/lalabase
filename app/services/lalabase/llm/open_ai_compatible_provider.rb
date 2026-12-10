@@ -9,7 +9,7 @@ module Lalabase
     # The wire format is identical to OpenAI, so this inherits all of OpenAiProvider
     # — INCLUDING #chat / #stream_chat, which route through the overridden #client
     # (so they talk to the configured uri_base) — and only overrides:
-    #   - #client                  → injects the configured uri_base
+    #   - #build_client            → injects the configured uri_base
     #   - #default_embedding_model → the configured model (no ada-002 default)
     #   - #default_chat_model      → the configured model (no gpt-4o-mini default)
     #   - .provider_name           → "openai_compatible" routing key (the honest
@@ -34,9 +34,23 @@ module Lalabase
         ::AiCredential::PROVIDER_OPENAI_COMPATIBLE
       end
 
+      # An endpoint of the customer's own has no model we could name for it.
+      def self.fallback_chat_model
+        nil
+      end
+
       def default_chat_model
         configured_chat_model.presence ||
           raise(Provider::Error, 'openai_compatible provider requires a chat model (none configured)')
+      end
+
+      # What the endpoint lists, in its order. No family filter: the names are the
+      # endpoint's own (Mistral, Azure deployments, a local server). Only a name that
+      # says embedding is left out; everything else is the admin's to judge.
+      def chat_models
+        listed_models
+          .reject { |model| model['id'].to_s.match?(/embed/i) }
+          .map { |model| ChatModel.new(id: model['id'].to_s, label: model['id'].to_s) }
       end
 
       def default_embedding_model
@@ -79,17 +93,16 @@ module Lalabase
       # the address is judged for every connection and the socket goes to exactly that
       # address. ruby-openai builds a fresh Faraday connection per request and hands it
       # to this block, so the adapter covers every call, streaming included.
-      def client
-        @client ||= begin
-          base = api_base.presence ||
-                 raise(Provider::Error, 'openai_compatible provider requires an api_base (uri_base) — none configured')
-          OpenAI::Client.new(
-            access_token: api_key,
-            uri_base: base,
-            organization_id: organisation_id_param.presence
-          ) do |connection|
-            connection.adapter(PublicEndpointAdapter) unless operator_endpoint?
-          end
+      def build_client(**options)
+        base = api_base.presence ||
+               raise(Provider::Error, 'openai_compatible provider requires an api_base (uri_base) — none configured')
+        OpenAI::Client.new(
+          access_token: api_key,
+          uri_base: base,
+          organization_id: organisation_id_param.presence,
+          **options
+        ) do |connection|
+          connection.adapter(PublicEndpointAdapter) unless operator_endpoint?
         end
       end
     end
