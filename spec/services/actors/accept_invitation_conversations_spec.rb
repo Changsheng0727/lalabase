@@ -227,10 +227,14 @@ RSpec.describe Actors::AcceptInvitation, 'for conversations', :ci_guard, type: :
     end
   end
 
+  # The delete of a conversation takes an open invitation sent for it alone
+  # (Invitation.delete_left_by_conversations!), but never waits for one: an
+  # acceptance that holds it keeps it, without its last target. The database's
+  # cascade leaves it in that state here.
   it 'refuses a conversation invitation whose last target disappeared' do
     guest = create(:user)
     invitation = invite(guest.email, conversation, role: nil)
-    conversation.destroy!
+    Conversation.where(id: conversation.id).delete_all
 
     expect(accept(invitation, as: guest)).not_to be_success
     expect(invitation.reload).not_to be_accepted

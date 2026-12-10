@@ -92,6 +92,16 @@ module ConversationRowSurfaces
       Notifications::InboxQuery.row(user: user, reach: PersonalAccessToken::Reach.for_person(user), id: row.id).present?
     }
   }.freeze
+
+  # The surfaces that read an e-mail row about a conversation at all, while its
+  # reader reads the conversation. The others list and count in-app rows only.
+  EMAIL_ROW_READERS = [
+    'the rule (Notification.accessible_for)',
+    'the list of the inbox (policy scope)',
+    'a kept id or a direct link (NotificationPolicy#show?, #open?)',
+    "the mail's last check (EmailDeliveryJob#deliverable_to_recipient?)",
+    'the rows a bundle changes (Notifications::SubjectBundle)'
+  ].freeze
 end
 
 RSpec.describe 'Inbox rows about a conversation by the read rule of the conversation', :ci_guard do
@@ -153,11 +163,11 @@ RSpec.describe 'Inbox rows about a conversation by the read rule of the conversa
   end
 
   # The row the notifier writes for one recipient: no project, ids only.
-  def row_for(user, about: conversation, org: organisation, state: 'queued')
+  def row_for(user, about: conversation, org: organisation, state: 'queued', channel: 'in_app')
     in_org(org) do
       Notification.create!(
         organisation: org, recipient: user, actor: author, notifiable: about, project: nil,
-        event_type: 'conversation_posted', channel: 'in_app', priority: 'normal', score: 30, state: state,
+        event_type: 'conversation_posted', channel: channel, priority: 'normal', score: 30, state: state,
         group_count: 1, first_event_at: post.created_at, happened_at: post.created_at, last_event_at: post.created_at,
         payload: { 'first_post_id' => post.id, 'last_post_id' => post.id, 'post_ids' => [post.id],
                    'actor_ids' => [author.id] },
@@ -207,6 +217,20 @@ RSpec.describe 'Inbox rows about a conversation by the read rule of the conversa
 
         in_org { conversation.destroy! }
         expect(reads?(surface, participant, row)).to be false
+      end
+
+      # The delete keeps an e-mail row that has its mail log (the log is how a later
+      # bounce finds its person). No surface reads it then; those that read an
+      # e-mail row at all read it before.
+      it 'gives nothing for the e-mail row the delete kept with its log' do
+        row = row_for(participant, channel: 'email')
+        in_org { create(:email_log, organisation: organisation, notification: row) }
+        read_before = reads?(surface, participant, row)
+
+        in_org { conversation.destroy! }
+        expect(in_org { Notification.where(id: row.id) }).to exist
+        expect(reads?(surface, participant, row)).to be false
+        expect(read_before).to be(ConversationRowSurfaces::EMAIL_ROW_READERS.include?(surface))
       end
 
       # The row stands in this organisation and names a conversation of

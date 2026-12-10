@@ -86,6 +86,23 @@ class Invitation < ApplicationRecord
   # tenant like the link rows it reads.
   scope :sent_for_no_conversation, -> { where.not(id: ConversationInvitation.select(:invitation_id)) }
 
+  # THE rule of an invitation a conversation leaves behind. Of `ids`, the open
+  # invitations sent for conversations only that no link row holds any more are
+  # deleted: once a person's participation ends (Conversations::EndParticipation)
+  # and once a conversation is deleted (Conversation#destroy). One that another
+  # conversation still holds and one that was accepted stay. Never waited for:
+  # an acceptance locks the invitation before the conversation, every caller holds
+  # the conversation, and waiting here would be the other order (SKIP LOCKED). An
+  # acceptance that holds one finds nothing to join once the caller commits.
+  # Inside the tenant like the link rows it reads. Returns the number deleted.
+  def self.delete_left_by_conversations!(ids)
+    return 0 if ids.empty?
+
+    emptied = pending.where(conversation_only: true, id: ids).sent_for_no_conversation
+                     .lock('FOR UPDATE SKIP LOCKED').pluck(:id)
+    where(id: emptied).delete_all
+  end
+
   # The invitations to one of `addresses` (as #normalized_email spells them), and
   # those to none of them.
   scope :addressed_to_any, ->(addresses) { where(normalized_email_node.in(addresses)) }

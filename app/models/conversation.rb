@@ -75,6 +75,15 @@ class Conversation < ApplicationRecord
   # removes them with the conversation; they hold no rich text.
   has_many :conversation_successor_proposals, dependent: :delete_all
 
+  # Its destroy is THE way to delete a conversation (Actors::DestroyConversation
+  # calls it under the lock of the row; spec/architecture/conversation_delete_path_guard_spec.rb).
+  # Besides the rows above it takes the open invitations sent for it alone and
+  # the inbox rows about it. The invitations are noted before the links go
+  # (prepend: the dependents above run as callbacks too).
+  before_destroy :note_sent_invitations, prepend: true
+  after_destroy :delete_inbox_rows
+  after_destroy :delete_left_invitations
+
   before_validation :normalize_title
   before_validation :start_the_clock, on: :create
 
@@ -385,6 +394,36 @@ class Conversation < ApplicationRecord
   # The list orders by the last post. Until a post is written, that is the start.
   def start_the_clock
     self.last_post_at ||= Time.current
+  end
+
+  # The invitations this conversation sends, noted while their link rows still
+  # stand. After the delete Invitation.delete_left_by_conversations! takes the
+  # open ones no other conversation holds.
+  def note_sent_invitations
+    @sent_invitation_ids = conversation_invitations.pluck(:invitation_id)
+  end
+
+  def delete_left_invitations
+    Invitation.delete_left_by_conversations!(@sent_invitation_ids || [])
+  end
+
+  # The inbox rows about this conversation go with it, in the two statements
+  # ProjectDeletionJob deletes the rows of a project with: the rows are held
+  # first, then those without a mail log are deleted. A log written between the
+  # two would otherwise fail the delete. A row with a log stays (only an e-mail
+  # row gets one, and no inbox shows e-mail rows): the log is how a later bounce
+  # finds its person, and its notification_id cannot be empty. That row names a
+  # conversation nobody reads, so Notification.readable hides it. The logs are
+  # read past their tenant scope, as a plain table: a log may name no
+  # organisation, and a row with such a log must stay as well. In the model, so
+  # nothing outside it deletes notification rows. A bulk delete skips the
+  # callbacks of the rows: an unread count is right at its next read.
+  def delete_inbox_rows
+    rows = Notification.where(organisation_id: organisation_id, notifiable_type: self.class.name, notifiable_id: id)
+    rows.lock.pluck(:id)
+    logs = EmailLog.arel_table
+    mailed = logs.project(Arel.sql('1')).where(logs[:notification_id].eq(Notification.arel_table[:id])).exists
+    rows.where(mailed.not).delete_all
   end
 
   # The same check as in the glossary (TermCorrection), a copy on purpose: each
