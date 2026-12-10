@@ -212,4 +212,35 @@ RSpec.describe ConversationFrozenMarks, type: :model do
       expect(stored(conversation).frozen_at).to be_present
     end
   end
+
+  # A membership counts in the organisation of the row only: somebody who is
+  # deactivated here and active in another organisation reads nothing here.
+  describe 'readers deactivated here and active in another organisation' do
+    let(:south) { create(:organisation, name: 'Sued AG') }
+
+    before do
+      conversation
+      [ada, ben].each do |user|
+        ActsAsTenant.with_tenant(south) do
+          create(:membership, user: user, organisation: south, role: create(:role, organisation: south), active: true)
+        end
+        set_active(user, false)
+      end
+    end
+
+    it 'are nobody to .begun' do
+      expect(begun).to eq([conversation.id])
+    end
+
+    it 'are nobody to .ended' do
+      set_mark(conversation, 1.day.ago)
+
+      expect(ended).to be_empty
+    end
+
+    it 'are nobody to .mark!, asked under the lock' do
+      expect(mark!(conversation)).to be(true)
+      expect(stored(conversation).frozen_at).to be_present
+    end
+  end
 end

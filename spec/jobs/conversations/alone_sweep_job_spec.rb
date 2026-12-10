@@ -652,6 +652,31 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect([frozen_at(first), frozen_at(second)].map(&:present?)).to eq([false, true])
     end
 
+    it 'reports a conversation whose mark fails to go and clears the next one' do
+      first, second = Array.new(2) { |i| conversation_with(ada, title: "Nr. #{i}") }.sort_by(&:id)
+      set_active(ada, false)
+      sweep
+      set_active(ada, true)
+      allow(Rails.error).to receive(:report)
+      allow(ConversationFrozenMarks).to receive(:clear!).and_wrap_original do |original, conversation|
+        raise ActiveRecord::StatementInvalid, 'the first one fails' if conversation.id == first.id
+
+        original.call(conversation)
+      end
+      loud = Rails.application.config.x.actors.reraise_unexpected
+      begin
+        Rails.application.config.x.actors.reraise_unexpected = false
+        sweep
+      ensure
+        Rails.application.config.x.actors.reraise_unexpected = loud
+      end
+
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(ActiveRecord::StatementInvalid),
+              hash_including(source: 'conversations.alone_sweep_job', context: { conversation_id: first.id }))
+      expect([frozen_at(first), frozen_at(second)].map(&:present?)).to eq([true, false])
+    end
+
     # Nothing deletes a conversation by itself: no period, no job. A year after the
     # last reader went, every recurring job of the conversations has run, and the
     # conversation is there with its messages and their text.

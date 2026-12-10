@@ -807,7 +807,7 @@ guard stood before the first reader did.
     staging, as the mail sweep). (1) Participant rows whose person has no membership row in the
     organisation (`ConversationLeftovers`) end through `ConversationParticipationRelease.release`,
     under the account lock a removal takes, whatever the switch says; an erased account ends its
-    rows without an entry. (2) The mark of a conversation nobody reads (`frozen_at`, next point),
+    rows without an entry. (2) The mark of a conversation nobody reads (`frozen_at`, "Nobody reads it" below),
     whatever the switch says. (3) In organisations where conversations are on, a marked row
     (`conversation_participants.alone_notified_at`) whose person is not alone any more loses the
     mark. (4) An unmarked row of somebody who reads the conversation and is alone in it is marked,
