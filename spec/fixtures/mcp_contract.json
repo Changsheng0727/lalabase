@@ -1,9 +1,9 @@
 {
   "header": {
     "regenerate": "RAILS_ENV=test bin/rails mcp:contract",
-    "core_commit": "6bbe14c948f31d2bc2460371d0b4ec39642d4f9c",
+    "core_commit": "df190790939fa38e4405b8c930aef3724bf16ad0",
     "core_dirty": true,
-    "contract_sha256": "a6a2268486f22a3276a07a7e0979589491c2ae3db51fdc1b514f53a05e9d4ebb"
+    "contract_sha256": "1ca1b41f671e08960944c7940d5411f606ad7887339ad5ac95273d73ee9890b6"
   },
   "contract": {
     "mcp": {
@@ -7049,7 +7049,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 30,
@@ -7083,7 +7084,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-04T00:00:00Z",
                 "duration_minutes": 90,
@@ -7115,7 +7117,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 45,
@@ -7315,7 +7318,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 15,
@@ -7349,7 +7353,8 @@
                 "ticket_id": "00000000-0000-4000-8000-000000000041",
                 "creator": {
                   "id": "00000000-0000-4000-8000-000000000011",
-                  "name": "Anna Albers"
+                  "name": "Anna Albers",
+                  "picture": null
                 },
                 "occurred_on": "2026-01-05T00:00:00Z",
                 "duration_minutes": 15,

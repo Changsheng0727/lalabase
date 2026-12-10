@@ -15,7 +15,9 @@ RSpec.describe 'REST names people through Api::V1::PersonRef' do
   # (spec/requests/api/v1/notifications_spec.rb).
   def allowed_names = %w[app/controllers/api/v1/me_controller.rb app/services/api/v1/person_ref.rb]
 
-  def shared_serializer_call = /(?:Tickets::Serializer\.new|Notifications::Serializer\.rows)\((?:[^()]|\([^()]*\))*\)/m
+  def shared_serializer_call
+    /(?:Tickets::Serializer\.new|Notifications::Serializer\.rows?|TimeSessions::Serializer\.row)\((?:[^()]|\([^()]*\))*\)/m
+  end
 
   # A person as REST used to build it by hand: a name taken from an account's display_name.
   # A meeting participant's display_name is a text of the meeting, no account.
@@ -28,8 +30,11 @@ RSpec.describe 'REST names people through Api::V1::PersonRef' do
       .map { |path| Pathname(path).relative_path_from(Rails.root).to_s }.sort
   end
 
-  it 'spells no name of an account in REST or in the ticket and meeting serializers, outside PersonRef' do
-    files = rest_files + %w[app/services/tickets/serializer.rb app/services/meetings/serializer.rb] - allowed_names
+  # The serializers outside services/api/v1 whose people REST hands out.
+  def shared_serializers = %w[app/services/tickets/serializer.rb app/services/meetings/serializer.rb app/services/time_sessions/serializer.rb]
+
+  it 'spells no name of an account in REST or in the serializers it shares, outside PersonRef' do
+    files = rest_files + shared_serializers - allowed_names
     offenders = files.select { |path| code_of(path).match?(hand_built_person) }
 
     expect(files.size).to be > 20
@@ -47,9 +52,12 @@ RSpec.describe 'REST names people through Api::V1::PersonRef' do
   it 'finds a hand-built person and a serializer without the ref (the matchers work)' do
     expect('{ id: user.id, name: user.display_name }').to match(hand_built_person)
     expect('{ id: ticket.creator_id, name: ticket.creator&.display_name }').to match(hand_built_person)
+    expect('creator: { id: session.creator_id, name: session.creator&.display_name }').to match(hand_built_person)
     expect('{ display_name: participant.display_name }').not_to match(hand_built_person)
     expect('Tickets::Serializer.new(current_user: current_user)').to match(shared_serializer_call)
     expect("Notifications::Serializer.rows(page.rows, viewer: current_user,\n bundles: page.bundles)")
       .to match(shared_serializer_call)
+    expect('Notifications::Serializer.row(notification, viewer: current_user)').to match(shared_serializer_call)
+    expect('paged.map { |s| TimeSessions::Serializer.row(s) }').to match(shared_serializer_call)
   end
 end

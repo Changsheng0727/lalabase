@@ -97,9 +97,10 @@ module Api
       # token.read_only.
       # 1.27.0 adds `picture` to every person with an account that REST names
       # (Api::V1::PersonRef): the creator, assignees and comment authors of a
-      # ticket, the actor of an activity and of a notification, the people and
-      # authors of a conversation, the recipients, the rows and cards of the
-      # directory and of all_people, the creator of a meeting. { url, version } or null: url is the signed
+      # ticket, the creator of a time booking, the actor of an activity and of a
+      # notification, the people and authors of a conversation, the recipients,
+      # the rows and cards of the directory and of all_people, the creator of a
+      # meeting. { url, version } or null: url is the signed
       # address of the picture the web shows (96x96, square), the same within a
       # slot of ActiveStorage.urls_expire_in; version stays while the picture does.
       # A field and no capability; null for a contact and without a picture. me.show

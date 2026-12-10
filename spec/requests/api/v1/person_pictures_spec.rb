@@ -140,6 +140,35 @@ RSpec.describe 'API V1 person pictures', :ci_guard, type: :request do
     end
   end
 
+  describe 'the bookings of a ticket' do
+    def booking(by:)
+      Prosopite.pause do
+        ActsAsTenant.with_tenant(organisation) do
+          create(:time_session, ticket: first, project: project, organisation: organisation, creator: by)
+        end
+      end
+    end
+
+    it 'names the picture of the creator of every booking, and of a new one' do
+      [pia, ole, max].each { |creator| booking(by: creator) }
+
+      creators = get_json("/api/v1/tickets/#{first.id}/time_sessions")['data'].map { |row| row['creator'] }
+
+      expect_picture_of(person(creators, pia)['picture'], pia)
+      expect_picture_of(person(creators, max)['picture'], max)
+      expect(person(creators, ole)['picture']).to be_nil
+
+      writer = Prosopite.pause do
+        give_picture(reader)
+        create(:personal_access_token, user: reader, organisations: [organisation], read_only: false).token
+      end
+      post "/api/v1/tickets/#{first.id}/time_sessions",
+           params: { time_session: { duration_minutes: 30 } }, headers: { 'Authorization' => "Bearer #{writer}" }
+      expect(response).to have_http_status(:created)
+      expect_picture_of(response.parsed_body['data']['creator']['picture'], reader)
+    end
+  end
+
   describe 'the address' do
     it 'opens the picture without a session and without a token' do
       url = list.first['creator']['picture']['url']

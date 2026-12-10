@@ -43,8 +43,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   the API refuses a new subscription and nothing is sent (#420).
 - The REST API names the profile picture of every person with an account it lists, so a
   client can show the picture the web shows beside the name: tickets (creator, assignees,
-  comment authors, activity actors), comments, notifications (actor), conversations (people,
-  authors), recipients, the people directory, `GET /api/v1/people` and meetings (creator).
+  comment authors, activity actors), comments, time bookings (creator), notifications
+  (actor), conversations (people, authors), recipients, the people directory,
+  `GET /api/v1/people` and meetings (creator).
   Each carries `picture` with `url`, a signed address of the 96×96 picture that needs no
   session and stays the same for a while, and `version`, which changes only with the
   picture; `null` for a contact and for a person without a picture. A field and no
