@@ -390,8 +390,8 @@ guard stood before the first reader did.
     (`Conversations::MailGate`, asked where its clock starts, before `Conversations::MailJob`
     writes and before `EmailDeliveryJob` sends: switched off, no mail), the hourly sweep of
     conversations nobody else reads (`Conversations::AloneSweepJob`: an organisation that is off
-    is not looked at for spells; its first step, which ends participations whose membership is
-    gone, asks nothing), where the start of an
+    is not looked at for spells; its first two steps, which end participations whose membership is
+    gone and mark since when nobody reads a conversation, ask nothing), where the start of an
     organisation leads a guest of a conversation (`Organisations::BriefingsController`: the list,
     or the inbox where they are off), the members page (the handover sentence and "Um Übergabe
     bitten", asked once by the page) and the row of a request to hand over
@@ -753,10 +753,8 @@ guard stood before the first reader did.
   * **Removing** ends the participation through `Conversations::EndParticipation`, the one step
     for every way out, the end of a membership included (the read mark folds into `read_by_departed_position`, the row and the mute go,
     the conversation leaves every invitation still pending to the person's address, a system entry
-    stays). The creator is never removed and nobody removes themselves. A conversation that is
-    closed (`frozen_at`) takes no new person, loses nobody and keeps its title and label (`closed`).
-    Both hold for the panel only: the end of a membership ends every participation of the person,
-    the creator's and one in a closed conversation too.
+    stays). The creator is never removed and nobody removes themselves. Both hold for the panel
+    only: the end of a membership ends every participation of the person, the creator's too.
   * **The participants panel on a page of its own** (without a script, or its address in a tab of
     its own) is an opening as well (`data-conversation-id`, `data-conversation-view`): the answers
     of its forms draw the panel there again. "Schließen" is a link to the conversation.
@@ -782,10 +780,11 @@ guard stood before the first reader did.
     `conversation_participants_spec.rb` (both `:ci_guard`), the five actor specs,
     `spec/system/conversation_head_spec.rb`.
 * **Nobody else reads it** (since 2026-12-08): ONE owner of the state of a conversation for a
-  person, `Conversation#state_for(user)`: `frozen` (`frozen_at`), `open` (`#somebody_else_for?`:
-  another participant who reads, or an invitation whose period runs here, to another address than
-  the one the person signs in with), else `alone`. The token API (`state`), the page and the sweep
-  ask it; `Actors::PostToConversation` keeps its two refusals in that order.
+  person, `Conversation#state_for(user)`: `open` (`#somebody_else_for?`: another participant who
+  reads, or an invitation whose period runs here, to another address than the one the person signs
+  in with), else `alone`. The token API (`state`), the page and the sweep ask it;
+  `Actors::PostToConversation` refuses by the same question. There is no third state: whoever is
+  asked about reads the conversation, so somebody reads it (next point).
   * **The page**: a frame of its own above the reply field (`_alone`, `dom_id(conversation,
     :alone)`), empty unless alone: whose leaving left the reader alone
     (`Conversation#departure_that_left_alone(user)`: the newest entry of `Timeline::AUDIENCE_EVENTS`,
@@ -808,13 +807,14 @@ guard stood before the first reader did.
     staging, as the mail sweep). (1) Participant rows whose person has no membership row in the
     organisation (`ConversationLeftovers`) end through `ConversationParticipationRelease.release`,
     under the account lock a removal takes, whatever the switch says; an erased account ends its
-    rows without an entry. (2) In organisations where conversations are on, a marked row
+    rows without an entry. (2) The mark of a conversation nobody reads (`frozen_at`, next point),
+    whatever the switch says. (3) In organisations where conversations are on, a marked row
     (`conversation_participants.alone_notified_at`) whose person is not alone any more loses the
-    mark. (3) An unmarked row of somebody who reads the conversation and is alone in it is marked,
+    mark. (4) An unmarked row of somebody who reads the conversation and is alone in it is marked,
     under the conversation row lock, then the row's, `state_for` asked again there
     (`ConversationAloneSpells`, which only narrows in SQL); after the commit ONE mail per person and
     organisation, `ConversationMailer#left_alone`, names the conversations of that run. The job is
-    the one writer of the mark: one mail per spell, two runs at once send one, a spell that ends and
+    the one writer of `alone_notified_at`: one mail per spell, two runs at once send one, a spell that ends and
     begins again between two runs keeps its mark. Marked without a mail where `MailGate` is shut
     (the answer "never", a mute) or where the person's own removal of the last other one left them
     alone (`#departure_that_left_alone`: an old removal of their own beside a later deactivation
@@ -834,6 +834,29 @@ guard stood before the first reader did.
     `spec/system/conversation_alone_spec.rb`,
     `spec/jobs/conversations/alone_sweep_job_spec.rb` and `alone_sweep_job_concurrency_spec.rb`
     (both `:ci_guard`), `spec/mailers/conversation_mailer_spec.rb` (`:ci_guard`).
+* **Nobody reads it** (since 2026-12-10): a conversation whose last reader went (removed from the
+  organisation, deactivated, or erased with the account) is read by nobody, and that is the read
+  rule's answer, not a flag: every door finds a conversation through `Conversation.visible_to`, so
+  each answers the 404 of an id that names nothing, to the people who took part, to an account
+  admin and to a member with every right on its label; no list, count or inbox row names it. It
+  is kept, with its posts and their text: nothing deletes it by itself, no period, no job.
+  * **No door asks `frozen_at`.** The column is a mark: since when nobody reads it. A
+    deactivation writes nothing, so "since when" could not be worked out later.
+    `Conversations::AloneSweepJob` is its one writer (step (2) above, after the leftovers, whose
+    end can leave a conversation without a reader): `ConversationFrozenMarks` hands on the
+    conversations without the mark that nobody reads and those with the mark that somebody reads
+    again (each at most `BATCH`), and `mark!`/`clear!` lock the conversation row and ask
+    `#visible_participants` again before they write (`update_columns`: `updated_at` and
+    `last_post_at` stay, a mark that stands keeps its time). A running invitation is nobody. Up to
+    an hour late both ways, and nobody notices: the mark opens and refuses nothing.
+  * **The way back needs no run.** A deactivated participant who is active again reads at once,
+    alone (the notice, "Person hinzufügen", the mail of the sweep); somebody who accepts an
+    invitation whose period there still runs joins as before. The token API names `state` `open`
+    or `alone`, never `frozen`.
+  * Guards: `spec/requests/conversation_nobody_reads_spec.rb` (`:ci_guard`, a table of doors and
+    people, and the way back), `spec/models/conversation_frozen_marks_spec.rb`, "the mark of a
+    conversation nobody reads" in `spec/jobs/conversations/alone_sweep_job_spec.rb`, and
+    `alone_sweep_job_concurrency_spec.rb`.
 * **Handover** (since 2026-12-09): before a member leaves, the conversations in which they would
   leave at most one person behind are handed over by the member, never read by an admin. No admin
   learns which conversations those are, or how many.
@@ -861,9 +884,9 @@ guard stood before the first reader did.
     organisation; the fallback `ApplicationHelper#notification_target_path` to the inbox).
   * **The handover list** is a mode of the organisation's list, `?handover=1`
     (`ConversationsHelper::HANDOVER_PARAM`, `#conversation_list_handover?`; it wins over
-    `archived=1`): `Conversation.short_without(user)` behind the rule, the conversations that are
-    not closed and in which fewer than two OTHER participants read now (a running invitation is
-    nobody yet; the person's archive is not asked). The head shows the crumb "Übergabe in
+    `archived=1`): `Conversation.short_without(user)` behind the rule, the conversations in which
+    fewer than two OTHER participants read now (a running invitation is nobody yet; the person's
+    archive and the mark `frozen_at` are not asked). The head shows the crumb "Übergabe in
     <organisation>" and one sentence in the place of the tabs; each row ends with "Übergeben …";
     the empty list says so. A row opens the conversation in the lane with the participants panel
     open (the lane's frame asks with `people=1`, `#show` draws the panel with the page through
@@ -919,8 +942,8 @@ guard stood before the first reader did.
       (`Organisations::ConversationSuccessorProposalsController`, `policy_scope(Conversation)`:
       the 404 for an admin who takes no part and for the proposer).
       `Actors::DecideConversationSuccessor` asks under the conversation row lock
-      `ConversationPolicy#decide_successor?` (reads it and is alone), not closed, and whether the
-      proposal is still the one drawn. Accept: what "+ Person" does, with the entry
+      `ConversationPolicy#decide_successor?` (reads it and is alone), and whether the proposal is
+      still the one drawn. Accept: what "+ Person" does, with the entry
       `successor_joined` (`user` who agreed, `subject_user` the candidate, `second_user` who
       proposed: "Cleo ist dabei · vorgeschlagen von Paula, zugestimmt von Ada", one of
       `Timeline::AUDIENCE_EVENTS`) and the live signal after the commit. Decline: the row is
