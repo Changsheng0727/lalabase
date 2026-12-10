@@ -69,9 +69,15 @@ RSpec.describe 'Deleting a conversation', :ci_guard, :conversations_on, type: :r
 
   # The item of the "···", or nil: the form that sends DELETE to the conversation.
   def delete_item(of = conversation)
-    page.css("form[action='#{organisation_conversation_path(of.organisation, of)}']").find do |form|
-      form.at_css("input[name='_method'][value='delete']")
-    end
+    page.css("form[action='#{organisation_conversation_path(of.organisation, of)}']").find { |form| deletes?(form) }
+  end
+
+  def deletes?(form) = form.at_css("input[name='_method'][value='delete']").present?
+
+  # The forms to the conversation's address in the templates of a stream answer.
+  def streamed_forms
+    page.css('turbo-stream template').map { |template| Nokogiri::HTML(template.inner_html) }
+        .flat_map { |part| part.css("form[action='#{organisation_conversation_path(north, conversation)}']") }
   end
 
   # The places that draw the head of the conversation, each a request.
@@ -135,15 +141,15 @@ RSpec.describe 'Deleting a conversation', :ci_guard, :conversations_on, type: :r
       as(reader)
       patch mute_organisation_conversation_path(north, conversation), params: { conversation_view: view }, headers: stream_headers
       expect(response).to have_http_status(:ok)
-      expect(delete_item).to be_nil
+      # The answer draws the head (its form of the title has the same address), without the item.
+      expect(streamed_forms).to be_present
+      expect(streamed_forms.select { |form| deletes?(form) }).to be_empty
 
       deactivate!(north, author)
       patch unmute_organisation_conversation_path(north, conversation), params: { conversation_view: view }, headers: stream_headers
 
       expect(response).to have_http_status(:ok)
-      expect(page.css('turbo-stream template').map { |template| Nokogiri::HTML(template.inner_html) }
-                 .filter_map { |part| part.at_css("form[action='#{organisation_conversation_path(north, conversation)}']") })
-        .to be_present
+      expect(streamed_forms.select { |form| deletes?(form) }).to be_present
     end
   end
 
