@@ -88,9 +88,24 @@ RSpec.describe 'REST meetings', :ci_guard, type: :request do
       expect(response.parsed_body['data'].first).to eq(
         'id' => newer.id, 'project_id' => project.id, 'title' => 'Newer',
         'occurred_at' => newer.occurred_at.iso8601, 'duration_minutes' => nil,
-        'creator' => { 'id' => creator.id, 'name' => 'Clara Creator' }
+        'creator' => { 'id' => creator.id, 'name' => 'Clara Creator', 'picture' => nil }
       )
       expect(response.parsed_body['data'].last['duration_minutes']).to eq(45)
+    end
+
+    it 'names the picture of each creator, in one go (API 1.27.0)' do
+      painted = give_picture(member(meetings: 'read_write'))
+      found = meeting(creator: painted, occurred_at: 1.day.ago)
+      meeting(creator: give_picture(member(meetings: 'read_write')), occurred_at: 2.days.ago)
+      meeting(occurred_at: 3.days.ago)
+
+      expect(list).to have_http_status(:ok)
+      creators = response.parsed_body['data'].map { |row| row['creator'] }
+      expect(creators.pluck('picture').compact.size).to eq(2)
+      expect_picture_of(creators.first['picture'], painted)
+      expect(creators.last['picture']).to be_nil
+      expect(show(found.id)).to have_http_status(:ok)
+      expect_picture_of(response.parsed_body.dig('data', 'creator', 'picture'), painted)
     end
 
     it 'answers a creator whose account is gone with the id and no name' do
@@ -99,9 +114,9 @@ RSpec.describe 'REST meetings', :ci_guard, type: :request do
       quietly { gone.soft_delete! }
 
       expect(list).to have_http_status(:ok)
-      expect(response.parsed_body['data'].first['creator']).to eq('id' => gone.id, 'name' => nil)
+      expect(response.parsed_body['data'].first['creator']).to eq('id' => gone.id, 'name' => nil, 'picture' => nil)
       expect(show(found.id)).to have_http_status(:ok)
-      expect(response.parsed_body.dig('data', 'creator')).to eq('id' => gone.id, 'name' => nil)
+      expect(response.parsed_body.dig('data', 'creator')).to eq('id' => gone.id, 'name' => nil, 'picture' => nil)
     end
 
     it 'keeps the order over pages when date and entry time are equal, down to the id' do
@@ -359,7 +374,7 @@ RSpec.describe 'REST meetings', :ci_guard, type: :request do
       expect(response.parsed_body['data']).to eq(
         'id' => held.id, 'project_id' => project.id, 'title' => 'Kickoff',
         'occurred_at' => held.occurred_at.iso8601, 'duration_minutes' => 30,
-        'creator' => { 'id' => creator.id, 'name' => 'Clara Creator' },
+        'creator' => { 'id' => creator.id, 'name' => 'Clara Creator', 'picture' => nil },
         'participants' => [{ 'display_name' => 'Ben Berger' }, { 'display_name' => 'Anna Albers' }],
         'generated_summary' => '**Head:** done', 'notes' => 'Some notes', 'transcript' => 'Anna: hello',
         'glossary_replacements' => [],

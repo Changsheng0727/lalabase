@@ -148,7 +148,9 @@ RSpec.describe 'API V1 ticket changes', :ci_guard, type: :request do
 
       expect(response).to have_http_status(:ok)
       fresh = reloaded
-      summary = Prosopite.pause { in_org { Tickets::Serializer.new(current_user: user).summary(fresh) } }
+      summary = Prosopite.pause do
+        in_org { Tickets::Serializer.new(current_user: user, person_ref: Api::V1::PersonRef.with_pictures).summary(fresh) }
+      end
       expect(response.body).to eq({ data: summary }.to_json)
       expect(body.dig('data', 'status')).to eq(statuses.last)
     end

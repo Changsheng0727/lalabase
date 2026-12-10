@@ -56,7 +56,8 @@ module Api
         )
 
         render json: {
-          data: Notifications::Serializer.rows(page.rows, viewer: current_user, bundles: page.bundles),
+          data: Notifications::Serializer.rows(page.rows, viewer: current_user, bundles: page.bundles,
+                                                          person_ref: person_ref),
           meta: { page: page.page, per_page: page.per_page, total: page.total, unread_total: page.unread_total,
                   since: page.since&.iso8601, arrived_since: page.arrived_since&.iso8601,
                   by_organisation: page.by_organisation }

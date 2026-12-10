@@ -68,20 +68,23 @@ module Notifications
     # @param viewer [User] whose inbox this is; decides the language of `message`
     #   and `line`, and who `line` calls "you"
     # @param bundles [Hash, nil] InboxQuery::Page#bundles of a list of bundles
-    def self.rows(notifications, viewer:, bundles: nil)
+    def self.rows(notifications, viewer:, bundles: nil, person_ref: Api::V1::PersonRef.names_only)
       I18n.with_locale(locale_for(viewer)) do
         people = assignees(notifications)
+        person_ref.preload(notifications.map(&:actor))
         notifications.map do |notification|
-          row(notification, viewer: viewer, people: people, bundle: bundles&.fetch(notification.id))
+          row(notification, viewer: viewer, people: people, bundle: bundles&.fetch(notification.id), person_ref: person_ref)
         end
       end
     end
 
     # One row. Without `people` an assignment's line names no person (.rows hands
-    # them in); without `viewer` it never says "you".
-    def self.row(notification, viewer: nil, people: {}, bundle: nil)
+    # them in); without `viewer` it never says "you". The actor carries a picture only
+    # with a person_ref that has pictures, REST's (Api::V1::PersonRef).
+    def self.row(notification, viewer: nil, people: {}, bundle: nil, person_ref: Api::V1::PersonRef.names_only)
       row = ActsAsTenant.with_tenant(notification.organisation) do
-        new.row(notification, line: Notifications::RowLine.new(notification, viewer: viewer, people: people).to_h)
+        new(person_ref: person_ref)
+          .row(notification, line: Notifications::RowLine.new(notification, viewer: viewer, people: people).to_h)
       end
       return row unless bundle
 
@@ -120,6 +123,10 @@ module Notifications
       viewer&.language_preference.presence || I18n.default_locale
     end
 
+    def initialize(person_ref: Api::V1::PersonRef.names_only)
+      @person_ref = person_ref
+    end
+
     def row(notification, line:)
       {
         id: notification.id,
@@ -149,7 +156,7 @@ module Notifications
     def actor(notification)
       return nil unless notification.actor_id
 
-      { id: notification.actor_id, name: notification.actor&.display_name }
+      @person_ref.call(notification.actor, id: notification.actor_id)
     end
 
     # The row's own project, never the subject's, and none for a conversation

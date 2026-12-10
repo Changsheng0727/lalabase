@@ -33,13 +33,27 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
         'id' => offer.id, 'title' => 'Angebot Musterprojekt',
         'organisation' => { 'id' => north.id, 'name' => 'Nordwerk Beispiel' },
         'last_post_at' => in_org(north) { Conversation.find(offer.id).last_post_at.iso8601 },
-        'last_message' => { 'text' => 'Zweite Nachricht.', 'author' => { 'id' => author.id, 'name' => 'Ada Autorin' }, 'own' => false },
+        'last_message' => { 'text' => 'Zweite Nachricht.', 'author' => { 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil }, 'own' => false },
         'unread' => 2
       )
-      expect(data.first['people']).to contain_exactly({ 'id' => author.id, 'name' => 'Ada Autorin' },
-                                                      { 'id' => reader.id, 'name' => 'Lea Leserin' })
+      expect(data.first['people']).to contain_exactly({ 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil },
+                                                      { 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil })
       expect(data.second).to include('title' => nil, 'unread' => 1)
       expect(data.second['people'].pluck('name')).to contain_exactly('Ada Autorin', 'Lea Leserin', 'Ben Dritter')
+    end
+
+    it 'names the picture of every person and of the author of the last message, in one go (API 1.27.0)' do
+      give_picture(author)
+      give_picture(third)
+      write(offer, body: 'Zweite Nachricht.')
+
+      list
+
+      people = data.flat_map { |row| row['people'] }
+      expect_picture_of(people.find { |entry| entry['id'] == third.id }['picture'], third)
+      expect(people.select { |entry| entry['id'] == author.id }.pluck('picture').uniq.size).to eq(1)
+      expect(people.select { |entry| entry['id'] == reader.id }.pluck('picture')).to all(be_nil)
+      expect_picture_of(data.first.dig('last_message', 'author', 'picture'), author)
     end
 
     it 'counts conversations with something unread, per organisation and in all, and names every organisation it reads' do
@@ -61,7 +75,7 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       list
 
       expect(data.first['last_message']).to eq('text' => 'Meine Antwort.', 'own' => true,
-                                               'author' => { 'id' => reader.id, 'name' => 'Lea Leserin' })
+                                               'author' => { 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil })
     end
 
     describe 'who is listed' do
@@ -330,6 +344,18 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
     let(:project) { in_org(north) { create(:project, organisation: north, name: 'Kiefernweg') } }
     let!(:offer) { start_conversation(north, title: 'Angebot Musterprojekt', body: 'Guten Morgen.', project: project) }
 
+    it 'names the pictures of its people and of the author of its last message (API 1.27.0)' do
+      give_picture(author)
+      conversation = start_conversation(north, title: 'Mit Bild', body: 'Hallo.')
+
+      show(conversation.id)
+
+      expect(response).to have_http_status(:ok)
+      expect_picture_of(data['people'].find { |entry| entry['id'] == author.id }['picture'], author)
+      expect(data['people'].find { |entry| entry['id'] == reader.id }['picture']).to be_nil
+      expect_picture_of(data.dig('last_message', 'author', 'picture'), author)
+    end
+
     it 'answers the head of a conversation the owner reads' do
       write(offer, body: 'Zweite Nachricht.')
       in_org(north) { grant_project_access(reader, project, :tickets, 'read_only') }
@@ -337,13 +363,13 @@ RSpec.describe 'API V1 conversations', :ci_guard, type: :request do
       show(offer.id)
 
       expect(response).to have_http_status(:ok)
-      expect(data['people']).to contain_exactly({ 'id' => author.id, 'name' => 'Ada Autorin' },
-                                                { 'id' => reader.id, 'name' => 'Lea Leserin' })
+      expect(data['people']).to contain_exactly({ 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil },
+                                                { 'id' => reader.id, 'name' => 'Lea Leserin', 'picture' => nil })
       expect(data.except('people')).to eq(
         'id' => offer.id, 'title' => 'Angebot Musterprojekt',
         'organisation' => { 'id' => north.id, 'name' => 'Nordwerk Beispiel' },
         'last_post_at' => in_org(north) { Conversation.find(offer.id).last_post_at.iso8601 },
-        'last_message' => { 'text' => 'Zweite Nachricht.', 'author' => { 'id' => author.id, 'name' => 'Ada Autorin' }, 'own' => false },
+        'last_message' => { 'text' => 'Zweite Nachricht.', 'author' => { 'id' => author.id, 'name' => 'Ada Autorin', 'picture' => nil }, 'own' => false },
         'unread' => 2, 'project' => { 'id' => project.id, 'name' => 'Kiefernweg' },
         'read_position' => 0, 'last_post_position' => 2, 'state' => 'open'
       )

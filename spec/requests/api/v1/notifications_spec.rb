@@ -117,6 +117,15 @@ RSpec.describe 'API V1 Notifications', :ci_guard, type: :request do
       expect(first.dig('notifiable', 'title')).to eq(ticket.title)
     end
 
+    it 'names the picture of the actor (API 1.27.0)' do
+      give_picture(unread_notif.actor)
+
+      get '/api/v1/notifications', headers: auth_headers
+
+      row = response.parsed_body['data'].find { |entry| entry['id'] == unread_notif.id }
+      expect_picture_of(row.dig('actor', 'picture'), unread_notif.actor)
+    end
+
     # Golden response (D4): the row and meta shape this endpoint answers with is
     # a wire contract for pinned clients. Pinned BEFORE the serializer moved into
     # Notifications::Serializer, so the move can only ADD keys, never drop or
@@ -147,7 +156,7 @@ RSpec.describe 'API V1 Notifications', :ci_guard, type: :request do
       expect(row['read']).to be false
       expect(row['read_at']).to be_nil
       expect(row['group_count']).to eq(1)
-      expect(row['actor']).to eq('id' => unread_notif.actor_id, 'name' => unread_notif.actor.display_name)
+      expect(row['actor']).to eq('id' => unread_notif.actor_id, 'name' => unread_notif.actor.display_name, 'picture' => nil)
       expect(row['organisation']).to eq('id' => organisation.id, 'name' => organisation.name)
       expect(row['project']).to be_nil # the factory row carries no project
       expect(row['payload']).to eq(unread_notif.payload)

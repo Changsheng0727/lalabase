@@ -9,11 +9,13 @@ require 'rails_helper'
 #   may leave through a token, and a row carries no contact details. The serializer copies
 #   named keys only, so these examples hand it values that hold all of it and pin every key
 #   that comes out. It reads no table: the account of a picture is a double that answers
-#   nothing.
+#   nothing. Since API 1.27.0 the picture leaves as `picture` (Api::V1::PersonRef), here
+#   null: the double has no picture.
 RSpec.describe Api::V1::AllPeopleSerializer, :ci_guard do
   let(:alpha_id) { '00000000-0000-4000-8000-0000000000a1' }
   let(:beta_id) { '00000000-0000-4000-8000-0000000000a2' }
   let(:account) { double('account of the picture') }
+  let(:person_ref) { Api::V1::PersonRef.with_pictures }
 
   let(:sources) do
     [People::AcrossOrganisations::Source.new(
@@ -53,9 +55,9 @@ RSpec.describe Api::V1::AllPeopleSerializer, :ci_guard do
       result = People::AcrossOrganisations::Result.new(rows: [row], organisations: [alpha, beta], total: 51, page: 2,
                                                        pages: 2, per_page: 50)
 
-      expect(no_statement { described_class.list(result) }).to eq(
+      expect(no_statement { described_class.list(result, person_ref: person_ref) }).to eq(
         data: [{
-          id: "#{alpha_id}:member:u1", name: 'Jana Beispiel', kind: 'member', function: 'Projektleitung',
+          id: "#{alpha_id}:member:u1", name: 'Jana Beispiel', picture: nil, kind: 'member', function: 'Projektleitung',
           department: 'Einkauf', company: 'Muster Handel', last_contact: { on: '2026-11-27', kind: 'meeting' },
           lead_organisation_id: beta_id,
           sources: [{ id: 'member:u1', kind: 'member', organisation: alpha },
@@ -68,11 +70,12 @@ RSpec.describe Api::V1::AllPeopleSerializer, :ci_guard do
     it 'answers an empty list with its numbers' do
       result = People::AcrossOrganisations::Result.new(rows: [], organisations: [], total: 0, page: 1, pages: 1, per_page: 20)
 
-      expect(described_class.list(result)).to eq(data: [], meta: { page: 1, per_page: 20, total: 0, organisations: [] })
+      expect(described_class.list(result, person_ref: person_ref))
+        .to eq(data: [], meta: { page: 1, per_page: 20, total: 0, organisations: [] })
     end
 
-    it 'copies no contact detail, note, lane, merge or picture of a row' do
-      json = described_class.row(row).to_json
+    it 'copies no contact detail, note, lane or merge of a row, and the picture only as picture' do
+      json = described_class.row(row, person_ref: person_ref).to_json
 
       ['jana@example.com', '+49 30 0000 100', 'Notiz', 'lane-u1', 'lane-p3', '0000000000f1'].each do |value|
         expect(json).not_to include(value), value
@@ -109,9 +112,9 @@ RSpec.describe Api::V1::AllPeopleSerializer, :ci_guard do
     end
 
     it 'gives the card exactly the keys of the contract' do
-      expect(no_statement { described_class.card(card) }).to eq(
+      expect(no_statement { described_class.card(card, person_ref: person_ref) }).to eq(
         data: {
-          id: "#{alpha_id}:member:u1", name: 'Jana Beispiel', kind: 'member', lead_organisation_id: beta_id,
+          id: "#{alpha_id}:member:u1", name: 'Jana Beispiel', picture: nil, kind: 'member', lead_organisation_id: beta_id,
           fields: [
             { key: 'name', label: nil, differs: false,
               values: [{ text: 'Jana Beispiel', kind: nil, organisation_ids: [beta_id, alpha_id] }] },
@@ -128,11 +131,11 @@ RSpec.describe Api::V1::AllPeopleSerializer, :ci_guard do
     end
 
     it 'gives a card without a last contact null for it' do
-      expect(described_class.card(card.with(last_contact: nil)).dig(:data, :last_contact)).to be_nil
+      expect(described_class.card(card.with(last_contact: nil), person_ref: person_ref).dig(:data, :last_contact)).to be_nil
     end
 
-    it 'copies no merge, holding, lane, edit, takeover, detachable or picture' do
-      json = described_class.card(card).to_json
+    it 'copies no merge, holding, lane, edit, takeover or detachable, and the picture only as picture' do
+      json = described_class.card(card, person_ref: person_ref).to_json
 
       expect(json).not_to match(/merge|holding|lane|edit|takeover|detachable|avatar|0000000000f1/)
     end

@@ -105,11 +105,27 @@ RSpec.describe 'API V1 people', :ci_guard, type: :request do
       expect(body['meta']).to eq('page' => 1, 'per_page' => 50, 'total' => 3)
     end
 
+    it "names the picture of a member's account in the list and on the card, none for a contact (API 1.27.0)" do
+      give_picture(colleague)
+      give_picture(user)
+
+      list
+
+      rows = body['data'].index_by { |row| row['id'] }
+      expect_picture_of(rows["member:#{colleague.id}"]['picture'], colleague)
+      expect_picture_of(rows["member:#{user.id}"]['picture'], user)
+      expect(rows["person:#{contact.id}"]['picture']).to be_nil
+      show("member:#{colleague.id}")
+      expect_picture_of(body.dig('data', 'picture'), colleague)
+      show("person:#{contact.id}")
+      expect(body.dig('data', 'picture')).to be_nil
+    end
+
     it 'carries the list fields only, never contact details or the notes' do
       list(q: 'doris')
 
       expect(body['data'].first.keys)
-        .to contain_exactly('id', 'name', 'kind', 'function', 'department', 'company', 'last_contact')
+        .to contain_exactly('id', 'name', 'kind', 'function', 'department', 'company', 'last_contact', 'picture')
       expect(response.body).not_to include('Nur vormittags anrufen.', 'doris@example.com', '+49 30 1234567')
     end
 
@@ -248,7 +264,7 @@ RSpec.describe 'API V1 people', :ci_guard, type: :request do
 
       expect(body['data'].keys).to contain_exactly('id', 'name', 'kind', 'salutation', 'function', 'department',
                                                    'company', 'email', 'phone', 'additional_details',
-                                                   'last_contact', 'notes')
+                                                   'last_contact', 'notes', 'picture')
       expect(body['data']).to include('name' => 'Doris Dienstleister', 'email' => 'doris@example.com',
                                       'phone' => '+49 30 1234567', 'notes' => 'Nur vormittags anrufen.',
                                       'additional_details' => [{ 'label' => 'Mobil', 'value' => '+49 170 1234567' }])
