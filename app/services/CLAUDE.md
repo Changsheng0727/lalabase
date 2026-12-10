@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-09)
+# Map: app/services (as of 2026-12-10)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -178,6 +178,10 @@ Directory overview (selection):
   `conversations/successor_candidates.rb`; the proposals are written by
   `app/jobs/conversations/successor_proposal_job.rb` (rules: root `CLAUDE.md`, "A successor,
   proposed and agreed to").
+  `destroy_conversation` (since 2026-12-10) deletes a conversation for everybody in it: the row
+  locked, `ConversationPolicy#destroy?` asked again under the lock, then the model's `destroy`,
+  the one delete path (guard `spec/architecture/conversation_delete_path_guard_spec.rb`). No job,
+  no mail, no activity, no signal (rules: root `CLAUDE.md`, "Deleting a conversation").
   `conversations/mail_gate.rb` also decides whether the hourly sweep of conversations nobody else
   reads (`app/jobs/conversations/alone_sweep_job.rb`, since 2026-12-08) mails a person; the state
   it asks is `Conversation#state_for` (root `CLAUDE.md`, "Nobody else reads it").
