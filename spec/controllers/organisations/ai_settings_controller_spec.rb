@@ -198,7 +198,7 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
       # branches WERE the gates, and the remaining outcomes are now classified once, in
       # Lalabase::Llm::ConnectionCheck, so both buttons that probe answer alike.
       it 'reports success when the seam connects' do
-        provider = instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true)
+        provider = instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true, answer_check: true)
         allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(provider)
 
         post :test_connection, params: test_params
@@ -224,7 +224,7 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
       # so the button declined exactly when it was needed. It answers now, and what it
       # answers is a statement about the ACCESS.
       it 'answers for a switched-off organisation instead of naming the opt-in' do
-        provider = instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true)
+        provider = instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true, answer_check: true)
         allow(Lalabase::Llm::Factory).to receive(:chat_probe).and_return(provider)
 
         post :test_connection, params: test_params
@@ -246,21 +246,39 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
         )
       end
 
-      it 'reports a connection error, not the generic no_client copy, when the probe raises' do
-        provider = instance_double(Lalabase::Llm::OpenAiProvider)
+      it 'names a rejected key at the fixed endpoint, not the generic no_client copy' do
+        provider = instance_double(Lalabase::Llm::OpenAiProvider, customer_endpoint?: false)
         allow(provider).to receive(:connectivity_check).and_raise(Lalabase::Llm::Provider::AuthError, '401 bad key')
         allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(provider)
 
         post :test_connection, params: test_params
 
-        expect(flash[:alert]).to eq(I18n.t('flash.ai_settings.connection_error'))
+        expect(flash[:alert]).to eq(
+          I18n.t('flash.ai_settings.connection_key_rejected', provider: AiCredential.provider_display_names['openai'])
+        )
+      end
+
+      # The case of 2026-12-09: the models listed, the chat was refused, and the one
+      # sentence that said why stood in the log alone.
+      it "shows the provider's words when the fixed endpoint refuses the chat" do
+        provider = instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true, customer_endpoint?: false)
+        allow(provider).to receive(:answer_check)
+          .and_raise(Lalabase::Llm::Provider::RequestRefusedError, '400 This API key is not scoped to a workspace')
+        allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(provider)
+
+        post :test_connection, params: test_params
+
+        expect(flash[:alert]).to eq(
+          I18n.t('flash.ai_settings.connection_refused', provider: AiCredential.provider_display_names['openai'],
+                                                         detail: '400 This API key is not scoped to a workspace')
+        )
       end
 
       # The error text of a failed connection says whether a port is open (refused,
       # timed out, TLS failed). With a customer's endpoint that is a port scan of
       # whatever the endpoint reaches, so the flash carries none of it.
       it 'does not show the words of the failure' do
-        provider = instance_double(Lalabase::Llm::OpenAiCompatibleProvider)
+        provider = instance_double(Lalabase::Llm::OpenAiCompatibleProvider, customer_endpoint?: true)
         allow(provider).to receive(:connectivity_check)
           .and_raise(Faraday::ConnectionFailed, 'Failed to open TCP connection to 127.0.0.1:6379 (Connection refused)')
         allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(provider)
@@ -269,6 +287,20 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
 
         expect(flash[:alert]).not_to include('6379')
         expect(flash[:alert]).not_to include('refused')
+        expect(flash[:alert]).to eq(I18n.t('flash.ai_settings.connection_error'))
+      end
+
+      # Behind a typed address even a refusal the provider maps stays unnamed: its words
+      # are whatever the server there chose to write.
+      it 'does not name a mapped refusal behind an endpoint the customer typed' do
+        provider = instance_double(Lalabase::Llm::OpenAiCompatibleProvider, connectivity_check: true,
+                                                                            customer_endpoint?: true)
+        allow(provider).to receive(:answer_check)
+          .and_raise(Lalabase::Llm::Provider::RequestRefusedError, '400 upstream 10.0.0.5:6379 refused')
+        allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(provider)
+
+        post :test_connection, params: test_params
+
         expect(flash[:alert]).to eq(I18n.t('flash.ai_settings.connection_error'))
       end
     end

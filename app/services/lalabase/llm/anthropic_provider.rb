@@ -24,14 +24,23 @@ module Lalabase
         'tool_use' => 'tool_calls'
       }.freeze
 
+      # Sampling settings the Messages API refuses since API version 2026-10-21: a
+      # request that carries any of them is answered with a 400 on every model, its
+      # default value included ("temperature: Extra inputs are not permitted"). The
+      # gem sends that version since anthropic 2.0 and passes an unknown key through
+      # unchanged, so leaving them out is this provider's job. The callers keep their
+      # `temperature:` argument: OpenAI and Gemini still read it.
+      SAMPLING_PARAMS = %i[temperature top_p top_k].freeze
+
       def default_chat_model
         configured_chat_model.presence || DEFAULT_CHAT_MODEL
       end
 
-      def chat(messages:, tools: nil, model: nil, max_tokens: 1500, temperature: 0.7, provider_options: {})
+      # `temperature` is the Provider contract and goes nowhere here: see SAMPLING_PARAMS.
+      def chat(messages:, tools: nil, model: nil, max_tokens: 1500, temperature: 0.7, provider_options: {}) # rubocop:disable Lint/UnusedMethodArgument
         model ||= default_chat_model
         system_prompt, conversation = split_system(messages)
-        params = build_params(model:, conversation:, system_prompt:, max_tokens:, temperature:, provider_options:)
+        params = build_params(model:, conversation:, system_prompt:, max_tokens:, provider_options:)
         params[:tools] = tools.map { |t| anthropic_tool_schema(t) } if tools.present?
 
         response = client.messages.create(params)
@@ -56,12 +65,13 @@ module Lalabase
         raise mapped_error(e)
       end
 
-      def stream_chat(messages:, model: nil, max_tokens: 1500, temperature: 0.7, provider_options: {}, &on_chunk)
+      # `temperature` is the Provider contract and goes nowhere here: see SAMPLING_PARAMS.
+      def stream_chat(messages:, model: nil, max_tokens: 1500, temperature: 0.7, provider_options: {}, &on_chunk) # rubocop:disable Lint/UnusedMethodArgument
         raise ArgumentError, 'stream_chat requires a block' unless block_given?
 
         model ||= default_chat_model
         system_prompt, conversation = split_system(messages)
-        params = build_params(model:, conversation:, system_prompt:, max_tokens:, temperature:, provider_options:)
+        params = build_params(model:, conversation:, system_prompt:, max_tokens:, provider_options:)
 
         start_time = Time.current
         captured_content = +''
@@ -110,18 +120,18 @@ module Lalabase
         @client ||= Anthropic::Client.new(api_key: api_key)
       end
 
-      def build_params(model:, conversation:, system_prompt:, max_tokens:, temperature:, provider_options: {})
+      def build_params(model:, conversation:, system_prompt:, max_tokens:, provider_options: {})
         params = {
           model: model,
           messages: translate_messages_for_anthropic(conversation),
-          max_tokens: max_tokens,
-          temperature: temperature
+          max_tokens: max_tokens
         }
         params[:system_] = system_prompt if system_prompt
-        # Anthropic-appropriate extras (top_p, top_k, stop_sequences, …) pass through;
+        # Anthropic-appropriate extras (stop_sequences, metadata, …) pass through;
         # openai-only knobs (presence_penalty, …) would be rejected by the API, so the
-        # caller is responsible for sending provider-appropriate options.
-        params.merge(provider_options.to_h.symbolize_keys)
+        # caller is responsible for sending provider-appropriate options. The sampling
+        # settings are dropped here too: a top_p in provider_options is the same 400.
+        params.merge(provider_options.to_h.symbolize_keys.except(*SAMPLING_PARAMS))
       end
 
       def anthropic_tool_schema(tool)

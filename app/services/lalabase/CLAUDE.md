@@ -1,4 +1,4 @@
-# Map: app/services/lalabase (as of 2026-12-07)
+# Map: app/services/lalabase (as of 2026-12-10)
 
 AI/RAG domain (product name “Lalabase”): everything related to LLM calls, embeddings and
 codebase understanding.
@@ -379,3 +379,13 @@ Important:
    `provider_options` wins). The assistant therefore runs on GPT-6 without reasoning.
    ⚠️ `gpt-6.1-sol` refuses `none` as well: it takes no tools on this endpoint, and the assistant
    on it answers `RequestRefusedError` until the provider speaks the Responses API.
+9. **Anthropic gets no sampling settings** (2026-12-10). The gem sends API version
+   2026-10-21 since anthropic 2.0, and that version refuses `temperature`, `top_p` and
+   `top_k` with a 400 on every model; `AnthropicProvider::SAMPLING_PARAMS` drops them,
+   from `provider_options` too. Every Anthropic chat failed until then, while the
+   connection test, which only listed models, stayed green. So "Verbindung testen" now
+   also asks for one tiny answer (`Provider#answer_check`, unmetered, a fixed sentence),
+   and `ConnectionCheck` names a key rejection, a limit or a refusal (with the
+   provider's words) unless the customer typed the endpoint (`Provider#customer_endpoint?`).
+   Guard: "the request on the wire" in `anthropic_provider_spec.rb` reads the body the
+   gem sends, not the hash handed to a double.

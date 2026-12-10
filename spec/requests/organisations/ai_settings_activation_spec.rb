@@ -289,8 +289,9 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
     # it declined — and the hub card could never reach "Verbindung fehlerhaft" for an
     # organisation that had not switched on yet.
     #
-    # connectivity_check lists models; it sends no content and spends no tokens, which
-    # is why Factory.chat_probe may bypass the opt-in gate where nothing else may.
+    # connectivity_check lists models and answer_check sends one fixed sentence; neither
+    # sends tenant content, which is why Factory.chat_probe may bypass the opt-in gate
+    # where nothing else may.
     it 'answers the connection test while AI is disabled instead of refusing it' do
       post test_connection_organisation_ai_settings_path(organisation)
 

@@ -13,7 +13,10 @@
 # The four outcomes are kept apart on purpose. "Keine Modelle gefunden" and "kein
 # Zugang hinterlegt" send the admin to two very different places, and folding either
 # into the generic error text would cost exactly the information the button exists to
-# give.
+# give. For the same reason a failure the check may name (`reason`, only for an
+# endpoint nobody typed) gets its own sentence: until 2026-12-10 an Anthropic key that
+# was not scoped to a workspace read as "not reachable or refused", and the provider's
+# one useful sentence stood in the log alone.
 module AiConnectionCheckable
   extend ActiveSupport::Concern
 
@@ -28,12 +31,26 @@ module AiConnectionCheckable
     when :ok then { notice: t('flash.ai_settings.connection_success', provider: label) }
     when :no_models then { alert: t('flash.ai_settings.connection_no_models') }
     when :missing_credential then { alert: t('flash.ai_settings.no_client', provider: label) }
-    else
-      # A fixed text, never the words of the failure. Those say whether a port is open
-      # (refused, timed out, TLS failed), and with an endpoint the customer typed that
-      # is a port scan of whatever the endpoint reaches. The reason is in the log
-      # (Lalabase::Llm::ConnectionCheck writes it there).
-      { alert: t('flash.ai_settings.connection_error') }
+    else { alert: ai_connection_failure_text(result, label) }
+    end
+  end
+
+  private
+
+  # A fixed text unless the check named the failure. The words of an unnamed failure
+  # say whether a port is open (refused, timed out, TLS failed), and with an endpoint
+  # the customer typed that is a port scan of whatever the endpoint reaches; the check
+  # never names those (Lalabase::Llm::ConnectionCheck::REASONS). The reason is in the
+  # log either way.
+  def ai_connection_failure_text(result, label)
+    case result.reason
+    when :key_rejected then t('flash.ai_settings.connection_key_rejected', provider: label)
+    when :rate_limited then t('flash.ai_settings.connection_rate_limited', provider: label)
+    when :refused
+      return t('flash.ai_settings.connection_error') if result.detail.blank?
+
+      t('flash.ai_settings.connection_refused', provider: label, detail: result.detail)
+    else t('flash.ai_settings.connection_error')
     end
   end
 end

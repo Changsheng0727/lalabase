@@ -36,7 +36,7 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
   end
 
   def stub_probe(answer)
-    probe = instance_double(Lalabase::Llm::OpenAiProvider)
+    probe = instance_double(Lalabase::Llm::OpenAiProvider, answer_check: true, customer_endpoint?: false)
     allow(probe).to receive(:connectivity_check) { answer.is_a?(Exception) ? raise(answer) : answer }
     allow(Lalabase::Llm::Factory).to receive(:chat_probe).and_return(probe)
   end
@@ -217,7 +217,7 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         seen = nil
         allow(Lalabase::Llm::Factory).to receive(:chat_probe) do |org|
           seen = org.ai_organization_id
-          instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true)
+          instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true, answer_check: true)
         end
 
         patch organisation_ai_configuration_path(organisation),
@@ -246,6 +246,24 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         expect(flash[:alert]).to be_present
         expect(organisation.reload.ai_access_token).to eq(openai_key)
         expect(organisation.ai_connection_failed?).to be(true)
+      end
+
+      # Production, 2026-12-09: a package was still selected, its rung routes before
+      # the own access, so the probe tested the package and reported green for an
+      # Anthropic key it never asked. While a package governs, there is nothing to
+      # check the key against, and the answer says so and names the package.
+      it 'does not probe while a package governs, and says which one' do
+        package = create(:ai_package, :with_tiers, name: 'Europäisch', active: true)
+        organisation.update!(ai_package: package)
+        allow(Lalabase::Llm::Factory).to receive(:chat_probe)
+
+        patch organisation_ai_configuration_path(organisation),
+              params: { ai_provider: 'openai', ai_access_token: openai_key, check: '1' }
+
+        expect(Lalabase::Llm::Factory).not_to have_received(:chat_probe)
+        expect(flash[:notice]).to eq(I18n.t('flash.ai_configurations.saved_package_governs', package: 'Europäisch'))
+        expect(organisation.reload.ai_access_token).to eq(openai_key)
+        expect(organisation.ai_connection_checked_at).to be_nil
       end
 
       # The plain save must NOT reach the network: a save that depends on whether a
