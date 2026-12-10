@@ -110,11 +110,11 @@ class Rack::Attack
   CONVERSATION_SUCCESSIONS_PERIOD = 1.hour
   # The connection test of the AI access ("Verbindung testen", "Speichern und
   # prüfen"): each asks the configured model for one short answer
-  # (Lalabase::Llm::ConnectionCheck), booked nowhere and past the opt-in and the
-  # quota. On a package or a system credential those tokens are the operator's,
-  # and every account admin may press the button, so it counts per person
-  # (ai_connection_checks/user below). Ten in ten minutes is more than somebody
-  # setting up an access presses.
+  # (Lalabase::Llm::ConnectionCheck), booked nowhere. On a package or a system
+  # credential those tokens are the operator's (asked only while the organisation
+  # may chat there), and every account admin may press the button, so it counts
+  # per person (ai_connection_checks/user below). Ten in ten minutes is more than
+  # somebody setting up an access presses.
   AI_CONNECTION_TEST_PATH = %r{\A/org/[^/]+/ai_settings/test_connection#{FORMAT_SUFFIX}\z}
   AI_CONFIGURATION_PATH = %r{\A/org/[^/]+/ai_configuration#{FORMAT_SUFFIX}\z}
   AI_CONNECTION_CHECKS_LIMIT = 10

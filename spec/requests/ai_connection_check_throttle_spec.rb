@@ -70,7 +70,7 @@ RSpec.describe 'The throttle bucket of the AI connection test', :ci_guard, type:
     it 'passes up to the limit across both buttons and answers 429 past it' do
       probe = instance_double(Lalabase::Llm::OpenAiProvider, connectivity_check: true, answer_check: true,
                                                              customer_endpoint?: false)
-      allow(Lalabase::Llm::Factory).to receive(:chat_probe).and_return(probe)
+      allow(Lalabase::Llm::Factory).to receive_messages(chat_probe: probe, own_chat_access?: true)
       sign_in admin
 
       Prosopite.pause do

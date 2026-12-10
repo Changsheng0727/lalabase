@@ -23,7 +23,8 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
   # instance_double verifies the method really exists — a probe stubbed on a name the
   # providers no longer carry would make every example here vacuously green.
   def stub_probe(listing, answer: true, customer_endpoint: false, own_access: true)
-    probe = instance_double(Lalabase::Llm::OpenAiProvider, customer_endpoint?: customer_endpoint)
+    probe = instance_double(Lalabase::Llm::OpenAiProvider, customer_endpoint?: customer_endpoint,
+                                                           billing_credential: nil)
     allow(probe).to receive(:connectivity_check) { listing.is_a?(Exception) ? raise(listing) : listing }
     allow(probe).to receive(:answer_check) { answer.is_a?(Exception) ? raise(answer) : answer }
     allow(Lalabase::Llm::Factory).to receive(:chat_probe).with(organisation).and_return(probe)
@@ -124,11 +125,42 @@ RSpec.describe Lalabase::Llm::ConnectionCheck do
 
     # A package rung or a system credential refuses chats as well (the 400 for
     # `temperature` hit them too): listing its models alone would be the false green
-    # again. Its clicks count per person instead (ai_connection_checks/user).
-    it "asks an operator's access for an answer as well" do
+    # again, for an organisation whose chats run there.
+    it "asks an operator's access for an answer while the organisation may chat there" do
+      organisation.update!(ai_enabled: true)
       probe = stub_probe(true, own_access: false)
 
       expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).to have_received(:answer_check)
+    end
+
+    # The answer is booked nowhere. An organisation that may not chat on the operator's
+    # access would spend the operator's tokens past the opt-in, and every new account
+    # would be another free channel to that key.
+    it "does not ask an operator's access while AI is off for the organisation" do
+      probe = stub_probe(true, own_access: false)
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).not_to have_received(:answer_check)
+    end
+
+    it "does not ask an operator's access once the quota is spent" do
+      organisation.update!(ai_enabled: true)
+      probe = stub_probe(true, own_access: false)
+      allow(Lalabase::Llm::Gate).to receive(:ensure_within_quota!)
+        .and_raise(Lalabase::Llm::QuotaExceededError, 'AI quota exhausted')
+
+      expect(described_class.call(organisation: organisation)).to have_attributes(outcome: :ok)
+      expect(probe).not_to have_received(:answer_check)
+    end
+
+    # Its own key pays: the opt-in and the quota are no question there, and "configure
+    # first, switch on afterwards" is the order the check exists for.
+    it 'asks the own access for an answer while AI is still off' do
+      probe = stub_probe(true)
+
+      described_class.call(organisation: organisation)
+
       expect(probe).to have_received(:answer_check)
     end
   end

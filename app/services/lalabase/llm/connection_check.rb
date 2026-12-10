@@ -38,9 +38,13 @@
 #     address; it does not prove that the model takes a chat. Until then a request the
 #     provider refused on every call (Anthropic's 400 for `temperature`) left this check
 #     green. So a check that listed models goes on to one tiny chat with the configured
-#     model (Provider#answer_check): a handful of tokens per click, booked nowhere. On
-#     an operator's access those tokens are the operator's, past the opt-in and the
-#     quota, so the clicks count per person (Rack::Attack `ai_connection_checks/user`).
+#     model (Provider#answer_check): a handful of tokens per click, booked nowhere, and
+#     the clicks count per person (Rack::Attack `ai_connection_checks/user`). On an
+#     operator's access those tokens are the operator's, so it asks there only while
+#     the organisation may chat on that access anyway (opted in, quota left): then the
+#     test spends nothing a chat could not. An organisation that may not (AI still off,
+#     quota spent, a new one trying the operator's key) gets the models listed only,
+#     and every account it opens would otherwise be a free channel to that key.
 #   * A CHECK NEVER FAILS THE REQUEST. Every error becomes a result, because this is a
 #     diagnostic: an admin pressing "prüfen" on a broken access must get a red answer,
 #     not a 500.
@@ -106,7 +110,7 @@ module Lalabase
         # a refused request.
         return Result.new(outcome: :no_models, provider_name: provider_name) unless provider.connectivity_check
 
-        provider.answer_check
+        provider.answer_check if own_access || may_chat_on?(provider)
         Result.new(outcome: :ok, provider_name: provider_name)
       rescue ::Lalabase::Llm::Factory::MissingCredentialError => e
         Result.new(outcome: :missing_credential, provider_name: provider_name, message: e.message)
@@ -125,6 +129,18 @@ module Lalabase
         detail = (error.message.to_s.squish.truncate(DETAIL_LIMIT) if reason == :refused)
         Result.new(outcome: :error, provider_name: provider_name, message: error.message, reason: reason,
                    detail: detail.presence)
+      end
+
+      # Would a chat of this organisation run on the operator's access now? The two
+      # gates Factory.chat_probe leaves out (see the header), asked of the credential
+      # the probe resolved.
+      def may_chat_on?(provider)
+        return false unless @organisation.ai_enabled?
+
+        ::Lalabase::Llm::Gate.ensure_within_quota!(@organisation, credential: provider.billing_credential)
+        true
+      rescue ::Lalabase::Llm::QuotaExceededError
+        false
       end
 
       def nameable?(error, provider, own_access)

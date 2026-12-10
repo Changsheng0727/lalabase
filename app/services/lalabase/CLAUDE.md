@@ -389,8 +389,9 @@ Important:
    provider's words) only on the organisation's own access (`Factory.own_chat_access?`)
    at an endpoint the customer did not type (`Provider#customer_endpoint?`): an
    operator's words are the operator's, and its key is not the admin's. The answer is
-   booked nowhere and passes opt-in and quota, so the clicks count per person (Rack::Attack
-   `ai_connection_checks/user`). A token mint Google never answered
-   (`Provider::AuthTransportError`) is not a rejected key.
+   booked nowhere, so the clicks count per person (Rack::Attack
+   `ai_connection_checks/user`), and on an operator's access it is asked only while the
+   organisation may chat there (opted in, quota left; `ConnectionCheck#may_chat_on?`).
+   A token mint Google never answered (`Provider::AuthTransportError`) is not a rejected key.
    Guard: "the request on the wire" in `anthropic_provider_spec.rb` reads the body the
    gem sends, not the hash handed to a double.
