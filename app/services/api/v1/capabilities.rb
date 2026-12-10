@@ -55,7 +55,7 @@ module Api
       # and no capability; and notifications.listed_elsewhere: listed_elsewhere=exclude
       # on notifications.list leaves out the rows about a conversation where
       # conversations are on, in the rows and in every counter. Without it every
-      # answer is as before.
+      # answer is as before. The field state of a conversation is open or alone.
       # 1.19.0 adds the people above the organisations of the token's owner:
       # all_people.list and all_people.show, read only, merged as the web's /people
       # merges them for that person, from the organisations the token reaches with

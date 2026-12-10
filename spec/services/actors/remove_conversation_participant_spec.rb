@@ -145,12 +145,13 @@ RSpec.describe Actors::RemoveConversationParticipant, :ci_guard, type: :service 
     expect(state).to eq(before_state)
   end
 
-  it 'refuses a conversation that is closed, and changes nobody' do
+  it 'removes a person from a conversation whose mark is set, as without it, and leaves the mark' do
     conversation.update_columns(frozen_at: start)
-    before_state = state
+    rows, posts = state
 
-    expect(remove(leaver).code).to eq(:closed)
-    expect(state).to eq(before_state)
+    expect(remove(leaver)).to be_success
+    expect(state).to eq([rows - 1, posts + 1])
+    expect(Conversation.find(conversation.id).frozen_at).to eq(start)
   end
 
   # An invitation sent for the conversation while the person took part (by an

@@ -2831,7 +2831,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       expect(panel).to be_present
     end
 
-    it 'draws no panel where the reader may not add: a closed conversation' do
+    it 'draws the panel whatever the mark says: the mark decides nothing' do
       as(ben).get conversation_path(people: 1)
       expect(panel).to be_present
 
@@ -2839,7 +2839,9 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       get conversation_path(people: 1)
 
       expect(response).to have_http_status(:ok)
-      expect(panel).to be_nil
+      expect(panel).to be_present
+      expect(panel.css('[data-conversation-participant]').pluck('data-conversation-participant'))
+        .to contain_exactly(ada.id, ben.id)
     end
 
     it 'loses the row once somebody was added: the answer makes the open list ask again' do

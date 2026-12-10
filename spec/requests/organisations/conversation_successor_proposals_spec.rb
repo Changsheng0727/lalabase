@@ -397,14 +397,15 @@ RSpec.describe 'A successor proposed for a conversation', :ci_guard, :conversati
       expect(proposal_state(proposal)).to eq([nil, nil])
     end
 
-    it 'in a closed conversation' do
+    it 'never because of the mark: a conversation whose mark is set is decided as without it' do
       proposal = propose
       in_org { Conversation.where(id: conversation.id).update_all(frozen_at: Time.current) }
 
       token = decide(:accept, proposal)
 
-      refused(token, :closed)
-      expect(proposal_state(proposal)).to eq([nil, nil])
+      expect(response).to have_http_status(:ok)
+      expect(proposal_state(proposal)).to eq(['accepted', ada.id])
+      expect(answered_notice(token).at_css('turbo-frame')['data-alone-state']).to eq('open')
     end
 
     it 'for a candidate who takes part already' do

@@ -311,11 +311,9 @@ module Organisations
     end
 
     # people=1 (a row of the handover list leads there): the participants panel is
-    # drawn with the page, where the reader may add somebody. A closed conversation
-    # takes nobody, so the page is drawn as without the parameter.
+    # drawn with the page, where the reader may add somebody.
     def people_panel_asked?
-      params[:people] == ConversationsHelper::PEOPLE_VALUE && @conversation.frozen_at.nil? &&
-        policy(@conversation).add_participant?
+      params[:people] == ConversationsHelper::PEOPLE_VALUE && policy(@conversation).add_participant?
     end
 
     # A phone has no lane. An address that names one leads on: to the page of the

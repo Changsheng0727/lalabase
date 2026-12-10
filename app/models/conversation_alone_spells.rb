@@ -135,10 +135,10 @@ class ConversationAloneSpells
   end
   private_class_method :rows
 
-  # Rows of people who read a conversation that is not closed and in which
-  # nobody keeps them company (COMPANY, READS).
+  # Rows of people who read a conversation in which nobody keeps them company
+  # (COMPANY, READS). The mark frozen_at is not asked: whoever reads it is somebody.
   def self.alone_rows(organisation_ids, now)
-    rows(organisation_ids).where(conversations: { frozen_at: nil }).where(READS).where.not(company(now))
+    rows(organisation_ids).where(READS).where.not(company(now))
   end
   private_class_method :alone_rows
 

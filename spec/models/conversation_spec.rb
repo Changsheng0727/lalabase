@@ -321,10 +321,12 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(listed).to eq(['Kurz', conversation.title].sort)
     end
 
-    it 'leaves out a frozen conversation, beside the open one' do
+    it 'lists a conversation whose mark is set as without it: the mark decides nothing' do
+      expect(listed).to eq(['Kurz', conversation.title].sort)
+
       conversation.update_column(:frozen_at, Time.current)
 
-      expect(listed).to eq(['Kurz'])
+      expect(listed).to eq(['Kurz', conversation.title].sort)
     end
 
     it 'lists a conversation the person archived: their archive is not asked' do
@@ -361,9 +363,10 @@ RSpec.describe Conversation, :ci_guard, type: :model do
     def state(user = writer)
       fresh_conversation = described_class.find(conversation.id)
       answer = fresh_conversation.state_for(fresh(user))
-      # The actor's own question, asked after frozen_at, answers the same.
+      # The actor's own question answers the same, in every case.
       somebody_else = fresh_conversation.somebody_else_for?(fresh(user))
-      expect(somebody_else).to eq(answer == Conversation::STATE_OPEN) unless answer == Conversation::STATE_FROZEN
+      expect(somebody_else).to eq(answer == Conversation::STATE_OPEN)
+      expect([Conversation::STATE_OPEN, Conversation::STATE_ALONE]).to include(answer)
       expect(fresh_conversation.alone_for?(fresh(user))).to eq(answer == Conversation::STATE_ALONE)
       answer
     end
@@ -445,14 +448,16 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(state).to eq('open')
     end
 
-    it 'is frozen when the conversation is closed, whoever else reads it' do
+    it 'answers open or alone with the mark set, as without it: the mark decides nothing' do
       expect(state).to eq('open')
 
       conversation.update_column(:frozen_at, Time.current)
 
-      expect(state).to eq('frozen')
+      expect(state).to eq('open')
       membership_of(other).update!(active: false)
-      expect(state).to eq('frozen')
+      expect(state).to eq('alone')
+      membership_of(other).update!(active: true)
+      expect(state).to eq('open')
     end
   end
 
@@ -497,13 +502,14 @@ RSpec.describe Conversation, :ci_guard, type: :model do
       expect(proposal_for(alone: false)).to be_nil
     end
 
-    it 'answers nothing in a closed conversation and for somebody who takes no part' do
-      propose
-      expect(proposal_for).to be_present
+    it 'answers the proposal with the mark set as without it, and nothing for somebody who takes no part' do
+      open = propose
+      expect(proposal_for).to eq(open)
       expect(proposal_for(candidate)).to be_nil
 
       conversation.update_columns(frozen_at: Time.current)
-      expect(proposal_for).to be_nil
+      expect(proposal_for).to eq(open)
+      expect(proposal_for(candidate)).to be_nil
     end
 
     it 'leaves a decided proposal out' do

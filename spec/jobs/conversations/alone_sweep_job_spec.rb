@@ -168,12 +168,14 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(row(conversation, ada).alone_notified_at).to be_present
     end
 
-    it 'neither marks nor mails a closed conversation' do
+    it 'marks and mails a conversation whose mark is set like any other: the mark decides nothing' do
       in_org { Conversation.where(id: conversation.id).update_all(frozen_at: Time.current) }
       set_active(ben, false)
 
-      expect(sweep).to be_empty
-      expect(row(conversation, ada).alone_notified_at).to be_nil
+      mails = sweep
+
+      expect(mails.map { |mail| [mail[:user], named(mail)] }).to eq([[ada, [conversation.id]]])
+      expect(row(conversation, ada).alone_notified_at).to be_present
     end
   end
 
@@ -558,14 +560,14 @@ RSpec.describe Conversations::AloneSweepJob, :ci_guard, type: :job do
       expect(begun).to be_empty
     end
 
-    it 'hands on no row of a closed conversation' do
+    it 'hands on the row of a conversation whose mark is set, as without it' do
       conversation
       set_active(ben, false)
       expect(begun.map(&:user_id)).to eq([ada.id])
 
       in_org { Conversation.find(conversation.id).update_column(:frozen_at, Time.current) }
 
-      expect(begun).to be_empty
+      expect(begun.map(&:user_id)).to eq([ada.id])
     end
 
     it 'keeps the mark of a row it was handed that is alone again under the lock' do
