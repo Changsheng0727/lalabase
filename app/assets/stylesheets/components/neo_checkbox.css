@@ -1,0 +1,63 @@
+/* An on/off setting as a box with a tick (NeoCheckboxComponent). The box is the
+ * one of the lists (F11 of the Belegungstabelle: the classes of
+ * TimeSessionsHelper::TIME_LIST_CHECKBOX_CLASSES, drawn by the forms plugin, ink
+ * while on); this file sets only its place in the row and the text beside it.
+ *
+ * The row is the label: the box first, level with the first line, then the
+ * name and the sentence below it. Colours are tokens only (rule 6), so the
+ * dark theme follows. */
+.neo-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+/* A box alone, named by its row and column (a channel in a table of events):
+   the label is the hit area around it, 32 px high and as wide as its cell. */
+.neo-checkbox--hidden-label {
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+}
+
+.neo-checkbox--disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 16 px in a first line of 20 px. */
+.neo-checkbox__box {
+  flex: none;
+  margin: 0.125rem 0 0;
+  cursor: inherit;
+}
+
+.neo-checkbox--hidden-label .neo-checkbox__box {
+  margin: 0;
+}
+
+.neo-checkbox__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.neo-checkbox__label {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: rgb(var(--cream-900));
+}
+
+.neo-checkbox__description {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: rgb(var(--cream-600));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .neo-checkbox:not(.neo-checkbox--disabled):hover .neo-checkbox__box:not(:checked) {
+    border-color: rgb(var(--cream-600));
+  }
+}

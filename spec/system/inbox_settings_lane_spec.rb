@@ -3,12 +3,12 @@
 require 'rails_helper'
 
 # With real clicks: the settings of the notifications open in the lane of the inbox
-# ("···" › Einstellungen), a switch saves at once and says so beside its section, the ✕
+# ("···" › Einstellungen), a tick saves at once and says so beside its section, the ✕
 # shuts the lane and Back brings it again. A link that leads to the page of the settings
 # lands in the lane on a wide screen; below lg the page is where they are. What the
-# request spec cannot see: the frame load, the address, the switch as a click target and
-# the save without a button (inbox_master_item_controller, preferences_autosave_controller,
-# inbox_settings_page_controller).
+# request spec cannot see: the frame load, the address, the box as a click target, the
+# save without a button (inbox_master_item_controller, preferences_autosave_controller,
+# inbox_settings_page_controller) and the ground the lane stands on while it shows them.
 RSpec.describe 'The settings of the notifications in the lane of the inbox', type: :system do
   before { Prosopite.pause }
   after  { Prosopite.resume }
@@ -39,6 +39,16 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
   def query = Rack::Utils.parse_nested_query(URI.parse(page.current_url).query)
 
+  # The ground of the lane as the browser draws it, and a colour token in the same form.
+  def lane_ground
+    page.evaluate_script("getComputedStyle(document.querySelector('.inbox-page .column.content')).backgroundColor")
+  end
+
+  def token(name)
+    channels = page.evaluate_script("getComputedStyle(document.documentElement).getPropertyValue('--#{name}')")
+    "rgb(#{channels.split.join(', ')})"
+  end
+
   # "Gespeichert" says that a save of the section went through; the row is read until it
   # holds what was chosen.
   def eventually(&)
@@ -50,7 +60,7 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
   context 'on a wide screen' do
     before { page.current_window.resize_to(1440, 1000) }
 
-    it 'opens in the lane, saves a switch at once, shuts with the ✕ and comes back with Back' do
+    it 'opens in the lane, saves a tick at once, shuts with the ✕ and comes back with Back' do
       open_settings_from_the_menu
 
       expect(page).to have_css('.layout.show-content [data-inbox-settings-lane]')
@@ -59,7 +69,9 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
 
       within(section('tickets')) do
         expect(page).to have_no_button(I18n.t("#{scope}.save"))
-        find('label.neo-toggle', text: I18n.t("#{scope}.on_comment")).click
+        expect(page).to have_checked_field(I18n.t("#{scope}.on_comment"))
+        find('label.neo-checkbox', text: I18n.t("#{scope}.on_comment")).click
+        expect(page).to have_unchecked_field(I18n.t("#{scope}.on_comment"))
         expect(page).to have_css('[role="status"][data-state="saved"]', text: saved_text)
       end
       expect(eventually { user.reload.preferences.dig('ticket_notifications', 'on_comment') == false }).to be(true)
@@ -76,13 +88,14 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
     end
 
     # Without a row of its own a channel is on (NotificationPreference.resolve_for), and its
-    # switch says so; a click switches it off in this organisation.
-    it 'saves a switch of the table of events in this organisation' do
+    # box says so; a click takes the tick away in this organisation.
+    it 'saves a tick of the table of events in this organisation' do
       open_settings_from_the_menu
 
       within(section('code_index')) do
-        expect(find('#toggle_preferences_index_failed__email__enabled_', visible: :all)).to be_checked
-        find("label[for='toggle_preferences_index_failed__email__enabled_']").click
+        expect(page).to have_checked_field('checkbox_preferences_index_failed__email__enabled_')
+        find("label[for='checkbox_preferences_index_failed__email__enabled_']").click
+        expect(page).to have_unchecked_field('checkbox_preferences_index_failed__email__enabled_')
         expect(page).to have_css('[role="status"][data-state="saved"]', text: saved_text)
       end
 
@@ -117,6 +130,20 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(query).to include('settings' => '1')
     end
 
+    # The settings say how the list behaves; they are no row opened from it. So the lane
+    # stands on the tinted ground of the column picker while it shows them, and on the
+    # white of an opened row otherwise.
+    it 'stands on the tinted ground of the column picker while it shows the settings' do
+      visit organisation_notifications_path(organisation, state_filters: all_view)
+      expect(page).to have_css('.layout.hide-content')
+      expect(lane_ground).to eq(token('white'))
+
+      visit organisation_notifications_path(organisation, state_filters: all_view, settings: 1)
+      expect(page).to have_css('.layout.show-content [data-inbox-settings-lane]')
+      expect(token('cream-100')).not_to eq(token('white'))
+      expect(lane_ground).to eq(token('cream-100'))
+    end
+
     it 'leads a link to the page of the settings into the lane' do
       visit preferences_organisation_notifications_path(organisation)
 
@@ -135,7 +162,7 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       expect(page).to have_css('.width-capped [data-testid="notification-settings"]')
 
       within(section('tickets')) do
-        find('label.neo-toggle', text: I18n.t("#{scope}.on_status_change")).click
+        find('label.neo-checkbox', text: I18n.t("#{scope}.on_status_change")).click
         expect(page).to have_css('[role="status"][data-state="saved"]', text: saved_text)
       end
       expect(page).to have_current_path(preferences_organisation_notifications_path(organisation))
@@ -153,7 +180,7 @@ RSpec.describe 'The settings of the notifications in the lane of the inbox', typ
       JS
 
       within(section('tickets')) do
-        find('label.neo-toggle', text: I18n.t("#{scope}.on_comment")).click
+        find('label.neo-checkbox', text: I18n.t("#{scope}.on_comment")).click
         expect(page).to have_css('[role="status"][data-state="failed"]')
         expect(find('[role="status"]').text).to eq(I18n.t("#{scope}.autosave.failed"))
       end

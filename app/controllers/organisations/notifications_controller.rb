@@ -584,8 +584,8 @@ class Organisations::NotificationsController < Organisations::BaseController
   # delivered, as the delivery resolves it without a scope (NotificationPreference.resolve_for):
   # the row of this organisation, else the person's row for every organisation (a bounce
   # writes one), else the default, on; and a row on but never delivered (frequency 'never',
-  # held back by Notifications::Suppressor) is off. A section sends every switch it draws, so
-  # a switch drawn otherwise wrote a channel nobody touched with one change of its section.
+  # held back by Notifications::Suppressor) is off. A section sends every box it draws, so
+  # a box drawn otherwise wrote a channel nobody touched with one change of its section.
   def event_settings_in_organisation
     rows = current_user.notification_preferences
                        .where(organisation_id: [current_organisation.id, nil], scope_type: nil, scope_id: nil)
