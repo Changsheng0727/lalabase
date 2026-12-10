@@ -10,6 +10,10 @@ require 'rails_helper'
 #
 # The first run is held inside its transaction until the example releases it;
 # the second is watched in pg_stat_activity, never timed with a sleep.
+#
+# The mark of a conversation nobody reads (frozen_at) is written under the
+# same lock of the conversation row: a reader who posts meanwhile waits for it,
+# and the post is written, whatever the mark says.
 RSpec.describe Conversations::AloneSweepJob, 'twice at once', :ci_guard do
   self.use_transactional_tests = false
 
@@ -113,5 +117,47 @@ RSpec.describe Conversations::AloneSweepJob, 'twice at once', :ci_guard do
     cancel_lock_waits
     release&.<< true
     [first, second].compact.each { |thread| thread.join(5) || thread.kill }
+  end
+
+  it 'holds the lock of the conversation row while it marks, and a post meanwhile waits and is written' do
+    conversation
+    Membership.where(organisation_id: organisation.id).update_all(active: false)
+    allow(Conversations::LiveSignal).to receive(:call)
+    ready = Queue.new
+    release = Queue.new
+    allow(ConversationFrozenMarks).to receive(:mark!).and_wrap_original do |original, *arguments, **options|
+      answer = original.call(*arguments, **options)
+      ready << answer
+      release.pop
+      answer
+    end
+
+    sweep = run_in_thread(:first)
+    expect(Timeout.timeout(10) { ready.pop }).to be(true)
+    Membership.where(organisation_id: organisation.id).update_all(active: true)
+    poster = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        ActsAsTenant.with_tenant(organisation) do
+          Actors::PostToConversation.call(conversation: Conversation.find(conversation.id),
+                                          params: { body: 'Wieder da.' }, current_user: User.find(ada.id))
+        end
+      end
+    end
+
+    expect(waiting_query).to match(/FROM "conversations"/).and match(/FOR NO KEY UPDATE/)
+
+    release << true
+    [sweep, poster].each { |thread| raise 'a thread did not end' unless thread.join(20) }
+    sweep.value
+    expect(poster.value).to be_success
+
+    stored = ActsAsTenant.without_tenant { Conversation.find(conversation.id) }
+    expect(stored.frozen_at).to be_present
+    texts = ActsAsTenant.with_tenant(organisation) { stored.conversation_posts.map { |post| post.content.to_plain_text } }
+    expect(texts).to eq(['Wieder da.'])
+  ensure
+    cancel_lock_waits
+    release&.<< true
+    [sweep, poster].compact.each { |thread| thread.join(5) || thread.kill }
   end
 end

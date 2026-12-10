@@ -13,9 +13,15 @@ module Conversations
   #    end of a membership (ConversationParticipationRelease), under the
   #    account lock a removal takes first. The switch is not asked: who reads is
   #    a rule of the data.
-  # 2. Spells that ended: a marked row (alone_notified_at) beside whom somebody
+  # 2. Nobody reads: a conversation nobody reads any more gets the mark
+  #    frozen_at, the time of this run, and one somebody reads again loses it
+  #    (ConversationFrozenMarks, asked again under the lock of the conversation
+  #    row). After the leftovers, whose end can leave a conversation without a
+  #    reader. The switch is not asked either, and the mark opens and refuses
+  #    nothing: it only says since when.
+  # 3. Spells that ended: a marked row (alone_notified_at) beside whom somebody
   #    reads again, or whom an invitation waits for, loses the mark.
-  # 3. Spells that began: an unmarked row of somebody who reads the
+  # 4. Spells that began: an unmarked row of somebody who reads the
   #    conversation and is alone in it is marked, and after the commit ONE mail
   #    per person and organisation names the conversations of this run
   #    (ConversationMailer#left_alone). Marked without a mail where
@@ -23,13 +29,13 @@ module Conversations
   #    muted it), and where the person began the spell themselves (the newest
   #    entry about the people is their own removal of somebody).
   #
-  # Steps 2 and 3 look at the organisations in which conversations are on
+  # Steps 3 and 4 look at the organisations in which conversations are on
   # (Conversations.enabled_in?), and at no other. Every row is asked again
   # under the lock of its conversation, then of the row
   # (ConversationAloneSpells.mark!, .clear!): two runs at once mark a row once
-  # and send one mail. The job is the one writer of alone_notified_at. A spell
-  # that ends and begins again between two runs keeps its mark and gets no
-  # second mail.
+  # and send one mail. The job is the one writer of alone_notified_at and of
+  # frozen_at. A spell that ends and begins again between two runs keeps its
+  # mark and gets no second mail.
   #
   # Every step takes at most BATCH rows; the next run takes the rest. A unit
   # that fails is reported and the run goes on (anything but a lost database or
@@ -43,6 +49,8 @@ module Conversations
 
     def perform
       end_leftovers
+      clear_frozen_marks
+      set_frozen_marks
       organisation_ids = ConversationAloneSpells.organisations.select { |organisation| Conversations.enabled_in?(organisation) }
                                                 .map(&:id)
       return if organisation_ids.empty?
@@ -61,6 +69,26 @@ module Conversations
             next if Membership.exists?(user_id: user_id, organisation_id: organisation.id)
 
             ConversationParticipationRelease.release(organisation: organisation, user_id: user_id)
+          end
+        end
+      end
+    end
+
+    def clear_frozen_marks
+      ConversationFrozenMarks.ended(limit: BATCH).each do |conversation|
+        reporting(conversation_id: conversation.id) do
+          ActsAsTenant.with_tenant(conversation.organisation) do
+            ApplicationRecord.transaction { ConversationFrozenMarks.clear!(conversation) }
+          end
+        end
+      end
+    end
+
+    def set_frozen_marks
+      ConversationFrozenMarks.begun(limit: BATCH).each do |conversation|
+        reporting(conversation_id: conversation.id) do
+          ActsAsTenant.with_tenant(conversation.organisation) do
+            ApplicationRecord.transaction { ConversationFrozenMarks.mark!(conversation) }
           end
         end
       end

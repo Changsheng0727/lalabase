@@ -213,9 +213,10 @@ production:
     schedule: every 10 minutes
   # Somebody left alone in a conversation (nobody else reads it, and no
   # invitation into it waits for somebody else) gets one mail per spell from this
-  # job; it also ends participations whose membership is gone. Hourly
-  # (AloneSweepJob::INTERVAL): an invitation that runs out writes nothing, so no
-  # writer could send it. In BOTH environments, like the mail.
+  # job; it also ends participations whose membership is gone, and marks since
+  # when nobody reads a conversation (frozen_at, a mark nothing decides by).
+  # Hourly (AloneSweepJob::INTERVAL): an invitation that runs out writes
+  # nothing, so no writer could send it. In BOTH environments, like the mail.
   conversation_alone_sweep:
     class: Conversations::AloneSweepJob
     queue: default
