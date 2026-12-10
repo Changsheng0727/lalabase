@@ -121,5 +121,18 @@ RSpec.describe Api::V1::PersonRef do
       described_class.with_pictures.preload([plain, nil, plain])
       expect(plain.association(:avatar_attachment)).to be_loaded
     end
+
+    # One account read by two queries (the people of a conversation and the author of its
+    # last message, a creator who is also an assignee) is two records that compare equal.
+    it 'loads the picture of every copy of an account, not only of the first' do
+      give_picture(user)
+      first = User.find(user.id)
+      second = User.find(user.id)
+
+      described_class.with_pictures.preload([first, second])
+
+      expect([first, second].map { |copy| copy.association(:avatar_attachment).loaded? }).to eq([true, true])
+      expect(second.avatar_attachment.association(:blob)).to be_loaded
+    end
   end
 end

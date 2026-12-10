@@ -69,10 +69,12 @@ module Api
 
       # Loads the pictures of accounts already read, in one query each for the
       # attachments and the files. Accounts whose picture is loaded cost nothing.
+      # Every copy counts: one account read by two queries is two records that compare
+      # equal, and a plain uniq would leave the second without its picture (a query each).
       def preload(users)
         return unless pictures?
 
-        records = Array(users).compact.uniq
+        records = Array(users).compact.uniq(&:__id__)
         ActiveRecord::Associations::Preloader.new(records: records, associations: PICTURE).call if records.any?
       end
 
