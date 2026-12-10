@@ -57,6 +57,20 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         expect(response.body).to include('name="preferred_chat_model"')
       end
 
+      # The model of another provider names nothing at an endpoint. Prefilled, a switch to
+      # openai_compatible sent it along, the actor kept it (the write named a model), and
+      # every chat asked the customer's endpoint for "claude-…".
+      it 'leaves the endpoint model empty while another provider is stored' do
+        organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}",
+                             preferred_chat_model: 'claude-opus-5-5')
+        stub_ai_model_list(['claude-opus-5-5'])
+
+        get organisation_ai_configuration_path(organisation)
+
+        field = Nokogiri::HTML(response.body).at_css('#preferred_chat_model_field')
+        expect(field['value']).to be_blank
+      end
+
       # The DISABLED half is what decides what gets SUBMITTED — a hidden field still
       # posts. Without it, switching to OpenAI would keep re-submitting the endpoint the
       # form no longer shows, and that is precisely where the key would keep going.

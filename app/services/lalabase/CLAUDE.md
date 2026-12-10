@@ -400,7 +400,8 @@ Important:
    constant `CHAT_MODELS`, an endpoint of the customer lists what it lists, the base `nil`);
    `.fallback_chat_model` is what the provider chats with while none is chosen.
    `ModelCatalogue.call(organisation:)` is the ONE reader for the page "Eigene Konfiguration":
-   through `Factory.own_chat_probe` (gate-free, the own access also while a package governs),
+   through `Factory.own_chat_probe` (gate-free, the own access also while a package governs;
+   a raw chat lane for the R5 guards: Guard A's allowlist and `EXCLUDED_CALLERS`, one call),
    the list kept for an hour and a failure for a minute, under a key that holds a keyed digest
    of the access and never the key. A provider that does not answer is a state
    (`:unavailable`, or `:free_text` where there is no default), never an error of the page.

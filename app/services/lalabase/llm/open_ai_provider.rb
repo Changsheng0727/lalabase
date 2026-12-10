@@ -107,9 +107,12 @@ module Lalabase
       # speech, images, moderation. A chat names one of the families below, and none
       # of the kinds that take another request than a chat with tools on this
       # endpoint. A list of names, not a proof: OpenAI's list carries no capability.
+      # The `-pro` models (o1-pro, o3-pro, gpt-5-pro) answer on the Responses API only, and
+      # gpt-6.1-sol takes no tools on Chat Completions (TOOLS_WITHOUT_REASONING_PATTERN):
+      # chosen, the one breaks every chat and the other the assistant.
       CHAT_MODEL_FAMILIES = /\A(?:gpt-|o[1-9]|chatgpt-)/i
       NOT_A_CHAT_MODEL = /embedding|whisper|tts|audio|realtime|transcribe|image|dall-e|moderation|
-                          search|instruct|codex|computer-use|deep-research/ix
+                          search|instruct|codex|computer-use|deep-research|-pro\b|\Agpt-6\.1-sol\b/ix
       # The list is asked while a settings page is drawn: it answers fast or not at all.
       MODEL_LIST_TIMEOUT_SECONDS = 5
 

@@ -77,6 +77,15 @@ RSpec.describe Lalabase::Llm::OpenAiProvider do
       expect(provider.chat_models.map(&:id)).to eq(%w[gpt-4o o3 chatgpt-4o-latest])
     end
 
+    it 'leaves out the models a chat with tools cannot run on here' do
+      allow(fake_client).to receive(:models).and_return(
+        listing(['o1-pro', 9], ['o3-pro-2025-06-10', 9], ['gpt-5-pro', 9], ['gpt-6.1-sol', 9],
+                ['gpt-6.1-terra', 2], ['o1-preview', 1])
+      )
+
+      expect(provider.chat_models.map(&:id)).to eq(%w[gpt-6.1-terra o1-preview])
+    end
+
     it 'lists the newest first, and equal dates by name' do
       allow(fake_client).to receive(:models).and_return(listing(['gpt-4o', 10], ['gpt-6', 30], ['gpt-5', 30]))
 

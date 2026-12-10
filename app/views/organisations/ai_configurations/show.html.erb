@@ -304,7 +304,10 @@
                   <label for="preferred_chat_model_field" class="mb-1 block text-sm font-bold text-cream-900">
                     <%= t('views.organisations.ai_overview.configuration.model_label') %>
                   </label>
-                  <%= text_field_tag :preferred_chat_model, @organisation.preferred_chat_model,
+                  <%# Filled only for an endpoint: the stored model of another provider
+                      ("claude-…") names nothing there, and a switch to this provider would
+                      otherwise send it along and keep it. %>
+                  <%= text_field_tag :preferred_chat_model, (@organisation.preferred_chat_model if compatible_shown),
                         id: 'preferred_chat_model_field',
                         disabled: !compatible_shown,
                         autocomplete: 'off',

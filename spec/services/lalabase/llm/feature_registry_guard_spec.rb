@@ -58,10 +58,14 @@ RSpec.describe 'AI feature registry guards (R5)' do
   # change that moved the probe out of the settings controller, and without this name in
   # the pattern the guard would have gone quiet about the whole door — the allowlist entry
   # would simply have gone stale and been dropped, which reads like progress.
-  chat_lane_call = /#{lane_receiver}(?:for_chat|chat_probe)\b/
+  # `own_chat_probe` is the third name, and gate-free as well: it builds the provider of
+  # the organisation's OWN key whatever the gates say (the model choice of "Eigene
+  # Konfiguration", Lalabase::Llm::ModelCatalogue). Spelled out, because the pattern above
+  # wants the dot right before `chat_probe`, and `.own_chat_probe` put `own_` there.
+  chat_lane_call = /#{lane_receiver}(?:for_chat|chat_probe|own_chat_probe)\b/
   embedding_lane_call = /#{lane_receiver}for_embeddings\b/
   # Guard B classifies every way to ROUTE — the featured way and both raw lanes.
-  factory_route_call = /#{lane_receiver}(?:for_feature|for_chat|chat_probe|for_embeddings)\b/
+  factory_route_call = /#{lane_receiver}(?:for_feature|for_chat|chat_probe|own_chat_probe|for_embeddings)\b/
   # The KEY a call site names, when it names one literally. `for_feature(key)`
   # with a variable (Meetings::BaseLlmService) yields nothing here on purpose —
   # that case is covered by the #feature_key check instead.
@@ -105,6 +109,12 @@ RSpec.describe 'AI feature registry guards (R5)' do
       reason: 'the connection test through the org\'s real resolution — diagnostics, not a feature. ' \
               'MOVED here from ai_settings_controller.rb with S7 and switched to the gate-free ' \
               'Factory.chat_probe (gap L6); still exactly one call, still no registry row'
+    },
+    'app/services/lalabase/llm/model_catalogue.rb' => {
+      calls: 1,
+      reason: 'the model choice of "Eigene Konfiguration": builds the provider of the organisation\'s ' \
+              'OWN key (Factory.own_chat_probe) only to list its models, which sends no tenant ' \
+              'content and spends nothing; no chat runs through it, so no registry row'
     }
   }.freeze
 
