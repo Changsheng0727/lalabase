@@ -938,6 +938,7 @@ jobs:
           spec/requests/conversation_list_live_spec.rb
           spec/requests/organisations/conversations_spec.rb
           spec/requests/organisations/conversation_head_spec.rb
+          spec/requests/organisations/conversation_destroy_spec.rb
           spec/requests/organisations/conversation_participants_spec.rb
           spec/system/conversations_spec.rb
           spec/system/conversation_list_live_spec.rb

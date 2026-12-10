@@ -15,6 +15,11 @@
 # * Muted and archived are the reader's own (Conversation#muted_by?,
 #   #archived_by?). A message takes a conversation out of the archive, so the
 #   answers that bring one draw both marks again (_own_state_updates).
+# * Deleting it is offered where ConversationPolicy#destroy? says yes. The
+#   answer to every change draws the head again and asks again: once the
+#   creator is no active member, the next draw offers it to every reader.
+#   The delete asks the policy once more, under the lock of the row
+#   (Actors::DestroyConversation).
 #
 # The answer to a change from the head (#answer_head_change) draws the head
 # again into the opening that sent it (its conversation_view token,
@@ -38,7 +43,7 @@ module ConversationHead
   # of raising it: our failure, not the reader's.
   UNEXPECTED_CODES = %i[internal_error].freeze
 
-  Head = Data.define(:label_project, :label_hidden, :projects, :muted, :archived) do
+  Head = Data.define(:label_project, :label_hidden, :projects, :muted, :archived, :deletable) do
     def label_changeable?
       !label_hidden && (projects.any? || label_project.present?)
     end
@@ -72,7 +77,8 @@ module ConversationHead
     label = Conversations::Label.for(conversation: conversation, user: current_user)
     Head.new(label_project: label.project, label_hidden: label.hidden?,
              projects: label.hidden? ? [] : label.choices.to_a,
-             muted: conversation.muted_by?(current_user), archived: conversation.archived_by?(current_user))
+             muted: conversation.muted_by?(current_user), archived: conversation.archived_by?(current_user),
+             deletable: policy(conversation).destroy?)
   end
 
   # Answers an actor's failure that shows no reason at the head, and says

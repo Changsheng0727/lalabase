@@ -436,6 +436,8 @@
   .more-menu__items a, .more-menu__items button { @apply block w-full px-4 py-2 text-left text-sm text-heading hover:bg-cream-100; }
   .more-menu__items .more-menu__danger { color: #B63426; }
   .dark .more-menu__items .more-menu__danger { color: var(--wash-danger-text); }
+  /* A line above the destructive rows of a menu, apart from the harmless ones. */
+  .more-menu__divider { @apply my-1 border-t border-divider; }
 }
 
 /* The head of an open conversation (organisations/conversations/_head_details,

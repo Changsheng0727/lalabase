@@ -1,4 +1,8 @@
 en:
+  controllers:
+    conversations:
+      destroy:
+        deleted: "Conversation deleted."
   views:
     all_conversations:
       title: All messages
@@ -35,6 +39,7 @@ en:
           cancel: Cancel
           save: Save
           archived_project: "%{project} (archived)"
+          delete: Delete conversation
         index:
           title: Messages
           list_label: Your conversations

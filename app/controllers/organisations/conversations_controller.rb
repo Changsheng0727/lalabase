@@ -76,7 +76,7 @@ module Organisations
     include ReaderTimeZone
 
     before_action :set_viewport_mode
-    before_action :set_conversation, only: %i[show timeline read update archive unarchive mute unmute]
+    before_action :set_conversation, only: %i[show timeline read update archive unarchive mute unmute destroy]
 
     helper_method :list_lane
 
@@ -197,6 +197,22 @@ module Organisations
 
       error = result.errors.to_sentence unless result.success?
       answer_head_change(error: error, open: (head_change_form(changes) if error))
+    end
+
+    # Deletes the conversation for everybody in it, from the "···" of its head
+    # (Actors::DestroyConversation, which asks ConversationPolicy#destroy? under the
+    # lock of the row). A reader who may not delete, a participation that ended
+    # meanwhile and a second delete are the 404 of a conversation that does not
+    # exist, never a 403; an unexpected error is a 500 without its text. The answer
+    # is the list the page belongs to (#after_delete_path), with a line that says so.
+    def destroy
+      authorize @conversation, :show?
+      result = Actors::DestroyConversation.call(conversation: @conversation, current_user: current_user)
+      raise ActiveRecord::RecordNotFound if result.code == :forbidden
+      return head(:internal_server_error) unless result.success?
+
+      redirect_to after_delete_path, status: :see_other,
+                                     notice: t('controllers.conversations.destroy.deleted')
     end
 
     # The person's own archive: the conversation leaves their list ("Alle") for
@@ -490,6 +506,29 @@ module Organisations
       when InboxLane::ABOVE_LANE then all_conversations_path(lane.merge(above_list_state))
       else organisation_conversations_path(current_organisation, lane)
       end
+    end
+
+    # Where a deleted conversation leads: the list the page belongs to. From the lane
+    # above the organisations (the page that sent the delete is GET /conversations,
+    # ApplicationController#page_above_organisations?) that list, narrowed as it was;
+    # from anywhere else the list of this organisation, as it opens. Not the archive and
+    # not the handover list: the conversation stood in one of them, and the plain list
+    # is where the line that says it is gone reads as an answer.
+    def after_delete_path
+      return organisation_conversations_path(current_organisation) unless page_above_organisations?
+
+      all_conversations_path(**deleted_from_narrowing)
+    end
+
+    # The organisation the list above the organisations was narrowed to, read from the
+    # address of the page the delete was sent from: an id or nothing. Which organisation
+    # that list shows is asked there again (AllConversationsController).
+    def deleted_from_narrowing
+      named = Rack::Utils.parse_query(URI.parse(request.referer.to_s).query.to_s)['org']
+      chosen = Lalabase::Uuid.dashed(named) if named.is_a?(String)
+      chosen ? { org: chosen } : {}
+    rescue URI::InvalidURIError
+      {}
     end
 
     # The list state of the inbox the form was sent from (InboxLane.list_state), for a
