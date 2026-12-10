@@ -8,6 +8,8 @@ de:
       device_name_too_long: "Der Name des Geräts ist zu lang (höchstens %{count} Zeichen)."
       unsupported_media_type: "Die Anmeldung nimmt nur JSON an (Content-Type application/json)."
     actors:
+      request_conversation_handover:
+        forbidden: "Diese Person kannst du nicht um die Übergabe bitten."
       conversation_mail:
         invalid_choice: "Diese Antwort gibt es nicht."
       conversations:
@@ -29,6 +31,8 @@ de:
         not_participant: "Diese Person nimmt nicht teil."
         creator: "Wer die Unterhaltung begonnen hat, bleibt dabei."
         self: "Du kannst dich nicht selbst entfernen."
+        not_alone: "In dieser Unterhaltung bist du nicht mehr allein. Über den Vorschlag entscheidest du nicht mehr."
+        proposal_gone: "Dieser Vorschlag gilt nicht mehr."
       save_ai_configuration:
         unknown_provider: "Unbekannter Anbieter."
         incomplete: "Für %{provider} fehlt noch: %{fields}. Ohne diese Angaben wäre der eigene Zugang unvollständig, und die KI würde für die Organisation als nicht konfiguriert gelten."
@@ -202,6 +206,18 @@ de:
         search_not_utf8: "ungültiger Wert für q (erwartet ist UTF-8)"
         search_nul: "ungültiger Wert für q (enthält ein NUL-Zeichen)"
         search_too_long: "ungültiger Wert für q (höchstens %{max} Zeichen)"
+      # Why a push address was refused (PUT /api/v1/push_subscription,
+      # Notifications::PushEndpoint, Actors::SavePushSubscription), in the token
+      # owner's language. None repeats the address: it names the device.
+      push_endpoint:
+        push_disabled: "Push-Mitteilungen sind auf diesem Server abgeschaltet."
+        unreadable: "Die Adresse ist keine Adresse, die dieser Server lesen kann."
+        not_https: "Die Adresse muss eine https-Adresse sein."
+        user_part: "Die Adresse darf keinen Benutzernamen und kein Passwort enthalten."
+        query: "Die Adresse darf keine Abfrage enthalten."
+        fragment: "Die Adresse darf keinen Anker enthalten."
+        host_not_allowed: "An den Host dieser Adresse sendet dieser Server keine Push-Mitteilungen."
+        not_public: "Der Host der Adresse führt nicht zu einer öffentlichen Adresse."
     meetings:
       intake:
         meeting_inbox_missing: Ohne Projekt braucht die Organisation ein Eingangsprojekt. Dort ist keines gesetzt.
@@ -660,6 +676,18 @@ de:
       add_someone: "Erst wenn du jemanden hinzufügst, erreicht eine Nachricht dort wieder jemanden."
       footer:
         footer_reason: "Du erhältst diese Mail, weil in einer deiner Unterhaltungen niemand mehr mitliest."
+        unsubscribe_type: "Keine Mails zu Unterhaltungen mehr erhalten"
+    successor_proposed:
+      subject:
+        one: "Ein Vorschlag für eine Unterhaltung, in der du allein bist"
+        other: "Ein Vorschlag für %{count} Unterhaltungen, in denen du allein bist"
+      intro:
+        one: "Für eine Unterhaltung in %{organisation}, in der außer dir niemand mehr mitliest, gibt es einen Vorschlag."
+        other: "Für %{count} Unterhaltungen in %{organisation}, in denen außer dir niemand mehr mitliest, gibt es einen Vorschlag."
+      open: "Unterhaltung öffnen"
+      decide: "Du kannst dort zustimmen oder ablehnen."
+      footer:
+        footer_reason: "Du erhältst diese Mail, weil für eine Unterhaltung, in der du allein bist, eine Nachfolge vorgeschlagen wurde."
         unsubscribe_type: "Keine Mails zu Unterhaltungen mehr erhalten"
   invitation_mailer:
     invite_email:

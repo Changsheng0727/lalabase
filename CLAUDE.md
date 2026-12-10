@@ -168,11 +168,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   and sets `permissions:` at the top (read-only unless a job needs more); a new workflow
   does the same. All four raise the OpenSSF Scorecard (SAST, Dependency-Update-Tool,
   Pinned-Dependencies, Token-Permissions).
-* **Two security jobs, deliberately separate.** A job has exactly one status, and
-  `dependencies` is currently red (see below). Combined, Brakeman's red would be
-  indistinguishable from that red, and Brakeman's entire value is “red = NEW finding”:
-  * `brakeman`, against the frozen `config/brakeman.ignore` baseline (36 entries as of
-    27 November 2026; the `constantize` entry in the file proxy was fixed with #915 instead of
+* **Two security jobs, deliberately separate.** A job has exactly one status. Combined, a red
+  `dependencies` would be indistinguishable from Brakeman's red, and Brakeman's entire value
+  is “red = NEW finding”:
+  * `brakeman`, against the frozen `config/brakeman.ignore` baseline (35 entries as of
+    10 December 2026; the `constantize` entry in the file proxy was fixed with #915 instead of
     being frozen again; the title-search entry disappeared with the ticket-search redesign;
     the two entries of the notification group lock went with its interpolated SQL).
     Red = NEW finding. **Every entry has been reviewed** and its `note` field states
@@ -321,22 +321,22 @@ guard stood before the first reader did.
   1. Everywhere under `app/` outside `app/models` and `app/policies` (controllers, channels,
      services, queries, mailers, components, views, presenters, jobs, helpers, and a directory
      that is added later):
-     a use of `Conversation`, `ConversationPost`, `ConversationParticipant` or
-     `ConversationInvitation` on the class that is
+     a use of `Conversation`, `ConversationPost`, `ConversationParticipant`,
+     `ConversationInvitation` or `ConversationSuccessorProposal` on the class that is
      not on its list of what may stand (`visible_to`, `new`, `create`, a constant behind `::`, the
      class as an argument as in `policy_scope(Conversation)`), and SQL text that names one of
-     the four tables behind `JOIN` or `FROM`.
-  2. In the same places: `association(...)` of the posts, the participants or the invitations,
-     and a preload or a join of them. A preloaded association holds every row, whatever the rule
+     the five tables behind `JOIN` or `FROM`.
+  2. In the same places: `association(...)` of the posts, the participants, the invitations or
+     the successor proposals, and a preload or a join of them. A preloaded association holds every row, whatever the rule
      says.
   3. The words `project` and `account_admin` in the rule (`visible_to`, `visible_to?`,
      `visible_participants`, `ConversationPost.visible_to`) and anywhere in
      `app/policies/conversation_policy.rb`, comments left out.
-  4. A Turbo broadcast in any file under `app/` that names one of the four models: a stream
+  4. A Turbo broadcast in any file under `app/` that names one of the five models: a stream
      carries content to whoever listens. The one owner of the live signal names none (refusal 6).
      ⚠️ It goes by the name of the method, so the application's own
      `Notifications::BroadcastService#broadcast_update` counts in such a file as well.
-  5. One of the four models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
+  5. One of the five models under `app/services/{assistant,embeddings,chats,lalabase/tools}`,
      `app/controllers/admin` and `app/views/admin`: a conversation is not searched, not read by
      the assistant and not shown in the admin area.
   6. A Turbo broadcast in any file of the conversations (a file or directory under `app/` that
@@ -391,9 +391,11 @@ guard stood before the first reader did.
     writes and before `EmailDeliveryJob` sends: switched off, no mail), the hourly sweep of
     conversations nobody else reads (`Conversations::AloneSweepJob`: an organisation that is off
     is not looked at for spells; its first step, which ends participations whose membership is
-    gone, asks nothing), and where the start of an
+    gone, asks nothing), where the start of an
     organisation leads a guest of a conversation (`Organisations::BriefingsController`: the list,
-    or the inbox where they are off).
+    or the inbox where they are off), the members page (the handover sentence and "Um Übergabe
+    bitten", asked once by the page) and the row of a request to hand over
+    (`Conversations::HandoverRequest.on?`: its words and its target).
   * `Conversations.enabled_for_id?(id)`, the organisation in the address, read as ActiveRecord reads
     the id (braces, groups of four): the route constraint and `ConversationsSwitch` (first, before
     the organisation is looked up), both through `ConversationsSwitch.shut?`, which asks
@@ -541,7 +543,7 @@ guard stood before the first reader did.
       A read that failed on the way is said again with a growing pause while its post stands on
       screen (`conversation-read`); a 401, a redirect or another refusal is not.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
-      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the four
+      conversations that sends a Turbo broadcast (refusal 6 below). It names none of the five
       models and reads no row: it sends what it is handed, an id and a position. A second thing to
       signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
       A transport that fails is reported and never raised: the signal is sent after the commit,
@@ -832,6 +834,107 @@ guard stood before the first reader did.
     `spec/system/conversation_alone_spec.rb`,
     `spec/jobs/conversations/alone_sweep_job_spec.rb` and `alone_sweep_job_concurrency_spec.rb`
     (both `:ci_guard`), `spec/mailers/conversation_mailer_spec.rb` (`:ci_guard`).
+* **Handover** (since 2026-12-09): before a member leaves, the conversations in which they would
+  leave at most one person behind are handed over by the member, never read by an admin. No admin
+  learns which conversations those are, or how many.
+  * **The sentence**: where conversations are on in the organisation
+    (`Conversations.enabled_in?`, asked once by the members page), the question before "remove"
+    (`ConversationsHelper#member_remove_question`) and the hint under "Aktiv / Gesperrt" of the
+    panel say "Bitte <name> vorher, die eigenen Unterhaltungen zu übergeben.": for every member
+    alike, without a number, so it tells nothing about the member (not in the admin's own panel:
+    it would ask them to ask themselves).
+  * **"Um Übergabe bitten"**, the first entry of a member's "···" (`MembershipPolicy#request_handover?`:
+    an account admin, another person, an active membership). `POST
+    /org/:id/memberships/:membership_id/handover_request`
+    (`Organisations::ConversationHandoverRequestsController`, inside the constraint of the
+    conversations) runs `Actors::RequestConversationHandover`, which reads no conversation and
+    asks the policy again under a lock of the member's row (`FOR SHARE`): the answer is the same
+    whether the member takes part in none or in many, and leads back to the list as it stood. It writes one inbox row
+    for the member (`system_message`, the organisation as its subject, no project, payload
+    `{ 'action' => 'conversation_handover_requested' }`, at most one per admin, member and day by
+    the fingerprint) and announces it after the commit (`Notifications::AnnounceRows`). No mail.
+  * **The row** has one owner, `Conversations::HandoverRequest` (`.row?`, and `.on?`, which also
+    asks the switch of the row's organisation): the words of the row (`Inbox::ActivityLine#label`,
+    so the token inbox names it the same) and both target helpers ask it. Where conversations are
+    on it leads to the handover list, and `open` reads every request of that organisation with
+    it; switched off, it is a system message, led where each helper leads one (the start of the
+    organisation; the fallback `ApplicationHelper#notification_target_path` to the inbox).
+  * **The handover list** is a mode of the organisation's list, `?handover=1`
+    (`ConversationsHelper::HANDOVER_PARAM`, `#conversation_list_handover?`; it wins over
+    `archived=1`): `Conversation.short_without(user)` behind the rule, the conversations that are
+    not closed and in which fewer than two OTHER participants read now (a running invitation is
+    nobody yet; the person's archive is not asked). The head shows the crumb "Übergabe in
+    <organisation>" and one sentence in the place of the tabs; each row ends with "Übergeben …";
+    the empty list says so. A row opens the conversation in the lane with the participants panel
+    open (the lane's frame asks with `people=1`, `#show` draws the panel with the page through
+    `ConversationHead#participants_panel_locals`; a phone's row leads to the page with the same
+    parameter). Once somebody is added, the answer's `X-Conversation-Changed` makes the list ask
+    its own address again, mode included, and the row goes once two other people read the
+    conversation (`Conversation::HANDOVER_COMPANY`; one who was alone in it adds two). The way in: the row above, and
+    "Übergabe vorbereiten" in the "···" of the list's head. Nobody but the person sees their list.
+    Not above the organisations: a handover is one organisation's.
+  * Guards: `spec/requests/organisations/membership_handover_spec.rb`,
+    `spec/services/notifications/handover_request_row_spec.rb` (every surface of the row),
+    `spec/services/actors/request_conversation_handover_spec.rb` and
+    `request_conversation_handover_concurrency_spec.rb` (two connections: a deactivation waits for the
+    request; all `:ci_guard`), "the handover
+    list" in `spec/requests/organisations/conversations_spec.rb`, `.short_without` in
+    `spec/models/conversation_spec.rb`, `spec/system/conversation_handover_spec.rb`.
+  * **A successor, proposed and agreed to** (since 2026-12-09): an account admin may name
+    somebody for the conversations in which a person is alone; the person alone decides, and the
+    admin learns nothing of the conversations, not a count and not an outcome (an admin who names
+    themselves joins where somebody agrees, as any newcomer does).
+    * **The admin's door**: "Nachfolge vorschlagen …" in the "···" of the members page's head,
+      where conversations are on, for an account admin (`ConversationSuccessorProposalPolicy#create?`,
+      which never asks the switch: the doors do), leads to a page below the list
+      (`Organisations::ConversationSuccessionsController`, inside the constraint of the
+      conversations). It offers the candidates, `Conversations::SuccessorCandidates`: active
+      members whose role takes a seat (`ConversationSuccessions.candidates_in`, the one place of
+      that rule; never a guest). Sending it enqueues `Conversations::SuccessorProposalJob` and
+      answers at once with the members page and "weitergegeben": the same statements, the same
+      answer for no conversation and for five. Per person, 20 an hour (Rack::Attack
+      `conversation_successions/user`, the POST alone). Guards:
+      `spec/requests/conversation_successor_admin_answers_spec.rb`,
+      `spec/requests/conversation_succession_throttle_spec.rb` (both `:ci_guard`).
+    * **The job** asks the switch, the candidate and the proposer (still an account admin) again,
+      reads the rows of the people who read and are alone (`ConversationAloneSpells.alone`, the
+      SQL of the hourly sweep) and writes per row, in a transaction of its own,
+      `ConversationSuccessions.propose!`: the conversation, the participant row, the open
+      proposal locked in that order, the person asked again there. Left out: a conversation in
+      which the candidate has a row, one in which this candidate was declined, one whose open
+      proposal names them already and still stands (`#standing?`). A conversation holds ONE open
+      proposal (`decision` empty, a partial unique index); a new one replaces another candidate's,
+      or the same candidate's that does not stand any more (its proposer left), and mails again.
+      ⚠️ The bucket counts per admin, not per person who gets the mail: proposals of two
+      candidates in turn replace each other, and each run mails again. After the commits ONE mail
+      per person (`ConversationMailer#successor_proposed`: a subject that names no conversation,
+      the conversations as the list names them, who proposes whom), none where
+      `Conversations::MailGate` is shut; the proposal stands all the same. A proposal is no post:
+      no live signal, an open page shows it at its next draw. Guard:
+      `spec/jobs/conversations/successor_proposal_job_spec.rb` (`:ci_guard`).
+    * **The row in the notice** above the reply field (`_alone`), while the reader is alone and
+      the proposal stands (`Conversation#successor_proposal_for`: the open one, its candidate may
+      still join, its proposer is an active member): who proposes whom, that the candidate then
+      reads the whole history, "Zustimmen" and "Ablehnen"
+      (`Organisations::ConversationSuccessorProposalsController`, `policy_scope(Conversation)`:
+      the 404 for an admin who takes no part and for the proposer).
+      `Actors::DecideConversationSuccessor` asks under the conversation row lock
+      `ConversationPolicy#decide_successor?` (reads it and is alone), not closed, and whether the
+      proposal is still the one drawn. Accept: what "+ Person" does, with the entry
+      `successor_joined` (`user` who agreed, `subject_user` the candidate, `second_user` who
+      proposed: "Cleo ist dabei · vorgeschlagen von Paula, zugestimmt von Ada", one of
+      `Timeline::AUDIENCE_EVENTS`) and the live signal after the commit. Decline: the row is
+      decided, nothing else; it stays, so the same candidate is not proposed there again. Any new
+      participant row, by any way in, ends the open proposals of its conversation
+      (`ConversationParticipant`, `ConversationSuccessorProposal.end_open!`).
+    * **The table** (`conversation_successor_proposals`) goes with its organisation, its
+      conversation and its candidate; who proposed and who decided are emptied with their account.
+      It is a fifth model of the guard above, and the personal data export leaves it out.
+    * Guards: `spec/requests/organisations/conversation_successor_proposals_spec.rb`,
+      `spec/services/actors/decide_conversation_successor_concurrency_spec.rb` (two connections;
+      both `:ci_guard`), `decide_conversation_successor_spec.rb`, `#successor_proposal_for` in
+      `spec/models/conversation_spec.rb`, `spec/models/conversation_successor_proposal_spec.rb`,
+      `spec/system/conversation_successor_spec.rb`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
   The end of a membership deletes participant rows and writes their system entries through the one
@@ -848,6 +951,9 @@ guard stood before the first reader did.
   The rows of `conversation_invitations` name no person and open nothing: reading stays the
   participant row. Guards: `spec/requests/conversation_invitation_spec.rb` (every door of an
   invitation, `:ci_guard`), `spec/services/actors/accept_invitation_conversations_spec.rb`.
+  And one more: the consent to a proposed successor (`Actors::DecideConversationSuccessor`,
+  through `Organisations::ConversationSuccessorProposalsController`, "A successor, proposed and
+  agreed to" above), which writes the row and the entry as "+ Person" does.
   * **A guest's side** (since 2026-12-08): a member whose role is the guest role (`Role#guest?`)
     starts at the list of the conversations, or at the inbox where conversations are off
     (`Organisations::BriefingsController#show`, carrying the assistant panel's parameters). A guest
@@ -861,7 +967,8 @@ guard stood before the first reader did.
     The author of a post is named as before. It marks people the page names already and opens
     nothing. Guard: `spec/requests/conversation_guest_side_spec.rb` (`:ci_guard`).
   * **Lock order** in every write of a conversation: the conversation row
-    (`lock!('FOR NO KEY UPDATE')`), then participant rows, then notification rows. Guards:
+    (`lock!('FOR NO KEY UPDATE')`), then participant rows, then the open successor proposal (a
+    write of a proposal, its decision), then notification rows. Guards:
     `spec/services/actors/conversation_post_concurrency_spec.rb` and
     `conversation_read_concurrency_spec.rb` (two connections, `:ci_guard`). An invitation row
     comes before the conversation row wherever a write touches both: the acceptance, an
@@ -1642,12 +1749,12 @@ event_type = Notifications::Constants::EVENT_TYPE_MAPPING[key]
 
 ---
 
-## Critical Bug Fixes (DO NOT OVERWRITE!)
+## Critical Bug Fixes
 
 ### Turbo URL Object Bug (12 August 2025)
 **Problem**: Pagination did not work from detail views and generated `/tickets/undefined` URLs.
 
-**Fix**: Line ~211 in application.js:
+**Fix** in `app/javascript/application.js` (the line carries its own comment):
 ```javascript
 // ✅ CORRECT - Turbo expects a URL object
 event.detail.url = currentUrl;
@@ -1656,19 +1763,19 @@ event.detail.url = currentUrl;
 // event.detail.url = currentUrl.toString();
 ```
 
-**Important**: NEVER change this line to `.toString()`! Turbo's internal processing expects a URL object.
+Keep the URL object on this line: Turbo's internal processing expects one, and `.toString()` brings the bug back.
 
 ### Stimulus Controller Index Bug (20 August 2025)
 **Problem**: JavaScript Stimulus controller 404 errors in production/staging caused by relative imports.
 
-**CRITICAL RULE**: `app/javascript/controllers/index.js` uses a **custom implementation** with `eagerLoadControllersFrom`.
+`app/javascript/controllers/index.js` uses a **custom implementation** with `eagerLoadControllersFrom`.
 
-**NEVER:**
+**Do not:**
 - Overwrite the file with explicit controller imports
 - Run `rails stimulus:manifest:update` directly (destroys the custom version)
 - Revert to relative imports (`from "./controller"`)
 
-**ALWAYS:**
+**Instead:**
 - Retain the custom `eagerLoadControllersFrom` solution
 - Use `rails stimulus:manifest:update_safe` for updates
 - Follow the documentation in `docs/STIMULUS_CONTROLLER_MANAGEMENT.md`
@@ -1730,19 +1837,6 @@ CREATE TYPE notification_event_type AS ENUM (
 
 ## Background Jobs & Performance
 
-### Solid Queue (Rails 8 Native)
-Main job system for notifications, emails and cleanup tasks.
-```ruby
-# Job definition
-class ProcessNotificationJob < ApplicationJob
-  queue_as :notifications
-  
-  def perform(notification)
-    # Job logic
-  end
-end
-```
-
 ### Performance-Critical Scopes
 ```ruby
 # app/models/notification.rb
@@ -1757,24 +1851,12 @@ scope :with_email_log_counts, -> {
 }
 ```
 
-### Caching Strategy
-* Fragment caching for components: `cache [@notification, 'card_v2']`
-* Russian doll caching for nested structures
-* Database-level indexing for frequent queries
-
 ---
 
 ## Testing Strategy
 
-### Test Pyramid
-* **System tests** (Capybara): Main user flows
-* **Request tests**: Authentication, authorization, API endpoints
-* **Model tests**: Validations, scopes, callbacks, business logic
-* **Component tests**: Test ViewComponents in isolation
-* **JS tests**: Stimulus controllers (when logic is complex)
-
 ### Bug-Fix Rule
-**ALWAYS**: First write a failing test that reproduces the bug → then fix it → keep the test as a regression guard.
+First write a failing test that reproduces the bug, then fix it, and keep the test as a regression guard.
 
 ```ruby
 # spec/models/notification_spec.rb
@@ -1909,20 +1991,6 @@ run. A spec that needs another size still resizes for itself; it no longer has t
 * ⚠️ After a Turbo visit the assistant panel may load its frame again and restore the draft
   into a NEW composer: `turbo_visit_awaiting_panel_frame` (`spec/support/assistant_panel_helpers.rb`).
 
-### Factory Patterns
-```ruby
-# spec/factories/notifications.rb
-FactoryBot.define do
-  factory :notification do
-    association :recipient, factory: :user
-    association :organisation
-    event_type { Notifications::Constants::EVENT_TYPE_TICKET_ASSIGNED }
-    channel { 'in_app' }
-    # tenant-aware factory
-  end
-end
-```
-
 ---
 
 ## Directory Maps (nested CLAUDE.md)
@@ -1939,19 +2007,6 @@ carry an as-of date and **reference rather than duplicate**.
 * Substantial changes to a service without the `.call(**kwargs)` convention → migrate it + remove it from the guard allowlist.
 * Touching inline `<script>` heredocs in controller actions → move them into Turbo Stream templates/Stimulus.
 * Touching a duplicate Stimulus controller → consolidate on the `neo_*` variant (list: `app/javascript/controllers/CLAUDE.md`).
-
----
-
-## Pattern Selection Quick Reference
-
-* **ViewComponent**: Reusable UI components with encapsulation and testability
-* **Service object**: Complex business logic, multiple steps, external APIs
-* **Concern**: Small reusable logic shared across models/controllers
-* **Job (Solid Queue)**: >200 ms, external requests, batching/retries needed
-* **Turbo Stream**: Small local UI update, triggered server-side
-* **Stimulus controller**: More complex client interactions or browser state
-* **Feature flag**: Risky changes, incremental rollout
-* **Form object / view model**: Complex forms, multiple models
 
 ---
 
@@ -1989,9 +2044,9 @@ Deliberately distinct; do not conflate them.
 * **Errors:** Domain failures through `raise Actors::ActorError, msg` (→ failure result);
   `RecordInvalid` is mapped automatically. Everything else is “unexpected” →
   `handle_unexpected_error`: dev/test **re-raise** (crash loudly), production log + failure.
-* **Jobs:** NEVER raw `perform_later` — always `enqueue_after_commit { SomeJob.perform_later(...) }`,
+* **Jobs:** no raw `perform_later`; use `enqueue_after_commit { SomeJob.perform_later(...) }`,
   so the job fires only after the outermost real commit (correct under nesting).
-* **`Current.user`:** NEVER set it manually — `with_actor_context` sets + restores it (no leak).
+* **`Current.user`:** do not set it manually; `with_actor_context` sets and restores it (no leak).
 * **`#record`:** returns the primary record or `nil` (never a collection).
 
 ---
@@ -2645,47 +2700,26 @@ ends that, and a `bundle update` can bring one without anybody noticing.
 
 ---
 
-## Development Checklists
+## Definition of Done
 
-### Multi-Tenancy
-- [ ] `acts_as_tenant` set?
-- [ ] Default scope correct?
-- [ ] Seeds/factories tenant-aware?
-- [ ] Queries correctly filtered by tenant?
+A change is done when:
 
-### Security & Authorization
-- [ ] Strong parameters correct?
-- [ ] Pundit policies applied?
-- [ ] Negative tests: unauthorized users receive 403?
-- [ ] Positive tests: authorized users may perform the action?
-
-### Performance
-- [ ] N+1 queries avoided with `includes`/`joins`?
-- [ ] Indexes for new complex queries?
-- [ ] Caching strategy considered?
-
-### i18n
-- [ ] All new user-facing strings use `t()`?
-- [ ] Keys added in German **AND** English in the appropriate area file (`config/locales/views/<area>.{de,en}.yml`)?
-- [ ] **Changed** text updated in German **AND** English, even if only one language was discussed?
-- [ ] No hardcoded German/English strings in views/controllers?
-- [ ] JavaScript strings translated through ERB or `data-*` attributes?
-
-### Code Quality
-- [ ] Tests green: `rspec`
-- [ ] Linters clean: `rubocop`, `erblint`
-- [ ] Security clean: `brakeman`
-- [ ] Policies checked/created
+* the specs of what it touches are green, and a spec for permissions, tenant boundaries or a
+  fixed vulnerability carries `:ci_guard` and is listed (see “CI” under Build & Test Commands);
+* a bug fix brought the failing test that reproduces it;
+* `rubocop` reports no new offense and `bundle exec brakeman` no new finding; `erblint` adds no
+  new offense (the full run has known drift);
+* every new or changed user-facing text goes through `t()` and exists in German and English,
+  also when only one language was discussed (see “Internationalization”);
+* a new action has its policy, with a spec for somebody who may and one for somebody who may
+  not. Whether a refusal is a 403 or the 404 of something that does not exist is the rule of
+  its area (a conversation never answers 403).
 
 ---
 
 ## Common Scripts & Tools
 
 * **Style guide**: Available in development at `/style-guide`
-* **Change public-page wording**: `/de?wording=1` enables the in-place editor in
-  development (`?wording=0` disables it). Click text; German and English appear
-  side by side; saving writes to the exact lines in `config/locales`. Only `static.*`, development
-  only, no multiline values. Details: `lib/dev/wording_mode.rb`
 * **Server operations (backup, log retention)**: `ops/backup/` — production scripts, systemd units and logrotate configurations, plus restore instructions in `ops/backup/README.md`. These files are **not** deployed automatically: update **both** repository and server when changing them. **Our actual connection details are not stored here** (Storage Box subaccounts, hosts, key paths): scripts read them at runtime from `/etc/lalabase-backup/backup.conf` (template: `ops/backup/backup.conf.example`) and fail loudly without them.
 
 ---
@@ -2699,7 +2733,7 @@ ends that, and a `bundle update` can bring one without anybody noticing.
 ## Internationalization (i18n)
 
 ### Basic Rule
-**NEVER** hardcode user-facing strings in views, controllers, models or mailers. **ALWAYS** use `t()`.
+Do not hardcode user-facing strings in views, controllers, models or mailers; use `t()`.
 
 ### Locale Structure
 * **Files**: View strings live per area in `config/locales/views/<area>.{de,en}.yml`
@@ -2849,26 +2883,4 @@ The instance name comes from `request.host`.
 <h1>Tasks</h1>
 <%= link_to "Back", tickets_path %>
 ```
-
----
-
-## Constants & Magic Numbers
-
-* No “magic numbers/strings” in code — move them into **constants** (`ALL_CAPS`) or I18n
-* Group constants in topical namespaces: `Notifications::Constants::EVENT_TYPE_MAPPING`
-* Make them immutable (`.freeze` for arrays/hashes)
-* Thread-safe access in background jobs: `Notifications::Constants::EVENT_TYPE_MAPPING`
-
----
-
-## Code Review Checklist
-
-- [ ] Tests green & complete (system, request, unit tests)
-- [ ] Regression test added for bug fixes
-- [ ] Policies checked/created & tests present
-- [ ] Linters & security scanners clean
-- [ ] Multi-tenancy correctly implemented
-- [ ] Background jobs use thread-safe constant access
-- [ ] ViewComponents follow the Neo Brutalist design system
-- [ ] **i18n**: All strings through `t()`, keys present in German + English
 

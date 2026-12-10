@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-08)
+# Map: app/controllers/concerns (as of 2026-12-09)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -186,8 +186,11 @@ list rows as well as table rows.
 
 ## The head of an open conversation: `ConversationHead` (since 2026-12-08)
 
-* Included by `Organisations::ConversationsController` (title, label, mute, archive) and
-  `Organisations::ConversationParticipantsController` ("+ Person"). `conversation_head` builds
+* Included by `Organisations::ConversationsController` (title, label, mute, archive),
+  `Organisations::ConversationParticipantsController` ("+ Person") and
+  `Organisations::ConversationSuccessorProposalsController` ("Zustimmen", "Ablehnen" at a
+  proposed successor, since 2026-12-09: it answers with the head and the notice, a refusal
+  said in the notice, `alone_error`). `conversation_head` builds
   what the head shows (`Head`: the label project the reader may see, whether the label is hidden
   from them, the projects to choose, their own mute and archive). The label is read through
   `Conversations::Label`, the rule `Actors::ChangeConversationHead` decides by as well: a reader
@@ -202,6 +205,10 @@ list rows as well as table rows.
   (`conversation_view`, `ConversationsHelper::OPENING_ANSWERS`), and the header
   `X-Conversation-Changed`, which makes the open list beside the lane ask for its rows
   (`conversation_list_live_controller`). Without a script, a redirect to the conversation.
+* `participants_panel_locals(conversation, error:)` is what the participants panel draws (the
+  people, the candidates, whether the reader may add and remove). The panel's controller answers
+  with it, and `ConversationsController#show` draws the panel with the page when the address asks
+  `people=1` (a row of the handover list) and the reader may add somebody (since 2026-12-09).
 
 ## What counts as a page: `full_page_request?` (since 14 November 2026)
 

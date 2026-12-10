@@ -1,4 +1,4 @@
-<%# locals: (conversation:, head:, open: nil, error: nil) %>
+<%# locals: (conversation:, head:, open: nil, error: nil, alone_error: nil) %>
 <%# The answer to a change sent from the head of an open conversation (title,
     label, mute, archive, a person added or removed): its name in the head and
     in the crumb, its "···" and what stands below the name, drawn again into
@@ -6,7 +6,7 @@
     The forms stand hidden again, but the one a refusal names (open), with
     why (error). The notice of somebody left alone is drawn again as well: a
     person added from the panel ends it, one removed may begin it (the reply
-    field follows it, conversation-head). %>
+    field follows it, conversation-head); `alone_error` is said there. %>
 <% name = conversation_name(conversation) %>
 <% %w[conversation_title conversation_crumb_title].each do |target| %>
   <%= turbo_stream.update_all conversation_stream_target(conversation, target) do %><%= name %><% end %>
@@ -18,5 +18,5 @@
   <%= render 'organisations/conversations/head_details', conversation: conversation, head: head, open: open, error: error %>
 <% end %>
 <%= turbo_stream.replace_all conversation_stream_target(conversation, dom_id(conversation, :alone)) do %>
-  <%= render 'organisations/conversations/alone', conversation: conversation, alone: conversation.alone_for?(current_user) %>
+  <%= render 'organisations/conversations/alone', conversation: conversation, alone: conversation.alone_for?(current_user), error: alone_error %>
 <% end %>

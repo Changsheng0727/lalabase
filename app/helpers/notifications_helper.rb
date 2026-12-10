@@ -11,6 +11,8 @@ module NotificationsHelper
 
   # Generate the target URL for a notification based on its notifiable object
   def notification_target_path(notification)
+    # A request to hand over leads to the handover list (Conversations::HandoverRequest).
+    return organisation_conversations_path(notification.organisation_id, ConversationsHelper::HANDOVER_QUERY) if Conversations::HandoverRequest.on?(notification)
     return '#' unless notification.notifiable
 
     notifiable = notification.notifiable

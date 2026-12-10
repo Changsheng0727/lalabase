@@ -101,6 +101,13 @@ class Rack::Attack
   CONVERSATION_INVITATION_RESEND_PATH = %r{\A/org/[^/]+/conversations/[^/]+/invitations/[^/]+/resend#{FORMAT_SUFFIX}\z}
   CONVERSATION_INVITATIONS_LIMIT = 20
   CONVERSATION_INVITATIONS_PERIOD = 1.hour
+  # A successor proposed by an account admin ("Nachfolge vorschlagen …"): the job
+  # behind it mails everybody who is alone in a conversation of the
+  # organisation, so it counts per person (conversation_successions/user below),
+  # with the numbers of the invitations.
+  CONVERSATION_SUCCESSION_PATH = %r{\A/org/[^/]+/conversation_succession#{FORMAT_SUFFIX}\z}
+  CONVERSATION_SUCCESSIONS_LIMIT = 20
+  CONVERSATION_SUCCESSIONS_PERIOD = 1.hour
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
   SIGNED_IN_USER_ID = 'rack.attack.signed_in_user_id'
   # What loading the user returns when no hook threw (a throw may carry nil).
@@ -383,6 +390,13 @@ class Rack::Attack
   throttle('conversation_invitations/user', limit: CONVERSATION_INVITATIONS_LIMIT,
                                             period: CONVERSATION_INVITATIONS_PERIOD) do |req|
     signed_in_user_id(req) || req.ip if conversation_invitation_write?(req)
+  end
+
+  ### Successor proposals, per person ###
+  # The address of the request where nobody is signed in (the door then refuses).
+  throttle('conversation_successions/user', limit: CONVERSATION_SUCCESSIONS_LIMIT,
+                                            period: CONVERSATION_SUCCESSIONS_PERIOD) do |req|
+    signed_in_user_id(req) || req.ip if post_to?(req, CONVERSATION_SUCCESSION_PATH)
   end
 
   ### General throttling per IP (all requests) ###

@@ -110,6 +110,7 @@ en:
       system_settings:
         registration_updated: "Registration settings have been updated."
         deletion_updated: "Deletion settings have been updated."
+        push_delivery_updated: "Push notification setting has been saved."
         ai_quota_updated: "AI quota default has been updated."
         legal_identity_updated: "Operator and legal pages have been saved."
       email_logs:

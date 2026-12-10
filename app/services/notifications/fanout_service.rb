@@ -480,6 +480,12 @@ module Notifications
           precomputed_unread: unread[notification.recipient_id] || Notifications::UnreadSplit::NONE
         ).broadcast_creation
       end
+
+      # The same rows to the push of their readers: new rows and rows an event
+      # folded into. It waits for the commit of this run and raises nothing
+      # (Notifications::PushAnnounce), so a failed run leaves no push behind
+      # and a failed push costs no notification.
+      Notifications::PushAnnounce.call(rows: notifications)
     end
 
     # Batch schedule delivery for all email notifications.

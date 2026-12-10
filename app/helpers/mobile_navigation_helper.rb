@@ -25,6 +25,7 @@ module MobileNavigationHelper
     'billing' => 'settings.billing',
     'codebase_import_files' => 'mobile.page_titles.imports',
     'conversation_posts' => 'navigation.conversations',
+    'conversation_successions' => 'settings.members',
     'conversations' => 'navigation.conversations',
     'glossary' => 'navigation.glossary',
     'help' => 'mobile.help',

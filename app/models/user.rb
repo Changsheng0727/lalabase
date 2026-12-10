@@ -255,6 +255,9 @@ class User < ApplicationRecord
   has_many :notification_preferences, dependent: :destroy
   has_many :notification_subscriptions, dependent: :destroy
   has_many :personal_access_tokens, dependent: :destroy
+  # The push addresses of the person's tokens. dependent: :destroy covers a hard
+  # DELETE only; the erasure paths remove them in PersonalDataErasure.
+  has_many :push_subscriptions, dependent: :destroy
   # GDPR self-service exports (Art. 15/20). dependent: :destroy covers a hard
   # DELETE only — the real erasure paths (soft-delete, self-service AND admin)
   # purge these explicitly in PersonalDataErasure, because soft-deletes never

@@ -55,6 +55,13 @@ class ConversationPolicy < ApplicationPolicy
     participant?
   end
 
+  # Accepting or declining a successor proposed for the conversation: whoever
+  # reads it and is alone in it (Conversation#alone_for?). Nobody else, also not
+  # whoever proposed: the decision belongs to the person left.
+  def decide_successor?
+    participant? && record.alone_for?(user)
+  end
+
   # Starting a conversation: any active member of the organisation.
   def create?
     organisation.present? && active_member?(organisation.id, user.id)

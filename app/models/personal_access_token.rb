@@ -64,6 +64,11 @@ class PersonalAccessToken < ApplicationRecord
            through: :personal_access_token_projects,
            source: :project
 
+  # Where the client of this token hears about new notifications (Web Push).
+  # At most one; it goes with the token. A token that ends without a callback
+  # (revoked, expired) leaves it to Notifications::PushSubscriptionPurgeJob.
+  has_one :push_subscription, dependent: :destroy, inverse_of: :personal_access_token
+
   accepts_nested_attributes_for :personal_access_token_organisations, allow_destroy: true
   accepts_nested_attributes_for :personal_access_token_projects, allow_destroy: true
 

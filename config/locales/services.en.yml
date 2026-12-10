@@ -8,6 +8,8 @@ en:
       device_name_too_long: "The name of the device is too long (at most %{count} characters)."
       unsupported_media_type: "The sign-in takes JSON only (Content-Type application/json)."
     actors:
+      request_conversation_handover:
+        forbidden: "You cannot ask this person to hand over."
       conversation_mail:
         invalid_choice: "There is no such answer."
       conversations:
@@ -29,6 +31,8 @@ en:
         not_participant: "This person does not take part."
         creator: "Whoever started the conversation stays in it."
         self: "You cannot remove yourself."
+        not_alone: "You are no longer alone in this conversation. You no longer decide on the proposal."
+        proposal_gone: "This proposal no longer stands."
       save_ai_configuration:
         unknown_provider: "Unknown provider."
         incomplete: "%{provider} still needs: %{fields}. Without them the own access would be incomplete, and AI would count as not configured for the organisation."
@@ -202,6 +206,18 @@ en:
         search_not_utf8: "invalid q (expected UTF-8)"
         search_nul: "invalid q (contains a NUL character)"
         search_too_long: "invalid q (at most %{max} characters)"
+      # Why a push address was refused (PUT /api/v1/push_subscription,
+      # Notifications::PushEndpoint, Actors::SavePushSubscription), in the token
+      # owner's language. None repeats the address: it names the device.
+      push_endpoint:
+        push_disabled: "Push notifications are switched off on this server."
+        unreadable: "The endpoint is not an address this server can read."
+        not_https: "The endpoint must be an https address."
+        user_part: "The endpoint must not contain a user name or password."
+        query: "The endpoint must not contain a query."
+        fragment: "The endpoint must not contain a fragment."
+        host_not_allowed: "This server sends no push notifications to the host of the endpoint."
+        not_public: "The host of the endpoint does not lead to a public address."
     meetings:
       intake:
         meeting_inbox_missing: Without a project the organisation needs an inbox project, and none is set.
@@ -651,6 +667,18 @@ en:
       add_someone: "A message there reaches somebody again only once you add someone."
       footer:
         footer_reason: "You receive this e-mail because nobody else reads one of your conversations any more."
+        unsubscribe_type: "Stop e-mails about conversations"
+    successor_proposed:
+      subject:
+        one: "A proposal for a conversation in which you are alone"
+        other: "A proposal for %{count} conversations in which you are alone"
+      intro:
+        one: "There is a proposal for a conversation in %{organisation} that nobody but you reads any more."
+        other: "There is a proposal for %{count} conversations in %{organisation} that nobody but you reads any more."
+      open: "Open conversation"
+      decide: "You can agree or decline there."
+      footer:
+        footer_reason: "You receive this e-mail because a successor was proposed for a conversation in which you are alone."
         unsubscribe_type: "Stop e-mails about conversations"
   invitation_mailer:
     invite_email:

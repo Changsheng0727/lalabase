@@ -1321,9 +1321,7 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
       newest = posts.last
       as(ben).post organisation_conversation_posts_path(organisation, conversation),
                    params: { post: { body: 'Heute' }, seen_up_to: newest.id, after: newest.position }, headers: stream_headers
-      # Today in the reader's zone, as the answer names it: between 23:00 and midnight UTC the
-      # zone of the application is a day behind Berlin.
-      today = Time.current.in_time_zone(ben.time_zone).to_date
+      today = Time.use_zone(ben.time_zone) { Time.zone.today }
       expect(day_lines).to eq([[today.iso8601, I18n.l(today, locale: :de)]])
     end
   end
@@ -2707,6 +2705,235 @@ RSpec.describe 'Conversations of an organisation', :ci_guard, type: :request do
 
       expect(response).to have_http_status(:ok)
       expect_alone(I18n.t('views.organisations.conversations.show.system_entries.membership_ended', name: name_of(ben)))
+    end
+  end
+
+  # The handover list (?handover=1): the conversations in which, without the reader, at
+  # most one other person would stay (Conversation.short_without, behind the rule).
+  # Ben and Ada are the two of `conversation`; in `long` Finn reads as well.
+  describe 'the handover list', :conversations_on do
+    let!(:long) do
+      in_org do
+        Actors::StartConversation.call(
+          organisation: organisation, current_user: ada,
+          params: { title: 'Gruppe-Lama', body: 'Alle drei.', recipient_ids: [ben.id, finn.id] }
+        ).then { |result| result.success? ? result.resource : raise(result.errors.to_s) }
+      end
+    end
+    # A conversation Ben does not take part in, and short without him as well: Dora's
+    # participation ended, so Ada alone reads it. It stands in Ada's list, never in his.
+    let!(:foreign) do
+      in_org do
+        Actors::StartConversation.call(
+          organisation: organisation, current_user: ada,
+          params: { title: 'Fremd-Yak', body: 'Nur wir.', recipient_ids: [dora.id] }
+        ).then { |result| result.success? ? result.resource : raise(result.errors.to_s) }
+         .tap { |started| ConversationParticipant.where(conversation_id: started.id, user_id: dora.id).delete_all }
+      end
+    end
+
+    def list_path(**query) = organisation_conversations_path(organisation, **query)
+    def rows = page.css('[data-conversation-row]').pluck('data-conversation-row')
+    def crumb = page.at_css('[data-section-crumb]')
+    def sentence = page.at_css('[data-handover-sentence]')&.text&.squish
+    def tabs = page.at_css('[data-conversation-list-tabs]')
+    def panel = page.at_css('[data-conversation-people-panel]')
+    def handover_key(key) = "views.organisations.conversations.handover.#{key}"
+
+    it 'shows the crumb, the sentence and the short conversations in place of the tabs, rows ending in "Übergeben …"' do
+      as(ben).get list_path
+      expect(tabs).to be_present
+      expect(rows).to contain_exactly(conversation.id, long.id)
+
+      get list_path(handover: 1)
+
+      expect(response).to have_http_status(:ok)
+      expect(tabs).to be_nil
+      expect(crumb.at_css('a')['href']).to eq(list_path)
+      # The way back names the section as every other crumb of it does.
+      expect(crumb.at_css('a').text.squish).to end_with(I18n.t('views.organisations.conversations.shared.section'))
+      expect(crumb.text.squish).to include(I18n.t(handover_key('crumb'), organisation: 'Nord GmbH'))
+      expect(sentence).to eq(I18n.t(handover_key('sentence')))
+      expect(rows).to eq([conversation.id])
+      row = page.at_css("#conversation_row_#{conversation.id}")
+      expect(row.at_css('[data-handover-action]').text.squish).to eq(I18n.t(handover_key('action')))
+      expect(Rack::Utils.parse_query(URI(row.at_css('a')['href']).query))
+        .to include('handover' => '1', 'conversation' => conversation.id)
+      # The link names itself (aria-label): the action of the row is part of its name.
+      expect(row.at_css('a')['aria-label']).to end_with(", #{I18n.t(handover_key('action'))}")
+
+      get list_path
+      expect(page.at_css("#conversation_row_#{conversation.id} a")['aria-label'])
+        .not_to include(I18n.t(handover_key('action')))
+    end
+
+    it 'shows the empty line where nothing is short, and the address names nobody: each reader gets their own list' do
+      as(finn).get list_path(handover: 1)
+
+      expect(response).to have_http_status(:ok)
+      expect(rows).to be_empty
+      expect(page.at_css('[data-handover-empty]').text.squish).to include(I18n.t(handover_key('empty_title')))
+      expect(tabs).to be_nil
+
+      as(ben).get list_path(handover: 1)
+      expect(rows).to eq([conversation.id])
+
+      as(ada).get list_path(handover: 1)
+      expect(rows).to contain_exactly(conversation.id, foreign.id)
+    end
+
+    it 'on a phone: the crumb and the sentence, a row leads to the page of the conversation with the panel asked for' do
+      as(ben).get list_path(handover: 1, viewport: 'mobile')
+
+      expect(response).to have_http_status(:ok)
+      expect(crumb).to be_present
+      expect(sentence).to eq(I18n.t(handover_key('sentence')))
+      href = page.at_css("#conversation_row_#{conversation.id} a")['href']
+      expect(URI(href).path).to eq(conversation_path)
+      expect(Rack::Utils.parse_query(URI(href).query)).to include('people' => '1', 'viewport' => 'mobile')
+    end
+
+    it 'keeps the mode when the open list asks for its rows again' do
+      as(ben).get list_path(handover: 1)
+      live_url = page.at_css('[data-conversation-list-live-url-value]')['data-conversation-list-live-url-value']
+      expect(Rack::Utils.parse_query(URI(live_url).query)).to include('handover' => '1', 'live' => '1')
+
+      get live_url
+
+      expect(response).to have_http_status(:ok)
+      expect(rows).to eq([conversation.id])
+      get list_path(live: 1)
+      expect(rows).to contain_exactly(conversation.id, long.id)
+    end
+
+    it 'opens a row in the lane with the participants panel asked for, and only in this mode' do
+      as(ben).get list_path(handover: 1, conversation: conversation.id)
+      src = page.at_css("turbo-frame##{Inbox::ObjectFrame::FRAME_ID}")['src']
+      expect(Rack::Utils.parse_query(URI(src).query)).to include('people' => '1', 'frame' => 'content')
+
+      get list_path(conversation: conversation.id)
+      src = page.at_css("turbo-frame##{Inbox::ObjectFrame::FRAME_ID}")['src']
+      expect(Rack::Utils.parse_query(URI(src).query)).not_to have_key('people')
+      expect(Rack::Utils.parse_query(URI(src).query)).to include('frame' => 'content')
+    end
+
+    it 'draws the participants panel with the conversation asked with people=1, on its page and in the frame' do
+      as(ben).get conversation_path
+      expect(response).to have_http_status(:ok)
+      expect(panel).to be_nil
+
+      get conversation_path(people: 1)
+      expect(panel).to be_present
+      expect(panel.css('[data-conversation-participant]').pluck('data-conversation-participant'))
+        .to contain_exactly(ada.id, ben.id)
+
+      get conversation_path(people: 1, frame: 'content')
+      expect(panel).to be_present
+    end
+
+    it 'draws no panel where the reader may not add: a closed conversation' do
+      as(ben).get conversation_path(people: 1)
+      expect(panel).to be_present
+
+      in_org { Conversation.find(conversation.id).update_column(:frozen_at, Time.current) }
+      get conversation_path(people: 1)
+
+      expect(response).to have_http_status(:ok)
+      expect(panel).to be_nil
+    end
+
+    it 'loses the row once somebody was added: the answer makes the open list ask again' do
+      as(ben).get list_path(handover: 1)
+      expect(rows).to eq([conversation.id])
+
+      post organisation_conversation_participants_path(organisation, conversation),
+           params: { participant: { user_id: finn.id } }, headers: stream_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(response.headers[ConversationHead::CHANGED_HEADER]).to be_present
+      get list_path(handover: 1, live: 1)
+      expect(rows).to be_empty
+    end
+
+    it 'is offered as "Übergabe vorbereiten" in the "···" of the list head' do
+      as(ben).get list_path
+
+      entry = page.css('.list-tab-bar .more-menu a').find { |link| link.text.squish == I18n.t(handover_key('prepare')) }
+      expect(entry).to be_present
+      expect(entry['href']).to eq(list_path(handover: 1))
+    end
+
+    it 'wins over the archive where the address names both, and lists an archived conversation' do
+      in_org do
+        [conversation, long].each do |archived|
+          ConversationParticipant.find_by!(conversation_id: archived.id, user_id: ben.id).update!(archived_at: Time.current)
+        end
+      end
+      as(ben).get list_path(archived: 1)
+      expect(rows).to contain_exactly(conversation.id, long.id)
+
+      get list_path(archived: 1, handover: 1)
+
+      expect(crumb).to be_present
+      expect(rows).to eq([conversation.id]) # `long` is archived as well, but Finn reads it beside Ada
+      get list_path
+      expect(rows).to be_empty
+    end
+
+    # A read booked from the handover list draws its row again in that list (the page
+    # the read was asked from names the mode), and from the list without it, without.
+    it 'keeps the mode in the row a read draws again, where the read came from the handover list' do
+      scope = "#{'c0ffee' * 5}ab"
+      newest = in_org { ConversationPost.where(conversation_id: conversation.id).order(:position).last.id }
+      drawn = lambda do |**query|
+        patch read_organisation_conversation_path(organisation, conversation),
+              params: { up_to: newest, list_scope: scope },
+              headers: stream_headers.merge('Referer' => "http://www.example.com#{list_path(conversation: conversation.id, **query)}")
+        expect(response).to have_http_status(:ok)
+        target = "[data-conversation-list-scope='#{scope}'] #conversation_row_#{conversation.id}"
+        stream = Nokogiri::HTML5.fragment(response.body).css('turbo-stream').find { |each| each['targets'] == target }
+        Nokogiri::HTML5.fragment(stream.at_css('template').inner_html).element_children.first
+      end
+      as(ben)
+
+      row = drawn.call(handover: 1)
+      expect(row.at_css('[data-handover-action]')).to be_present
+      expect(Rack::Utils.parse_query(URI(row.at_css('a')['href']).query))
+        .to include('handover' => '1', 'conversation' => conversation.id)
+
+      row = drawn.call
+      expect(row.at_css('[data-handover-action]')).to be_nil
+      expect(Rack::Utils.parse_query(URI(row.at_css('a')['href']).query)).not_to have_key('handover')
+    end
+
+    it 'leads a phone from an address of the mode to the page of the conversation with the panel asked for' do
+      as(ben).get list_path(handover: 1, conversation: conversation.id, viewport: 'mobile')
+
+      expect(response).to be_redirect
+      expect(URI(response.location).path).to eq(conversation_path)
+      expect(Rack::Utils.parse_query(URI(response.location).query)).to include('people' => '1', 'viewport' => 'mobile')
+
+      get list_path(conversation: conversation.id, viewport: 'mobile')
+      expect(response).to be_redirect
+      expect(URI(response.location).path).to eq(conversation_path)
+      expect(Rack::Utils.parse_query(URI(response.location).query)).not_to have_key('people')
+    end
+
+    it 'has no such mode above the organisations, beside the mode in the list of the organisation' do
+      second = create(:organisation, name: 'Ost GmbH')
+      ActsAsTenant.with_tenant(second) do
+        create(:membership, user: ben, organisation: second, role: create(:role, organisation: second), active: true)
+      end
+      as(ben).get list_path(handover: 1)
+      expect(crumb).to be_present
+
+      get all_conversations_path(handover: 1)
+
+      expect(response).to have_http_status(:ok)
+      expect(crumb).to be_nil
+      expect(tabs).to be_present
+      expect(rows).to contain_exactly(conversation.id, long.id)
+      expect(response.body).not_to include(I18n.t(handover_key('sentence')))
     end
   end
 end

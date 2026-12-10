@@ -434,6 +434,40 @@ RSpec.describe 'Account erasure path parity', type: :model do
       end
     end
 
+    # A successor proposal names the account as candidate, as proposer or as the
+    # one who decided. A soft delete leaves the users row, so the rows stay; the
+    # membership goes, so a proposal for or by the account no longer stands and
+    # is not drawn.
+    describe 'successor proposals (the rows stay, a proposal for or by the account stands no more)' do
+      let(:proposer) { create(:user, organisation: organisation) }
+      let(:conversations) { Array.new(3) { create(:conversation, creator: colleague) } }
+      let!(:for_the_account) do
+        create(:conversation_successor_proposal, conversation: conversations[0], candidate: user, proposed_by: proposer)
+      end
+      let!(:by_the_account) do
+        create(:conversation_successor_proposal, conversation: conversations[1], candidate: colleague, proposed_by: user)
+      end
+      let!(:decided_by_the_account) do
+        create(:conversation_successor_proposal, conversation: conversations[2], candidate: colleague,
+                                                 proposed_by: proposer, decision: 'declined', decided_by: user,
+                                                 decided_at: Time.current)
+      end
+
+      # Two deliberate lookups of two rows, not a loop over an association.
+      def standing(*proposals) = Prosopite.pause { proposals.map { |each| ConversationSuccessorProposal.find(each.id).standing? } }
+
+      it 'erases the account without failing at them, and keeps the rows' do
+        expect(standing(for_the_account, by_the_account)).to eq([true, true])
+
+        expect { record.soft_delete_and_anonymize! }.not_to raise_error
+
+        expect(ConversationSuccessorProposal.where(id: [for_the_account, by_the_account, decided_by_the_account].map(&:id))
+                                            .pluck(:candidate_id, :proposed_by_id, :decided_by_id))
+          .to contain_exactly([user.id, proposer.id, nil], [colleague.id, user.id, nil], [colleague.id, proposer.id, user.id])
+        expect(standing(for_the_account, by_the_account)).to eq([false, false])
+      end
+    end
+
     it 'still erases the users row itself' do
       record.soft_delete_and_anonymize!
 
@@ -548,6 +582,36 @@ RSpec.describe 'Account erasure path parity', type: :model do
         expect(row.failed_attempts).to eq(0)
         expect(row.encrypted_password).to eq('')
         expect([row.first_name, row.last_name]).to all(eq(User::DeletionLifecycle::ANONYMIZED_NAME))
+      end
+    end
+  end
+
+  # The rule of the table's foreign keys: a proposal goes with its candidate, who
+  # proposed and who decided are emptied. Neither delete of the account (the
+  # dependent destroy of ::User and of Admin::User) fails at a proposal row.
+  describe 'destroying the account at successor proposals' do
+    let(:proposer) { create(:user, organisation: organisation) }
+    let(:conversations) { Array.new(3) { create(:conversation, creator: colleague) } }
+    let!(:proposals) do
+      [create(:conversation_successor_proposal, conversation: conversations[0], candidate: user, proposed_by: proposer),
+       create(:conversation_successor_proposal, conversation: conversations[1], candidate: colleague, proposed_by: user),
+       create(:conversation_successor_proposal, conversation: conversations[2], candidate: colleague, proposed_by: proposer,
+                                                decision: 'declined', decided_by: user, decided_at: Time.current)]
+    end
+
+    def rows = ConversationSuccessorProposal.where(id: proposals.map(&:id)).pluck(:id, :proposed_by_id, :decided_by_id)
+
+    {
+      'through ::User' => -> { ActsAsTenant.without_tenant { User.find(user.id).destroy! } },
+      'through Admin::User' => -> { Admin::User.find(user.id).destroy! }
+    }.each do |label, destroy|
+      it "drops the proposal for the account and empties the others, #{label}" do
+        expect(rows.size).to eq(3)
+
+        instance_exec(&destroy)
+
+        expect(User.with_deleted.where(id: user.id)).not_to exist
+        expect(rows).to contain_exactly([proposals[1].id, nil, nil], [proposals[2].id, proposer.id, nil])
       end
     end
   end

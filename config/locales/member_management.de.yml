@@ -23,6 +23,27 @@ de:
     edit_role: "Rolle ändern …"
     remove: "Aus der Organisation entfernen …"
     confirm_remove: "%{name} aus der Organisation entfernen? Der Zugang zu dieser Organisation entfällt. Aufgaben und bisherige Zuweisungen bleiben bestehen und müssen bei Bedarf neu zugewiesen werden."
+    # Asked before somebody leaves, where conversations are on in the organisation: after
+    # the remove question and under the hint of the access. The same for every member and
+    # without a number, so it tells nobody whether the member takes part in conversations.
+    handover_first: "Bitte %{name} vorher, die eigenen Unterhaltungen zu übergeben."
+    # "···" of a member: asks them to hand over (a row in their inbox), and the answer.
+    request_handover: "Um Übergabe bitten"
+    handover_requested: "%{name} wurde gebeten, die eigenen Unterhaltungen zu übergeben."
+    # The "···" of the section, and the page below the list where an admin proposes a
+    # successor for every conversation in which somebody is alone. Neither names a
+    # conversation or a number.
+    section_actions: "Weitere Aktionen"
+    succession:
+      menu: "Nachfolge vorschlagen …"
+      title: "Nachfolge vorschlagen"
+      intro: "Wer in einer Unterhaltung dieser Organisation allein ist, bekommt deinen Vorschlag zu sehen und kann zustimmen oder ablehnen. Wer zustimmt, holt die Person dazu, und sie sieht den ganzen Verlauf."
+      nothing_told: "Du erfährst hier nicht, um welche Unterhaltungen es geht oder wie viele es sind, und du bekommst keine Rückmeldung."
+      candidate_label: "Nachfolge"
+      choose: "Person wählen"
+      submit: "Vorschlagen"
+      choose_candidate: "Bitte wähle eine Person aus der Liste."
+      proposed: "Dein Vorschlag wurde weitergegeben. Wer in einer Unterhaltung allein ist, kann zustimmen oder ablehnen."
     no_role: "Keine Rolle"
     manage_roles: "Rollen verwalten …"
     role_for: "Rolle für %{name}"

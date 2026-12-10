@@ -20,7 +20,16 @@ module Api
             # exists (cli_rest_plan D4). The same list for every token: whether a
             # write is refused is token.read_only.
             api_version: Api::V1::Capabilities::API_VERSION,
-            capabilities: Api::V1::Capabilities.names
+            capabilities: Api::V1::Capabilities.names,
+            # API 1.26: whether this instance sends push notifications at all
+            # (SystemSetting push_delivery_enabled) and the hosts a push address
+            # may name (LALABASE_PUSH_HOSTS). The same for every token, like the
+            # capabilities: a read-only token reads it too, and token.read_only
+            # says that it may not subscribe.
+            push: {
+              enabled: SystemSetting.push_delivery_enabled?,
+              hosts: Lalabase::InstanceSettings.push_hosts
+            }
           }
         }
       end

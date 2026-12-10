@@ -250,6 +250,8 @@ jobs:
           spec/jobs/import_users_from_codebase_job_spec.rb
           spec/jobs/embedding_processing_job_spec.rb
           spec/jobs/demo_reset_job_spec.rb
+          spec/jobs/notifications/push_delivery_job_spec.rb
+          spec/jobs/notifications/push_delivery_concurrency_spec.rb
           spec/locales/
           spec/lib/lalabase/admin_extensions_spec.rb
           spec/lib/lalabase/release_spec.rb
@@ -326,6 +328,7 @@ jobs:
           spec/models/user/authenticatable_spec.rb
           spec/models/user_unread_notifications_count_spec.rb
           spec/models/user_erasure_path_parity_spec.rb
+          spec/models/push_subscription_erasure_spec.rb
           spec/models/view_configuration_time_columns_spec.rb
           spec/models/view_configuration_spec.rb
           spec/models/smart_folder_spec.rb
@@ -340,6 +343,7 @@ jobs:
           spec/requests/admin/organisations_spec.rb
           spec/requests/admin/prompt_personas_spec.rb
           spec/requests/admin/users_show_spec.rb
+          spec/requests/admin/system_settings_push_delivery_spec.rb
           spec/requests/admin/without_operator_extensions_spec.rb
           spec/requests/api/mcp_spec.rb
           spec/requests/api/mcp_project_reach_spec.rb
@@ -400,6 +404,7 @@ jobs:
           spec/requests/api/v1/notifications_listed_elsewhere_spec.rb
           spec/requests/api/v1/notifications_bundles_spec.rb
           spec/requests/api/v1/notification_lines_spec.rb
+          spec/requests/api/v1/push_subscription_spec.rb
           spec/requests/api/v1/conversations_spec.rb
           spec/requests/api/v1/conversation_posts_spec.rb
           spec/requests/api/v1/conversation_posts_concurrency_spec.rb
@@ -424,6 +429,7 @@ jobs:
           spec/requests/api/v1/time_session_booking_spec.rb
           spec/requests/api/v1/malformed_list_params_spec.rb
           spec/requests/api/v1/ticket_view_spec.rb
+          spec/requests/api/v1/ticket_timeline_order_spec.rb
           spec/requests/api/v1/comment_files_spec.rb
           spec/requests/api/v1/people_spec.rb
           spec/requests/api/v1/all_people_spec.rb
@@ -475,6 +481,7 @@ jobs:
           spec/services/actors/change_notification_row_state_concurrency_spec.rb
           spec/services/notifications/selection_spec.rb
           spec/services/notifications/subject_bundle_spec.rb
+          spec/services/notifications/push_client_spec.rb
           spec/requests/all_inboxes_live_spec.rb
           spec/requests/level_sidebar_spec.rb
           spec/requests/organisations/sidebar_rows_spec.rb
@@ -937,6 +944,20 @@ jobs:
           spec/system/all_conversations_spec.rb
           spec/system/conversation_head_spec.rb
           spec/system/conversation_alone_spec.rb
+          spec/system/conversation_handover_spec.rb
+          spec/requests/organisations/membership_handover_spec.rb
+          spec/services/notifications/handover_request_row_spec.rb
+          spec/services/actors/request_conversation_handover_spec.rb
+          spec/services/actors/request_conversation_handover_concurrency_spec.rb
+          spec/models/conversation_successor_proposal_spec.rb
+          spec/migrations/create_conversation_successor_proposals_spec.rb
+          spec/jobs/conversations/successor_proposal_job_spec.rb
+          spec/requests/conversation_successor_admin_answers_spec.rb
+          spec/requests/conversation_succession_throttle_spec.rb
+          spec/requests/organisations/conversation_successor_proposals_spec.rb
+          spec/services/actors/decide_conversation_successor_spec.rb
+          spec/services/actors/decide_conversation_successor_concurrency_spec.rb
+          spec/system/conversation_successor_spec.rb
           spec/services/translations/draft_spec.rb
           spec/requests/organisations/translations_spec.rb
           spec/system/conversation_translate_spec.rb
