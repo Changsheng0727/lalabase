@@ -266,7 +266,7 @@ class SmartFolderRuleFactory
       when 'User' then record.display_name
       else record.try(:display_name) || record.try(:name) || record.try(:title) || processed_value.to_s
       end
-    rescue NameError, StandardError
+    rescue NameError
       processed_value.to_s
     end
   end
